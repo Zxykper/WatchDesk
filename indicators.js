@@ -24,7 +24,7 @@ const catalog=[
  ['VOL','成交量',0,'每根 K 线的成交量，以柱状图显示。'],
  ['VMA','成交量均线',5,'平均每根 K 线的成交量。'],
  ['OBV','能量潮',0,'收涨时加成交量，收跌时减成交量，从零累计。'],
- ['VWAP','成交量加权平均价',0,'典型价按成交量加权。分钟线按美东交易日重置，其他周期从数据起点累计。'],
+ ['VWAP','成交量加权平均价',0,'典型价按成交量加权。分钟线按所在市场交易日重置，其他周期从数据起点累计。'],
  ['MFI','资金流量指数',14,'按典型价涨跌划分正负资金流，计算正向占比。'],
  ['CMF','蔡金资金流量',20,'区间内按收盘位置加权的成交量占总量的比例。'],
  ['PVT','价量趋势',0,'累计单期收益率乘以成交量。'],
@@ -52,8 +52,48 @@ function roll(x,n,f){
  })
 }
 const sum=w=>w.reduce((a,b)=>a+b,0),mean=w=>sum(w)/w.length
-const avg=(x,n)=>roll(x,n,mean)
-const wma=(x,n)=>roll(x,n,w=>w.reduce((a,b,i)=>a+b*(i+1),0)*2/(n*(n+1)))
+// Keep the original summation order, without allocating a slice per bar.
+function windowStats(x,n,kind,year){
+ const out=new Array(x.length).fill(null)
+ for(let i=n-1;i<x.length;i++){
+   const start=i+1-n
+   let total=0
+   for(let j=start;j<=i;j++){
+     const v=x[j]
+     if(!finite(v)){total=NaN;break}
+     total+=kind==='wma'?v*(j-start+1):v
+   }
+   if(Number.isNaN(total))continue
+   if(kind==='wma'){out[i]=total*2/(n*(n+1));continue}
+   const a=total/n
+   if(kind==='avg'){out[i]=a;continue}
+   let deviation=0
+   for(let j=start;j<=i;j++){
+     const diff=x[j]-a
+     deviation+=kind==='cci'?Math.abs(diff):diff*diff
+   }
+   if(kind==='cci')out[i]=deviation?(x[i]-a)/(.015*(deviation/n)):0
+   else if(kind==='hv')out[i]=100*Math.sqrt(year*deviation/(n-1))
+   else out[i]=Math.sqrt(deviation/n)
+ }
+ return out
+}
+const avg=(x,n)=>windowStats(x,n,'avg')
+const wma=(x,n)=>windowStats(x,n,'wma')
+// Monotonic queue of candidate indices. Missing data restarts warm-up.
+function extremes(x,n,max){
+ const out=new Array(x.length).fill(null),queue=new Int32Array(x.length)
+ let head=0,tail=0,valid=0
+ for(let i=0;i<x.length;i++){
+   const v=x[i]
+   if(!finite(v)){head=tail=valid=0;continue}
+   if(head<tail&&queue[head]<=i-n)head++
+   while(head<tail&&(max?x[queue[tail-1]]<=v:x[queue[tail-1]]>=v))tail--
+   queue[tail++]=i
+   if(++valid>=n)out[i]=x[queue[head]]
+ }
+ return out
+}
 function smooth(x,n,seed=false){
  let prev=null,total=0,count=0
  return x.map(v=>{
@@ -88,13 +128,13 @@ function compute(id,p,bars,mode='D',columns={}){
  const ema=(x,t=n)=>market.ema(x,t)
  const one=(values,label=id,kind='line')=>[{values,label,kind}]
  const trio=(a,b,c)=>[...one(a,id),...one(b,id+'↑'),...one(c,id+'↓')]
- const low=(x,t)=>roll(x,t,w=>Math.min(...w)),high=(x,t)=>roll(x,t,w=>Math.max(...w))
+ const low=(x,t)=>extremes(x,t,false),high=(x,t)=>extremes(x,t,true)
  function position(x,l,h,t){
    const lo=low(l,t),hi=high(h,t)
    return x.map((v,i)=>lo[i]==null?null:hi[i]===lo[i]?50:100*(v-lo[i])/(hi[i]-lo[i]))
  }
  switch(id){
- case 'MA':return one(market.sma(C,n))
+ case 'MA':return one(columns['ma'+n]??=market.sma(C,n))
  case 'EMA':return one(ema(C))
  case 'WMA':return one(wma(C,n))
  case 'SMA':return one(smooth(C,n))
@@ -130,7 +170,7 @@ function compute(id,p,bars,mode='D',columns={}){
    const a=smooth(r,m),b=smooth(a,k)
    return [...one(a,'K'),...one(b,'D'),...one(map(i=>a[i]==null?null:3*a[i]-2*b[i]),'J')]
  }
- case 'CCI':return one(roll(tp(),n,w=>{const a=mean(w),d=mean(w.map(v=>Math.abs(v-a)));return d?(w.at(-1)-a)/(.015*d):0}))
+ case 'CCI':return one(windowStats(tp(),n,'cci'))
  case 'ROC':return one(map((i,c)=>C[i-n]?100*(c/C[i-n]-1):null))
  case 'MOM':return one(map((i,c)=>i<n?null:c-C[i-n]))
  case 'TRIX':{
@@ -173,10 +213,7 @@ function compute(id,p,bars,mode='D',columns={}){
  case 'DC':{const a=high(H,n),b=low(L,n);return trio(map(i=>a[i]==null?null:(a[i]+b[i])/2),a,b)}
  case 'HV':{
    const year=mode==='W'?52:mode==='M'?12:Number.isInteger(mode)?252*Math.ceil((globalThis.chinaMarket?240:390)/mode):252
-   return one(roll(map((i,c)=>c>0&&C[i-1]>0?Math.log(c/C[i-1]):null),n,w=>{
-     const a=mean(w)
-     return 100*Math.sqrt(year*sum(w.map(x=>(x-a)**2))/(n-1))
-   }))
+   return one(windowStats(map((i,c)=>c>0&&C[i-1]>0?Math.log(c/C[i-1]):null),n,'hv',year))
  }
  case 'SAR':{
    let rising,point,extreme,step=n/100
@@ -206,9 +243,9 @@ function compute(id,p,bars,mode='D',columns={}){
    }))
  }
  default:{
-   const center=id==='KC'?ema(C):market.sma(C,n)
-   const dist=id==='KC'?atr(k):roll(C,n,w=>{const a=mean(w);return Math.sqrt(mean(w.map(x=>(x-a)**2)))})
+   const dist=id==='KC'?atr(k):(columns['std'+n]??=windowStats(C,n,'std'))
    if(id==='STD')return one(dist)
+   const center=id==='KC'?ema(C):(columns['ma'+n]??=market.sma(C,n))
    if(id==='BBW')return one(map(i=>center[i]?200*m*dist[i]/center[i]:null))
    if(id==='%B')return one(map((i,c)=>dist[i]?0.5+(c-center[i])/(2*m*dist[i]):null))
    const band=sign=>map(i=>dist[i]==null?null:center[i]+sign*m*dist[i])
@@ -274,6 +311,8 @@ function createStudyCache(){
      const a=snapshot[i],b=bars[i]
      if(a.date!==b.date||a.o!==b.o||a.h!==b.h||a.l!==b.l||a.c!==b.c||a.v!==b.v){valid=false;break}
    }
+   const a=snapshot[start],b=bars[start]
+   const unchanged=valid&&bars.length===snapshot.length&&a.date===b.date&&a.o===b.o&&a.h===b.h&&a.l===b.l&&a.c===b.c&&a.v===b.v
    snapshot.length=bars.length
    for(let i=valid?start:0;i<bars.length;i++){
      const {date,o,h,l,c,v}=bars[i]
@@ -281,7 +320,7 @@ function createStudyCache(){
    }
    const pass=new Map()
    if(last){delete last.previous;delete last.columns}
-   if(valid){pass.previous=last;pass.start=start}
+   if(valid){pass.previous=last;pass.start=start;pass.unchanged=unchanged}
    mode=period
    last=pass
    return pass
@@ -312,7 +351,7 @@ function calculated(id,p,bars,period,cache){
  if(!cache)return compute(id,p,bars,period)
  if(!cache.has(key)){
    const old=cache.previous?.get(key)
-   const updated=old&&updateTail(id,p,bars,period,old,cache.start)
+   const updated=cache.unchanged?old:old&&updateTail(id,p,bars,period,old,cache.start)
    cache.set(key,updated??compute(id,p,bars,period,cache.columns??={}))
  }
  return cache.get(key)
@@ -360,10 +399,25 @@ try{
  stars=data.stars.filter(lookup)
  recent=data.recent.filter(lookup)
 }catch{}
+// Chart lines are read-only. Only allocate a sanitized copy for invalid samples.
+const displayCache=new WeakMap()
+function displayValues(values){
+ const prior=displayCache.get(values)
+ if(prior)return prior
+ let result=values
+ for(let i=0;i<values.length;i++){
+   const v=values[i]
+   if(v===null||finite(v))continue
+   if(result===values)result=values.slice()
+   result[i]=null
+ }
+ displayCache.set(values,result)
+ return result
+}
 api.series=(bars,period,cache=new Map())=>active.flatMap(x=>{
  if(x.hidden)return []
  const series=calculated(x.id,x.p,bars,period,cache)
- return series.map((l,i)=>({...l,values:l.values.map(v=>finite(v)?v:null),hub:true,panel:x.panel,
+ return series.map((l,i)=>({...l,values:displayValues(l.values),hub:true,panel:x.panel,
    label:l.label+(x.p.length?'('+x.p.join(',')+')':''),color:i?palette[(palette.indexOf(x.color)+i+palette.length+1)%palette.length]:x.color,
    thickness:x.width,dash:[[],[6,4],[2,3]][x.style]}))
 })

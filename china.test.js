@@ -123,3 +123,23 @@ test('native history and expanded requests stay separate by symbol, interval and
  await assert.rejects(get(7,false))
  assert.deepEqual(urls.map(u=>[u.searchParams.get('scale'),u.searchParams.get('datalen')]),[['15','1023'],['60','1023'],['15','1970']])
 })
+
+test('cached minute labels follow timestamp changes without freezing price or volume',()=>{
+ const row={day:'2026-12-16 09:45:00',open:3,high:4,low:3,close:4,volume:80}
+ const snap=cn.minutes('600519.SH',[row],15)
+ const first=market.intraday(snap,15,false)
+ snap.data[0].c=3.5
+ snap.data[0].v=90
+ const second=market.intraday(snap,15,false)
+ assert.equal(first[0].c,4)
+ assert.equal(second[0].c,3.5)
+ assert.equal(second[0].v,90)
+ snap.data[0].t+=900
+ assert.equal(market.intraday(snap,15,false)[0].date,'2026-12-16 09:45')
+})
+test('fresh directory replaces old search index and broad results stay bounded',()=>{
+ const entries=Array.from({length:100},(_,i)=>[String(i),'银行'+i,'YH'])
+ assert.equal(cn.search('银行',entries).length,50)
+ assert.equal(cn.search('银行99',entries)[0].name,'99')
+ assert.deepEqual(cn.search('银行99',entries.slice(0,90)),[])
+})

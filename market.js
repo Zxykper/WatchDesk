@@ -58,9 +58,16 @@ function adjust(rows){
 }
 const beijing=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
 const et=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
+// Cache only the time labels. Prices and volume may change in place.
+const minuteLabels=new WeakMap()
 function intraday(snapshot,size,extended){
  if(snapshot.china&&snapshot.scale===size){
-   return snapshot.data.map(r=>({...r,date:beijing.format(r.t*1000),session:'regular',latest:r.t}))
+   let labels=minuteLabels.get(snapshot)
+   if(!labels){labels=[];minuteLabels.set(snapshot,labels)}
+   return snapshot.data.map((r,i)=>{
+     if(labels[i]?.t!==r.t)labels[i]={t:r.t,date:beijing.format(r.t*1000)}
+     return {...r,date:labels[i].date,session:'regular',latest:r.t}
+   })
  }
  const result=[]
  for(const r of snapshot.data){

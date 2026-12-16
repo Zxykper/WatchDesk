@@ -73,6 +73,8 @@ const nicknames=new Map(Object.entries({
  中石油:'中国石油',中石化:'中国石化',中海油:'中国海油',中免:'中国中免',东财:'东方财富',
  中国工商银行:'工商银行',中国建设银行:'建设银行',中国农业银行:'农业银行'
 }))
+// Refreshed directories get a new array, so old indexes are collectible.
+const searchIndexes=new WeakMap()
 function search(input,entries=directory){
  const key=normalize(input),name=code(key)
  if(!key)return []
@@ -80,15 +82,19 @@ function search(input,entries=directory){
    const row=entries.find(([id])=>id===name)
    return [{name,title:row?.[1]||'按代码打开'}]
  }
- const matches=[]
- for(const [id,title,abbr] of entries){
-   const text=normalize(title)
-   const rank=text===key?0:text===nicknames.get(key)||abbr===key?1:text.startsWith(key)?2:
-     id.startsWith(key)||abbr.startsWith(key)?3:text.includes(key)?4:-1
-   if(rank>=0)matches.push({name:id,title,rank})
+ let index=searchIndexes.get(entries)
+ if(!index){
+   index=entries.map(([id,title,abbr])=>({id,title,abbr,text:normalize(title)}))
+     .sort((a,b)=>a.title.length-b.title.length||a.id.localeCompare(b.id))
+   searchIndexes.set(entries,index)
  }
- return matches.sort((a,b)=>a.rank-b.rank||a.title.length-b.title.length||a.name.localeCompare(b.name))
-   .slice(0,50).map(({name,title})=>({name,title}))
+ const alias=nicknames.get(key),groups=[[],[],[],[],[]]
+ for(const {id,title,abbr,text} of index){
+   const rank=text===key?0:text===alias||abbr===key?1:text.startsWith(key)?2:
+     id.startsWith(key)||abbr.startsWith(key)?3:text.includes(key)?4:-1
+   if(rank>=0&&groups[rank].length<50)groups[rank].push({name:id,title})
+ }
+ return groups.flat().slice(0,50)
 }
 const ticker=name=>name.slice(-2).toLowerCase()+name.slice(0,6)
 async function request(url,encoding='utf8'){

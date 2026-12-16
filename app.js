@@ -192,7 +192,7 @@ $('#applyMarks').onclick=()=>{
  $('#markDialog').close()
  draw()
 }
-function drawSignal(l,j,px,py,project,top,bottom){
+function drawSignal(ctx,l,j,px,py,project,top,bottom){
  const key=crossLabel(l)
  const text=key&&marks[key]!==key?marks[key]:l.text
  if(!text)return
@@ -221,19 +221,23 @@ function drawSignal(l,j,px,py,project,top,bottom){
 }
 
 function extent(group,start,end){
- const values=[]
+ let low=Infinity,high=-Infinity
+ function include(v){
+   if(v<low)low=v
+   if(v>high)high=v
+ }
  for(const l of group){
    if(l.kind==='hidden'||(crossLabel(l)&&(l.panel==='main'||!marks[crossLabel(l)])))continue
-   if(l.kind==='hist'||l.kind==='bar')values.push(0)
+   if(l.kind==='hist'||l.kind==='bar')include(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
-     values.push(l.values[j])
-     if(Number.isFinite(l.base?.[j]))values.push(l.base[j])
+     include(l.values[j])
+     if(Number.isFinite(l.base?.[j]))include(l.base[j])
    }
  }
- return values
+ return {low,high}
 }
-function plotSeries(series,start,end,x,scale,A,limit,bottom){
+function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
  const rise=contrast(up),fall=contrast(down)
  for(const l of series){
    if(l.kind==='hidden')continue
@@ -247,7 +251,7 @@ function plotSeries(series,start,end,x,scale,A,limit,bottom){
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
      if(l.kind==='dots'){ctx.fillStyle=strokeColor;const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(l.kind==='signal'){
-       drawSignal(l,j,px,py,project,l.panel?.startsWith('sub')?limit+15:0,l.panel?.startsWith('sub')?bottom:A)
+       drawSignal(ctx,l,j,px,py,project,l.panel?.startsWith('sub')?limit+15:0,l.panel?.startsWith('sub')?bottom:A)
      }else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
        if(!Number.isFinite(v))continue
@@ -348,7 +352,7 @@ function drawSessionAxis(g,data,pitch,w,bottom,baseline){
  }
  g.restore()
 }
-let paintFrame=null
+let paintFrame=null,chartLayer=null
 function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
 }
@@ -368,28 +372,18 @@ function draw(){
  const bottom=H-29
  const panes=globalThis.dashboard?.arrange(bottom,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
  const {A,slots}=panes
- const prices=data.flatMap(t=>[t.h,t.l]).concat(extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end))
- const hi=Math.max(...prices),lo=Math.min(...prices),span=hi-lo||1,maxV=Math.max(1,...data.map(t=>t.v))
+ let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end)
+ let maxV=1
+ for(const bar of data){
+   hi=Math.max(hi,bar.h);lo=Math.min(lo,bar.l);maxV=Math.max(maxV,bar.v)
+ }
+ const span=hi-lo||1
  const padding=Math.min(A*.2,lines.some(l=>l.panel==='main'&&crossLabel(l)&&marks[crossLabel(l)])?27:14)
  const y=v=>padding+(hi-v)/span*(A-2*padding)
- function line(a,b,c,e,color='#202c3e'){ctx.strokeStyle=themeColor(color);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e);ctx.stroke()}
- function label(t,a,b,color='#899bb3'){ctx.fillStyle=themeColor(color);ctx.fillText(t,a,b)}
- if(r.session)data.forEach((bar,i)=>{if(bar.session==='regular')return;ctx.fillStyle=bar.session==='pre'?'#617de61c':'#ac77ee20';ctx.fillRect(i*step,0,step+.3,bottom)})
- const ticksY=A<150?3:5
- const closeY=y(data.at(-1).c)
- if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;line(0,y(v),width,y(v));if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
- if(globalThis.chinaMarket&&r.session)drawSessionAxis(ctx,data,step,width,bottom,H-9)
- else for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
- line(0,bottom,W,bottom,'#334054')
- if(A)data.forEach((t,i)=>{
- const col=t.c>=t.o?rise:fall,w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
- line(x(i),y(t.l),x(i),y(t.h),col);ctx.fillStyle=col;ctx.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
-
- })
- if(!globalThis.dashboard)for(const key of paneKeys.slice(1))$('#legend-'+key).hidden=!panels.includes(key)
- const scales=new Map()
- slots.forEach(({panel,top,base,fold})=>{
-   line(0,top,W,top,'#39475c')
+ let target=ctx
+ function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}
+ function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);target.fillText(t,a,b)}
+ slots.forEach(({panel,top})=>{
    const legend=$('#legend-'+panel)
    legend.hidden=false
    legend.style.top=(top+1)+'px'
@@ -397,41 +391,87 @@ function draw(){
    const title=panel==='vol'?'VOL':panel==='rsi'?'强弱':paneName(panel)
    const readings=panel==='vol'?(r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')):indicatorReadings(group,start+idx)
    setReadings(legend,'<span class="paneTitle">'+title+'</span>'+readings)
-   if(fold)return
-   const panelHeight=base-top
-   if(panel==='vol'){
-     data.forEach((t,i)=>{
-       const w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
-       ctx.fillStyle=(t.c>=t.o?rise:fall)+'99'
-       ctx.fillRect(x(i)-w/2,base-2,w,-t.v/maxV*(panelHeight-26))
-     })
-     return
-   }
-   if(panel==='rsi'){
-     const map=v=>base-4-v/100*(panelHeight-30)
-     for(const v of [30,70]){line(0,map(v),width,map(v));label(v,width+7,map(v)+4)}
-     plotSeries(group,start,end,x,()=>map,A,top,base)
-     return
-   }
-   const values=extent(group,start,end)
-   let low=values.length?Math.min(...values):-1,high=values.length?Math.max(...values):1
-   if(low===high){low--;high++}
-   const map=v=>base-10-(v-low)/(high-low)*(panelHeight-36)
-   scales.set(panel,{map,top,base})
-   const refs=[low,high]
-   if(panelHeight>=95){const mid=low<0&&high>0?0:(high+low)/2;if(Math.min(map(low)-map(mid),map(mid)-map(high))>=16)refs.push(mid)}
-   for(const v of refs){
-     line(0,map(v),width,map(v),v===0?'#455268':'#202c3e')
-     label(fmt(v),width+7,map(v)+4)
-   }
  })
- const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
- const ordered=[...lines].sort((a,b)=>order(a)-order(b))
- if(A)plotSeries(ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,x,()=>y,A,0,A)
- for(const [panel,{map,top,base}] of scales){
-   plotSeries(ordered.filter(l=>l.panel===panel),start,end,x,()=>map,A,top,base)
- }
+ const ticksY=A<150?3:5
+ const closeY=y(data.at(-1).c)
+ // Keep a single backing bitmap only while inspecting a stationary viewport.
+ const canCache=hover&&!drag&&!replay&&typeof OffscreenCanvas==='function'&&cv.width*cv.height<=8000000
+ const signature=canCache&&JSON.stringify([start,end,W,H,d,width,A,slots,themeName,rise,fall,marks])
+ const reuse=canCache&&chartLayer?.lines===lines&&chartLayer.rows===rows&&chartLayer.signature===signature
+ if(!reuse){
+   const prior=chartLayer?.canvas
+   chartLayer=null
+   if(canCache){
+     const canvas=prior?.width===cv.width&&prior.height===cv.height?prior:new OffscreenCanvas(cv.width,cv.height)
+     const g=canvas.getContext('2d')
+     if(g){
+       g.setTransform(d,0,0,d,0,0)
+       g.clearRect(0,0,W,H)
+       g.font=target.font
+       target=g
+     }
+   }
+   if(r.session)data.forEach((bar,i)=>{if(bar.session==='regular')return;target.fillStyle=bar.session==='pre'?'#617de61c':'#ac77ee20';target.fillRect(i*step,0,step+.3,bottom)})
+   if(A)for(let i=0;i<=ticksY;i++){const v=hi-span*i/ticksY;line(0,y(v),width,y(v))}
+   if(globalThis.chinaMarket&&r.session)drawSessionAxis(target,data,step,width,bottom,H-9)
+   else for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
+   line(0,bottom,W,bottom,'#334054')
+   if(A)data.forEach((t,i)=>{
+     const col=t.c>=t.o?rise:fall,w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
+     line(x(i),y(t.l),x(i),y(t.h),col);target.fillStyle=col;target.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
 
+   })
+   if(!globalThis.dashboard)for(const key of paneKeys.slice(1))$('#legend-'+key).hidden=!panels.includes(key)
+   const scales=new Map()
+   slots.forEach(({panel,top,base,fold})=>{
+     line(0,top,W,top,'#39475c')
+     const group=panel==='rsi'?[osc]:lines.filter(l=>l.panel===panel)
+     if(fold)return
+     const panelHeight=base-top
+     if(panel==='vol'){
+       data.forEach((t,i)=>{
+         const w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
+         target.fillStyle=(t.c>=t.o?rise:fall)+'99'
+         target.fillRect(x(i)-w/2,base-2,w,-t.v/maxV*(panelHeight-26))
+       })
+       return
+     }
+     if(panel==='rsi'){
+       const map=v=>base-4-v/100*(panelHeight-30)
+       for(const v of [30,70]){line(0,map(v),width,map(v));label(v,width+7,map(v)+4)}
+       plotSeries(target,group,start,end,x,()=>map,A,top,base)
+       return
+     }
+     let {low,high}=extent(group,start,end)
+     if(low===Infinity){low=-1;high=1}
+     if(low===high){low--;high++}
+     const map=v=>base-10-(v-low)/(high-low)*(panelHeight-36)
+     scales.set(panel,{map,top,base})
+     const refs=[low,high]
+     if(panelHeight>=95){const mid=low<0&&high>0?0:(high+low)/2;if(Math.min(map(low)-map(mid),map(mid)-map(high))>=16)refs.push(mid)}
+     for(const v of refs){
+       line(0,map(v),width,map(v),v===0?'#455268':'#202c3e')
+       label(fmt(v),width+7,map(v)+4)
+     }
+   })
+   const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
+   const ordered=[...lines].sort((a,b)=>order(a)-order(b))
+   if(A)plotSeries(target,ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,x,()=>y,A,0,A)
+   for(const [panel,{map,top,base}] of scales){
+     plotSeries(target,ordered.filter(l=>l.panel===panel),start,end,x,()=>map,A,top,base)
+   }
+
+   if(canCache&&target.canvas!==cv)chartLayer={canvas:target.canvas,lines,rows,signature}
+ }
+ target=ctx
+ if(chartLayer){
+   ctx.save()
+   ctx.setTransform(1,0,0,1,0,0)
+   ctx.drawImage(chartLayer.canvas,0,0)
+   ctx.restore()
+ }
+ // Keep the axis labels, drawing previews and cursor live on every frame.
+ if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  globalThis.deskTools?.overlay({x,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
  globalThis.dashboard?.highlight(start,end,x,A,slots)
  if(A){
