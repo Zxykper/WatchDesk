@@ -1,0 +1,194 @@
+Unicode true
+RequestExecutionLevel user
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
+!define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+Name "WatchDesk 0.10.0"
+OutFile "${OUT}"
+Icon "${ICO}"
+UninstallIcon "${ICO}"
+InstallDir "$LOCALAPPDATA\Programs\WatchDesk"
+InstallDirRegKey HKCU "${KEY}" "InstallLocation"
+SetCompressor /SOLID lzma
+VIProductVersion "0.10.0.0"
+VIAddVersionKey "ProductName" "WatchDesk"
+VIAddVersionKey "FileDescription" "WatchDesk Setup"
+VIAddVersionKey "FileVersion" "0.10.0"
+VIAddVersionKey "LegalCopyright" "WatchDesk"
+!define MUI_ABORTWARNING
+!define MUI_LANGDLL_ALLLANGUAGES
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\WatchDesk.exe"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+LangString busy ${LANG_SIMPCHINESE} "请先退出正在运行的观澜，包括托盘中的窗口，然后重试。"
+LangString busy ${LANG_ENGLISH} "Exit WatchDesk, including the tray window, and retry."
+LangString pathError ${LANG_SIMPCHINESE} "请选择空文件夹，或在原安装目录升级。"
+LangString pathError ${LANG_ENGLISH} "Choose an empty folder or upgrade in the existing install location."
+LangString need ${LANG_SIMPCHINESE} "缺少以下运行库，是否启动微软安装程序？需要联网，可能需要管理员权限。"
+LangString need ${LANG_ENGLISH} "Start Microsoft setup for the following missing runtime? Internet and administrator approval may be required."
+LangString failed ${LANG_SIMPCHINESE} "运行库尚未就绪。请完成运行库安装，按需重启电脑后重新运行安装程序。"
+LangString failed ${LANG_ENGLISH} "Complete runtime installation, restart Windows if needed, then run Setup again."
+!macro idle
+check:
+ System::Call 'kernel32::OpenEventW(i 0x100000,i 0,w "Local\WatchDesk.Desktop.Activate")p.r0'
+ ${If} $0 != 0
+  System::Call 'kernel32::CloseHandle(p r0)'
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(busy)" /SD IDCANCEL IDRETRY check
+  Abort
+ ${EndIf}
+!macroend
+Function .onInit
+ ${IfNot} ${RunningX64}
+  MessageBox MB_OK "Windows x64 required."
+  Abort
+ ${EndIf}
+ !insertmacro MUI_LANGDLL_DISPLAY
+FunctionEnd
+Function un.onInit
+ ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
+ StrCmp $0 "$INSTDIR" +2
+ Abort
+ ReadRegStr $LANGUAGE HKCU "${KEY}" "Language"
+ !insertmacro idle
+FunctionEnd
+Function WebView
+ ReadRegStr $1 HKLM "${WV}" "pv"
+ StrCmp $1 "0.0.0.0" 0 +2
+ StrCpy $1 ""
+ StrCmp $1 "" 0 done
+ ReadRegStr $1 HKCU "${WV}" "pv"
+ StrCmp $1 "0.0.0.0" 0 done
+ StrCpy $1 ""
+done:
+FunctionEnd
+Section
+ !insertmacro idle
+ ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
+ StrCmp $0 "" fresh
+ StrCmp $0 "$INSTDIR" valid bad
+fresh:
+ FindFirst $2 $3 "$INSTDIR\*"
+loop:
+ StrCmp $3 "" empty
+ StrCmp $3 "." next
+ StrCmp $3 ".." next
+ FindClose $2
+ Goto bad
+next:
+ FindNext $2 $3
+ Goto loop
+empty:
+ FindClose $2
+ Goto valid
+bad:
+ MessageBox MB_OK|MB_ICONSTOP "$(pathError)" /SD IDOK
+ Abort
+valid:
+ InitPluginsDir
+ SetOutPath "$PLUGINSDIR"
+ ReadRegDWORD $1 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
+ ${If} $1 < 528040
+  MessageBox MB_YESNO "$(need)$\r$\n.NET Framework 4.8" /SD IDNO IDNO fail
+  File "${TOOLS}\NetWeb.exe"
+  ExecWait '"$PLUGINSDIR\NetWeb.exe" /norestart' $0
+  ReadRegDWORD $1 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
+  IntCmp $1 528040 netok fail netok
+ ${EndIf}
+netok:
+ Call WebView
+ ${If} $1 == ""
+  MessageBox MB_YESNO "$(need)$\r$\nMicrosoft Edge WebView2" /SD IDNO IDNO fail
+  File "${TOOLS}\WebViewSetup.exe"
+  ExecWait '"$PLUGINSDIR\WebViewSetup.exe" /install' $0
+  Call WebView
+  StrCmp $1 "" fail
+ ${EndIf}
+ Goto install
+fail:
+ MessageBox MB_OK|MB_ICONSTOP "$(failed)" /SD IDOK
+ Abort
+install:
+ SetOverwrite on
+ SetOutPath "$INSTDIR"
+ File "${APP}\WatchDesk.exe"
+ File "${APP}\Microsoft.Web.WebView2.Core.dll"
+ File "${APP}\Microsoft.Web.WebView2.WinForms.dll"
+ File "${APP}\WebView2Loader.dll"
+ File "${APP}\README.md"
+ File "${APP}\example.csv"
+ File "${APP}\example.txt"
+ File "${APP}\WebView2-LICENSE.txt"
+ File "${APP}\WebView2-NOTICE.txt"
+ SetOutPath "$INSTDIR\runtime"
+ File "${APP}\runtime\node.exe"
+ File "${APP}\runtime\Node-LICENSE.txt"
+ File "${APP}\runtime\app.js"
+ File "${APP}\runtime\dashboard.js"
+ File "${APP}\runtime\editor.js"
+ File "${APP}\runtime\index.html"
+ File "${APP}\runtime\intraday.js"
+ File "${APP}\runtime\market.js"
+ File "${APP}\runtime\quotes.js"
+ File "${APP}\runtime\research.js"
+ File "${APP}\runtime\server.js"
+ File "${APP}\runtime\signals.js"
+ File "${APP}\runtime\style.css"
+ File "${APP}\runtime\tdx.js"
+ File "${APP}\runtime\workspace.js"
+ SetOutPath "$INSTDIR\runtime\desktop"
+ File "${APP}\runtime\desktop\host.js"
+ SetOutPath "$INSTDIR"
+ WriteUninstaller "$INSTDIR\Uninstall.exe"
+ WriteRegStr HKCU "${KEY}" "DisplayName" "WatchDesk"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.10.0"
+ WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
+ WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\WatchDesk.exe"
+ WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+ WriteRegStr HKCU "${KEY}" "Language" "$LANGUAGE"
+ WriteRegDWORD HKCU "${KEY}" "NoModify" 1
+ WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+ CreateShortcut "$DESKTOP\WatchDesk.lnk" "$INSTDIR\WatchDesk.exe"
+ CreateShortcut "$SMPROGRAMS\WatchDesk.lnk" "$INSTDIR\WatchDesk.exe"
+SectionEnd
+Section "Uninstall"
+ Delete "$DESKTOP\WatchDesk.lnk"
+ Delete "$SMPROGRAMS\WatchDesk.lnk"
+ Delete "$INSTDIR\WatchDesk.exe"
+ Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"
+ Delete "$INSTDIR\Microsoft.Web.WebView2.WinForms.dll"
+ Delete "$INSTDIR\WebView2Loader.dll"
+ Delete "$INSTDIR\README.md"
+ Delete "$INSTDIR\example.csv"
+ Delete "$INSTDIR\example.txt"
+ Delete "$INSTDIR\WebView2-LICENSE.txt"
+ Delete "$INSTDIR\WebView2-NOTICE.txt"
+ Delete "$INSTDIR\runtime\node.exe"
+ Delete "$INSTDIR\runtime\Node-LICENSE.txt"
+ Delete "$INSTDIR\runtime\app.js"
+ Delete "$INSTDIR\runtime\dashboard.js"
+ Delete "$INSTDIR\runtime\editor.js"
+ Delete "$INSTDIR\runtime\index.html"
+ Delete "$INSTDIR\runtime\intraday.js"
+ Delete "$INSTDIR\runtime\market.js"
+ Delete "$INSTDIR\runtime\quotes.js"
+ Delete "$INSTDIR\runtime\research.js"
+ Delete "$INSTDIR\runtime\server.js"
+ Delete "$INSTDIR\runtime\signals.js"
+ Delete "$INSTDIR\runtime\style.css"
+ Delete "$INSTDIR\runtime\tdx.js"
+ Delete "$INSTDIR\runtime\workspace.js"
+ Delete "$INSTDIR\runtime\desktop\host.js"
+ Delete "$INSTDIR\Uninstall.exe"
+ RMDir "$INSTDIR\runtime\desktop"
+ RMDir "$INSTDIR\runtime"
+ RMDir "$INSTDIR"
+ DeleteRegKey HKCU "${KEY}"
+SectionEnd
