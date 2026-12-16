@@ -30,3 +30,27 @@ test('chart anchors use trading time and survive viewport changes',()=>{
  assert.equal(series({data},'W',false,false).at(-1).date,data.at(-1).date)
  assert.equal(series({data},5,false,false).length,0)
 })
+
+const {orderedStocks,reorder,tileRange,alternate}=require('./workspace')
+test('custom watchlist order survives filtering without mutating source list',()=>{
+ const stocks=['MSFT','AAPL','NVDA'].map(name=>({name,remote:true}))
+ const sorted=reorder(stocks.map(s=>s.name),'MSFT','NVDA')
+ assert.deepEqual(sorted,['AAPL','NVDA','MSFT'])
+ assert.deepEqual(orderedStocks(stocks,sorted,true).map(s=>s.name),sorted)
+ assert.deepEqual(orderedStocks(stocks,['NVDA'],true),[stocks[2]])
+ assert.deepEqual(orderedStocks(stocks,['NVDA'],false),[stocks[2],stocks[0],stocks[1]])
+ assert.equal(stocks[0].name,'MSFT')
+})
+test('independent panels clamp zoom and offset at series boundaries',()=>{
+ const a=[1,2,3,4,5]
+ assert.deepEqual(tileRange(a,3,0),[3,4,5])
+ assert.deepEqual(tileRange(a,3,1),[2,3,4])
+ assert.deepEqual(tileRange(a,3,25),[1,2,3])
+ assert.deepEqual(tileRange(a,20,25),a)
+})
+test('one US ticker can fill four panels with unique default periods',()=>{
+ for(const mode of ['D','W','M',1,5,15,30,60]){
+   const all=[mode,...[0,1,2].map(i=>alternate(i,mode,true))]
+   assert.equal(new Set(all).size,4)
+ }
+})
