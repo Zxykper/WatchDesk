@@ -28,7 +28,19 @@ function matchTime(data,period,date){
  }
  return -1
 }
-if(typeof document==='undefined'){module.exports={geometry,matchTime};return}
+function recentSignals(bars,markers,filter=''){
+ const matches=markers.filter(l=>!filter||l.text===filter)
+ const result=[]
+ for(let i=bars.length-1;matches.length&&i>=0&&result.length<12;i--){
+   for(const l of matches){
+     if(l.values[i]==null)continue
+     result.push({index:i,stamp:bars[i].date,close:bars[i].c,text:l.text,pane:l.panel,color:l.color})
+     if(result.length===12)break
+   }
+ }
+ return result
+}
+if(typeof document==='undefined'){module.exports={geometry,matchTime,recentSignals};return}
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag)
  if(text!=null)el.textContent=text
@@ -205,8 +217,8 @@ function watch(){
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
  header.replaceChildren();list.replaceChildren()
- $('#watchGrid').style.setProperty('--listMin',(80+63*(columns.length-1))+'px')
- $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(68px,1.15fr)':'minmax(62px,1fr)').join(' '))
+ $('#watchGrid').style.setProperty('--listMin',(73+55*(columns.length-1))+'px')
+ $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(58px,1.15fr)':'minmax(54px,1fr)').join(' '))
  for(const k of columns){
    if(k==='spark'){header.append(node('span','20日'));continue}
    const text=fields[k]+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
@@ -261,42 +273,94 @@ function side(){
 $('#sideToggle').onclick=()=>{prefs.sideOff=!prefs.sideOff;save();side()}
 side()
 document.addEventListener('click',e=>{if(!e.target.closest('#moreTools summary'))$('#moreTools').open=false})
-function events(){
- const list=$('#events'),filter=$('#eventFilter').value
- const markers=lines.filter(l=>l.kind==='signal')
- const matched=markers.filter(l=>!filter||l.text===filter)
- $('#eventBox').hidden=!markers.length
- list.replaceChildren()
- let date='',total=0
- for(let i=rows.length-1;i>=0&&total<12&&matched.length;i--){
-   for(const l of matched){
-     if(l.values[i]==null||total>=12)continue
-     const stamp=rows[i].date,day=stamp.slice(0,10)
-     if(day!==date){list.append(node('div',day,'eventDay'));date=day}
-     const pane=l.panel,src=formulas[pane]
-     const title=Object.values(examples).find(x=>x[1]===src)
-     const labels=lines.filter(x=>x.panel===pane&&x.kind!=='signal'&&x.kind!=='stick').map(x=>x.label)
-     const source=title===examples.cross?'MA5 / MA20':title===examples.macd?'MACD':title===examples.kdj?'KDJ':labels.slice(0,2).join(' / ')||'自定义'
-     const b=node('button'),mark=node('span',(l.text==='金叉'?'▲ ':l.text==='死叉'?'▼ ':'')+l.text)
-     mark.style.color=contrast(l.color)
-     b.append(mark,node('span',source+' · '+paneName(pane)),node('time',stamp.slice(11)))
-     b.title=stamp+' · '+source+' · '+paneName(pane)
-     b.onclick=()=>{
-       deskTools.zoomBoard(null)
-       if(pane!=='main')reopen(pane)
-       large=null
-       end=Math.min(rows.length,Math.max(count,i+Math.ceil(count/2)))
-       selectedSignal={date:stamp,pane,stock,mode}
-       hover=null;draw()
-       $('#plot').scrollIntoView({block:'nearest'})
-       setTimeout(()=>{if(selectedSignal?.date===stamp){selectedSignal=null;draw()}},3500)
-     }
-     list.append(b);total++
-   }
- }
- $('#emptyEvents').hidden=total>0
+let selectedFilter='',signalSignature='',signalTimer
+const tabs=Array.from($('#eventFilter').querySelectorAll('button'))
+for(const tab of tabs)tab.onclick=()=>{
+ selectedFilter=tab.value
+ for(const b of tabs)b.setAttribute('aria-pressed',String(b===tab))
+ events()
 }
-$('#eventFilter').onchange=events
+function signalSource(pane){
+ const example=Object.values(examples).find(x=>x[1]===formulas[pane])
+ const names=lines.filter(l=>l.panel===pane&&!['signal','stick','hidden'].includes(l.kind)).map(l=>l.label)
+ const source=example===examples.cross?'MA5 / MA20':example===examples.macd?'MACD':example===examples.kdj?'KDJ':names.slice(0,2).join(' / ')||'自定义'
+ return source+' · '+paneName(pane)
+}
+function signalIcon(text){
+ const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ icon.setAttribute('viewBox','0 0 32 24')
+ icon.setAttribute('aria-hidden','true')
+ const up=text==='金叉'
+ if(!up&&text!=='死叉'){
+   icon.innerHTML='<path d="M2 13h7l4-9 6 16 4-7h7"/>'
+   return icon
+ }
+ icon.innerHTML='<path class="slowLine" d="M2 7C12 7 20 16 30 16"/><path d="M2 20C16 20 16 4 29 4M24 1l5 3-3 5"/>'
+ if(!up)icon.style.transform='scaleY(-1)'
+ return icon
+}
+function locateSignal(s){
+ deskTools.zoomBoard(null)
+ if(s.pane!=='main')reopen(s.pane)
+ large=null
+ end=Math.min(rows.length,Math.max(count,s.index+Math.ceil(count/2)))
+ selectedSignal={...s,date:s.stamp,stock,mode}
+ hover=null;draw();events()
+ $('#plot').scrollIntoView({block:'nearest'})
+ clearTimeout(signalTimer)
+ signalTimer=setTimeout(()=>{selectedSignal=null;draw();events()},3500)
+}
+function events(){
+ const list=$('#events')
+ const markers=lines.filter(l=>l.kind==='signal')
+ $('#eventBox').hidden=!markers.length
+ const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
+ $('#signalPeriod').textContent=period
+ const items=recentSignals(rows,markers,selectedFilter)
+ const sources=new Map(items.map(s=>s.pane).filter((p,i,a)=>a.indexOf(p)===i).map(k=>[k,signalSource(k)]))
+ const focus=selectedSignal?.stock===stock&&selectedSignal.mode===mode?selectedSignal:null
+ const signature=JSON.stringify([stock.name,mode,selectedFilter,themeName,items,[...sources],focus?.index,focus?.pane,focus?.text])
+ if(signalSignature===signature)return
+ signalSignature=signature
+ list.replaceChildren()
+ $('#emptyEvents').hidden=!!items.length
+ $('#emptyEvents').textContent='当前周期暂无'+(selectedFilter||'信号')
+ let group=''
+ for(const [index,s] of items.entries()){
+   const first=index===0,day=s.stamp.slice(0,10),time=s.stamp.slice(11)
+   const source=sources.get(s.pane)
+   const key=time?day:day.slice(0,4)
+   if(!first&&key!==group){
+     group=key
+     const heading=node('div',null,'eventDay')
+     heading.append(node('span',time?day+'  ET':key+' 年'),node('span','收盘价'))
+     list.append(heading)
+   }
+   const b=node('button',null,first?'signalLead':'signalRow')
+   const direction=s.text==='金叉'?'golden':s.text==='死叉'?'death':'custom'
+   b.dataset.direction=direction
+   const mark=node('span',null,'signalMark')
+   mark.append(signalIcon(s.text),node('span',s.text))
+   const price=node('span',fmt(s.close),'signalClose')
+   if(first){
+     const meta=node('div',null,'signalMeta')
+     meta.append(node('span','最近'+(selectedFilter?'命中':'信号')),node('time',s.stamp+(time?' ET':'')))
+     const main=node('div',null,'signalMain')
+     main.append(mark,price)
+     const detail=node('div',null,'signalMeta')
+     detail.append(node('span',source),node('span','K 线收盘价'))
+     b.append(meta,main,detail)
+   }else{
+     b.append(node('time',time||day.slice(5)),mark,price)
+     if(sources.size>1)b.append(node('span',source,'signalSource'))
+   }
+   b.title=s.stamp+' · '+source+' · '+s.text+' · 收盘 '+fmt(s.close)+' · 点击定位'
+   b.setAttribute('aria-label',b.title)
+   if(focus&&focus.index===s.index&&focus.pane===s.pane&&focus.text===s.text)b.setAttribute('aria-current','true')
+   b.onclick=()=>locateSignal(s)
+   list.append(b)
+ }
+}
 function highlight(start,end,x,A,slots){
  const s=selectedSignal
  if(!s||stock!==s.stock||mode!==s.mode)return
