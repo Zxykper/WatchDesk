@@ -4,7 +4,7 @@ const cn=require('./china')
 require('./market')
 test('A share symbols keep leading zeros and only route to their own exchange',async()=>{
  for(const [input,id] of [['600519','600519.SH'],['sh600519','600519.SH'],['000001','000001.SZ'],['BJ.920001','920001.BJ'],['688981','688981.SH'],['300750','300750.SZ']])assert.equal(cn.code(input),id)
- for(const input of ['AAPL','SPY','000001.SH','600519.SZ','600519.US','600519&klt=1','00001',''])assert.equal(cn.code(input),'')
+ for(const input of ['AAPL','SPY','600519.SZ','600519.US','600519&klt=1','00001',''])assert.equal(cn.code(input),'')
  for(const q of ['茅台','GZMT','600519.SH'])assert.equal(cn.search(q)[0].name,'600519.SH')
  assert.equal(cn.search('600000')[0].name,'600000.SH')
  for(const route of ['minutes','history','snapshot'])await assert.rejects(cn.api(route,'AAPL'))
@@ -142,4 +142,45 @@ test('fresh directory replaces old search index and broad results stay bounded',
  assert.equal(cn.search('银行',entries).length,50)
  assert.equal(cn.search('银行99',entries)[0].name,'99')
  assert.deepEqual(cn.search('银行99',entries.slice(0,90)),[])
+})
+
+test('indices use qualified IDs even when the digits overlap a listed stock',async()=>{
+ const indices=await cn.api('search','指数')
+ assert.equal(indices.length,6)
+ for(const {name,title} of indices){
+   assert.equal(cn.code(name),name)
+   assert.equal(cn.search(title)[0].name,name)
+   await assert.rejects(cn.api('adjusted',name))
+ }
+ assert.equal(cn.code('SH000001'),'000001.SH')
+ assert.deepEqual(cn.search('000001').map(x=>x.name),['000001.SZ','000001.SH'])
+ assert.throws(()=>cn.daily('000001.SH',{data:{code:'000001',market:0,name:'平安银行',klines:['2026-01-05,10,10,10,10,1','2026-01-06,10,10,10,10,1']}}))
+})
+test('quote limits use supplied prices and reject missing, inconsistent or index fields',()=>{
+ function tick(id,upper,lower){
+   const f=[]
+   f[0]='v_'+id.slice(-2).toLowerCase()+id.slice(0,6)+'="'
+   f[2]=id.slice(0,6);f[3]=12;f[4]=10;f[30]='20261216153202'
+   f[47]=upper;f[48]=lower
+   return cn.quotes([id],f.join('~'))[0]
+ }
+ assert.equal(tick('300750.SZ',12,8).upper,12)
+ assert.equal(tick('300750.SZ',12,8).lower,8)
+ for(const x of [tick('300750.SZ',11,9),tick('300750.SZ',-1,-1),tick('000001.SH',12,8)])assert.equal(x.upper,undefined)
+})
+test('adjusted and raw histories cache independently and preserve provider OHLC',async t=>{
+ const prev=global.fetch
+ t.after(()=>{global.fetch=prev})
+ let calls=0
+ global.fetch=async url=>{
+   calls++
+   const adj=new URL(url).searchParams.get('fqt')==='1'
+   return Response.json({data:{code:'600519',market:1,name:'贵州茅台',klines:[adj?'2026-05-06,8,9,11,7,20':'2026-05-06,10,11,13,9,20','2026-05-07,9,9,10,8,15']}})
+ }
+ const raw=await cn.api('history','600519.SH')
+ const fwd=await cn.api('adjusted','600519.SH')
+ assert.deepEqual(fwd.data[0],{date:'2026-05-06',o:8,h:11,l:7,c:9,v:2000})
+ assert.equal(raw.data[0].c,11)
+ assert.equal((await cn.api('history','600519.SH')).data[0].o,10)
+ assert.equal(calls,2)
 })

@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.13.4</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.13.5</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -14,7 +14,7 @@
 <button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
 </div>
 </nav>
-<div id="quoteRow"><div id="ticker" hidden><span id="tickPrice"></span><span id="tickMove"></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span><button hidden id="extended">盘前盘后</button></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div></div><div id="readings"><div id="ohlc"></div><div id="legend"></div></div><div id="formulaStatus" role="status"></div><div id="workbar">
+<div id="quoteRow"><div id="ticker" hidden><span id="tickPrice"></span><span id="tickMove"></span><span id="cnLimits" hidden></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span><button hidden id="extended">盘前盘后</button></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div></div><div id="readings"><div id="ohlc"></div><div id="legend"></div></div><div id="formulaStatus" role="status"></div><div id="workbar">
 <select id="layout" aria-label="图表布局"><option value="1">▣　单图</option><option value="2">◫　双图</option><option value="3">◧　三图</option><option value="4">⊞　四图</option></select>
 <button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图</button><button id="replay">▷ K 线回放</button><button id="labOpen">选股与回测</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="objectOpen">画线管理</button><button id="quickCombos">指标组合</button><button id="appearanceBtn">图表外观</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="sideToggle">收起自选</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
 </div>
@@ -264,7 +264,10 @@ if(chinaMarket){
  document.title='观澜 · A 股'
  document.body.classList.add('china')
  const input=document.querySelector('#query')
- input.placeholder='股票名称 / 代码 / 拼音首字母'
+ input.placeholder='股票 / 指数 / 代码 / 拼音首字母'
+ const priceBasis=document.querySelector('#basis')
+ priceBasis.options[0].textContent='不复权'
+ priceBasis.options[1].textContent='前复权'
  input.setAttribute('aria-label','搜索 A 股名称、代码或拼音首字母')
  input.setAttribute('role','combobox')
  input.setAttribute('aria-autocomplete','list')

@@ -23,7 +23,7 @@ function series(item,period,extended,adjust){
    const snap=snapshotFor(item,period)
    return snap?market.intraday(snap,period,extended):[]
  }
- const values=adjust?market.adjust(item.data):item.data
+ const values=!adjust||item.index?item.data:globalThis.chinaMarket?item.forward:market.adjust(item.data)
  return values?market.aggregate(values,period):[]
 }
 function locate(data,date){
@@ -894,6 +894,16 @@ function renderTile(t,W,H){
  t.info.style.color=''
  if(!item){t.info.textContent='搜索添加更多股票';return}
  const period=tilePeriod(t),solo=!!independent[t.i]
+ if(globalThis.chinaMarket&&item.remote&&!item.index&&!tileMinutes(t)&&basis.value==='adj'&&!item.forward){
+   t.visible=[]
+   if(t.failedForward===item.data){t.info.textContent='前复权不可用';return}
+   t.info.textContent='加载前复权…'
+   if(t.loadingForward!==item.data){
+     const raw=t.loadingForward=item.data
+     loadForward(item).catch(()=>{t.failedForward=raw}).finally(()=>{t.loadingForward=null;draw()})
+   }
+   return
+ }
  const id=[period,withExtended,basis.value,item.fetched,snapshotFor(item,period)?.fetched].join('/')
  if(!t.cache||t.cache.id!==id){
    const bars=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))

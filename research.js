@@ -80,6 +80,7 @@ function select(page){
  $('#screenOptions').hidden=!screening
  $('#testOptions').hidden=screening
  $('#labScope').textContent=screening?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date
+ if(globalThis.chinaMarket)$('#labScope').textContent+=screening?' · 不复权日线':(basis.value==='adj'?' · 前复权日线':' · 不复权日线')
  $('#labRun').textContent=screening?'扫描自选':'运行回测'
 }
 function syncEngine(){
@@ -206,12 +207,12 @@ function plot(result,spy){
  else results.append(node('p','区间内无已平仓交易，胜率暂不可用。'))
 }
 async function backtest(id){
- const bars=target.data
+ const bars=globalThis.chinaMarket?displayData(target):target.data
  if(!$('#fee').value)throw Error('请填写单边费用')
  const result=simulate(bars,templates.test==='engine'?signals.snapshot():$('#buyRule').value,$('#sellRule').value,+$('#testPeriod').value,+$('#fee').value)
  plot(result)
  const note=target.name+' · '+result.curve.length+' 个交易日 · '+(target.status||(target.local?'CSV':'模拟'))+' · 实线为策略'
- if(globalThis.chinaMarket){status.textContent=note+' · A 股不加载美股基准';return}
+ if(globalThis.chinaMarket){status.textContent=note+(basis.value==='adj'?' · 前复权日线':' · 不复权日线');return}
  status.textContent=note+' · 正在获取 SPY…'
  if(!online||!target.remote){status.textContent=note+' · 本地数据不加载基准';return}
  try{
