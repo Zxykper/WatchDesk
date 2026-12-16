@@ -45,7 +45,8 @@ function quoteStatus(){
  const stale=tick&&Date.now()-tick.time>90000
  $('#feedState').textContent=state
  $('#feedState').className=state==='推送已连接'?'connected':'waiting'
- $('#tickPrice').textContent=tick?fmt(tick.price):'—'
+ $('#tickPrice').hidden=!tick
+ $('#tickPrice').textContent=tick?fmt(tick.price):''
  const ref=stock.data.at(-1),diff=tick?tick.price-ref.c:null
  const delta=$('#tickMove')
  delta.textContent=tick&&ref.c?(diff>0?'+':'')+fmt(diff)+'  ('+(diff>0?'+':'')+fmt(diff/ref.c*100)+'%) · 较 '+ref.date.slice(5)+' 日收':''
