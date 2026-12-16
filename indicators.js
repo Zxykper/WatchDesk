@@ -172,7 +172,7 @@ function compute(id,p,bars,mode='D',columns={}){
  case 'ATR':return one(atr(n))
  case 'DC':{const a=high(H,n),b=low(L,n);return trio(map(i=>a[i]==null?null:(a[i]+b[i])/2),a,b)}
  case 'HV':{
-   const year=mode==='W'?52:mode==='M'?12:Number.isInteger(mode)?252*Math.ceil(390/mode):252
+   const year=mode==='W'?52:mode==='M'?12:Number.isInteger(mode)?252*Math.ceil((globalThis.chinaMarket?240:390)/mode):252
    return one(roll(map((i,c)=>c>0&&C[i-1]>0?Math.log(c/C[i-1]):null),n,w=>{
      const a=mean(w)
      return 100*Math.sqrt(year*sum(w.map(x=>(x-a)**2))/(n-1))

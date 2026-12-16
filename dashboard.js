@@ -182,7 +182,7 @@ cv.addEventListener('dblclick',e=>{
  if(s)maximize(s.panel)
  else deskTools.zoomBoard($('#plot'))
 })
-const fields={symbol:'品种',live:'推送价',close:'日收',change:'日涨跌',spark:'走势'}
+const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:'日涨跌',spark:'走势'}
 const cols=prefs.cols??={live:true,close:true,change:true,spark:false}
 function score(s,k){
  const close=s.data.at(-1).c,base=s.data.at(-2)?.c
@@ -191,8 +191,8 @@ function score(s,k){
 function paintTick(cell,item,tick){
  if(!item||!tick)return
  const stale=Date.now()-tick.time>90000
- cell.style.color=stale?'#c48c37':contrast(tick.price>=item.data.at(-1).c?up:down)
- cell.title=etStamp(tick.time)+' ET · 较最近日线收盘'
+ cell.style.color=stale?'#c48c37':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
+ cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收':' ET · 较最近日线收盘')
  if(prefs.sort==='live'&&cell.isConnected)resort()
 }
 function resort(){
@@ -240,6 +240,7 @@ function watch(){
    for(const k of columns){
      if(k==='spark'){row.append(spark(s));continue}
      const v=score(s,k),cell=node('span',k==='symbol'?v:v==null?'—':k==='change'?(v>0?'+':'')+fmt(v)+'%':fmt(v))
+     if(globalThis.chinaMarket&&k==='symbol'&&s.remote){cell.textContent=s.title;cell.append(node('small',s.name.slice(0,6)))}
      if(k==='change'&&v!=null)cell.style.color=contrast(v>=0?up:down)
      if(k==='live'&&s.remote){
        tickCells.set(s.name,cell)
@@ -335,7 +336,7 @@ function events(){
    if(!first&&key!==group){
      group=key
      const heading=node('div',null,'eventDay')
-     heading.append(node('span',time?day+'  ET':key+' 年'),node('span','收盘价'))
+     heading.append(node('span',time?day+(globalThis.chinaMarket?' 北京时间':'  ET'):key+' 年'),node('span','收盘价'))
      list.append(heading)
    }
    const b=node('button',null,first?'signalLead':'signalRow')
@@ -346,7 +347,7 @@ function events(){
    const price=node('span',fmt(s.close),'signalClose')
    if(first){
      const meta=node('div',null,'signalMeta')
-     meta.append(node('span','最近'+(selectedFilter?'命中':'信号')),node('time',s.stamp+(time?' ET':'')))
+     meta.append(node('span','最近'+(selectedFilter?'命中':'信号')),node('time',s.stamp+(time?(globalThis.chinaMarket?' 北京时间':' ET'):'')))
      const main=node('div',null,'signalMain')
      main.append(mark,price)
      const detail=node('div',null,'signalMeta')

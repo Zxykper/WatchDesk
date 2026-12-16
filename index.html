@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.12.1</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.13.0</small></b><button id="switchMarket" title="返回市场选择" aria-label="切换市场"></button><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -240,6 +240,24 @@
 <details id="hubFormula"><summary>通达信公式</summary><textarea readonly id="hubCode" aria-label="预设公式"></textarea><button id="hubCopy">复制公式</button></details>
 <div class="hubActions"><div class="hubLinks"><button id="linkSignal">设为信号</button><button id="linkAlarm">创建预警</button></div><button id="hubApply" class="on">添加到图表</button><div id="hubNotice" role="status"></div></div>
 </div></div></dialog>
+<script>
+var chinaMarket=new URLSearchParams(location.search).get('market')==='cn'
+if(location.protocol.startsWith('http'))window.history.replaceState(null,'','/')
+const marketButton=document.querySelector('#switchMarket')
+marketButton.textContent=(chinaMarket?'A 股':'美股')+' ⇄'
+marketButton.onclick=()=>location.assign('/')
+// Existing US keys remain unchanged. Scope all workspace and indicator storage per market.
+const localStorage=Object.fromEntries(['getItem','setItem','removeItem'].map(method=>
+ [method,(key,...args)=>window.localStorage[method]((chinaMarket?'cn:':'')+key,...args)]))
+if(chinaMarket){
+ document.title='观澜 · A 股'
+ document.body.classList.add('china')
+ const input=document.querySelector('#query')
+ input.placeholder='输入六位代码 · 600519'
+ input.setAttribute('aria-label','搜索 A 股')
+ document.querySelector('aside h3').firstChild.textContent='A 股自选 '
+}
+</script>
 <script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script>
 <script>
 if(window.chrome?.webview)window.addEventListener('DOMContentLoaded',()=>{

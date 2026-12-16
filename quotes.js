@@ -1,11 +1,11 @@
 const online=location.protocol==='http:'||location.protocol==='https:'
 const query=$('#query'), hits=$('#hits'), basis=$('#basis')
-const aliases={__proto__:null,苹果:'AAPL',微软:'MSFT',英伟达:'NVDA',特斯拉:'TSLA',亚马逊:'AMZN',谷歌:'GOOGL',台积电:'TSM',阿里巴巴:'BABA',奈飞:'NFLX',博通:'AVGO'}
-const symbol=/^[A-Z][A-Z0-9]{0,8}(?:-[A-Z]{1,2})?$/
+const aliases=chinaMarket?Object.create(null):{__proto__:null,苹果:'AAPL',微软:'MSFT',英伟达:'NVDA',特斯拉:'TSLA',亚马逊:'AMZN',谷歌:'GOOGL',台积电:'TSM',阿里巴巴:'BABA',奈飞:'NFLX',博通:'AVGO'}
+const symbol=chinaMarket?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9]{0,8}(?:-[A-Z]{1,2})?$/
 let generation=0, timer, selection=0
 const notice=text=>$('#message').textContent=text
 async function api(route){
- const res=await fetch('/api/'+route,{signal:AbortSignal.timeout(18000)})
+ const res=await fetch((chinaMarket?'/api/cn/':'/api/')+route,{signal:AbortSignal.timeout(18000)})
  const payload=await res.json()
  if(!res.ok) throw Error(payload.error)
  return payload
@@ -16,14 +16,47 @@ function displayData(item){
 }
 const minuteGroup=$('#minutes'), extended=$('#extended')
 const sessions={pre:'盘前',regular:'常规',post:'盘后'}
-const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
-const etStamp=t=>new Date(t).toLocaleString('sv-SE',{timeZone:'America/New_York'})
+const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const etStamp=t=>new Date(t).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'})
 let feed,subscribed='',state='正在连接',retrying=false,paint,requestId=0,wanted=0
 const ticks=new Map()
 function minuteMode(){return Number.isInteger(mode)}
 function sessionName(ms){
  const period=stock.minutes?.periods.find(p=>p.start<=ms/1000&&ms/1000<p.end)
  return period?sessions[period.session]:'推送价'
+}
+let snapshotTimer,snapshotId=0
+function queueSnapshot(){
+ const id=++snapshotId
+ clearTimeout(snapshotTimer)
+ snapshotTimer=setTimeout(async()=>{
+   const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
+   if(!names.length)return
+   try{
+     const list=await api('snapshot?q='+names.join(','))
+     if(id!==snapshotId)return
+     ticks.clear()
+     for(const tick of list)ticks.set(tick.name,tick)
+     renderList()
+   }catch{
+     if(id!==snapshotId)return
+     ticks.clear()
+     renderList()
+   }
+   quoteStatus()
+ },250)
+}
+function chinaStatus(){
+ const tick=ticks.get(stock.name)
+ $('#feedState').textContent=tick?'腾讯快照':'暂无快照'
+ $('#feedState').className='waiting'
+ $('#tickPrice').hidden=!tick
+ $('#tickPrice').textContent=tick?fmt(tick.price):''
+ const change=tick?tick.price/tick.prev-1:0
+ $('#tickMove').textContent=tick?(change>0?'+':'')+fmt(change*100)+'% · 较昨收':''
+ $('#tickMove').style.color=$('#tickPrice').style.color=!change?'':contrast(change>0?up:down)
+ $('#tickTime').textContent=tick?etStamp(tick.time).slice(5)+' 北京时间 · 非实时推送':''
+ $('#minuteStatus').textContent=minuteMode()?'末根起点 '+rows.at(-1).date.slice(5,16)+(stock.minutes.stale?' · 旧数据':''):''
 }
 function quoteStatus(){
  const selected=stock.remote
@@ -41,6 +74,7 @@ function quoteStatus(){
    b.classList.toggle('loadingPeriod',!!wanted&&!active&&b.dataset.mode===String(wanted))
  }
  if(!selected)return
+ if(chinaMarket)return chinaStatus()
  const tick=ticks.get(stock.name)
  const stale=tick&&Date.now()-tick.time>90000
  $('#feedState').textContent=state
@@ -75,6 +109,7 @@ function queuePaint(){
  },800)
 }
 function subscribe(){
+ if(chinaMarket)return
  if(!online||!window.EventSource)return
  const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30).sort().join(',')
  if(names===subscribed)return
@@ -110,7 +145,7 @@ function updateTickCell(name){
  const cell=tickCells.get(name),tick=ticks.get(name)
  if(!cell||!tick)return
  cell.textContent=fmt(tick.price)
- cell.title=etStamp(tick.time)+' ET'
+ cell.title=etStamp(tick.time)+(chinaMarket?' 北京时间':' ET')
  globalThis.dashboard?.paintTick(cell,stocks.find(s=>s.name===name),tick)
 }
 function setPeriod(period){
@@ -136,7 +171,7 @@ async function requestMinutes(interval,keep=false){
    const snap=await api('minutes?q='+encodeURIComponent(target.name)+(keep?'&refresh=1':''))
    if(id!==requestId||stock!==target)return
    const tick=ticks.get(target.name)
-   if(tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
+   if(!chinaMarket&&tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
    if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
    if(snap.stale&&target.minutes&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
    target.minutes=snap
@@ -175,11 +210,17 @@ function details(){
  basis.disabled=!remote
  $('#reload').disabled=!remote
  $('#remove').disabled=!remote
- $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+'   /   USD':stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
+ $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+(chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
  $('#company').title=$('#name').title=$('#company').textContent
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
  basis.hidden=minuteMode()
- const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:'America/New_York'}).slice(0,16)
+ const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'}).slice(0,16)
+ if(chinaMarket){
+   $('#source').textContent=minuteMode()?'新浪 · 分钟线':'东方财富 · 日线'
+   $('#note').textContent=(minuteMode()?'新浪分钟线按交易时段合并，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · 不复权 · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
+   $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
+   return
+ }
  $('#source').textContent='Yahoo Finance   ·   可能延迟'
  $('#note').textContent='日线截至 '+stock.data.at(-1).date+'（纽约）\n'+stock.status+' · 获取于 '+time+' ET\n'+(stock.skipped?'跳过 '+stock.skipped+' 条异常记录。\n':'')+'盘中当日数据可能不完整。列表使用原始收盘字段，图表按所选口径计算。'
  if(minuteMode())$('#note').textContent='近 5 个交易日 · 纽约时间 · 未额外复权\n'+(withExtended?'蓝底为盘前，紫底为盘后。\n':'仅显示常规交易时段。\n')+'分钟同步于 '+nyClock.format(stock.minutes.fetched)+' ET。成交量按分钟源更新，缺失或零值显示为 —。'
@@ -198,6 +239,7 @@ function choose(item){
  if(desired)mode='D'
  selection++
  stock=item
+ if(chinaMarket&&item.remote&&!ticks.has(item.name))queueSnapshot()
  notice('')
  if(item.remote&&basis.value==='adj'&&!market.adjust(item.data)){
    basis.value='close';notice('复权数据不完整，已切回收盘价')
@@ -222,6 +264,7 @@ async function load(name,force=false,background=false){
    if(!savedNames.includes(name))savedNames.push(name)
    globalThis.deskTools?.checkAlerts(existing||item)
    remember()
+   if(chinaMarket)queueSnapshot()
  }catch(e){
    if(ticket===selection&&!background)notice(name+' · '+e.message)
  }
@@ -239,15 +282,15 @@ function results(items){
    b.onclick=()=>openName(item.name)
    hits.append(b)
  }
- if(!items.length)hits.textContent='未找到匹配的美国上市股票或 ETF'
+ if(!items.length)hits.textContent=chinaMarket?'请输入沪深北六位股票代码':'未找到匹配的美国上市股票或 ETF'
 }
-const codeFor=q=>aliases[q]||q.toUpperCase().replace('.','-')
+const codeFor=q=>chinaMarket?q.toUpperCase():aliases[q]||q.toUpperCase().replace('.','-')
 query.oninput=()=>{
  hide()
  const q=query.value.trim()
  if(!q)return
  const id=generation,name=codeFor(q)
- const direct=symbol.test(name)?[{name,title:'按代码打开'}]:[]
+ const direct=!chinaMarket&&symbol.test(name)?[{name,title:'按代码打开'}]:[]
  if(direct.length)results(direct)
  const suggest=async()=>{
    try{
@@ -264,7 +307,7 @@ query.onkeydown=async e=>{
  if(e.key==='Enter'){
    const q=query.value.trim(),name=codeFor(q)
    if(!q)return
-   if((q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
+   if((!chinaMarket&&q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
    const first=hits.querySelector('button')
    if(first&&!first.textContent.includes('按代码打开'))return first.click()
    hide()
@@ -274,7 +317,7 @@ query.onkeydown=async e=>{
    try{list=await api('search?q='+encodeURIComponent(q))}catch{}
    if(id!==generation)return
    if(list.length)return openName(list.find(s=>s.name===name)?.name||list[0].name)
-   if(symbol.test(name))return openName(name)
+   if(!chinaMarket&&symbol.test(name))return openName(name)
    results([])
  }
 }
@@ -291,7 +334,7 @@ $('#remove').onclick=()=>{
 if(online){
  let saved
  try{saved=JSON.parse(localStorage.getItem('watchdesk.v2'))}catch{}
- const initial=Array.isArray(saved)?saved.filter(s=>symbol.test(s)):['AAPL','MSFT','SPY']
+ const initial=Array.isArray(saved)?saved.filter(s=>symbol.test(s)):chinaMarket?['600519.SH','000001.SZ','920001.BJ']:['AAPL','MSFT','SPY']
  savedNames=[...initial]
  const queue=[...initial]
  async function start(){
@@ -301,6 +344,10 @@ if(online){
    await load(queue.shift())
    for(const s of queue)await load(s,false,true)
  }
+ if(chinaMarket)setInterval(()=>{
+   const now=etStamp(Date.now()),time=now.slice(11,16)
+   if(!document.hidden&&!replay&&stock.remote&&new Date(now.slice(0,10)).getUTCDay()%6&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01')))queueSnapshot()
+ },30000)
  window.addEventListener("DOMContentLoaded",()=>start().finally(()=>globalThis.deskTools?.restore()))
 }else{
  query.disabled=true

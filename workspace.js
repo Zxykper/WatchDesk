@@ -164,7 +164,7 @@ function saveLayout(){
 let lastPrimary
 let lastLayout=''
 function key(){
- return (replay?'replay/':'')+[stock.remote?'us':stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
+ return (replay?'replay/':'')+[stock.remote?(globalThis.chinaMarket?'cn':'us'):stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
 }
 let chosen=null,moving=null
 let second=null,magnetic=read('magnet',false),pendingText=null
@@ -538,7 +538,7 @@ async function fetchBars(item,force=false){
    if(!item.minutes||snapshot.fetched>=item.minutes.fetched){
      item.minutes=snapshot
      const last=ticks.get(item.name)
-     if(last&&last.time>=snapshot.fetched-1000)market.addTick(snapshot,last)
+     if(!globalThis.chinaMarket&&last&&last.time>=snapshot.fetched-1000)market.addTick(snapshot,last)
    }
    item.issue=''
  }catch{item.issue='分钟数据不可用'}
@@ -1028,6 +1028,7 @@ function renderAlarms(){
  if(!historyLog.length)$('#historyList').textContent='暂无记录'
 }
 $('#alarmBtn').onclick=()=>{
+ if(globalThis.chinaMarket)return
  $('#alarmContext').textContent=stock.name+' · '+tag(mode)+(withExtended&&minuteMode()?' · 含盘前盘后':'')
  $('#level').value=fmt(ticks.get(stock.name)?.price??rows.at(-1).c)
  $('#alarmError').textContent=stock.remote?'':'请先选择联网美股或 ETF'

@@ -19,7 +19,7 @@ async function run(){
    const d=catalog.find(d=>d.id===id)
    return {id,p:d.params.map(x=>x[1]),panel:d.main?'main':['sub','sub2','sub3'][i%3],color:'#ffbf62',style:0,width:1.5}
  }))
- await page.goto('http://127.0.0.1:'+server.address().port)
+ await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
  const result=await page.evaluate(async()=>{
    const data=Array.from({length:50000},(_,i)=>{
      const c=100+Math.sin(i*.01)*10+Math.sin(i)
