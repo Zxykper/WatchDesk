@@ -94,3 +94,26 @@ test('live study passes match full history after edits, append, replay and perio
  bars[2].c+=1
  check('W')
 })
+
+test('rolling channel handles equal highs, missing prices and long windows',()=>{
+ const bars=data.map((r,i)=>({...r,h:i===20?null:i%5+5,l:i%2}))
+ for(const n of [2,12,90,250]){
+   const [,high,low]=compute('DC',[n],bars)
+   bars.forEach((_,i)=>{
+     const w=bars.slice(Math.max(0,i+1-n),i+1)
+     assert.equal(high.values[i],w.length<n||w.some(r=>r.h===null)?null:Math.max(...w.map(r=>r.h)))
+     assert.equal(low.values[i],w.length<n?null:Math.min(...w.map(r=>r.l)))
+   })
+ }
+})
+test('unchanged pass reuses studies but never caches a changed last candle',()=>{
+ const {createStudyCache,calculated}=require('./indicators')
+ const bars=data.map(r=>({...r})),begin=createStudyCache()
+ const next=()=>calculated('KDJ',[9,3,3],bars,'D',begin(bars,'D'))
+ const first=next()
+ assert.equal(first,next())
+ bars.at(-1).c+=0.25
+ const updated=next()
+ assert.notEqual(updated,first)
+ assert.deepEqual(updated,compute('KDJ',[9,3,3],bars))
+})

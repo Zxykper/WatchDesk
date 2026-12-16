@@ -53,6 +53,24 @@ async function run(){
      output['burst'+size]={paints,ms:+(performance.now()-start).toFixed(2)}
      deskTools.overlay=original
    }
+   // Read the backing layer separately so the moving cursor cannot affect it.
+   const pixels=()=>chartLayer.canvas.getContext('2d').getImageData(0,0,cv.width,cv.height).data
+   for(const zoom of [140,250]){
+     const prior=chartLayer
+     count=zoom
+     hover={x:60,y:155};draw()
+     if(!chartLayer||chartLayer===prior)throw Error('Zoom failed to invalidate the layer')
+     const layer=chartLayer
+     hover={x:202,y:110};draw()
+     if(layer!==chartLayer)throw Error('Cursor movement invalidated a static chart')
+     const cached=pixels()
+     chartLayer=null;draw()
+     const fresh=pixels()
+     // Allow small GPU rasterization differences, but no displaced candles.
+     let changed=0
+     for(let i=0;i<cached.length;i++)if(Math.abs(cached[i]-fresh[i])>4)changed++
+     if(changed>cached.length*0.001)throw Error('Stale chart layer at zoom '+zoom)
+   }
    return output
  })
  if(errors.length)throw Error(errors.join(', '))

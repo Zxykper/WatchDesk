@@ -18,12 +18,16 @@ function matchTime(data,period,date){
  if(!date)return -1
  const day=date.slice(0,10)
  const bucket=d=>period==='M'?d.slice(0,7):period==='W'?Math.floor((Date.parse(d.slice(0,10))/86400000+3)/7):d.slice(0,10)
- if(typeof period!=='number')return data.findIndex(r=>r&&bucket(r.date)===bucket(day))
+ if(typeof period!=='number'){
+   const target=bucket(day)
+   return data.findIndex(r=>r&&bucket(r.date)===target)
+ }
+ const stamp=date.length===10?null:Date.parse(date.replace(' ','T')+'Z')
  for(let i=data.length-1;i>=0;i--){
    const d=data[i]?.date
    if(!d||!d.startsWith(day))continue
    if(date.length===10)return i
-   const diff=Date.parse(date.replace(' ','T')+'Z')-Date.parse(d.replace(' ','T')+'Z')
+   const diff=stamp-Date.parse(d.replace(' ','T')+'Z')
    if(diff>=0&&diff<period*60000)return i
  }
  return -1

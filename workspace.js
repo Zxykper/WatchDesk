@@ -772,7 +772,12 @@ function zoomBoard(el){
  requestAnimationFrame(()=>{resizeBoards();draw()})
 }
 $('#restoreGrid').onclick=()=>zoomBoard(null)
-function redrawTiles(){if(frame&&!replay)for(const t of tiles)renderTile(t)}
+function redrawTiles(){
+ if(!frame||replay||!tiles.length)return
+ // Read layout once before changing any canvas or quote labels.
+ const sizes=tiles.map(t=>[t.canvas.clientWidth,t.canvas.clientHeight])
+ tiles.forEach((t,i)=>renderTile(t,...sizes[i]))
+}
 boards.addEventListener('pointerdown',e=>{
  const active=e.target.closest('.tile,#plot')
  if(active)for(const el of [$('#plot'),...tiles.map(t=>t.el)])el.classList.toggle('isActive',el===active)
@@ -881,8 +886,8 @@ function syncTiles(){
    if(tileMinutes(t)&&!(item===stock&&minuteMode()&&(!globalThis.chinaMarket||period===mode))&&(!snap||Date.now()-snap.fetched>60000)&&!item.issue&&Date.now()-(item.cnFailure?.[period]||0)>30000)fetchBars(item,false,period)
  }
 }
-function renderTile(t){
- const c=t.canvas,g=c.getContext('2d'),W=c.clientWidth,H=c.clientHeight,d=devicePixelRatio
+function renderTile(t,W,H){
+ const c=t.canvas,g=c.getContext('2d'),d=devicePixelRatio
  if(!W||!H)return
  c.width=W*d;c.height=H*d;g.scale(d,d)
  const item=t.item
@@ -900,7 +905,8 @@ function renderTile(t){
  t.visible=data
  const valid=data.filter(Boolean)
  if(!valid.length){t.info.textContent=item.issue||(inFlight.has(flightKey(item,period))?'加载中…':item.cnFailure?.[period]?'分钟数据不可用':'此区间暂无数据');return}
- const hi=Math.max(...valid.map(r=>r.h)),lo=Math.min(...valid.map(r=>r.l))
+ let hi=-Infinity,lo=Infinity
+ for(const r of valid){hi=Math.max(hi,r.h);lo=Math.min(lo,r.l)}
  const w=W-56,step=w/data.length,x=i=>(i+.5)*step,y=v=>14+(hi-v)/(hi-lo||1)*(H-54)
  t.total=t.cache.bars.length;t.length=data.length;t.step=step
  const stamp=sourceTile?sourceTile.visible?.[Math.floor(sourceTile.cursor*sourceTile.visible.length)]?.date:hover?rows[frame.start+frame.idx]?.date:null
@@ -912,19 +918,42 @@ function renderTile(t){
  t.info.title=item.name+' · '+tag(period)+' · 相对前一根收盘价 · '+t.info.textContent
  t.info.style.color=delta==null?'':contrast(delta>=0?up:down)
  g.font='11px Consolas, monospace'
- function line(a,b,u,v,color){g.strokeStyle=themeColor(color);g.beginPath();g.moveTo(a,b);g.lineTo(u,v);g.stroke()}
- for(let i=0;i<5;i++){
-   const v=lo+(hi-lo)*i/4
-   line(0,y(v),w,y(v),'#202c3e');g.fillStyle=themeColor('#91a1b7');g.fillText(fmt(v),w+4,y(v)+4)
+ let surface=g
+ function line(a,b,u,v,color){
+   surface.strokeStyle=themeColor(color);surface.beginPath()
+   surface.moveTo(a,b);surface.lineTo(u,v);surface.stroke()
  }
- if(globalThis.chinaMarket&&tileMinutes(t))drawSessionAxis(g,data,step,w,H-24)
- data.forEach((r,i)=>{
-   if(!r)return
-   const col=r.c>=r.o?up:down,b=Math.max(1,step*.65)
-   if(r.session&&r.session!=='regular'){g.fillStyle=r.session==='pre'?'#617de61c':'#ac77ee20';g.fillRect(i*step,0,step+.2,H-28)}
-   line(x(i),y(r.h),x(i),y(r.l),col)
-   g.fillStyle=col;g.fillRect(x(i)-b/2,Math.min(y(r.o),y(r.c)),b,Math.max(1,Math.abs(y(r.o)-y(r.c))))
- })
+ const cacheable=(hover||sourceTile)&&!drag&&!t.drag&&typeof OffscreenCanvas==='function'&&c.width*c.height<=2000000
+ const key=cacheable&&[W,H,d,themeName,up,down,frame.start,end,solo,t.offset,data.length].join('/')
+ const layer=t.cache.layer
+ if(!cacheable||layer?.key!==key||layer.rows!==rows){
+   t.cache.layer=null
+   if(cacheable){
+     const canvas=layer?.canvas.width===c.width&&layer.canvas.height===c.height?layer.canvas:new OffscreenCanvas(c.width,c.height)
+     surface=canvas.getContext('2d')||g
+     if(surface!==g){
+       surface.setTransform(d,0,0,d,0,0);surface.clearRect(0,0,W,H)
+       surface.font=g.font
+       t.cache.layer={key,rows,canvas}
+     }
+   }
+   for(let i=0;i<5;i++){
+     const v=lo+(hi-lo)*i/4
+     line(0,y(v),w,y(v),'#202c3e');surface.fillStyle=themeColor('#91a1b7');surface.fillText(fmt(v),w+4,y(v)+4)
+   }
+   if(globalThis.chinaMarket&&tileMinutes(t))drawSessionAxis(surface,data,step,w,H-24)
+   data.forEach((r,i)=>{
+     if(!r)return
+     const col=r.c>=r.o?up:down,b=Math.max(1,step*.65)
+     if(r.session&&r.session!=='regular'){surface.fillStyle=r.session==='pre'?'#617de61c':'#ac77ee20';surface.fillRect(i*step,0,step+.2,H-28)}
+     line(x(i),y(r.h),x(i),y(r.l),col)
+     surface.fillStyle=col;surface.fillRect(x(i)-b/2,Math.min(y(r.o),y(r.c)),b,Math.max(1,Math.abs(y(r.o)-y(r.c))))
+   })
+ }
+ surface=g
+ if(t.cache.layer){
+   g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(t.cache.layer.canvas,0,0);g.restore()
+ }
  if(cursor>=0){g.setLineDash([3,3]);line(x(cursor),0,x(cursor),H-24,'#9cb4d0');if(point){const py=sourceTile===t?t.cursorY:y(point.c);line(0,py,w,py,'#9cb4d0')}}
  g.fillStyle=themeColor('#91a1b7');g.fillText(cursor>=0?(point?.date||'—'):valid[0].date+'  —  '+valid.at(-1).date,8,H-9)
 }
