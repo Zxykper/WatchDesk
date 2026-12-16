@@ -1,8 +1,18 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.4.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.5.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav><strong id="name"></strong><button data-mode="D" class="on">日线</button><button data-mode="W">周线</button><button data-mode="M">月线</button><select id="minutes" aria-label="分钟周期"><option value="" disabled selected>分钟线</option><option value="1">1 分钟</option><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select><button hidden id="extended">盘前盘后</button><button id="settings">ƒx　指标</button><button id="formula">通达信公式</button><button id="markButton">信号样式</button><button id="reset">最新</button></nav>
-<div id="ticker" hidden><span id="feedState"></span><span id="tickPrice"></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div><div id="ohlc"></div><div id="legend"></div><div id="formulaStatus" role="status"></div><div id="plot"><canvas></canvas></div>
+<div id="ticker" hidden><span id="feedState"></span><span id="tickPrice"></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div><div id="ohlc"></div><div id="legend"></div><div id="formulaStatus" role="status"></div><div id="workbar">
+<select id="layout" aria-label="图表布局"><option value="1">▣　单图</option><option value="2">◫　双图</option><option value="4">⊞　四图</option></select>
+<div id="pens" role="group" aria-label="画线工具">
+<button data-tool="trend">╱ 趋势线</button><button data-tool="flat">─ 水平线</button><button data-tool="box">▭ 矩形</button><button data-tool="fib">≡ 斐波那契</button>
+</div>
+<input id="ink" type="color" value="#f8c75b" aria-label="画线颜色" title="画线颜色">
+<button id="undoLine" title="撤销上次画线">↶ 撤销</button>
+<button id="alarmBtn">＋ 预警</button>
+</div><div id="drawHelp" role="status"></div>
+<div id="boards">
+<div id="plot"><canvas></canvas></div></div>
 <footer>滚轮缩放　·　拖动平移　·　悬停查看数据 <span id="range"></span></footer></section>
 <aside><h3>美股自选 <button id="reload">刷新</button><button id="remove">移除</button></h3><div class="row muted"><span>品种</span><span>推送价</span><span>日线收盘</span><span>日涨跌</span></div><div id="list"></div><div class="note" id="note"></div><div id="eventBox" hidden><h3>近期信号</h3><div id="events"></div><p id="emptyEvents">当前数据未触发条件</p><p>点击信号定位到对应 K 线。信号由公式计算。</p></div></aside></main>
 <dialog><form><h3>指标设置</h3><p>选择指标并设置周期（2–250 根 K 线）</p><div id="options"></div><p>布林带使用 2 倍标准差。成交量默认显示。</p><button type="button" id="cancel">取消</button> <button class="on">应用设置</button></form></dialog>
@@ -29,4 +39,24 @@
 <p>适用于公式中标为“金叉”和“死叉”的文字信号。隐藏图上标记后，仍可在近期信号中查看。</p>
 <div class="markActions"><button id="defaultMarks">恢复默认</button><button id="cancelMarks">取消</button><button class="on" id="applyMarks">应用样式</button></div>
 </dialog>
-<script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script><script src="quotes.js"></script></html>
+<div id="alertPopup" hidden role="alert"><span></span><button aria-label="关闭提醒">×</button></div>
+<dialog id="alarmDialog" aria-labelledby="alarmTitle">
+<h3 id="alarmTitle">行情预警</h3>
+<div id="alarmContext"></div>
+<div class="alarmInputs">
+<select id="kind" aria-label="预警条件">
+<option value="above">价格上穿</option><option value="below">价格下穿</option>
+<option value="gold">均线金叉</option><option value="death">均线死叉</option>
+<option value="formula">通达信条件</option>
+</select>
+<input id="level" type="number" aria-label="目标价格" min="0" step="any" placeholder="目标价 USD">
+<div id="periods" hidden><input id="fastN" aria-label="快线周期" type="number" min="1" max="999" value="5"> / <input id="slowN" aria-label="慢线周期" type="number" min="2" max="1000" value="20"></div>
+</div>
+<textarea hidden id="condition" aria-label="预警公式" spellcheck="false">信号:CROSS(MA(C,5),MA(C,20));</textarea>
+<p id="ruleHint"></p><p id="alarmError" role="alert"></p>
+<div class="alarmActions"><button id="tryAlarm">测试提醒</button><button id="addAlarm" class="on">添加预警</button></div>
+<h4>我的预警</h4><div id="ruleList"></div>
+<h4>最近触发</h4><div id="historyList"></div>
+<p>仅在本页打开并收到数据时监测，行情可能延迟。后台标签页可能暂停执行。每条预警触发一次后暂停。</p>
+<button id="closeAlarm">完成</button></dialog>
+<script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script></html>
