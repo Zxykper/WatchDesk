@@ -870,7 +870,7 @@ body[data-theme=light] #signalConfig #signalForm .ruleActions button[type=submit
 #switchMarket button:hover{background:var(--hover-ui)}
 #switchMarket button[aria-pressed=true]{color:var(--accent-ui);background:var(--wash-ui);font-weight:600;cursor:default;box-shadow:inset 0 0 0 1px #4bdac633}
 #switchMarket button:focus-visible{outline:2px solid var(--accent-ui)}
-.china :is(#alarmBtn,#linkAlarm,#quickAlert,#basis,#extended){display:none!important}
+.china :is(#alarmBtn,#linkAlarm,#quickAlert,#extended){display:none!important}
 .china #name{font-size:15px;white-space:nowrap}
 .china #watchGrid .row span:first-child{font-size:12px}
 @media(max-width:700px){body header b small{display:none}#switchMarket button{padding:4px 6px}}
@@ -886,3 +886,10 @@ body[data-theme=light] #signalConfig #signalForm .ruleActions button[type=submit
 
 .china #chartNav #name{max-width:10em}
 .china #chartNav #name small{display:block;font:11px Consolas,monospace;color:var(--muted)}
+
+#cnLimits:not([hidden]){display:inline-flex;gap:8px;padding:2px 7px;border:1px solid var(--edge-ui);border-radius:5px;white-space:nowrap;font-size:12px}
+#cnLimits .hit{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.china #quoteRow #ticker:not([hidden]){display:flex;flex-wrap:wrap}
+.china #quoteRow #basis{min-width:70px}
+.china #hits button small{white-space:nowrap}
+@media(max-width:1050px){.china #quoteRow #company{display:none}}

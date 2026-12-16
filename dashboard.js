@@ -244,7 +244,7 @@ function watch(){
    for(const k of columns){
      if(k==='spark'){row.append(spark(s));continue}
      const v=score(s,k),cell=node('span',k==='symbol'?v:v==null?'—':k==='change'?(v>0?'+':'')+fmt(v)+'%':fmt(v))
-     if(globalThis.chinaMarket&&k==='symbol'&&s.remote){cell.textContent=s.title;cell.append(node('small',s.name.slice(0,6)))}
+     if(globalThis.chinaMarket&&k==='symbol'&&s.remote){cell.textContent=s.title;cell.append(node('small',s.index?s.name:s.name.slice(0,6)))}
      if(k==='change'&&v!=null)cell.style.color=contrast(v>=0?up:down)
      if(k==='live'&&s.remote){
        tickCells.set(s.name,cell)

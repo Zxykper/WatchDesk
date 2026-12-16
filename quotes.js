@@ -12,6 +12,7 @@ async function api(route){
 }
 function displayData(item){
  if(!item.remote||basis.value==='close')return item.data
+ if(chinaMarket)return item.index?item.data:item.forward||item.data
  return market.adjust(item.data)
 }
 const minuteGroup=$('#minutes'), extended=$('#extended')
@@ -46,8 +47,56 @@ function queueSnapshot(){
    quoteStatus()
  },250)
 }
+// Keep the provider's complete adjusted OHLC series separate from raw quotes.
+let preferForward=false
+if(chinaMarket)try{preferForward=localStorage.getItem('wd.forward')==='yes'}catch{}
+const forwardRequests=new WeakMap()
+function loadForward(item){
+ if(item.forward)return Promise.resolve(item.forward)
+ const raw=item.data
+ if(forwardRequests.has(raw))return forwardRequests.get(raw)
+ const task=api('adjusted?q='+encodeURIComponent(item.name)+(item.forceForward?'&refresh=1':'')).then(result=>{
+   if(raw!==item.data||result.name!==item.name||result.stale||result.data.length!==raw.length||result.data.some((r,i)=>r.date!==raw[i].date))
+     throw Error('前复权与原始日线日期不一致')
+   item.forward=result.data
+   return result.data
+ }).finally(()=>forwardRequests.delete(raw))
+ forwardRequests.set(raw,task)
+ return task
+}
+async function applyForward(item){
+ if(!item.remote||item.index||!preferForward||replay)return
+ const raw=item.data
+ basis.disabled=true
+ notice('加载前复权行情…')
+ try{
+   await loadForward(item)
+   if(stock!==item||raw!==item.data||!preferForward||replay)return
+   basis.value='adj'
+   notice('')
+   chartSync(true)
+ }catch{
+   if(stock===item&&raw===item.data&&preferForward){
+     basis.value='close'
+     notice('前复权暂不可用，保留不复权行情')
+   }
+ }finally{if(stock===item&&raw===item.data)basis.disabled=false}
+}
 function chinaStatus(){
  const tick=ticks.get(stock.name)
+ const limits=$('#cnLimits')
+ limits.hidden=!tick?.upper||stock.index||!!replay
+ if(!limits.hidden){
+   const tags=[[tick.upper,'涨停',up],[tick.lower,'跌停',down]].map(([price,label,color])=>{
+     const tag=document.createElement('span')
+     tag.textContent=label+' '+fmt(price)
+     if(tick.price===price){tag.className='hit';tag.textContent+=' · 已达'}
+     tag.style.color=contrast(color)
+     return tag
+   })
+   limits.replaceChildren(...tags)
+   limits.title=etStamp(tick.time).slice(0,10)+' 腾讯快照 · 当日限价，未复权'
+ }
  $('#feedState').textContent=tick?'腾讯快照':'暂无快照'
  $('#feedState').className='waiting'
  $('#tickPrice').hidden=!tick
@@ -66,7 +115,7 @@ function quoteStatus(){
  extended.hidden=!selected||!minuteMode()
  extended.classList.toggle('on',withExtended)
  extended.setAttribute('aria-pressed',String(withExtended))
- basis.hidden=!selected||minuteMode()
+ basis.hidden=!selected||minuteMode()||!!stock.index
  for(const b of document.querySelectorAll('[data-mode]')){
    const active=b.dataset.mode===String(mode)
    b.classList.toggle('on',active)
@@ -229,10 +278,10 @@ function getTick(name){return ticks.get(name)}
 function details(){
  subscribe();quoteStatus()
  const remote=stock.remote
- basis.disabled=!remote
+ basis.disabled=!remote||forwardRequests.has(stock.data)
  $('#reload').disabled=!remote
  $('#remove').disabled=!remote
- $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+(chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
+ $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+(stock.index?'   /   指数':chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
  $('#company').title=$('#name').title=$('#company').textContent
  if(chinaMarket&&remote){
    const id=document.createElement('small')
@@ -242,11 +291,11 @@ function details(){
    $('#name').title=stock.title+' · '+stock.name+' · '+stock.venue
  }
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
- basis.hidden=minuteMode()
+ basis.hidden=minuteMode()||!!stock.index
  const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'}).slice(0,16)
  if(chinaMarket){
    $('#source').textContent=minuteMode()?'新浪 · 分钟线':'东方财富 · 日线'
-   $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · 不复权 · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
+   $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · '+(!minuteMode()&&basis.value==='adj'?'前复权':'不复权')+' · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
    return
  }
@@ -270,10 +319,12 @@ function choose(item){
  stock=item
  if(chinaMarket&&item.remote&&!ticks.has(item.name))queueSnapshot()
  notice('')
- if(item.remote&&basis.value==='adj'&&!market.adjust(item.data)){
+ if(chinaMarket)basis.value=preferForward&&item.forward&&!item.index?'adj':'close'
+ if(!chinaMarket&&item.remote&&basis.value==='adj'&&!market.adjust(item.data)){
    basis.value='close';notice('复权数据不完整，已切回收盘价')
  }
  refresh()
+ if(chinaMarket&&preferForward&&!item.forward)applyForward(item)
  if(desired&&item.remote)requestMinutes(desired)
 }
 async function load(name,force=false,background=false){
@@ -282,6 +333,7 @@ async function load(name,force=false,background=false){
  try{
    const item=await api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':''))
    item.remote=true
+   if(chinaMarket){item.forward=null;item.forceForward=force}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background)return
    if(existing)Object.assign(existing,item)
@@ -318,9 +370,16 @@ if(chinaMarket){
  query.onblur=e=>{if(!hits.contains(e.relatedTarget))hide()}
  query.addEventListener('compositionstart',()=>{composing=true;hide()})
  query.addEventListener('compositionend',()=>{composing=false;query.oninput()})
- query.onfocus=()=>{if(query.value.trim()&&hits.hidden)query.oninput()}
+ query.onfocus=async()=>{
+   if(query.value.trim()){if(hits.hidden)query.oninput();return}
+   const id=++generation
+   try{
+     const list=await api('search?q='+encodeURIComponent('指数'))
+     if(id===generation&&document.activeElement===query&&!query.value)results(list)
+   }catch{}
+ }
 }
-function openName(name){hide();query.value='';load(name)}
+function openName(name){hide();query.value='';if(chinaMarket)query.blur();load(name)}
 function results(items){
  hits.replaceChildren()
  hits.hidden=false
@@ -333,8 +392,8 @@ function results(items){
      const label=document.createElement('span'),tag=document.createElement('small')
      code.textContent=number
      label.textContent=item.title
-     tag.textContent={SH:'沪市',SZ:'深市',BJ:'北交所'}[venue]
-     b.id='cn-hit-'+number;b.setAttribute('role','option');b.tabIndex=-1
+     tag.textContent=item.index?'指数':{SH:'沪市',SZ:'深市',BJ:'北交所'}[venue]
+     b.id='cn-hit-'+number+(item.index?'-index':'');b.setAttribute('role','option');b.tabIndex=-1
      b.onmousedown=e=>e.preventDefault()
      b.append(label,code,tag)
    }else b.append(code,document.createTextNode(item.title||item.venue||''))
@@ -377,7 +436,7 @@ query.onkeydown=async e=>{
  if(e.key==='ArrowDown'){e.preventDefault();hits.querySelector('button')?.focus()}
  if(e.key==='Enter'){
    const q=query.value.trim(),name=codeFor(q)
-   if(!q)return
+   if(!q){if(chinaMarket)hits.querySelector('[aria-selected=true]')?.click();return}
    if((!chinaMarket&&q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
    const first=hits.querySelector('[aria-selected=true]')||hits.querySelector('button')
    if(first&&(chinaMarket||!first.textContent.includes('按代码打开')))return first.click()
@@ -399,7 +458,15 @@ query.onkeydown=async e=>{
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#finder'))hide()})
 $('#reload').onclick=()=>minuteMode()?requestMinutes(mode,true):load(stock.name,true)
-basis.onchange=()=>choose(stock)
+basis.onchange=()=>{
+ if(!chinaMarket)return choose(stock)
+ preferForward=basis.value==='adj'
+ try{localStorage.setItem('wd.forward',preferForward?'yes':'no')}catch{}
+ basis.value='close'
+ if(preferForward)return applyForward(stock)
+ notice('')
+ chartSync(true)
+}
 $('#remove').onclick=()=>{
  const i=stocks.indexOf(stock)
  savedNames=savedNames.filter(n=>n!==stock.name)

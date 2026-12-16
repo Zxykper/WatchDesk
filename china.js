@@ -1,5 +1,10 @@
 // Mainland equities only. Keep exchange as part of the cache and watchlist identity.
 const venues={SH:'上交所',SZ:'深交所',BJ:'北交所'}
+const indices=[
+ ['000001.SH','上证指数','SZZS'],['399001.SZ','深证成指','SZCZ'],['399006.SZ','创业板指','CYBZ'],
+ ['000300.SH','沪深300','HS300'],['000688.SH','科创50','KC50'],['899050.BJ','北证50','BZ50']
+]
+const indexNames=new Map(indices.map(([id,title])=>[id,title]))
 const directory=[
  ['600519.SH','贵州茅台','GZMT'],['000001.SZ','平安银行','PAYH'],['920001.BJ','纬达光电','WDGD'],
  ['600036.SH','招商银行','ZSYH'],['601318.SH','中国平安','ZGPA'],['688981.SH','中芯国际','ZXGJ'],
@@ -9,6 +14,8 @@ function code(input){
  const s=input.trim().toUpperCase().replace(/^(SH|SZ|BJ)\.?(\d{6})$/,'$2.$1')
  const m=/^(\d{6})(?:\.(SH|SZ|BJ))?$/.exec(s)
  if(!m)return ''
+ if(indexNames.has(s))return s
+ if(!m[2]&&/^(399|899)/.test(s))return indices.find(([id])=>id.startsWith(s))?.[0]||''
  const venue=/^(60|68)/.test(s)?'SH':/^(00|30)/.test(s)?'SZ':/^92/.test(s)?'BJ':''
  return venue&&(!m[2]||m[2]===venue)?m[1]+'.'+venue:''
 }
@@ -78,9 +85,16 @@ const searchIndexes=new WeakMap()
 function search(input,entries=directory){
  const key=normalize(input),name=code(key)
  if(!key)return []
+ const indexHits=indices.filter(([id,title,abbr])=>{
+   if(key==='指数'||key==='大盘')return true
+   if(name)return id===name||id.startsWith(key+'.')
+   return title.includes(key)||abbr.startsWith(key)||id.startsWith(key)
+ }).map(([name,title])=>({name,title,index:true}))
+ if(indexNames.has(name)||key==='指数'||key==='大盘')return indexHits
  if(name){
    const row=entries.find(([id])=>id===name)
-   return [{name,title:row?.[1]||'按代码打开'}]
+   if(!row&&indexHits.length)return indexHits
+   return [{name,title:row?.[1]||'按代码打开'},...indexHits]
  }
  let index=searchIndexes.get(entries)
  if(!index){
@@ -94,7 +108,7 @@ function search(input,entries=directory){
      id.startsWith(key)||abbr.startsWith(key)?3:text.includes(key)?4:-1
    if(rank>=0&&groups[rank].length<50)groups[rank].push({name:id,title})
  }
- return groups.flat().slice(0,50)
+ return [...groups[0],...indexHits,...groups.slice(1).flat()].slice(0,50)
 }
 const ticker=name=>name.slice(-2).toLowerCase()+name.slice(0,6)
 async function request(url,encoding='utf8'){
@@ -109,7 +123,7 @@ function bar(o,h,l,c,v){
 }
 function daily(name,raw){
  const item=raw.data
- if(item?.code!==name.slice(0,6)||!item.name||!Array.isArray(item.klines))throw Error('未查到该 A 股，请检查代码')
+ if(item?.code!==name.slice(0,6)||(item.market!=null&&item.market!==(name.endsWith('SH')?1:0))||!item.name||!Array.isArray(item.klines))throw Error('未查到该 A 股，请检查代码')
  let last=''
  const data=item.klines.map(line=>{
    const [date,o,c,h,l,v]=line.split(',')
@@ -119,7 +133,7 @@ function daily(name,raw){
    return {date,...bar(o,h,l,c,Number(v)*100)}
  })
  if(data.length<2)throw Error('可用日线不足两根')
- return {name,title:item.name,venue:venues[name.slice(-2)],data,fetched:Date.now(),status:'已更新'}
+ return {name,index:indexNames.has(name),title:item.name,venue:venues[name.slice(-2)],data,fetched:Date.now(),status:'已更新'}
 }
 function minutes(name,rows,scale=1){
  if(!Array.isArray(rows))throw Error('分钟行情暂不可用')
@@ -147,13 +161,20 @@ function quotes(names,body){
    if(!name||fields[2]!==name.slice(0,6)||!/^\d{14}$/.test(fields[30]))continue
    const time=Date.parse(fields[30].replace(/(....)(..)(..)(..)(..)(..)/,'$1-$2-$3T$4:$5:$6+08:00'))
    const price=+fields[3],prev=+fields[4]
-   if(Number.isFinite(time)&&price>0&&prev>0)result.push({name,time,price,prev})
+   if(!Number.isFinite(time)||!Number.isFinite(price)||!Number.isFinite(prev)||price<=0||prev<=0)continue
+   const tick={name,time,price,prev}
+   const upper=Number(fields[47]),lower=Number(fields[48])
+   if(!indexNames.has(name)&&Number.isFinite(upper)&&lower>0&&upper>prev&&lower<prev&&price<=upper&&price>=lower){
+     tick.upper=upper;tick.lower=lower
+   }
+   result.push(tick)
  }
  return result
 }
 const cache=new Map(),pending=new Map()
 async function api(route,q,force,scale=1,more=false){
  if(route==='search'){
+   if(['指数','大盘'].includes(normalize(q)))return search(q)
    const entries=await getDirectory(!code(normalize(q)))
    const items=search(q,entries)
    if(!items.length&&entries===directory)throw Error('股票目录暂不可用，请输入六位代码')
@@ -164,15 +185,16 @@ async function api(route,q,force,scale=1,more=false){
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
    return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
  }
- if(!q||code(q)!==q||!['history','minutes'].includes(route))throw Error('无效的 A 股请求')
- const isDay=route==='history'
+ if(!q||code(q)!==q||!['history','adjusted','minutes'].includes(route))throw Error('无效的 A 股请求')
+ const isDay=route!=='minutes'
+ if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:45000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt=1250&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt=0':
+   const url=isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt=1250&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))
