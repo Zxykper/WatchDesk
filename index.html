@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.10.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.11.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -201,10 +201,23 @@
 </dialog>
 <dialog id="panelManager"><h3>管理副图</h3><div id="panelList"></div><p>拖动分隔线调整高度，拖动副图标题排序。双击副图放大或还原。关闭后可在此重新打开，公式保留。</p><button id="resetPanels">恢复默认布局</button> <button class="on" id="finishPanels">完成</button></dialog>
 <dialog id="columnDialog"><h3>自选列设置</h3><p>点击列名可切换排序，再次点击可恢复手动顺序。日涨跌按最近两根日线收盘计算。</p><div id="columnList"></div><button class="on" id="finishColumns">完成</button></dialog>
-<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script>
+<dialog id="indicatorDialog" aria-label="指标中心">
+<div class="hubBar"><h3>指标中心</h3><input id="hubQuery" type="search" placeholder="搜索 MACD、布林带、成交量…" aria-label="搜索指标"><button id="hubClassic">基础指标设置</button><button id="hubClose" aria-label="关闭指标中心">×</button></div>
+<div class="hubBody"><div id="hubCats"></div><div id="hubList"></div>
+<div id="hubDetail">
+<strong id="hubName"></strong><p id="hubDesc"></p>
+<div id="hubParams"></div>
+<label>位置<select id="hubTarget"></select></label>
+<label>主线颜色<input type="color" id="hubColor"></label>
+<label>线宽<select id="hubWidth"><option>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>线型<select id="hubStyle"><option value="0">实线</option><option value="1">虚线</option><option value="2">点线</option></select></label>
+<details id="hubFormula"><summary>通达信公式</summary><textarea readonly id="hubCode" aria-label="预设公式"></textarea><button id="hubCopy">复制公式</button></details>
+<div class="hubActions"><button id="hubApply" class="on">添加到图表</button><div id="hubNotice" role="status"></div></div>
+</div></div></dialog>
+<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script>
 <script>
 if(window.chrome?.webview)window.addEventListener('DOMContentLoaded',()=>{
- if(globalThis.formulaUI&&globalThis.dashboard&&globalThis.deskTools&&globalThis.signals&&document.querySelector('#labOpen').onclick)
+ if(globalThis.indicatorHub&&globalThis.formulaUI&&globalThis.dashboard&&globalThis.deskTools&&globalThis.signals&&document.querySelector('#labOpen').onclick)
    window.chrome.webview.postMessage('watchdesk-ready')
 })
 </script></html>

@@ -93,7 +93,8 @@ function manager(){
 }
 function settings(k){
  $('#panelManager').close()
- if(k==='rsi')studyOptions()
+ if(!formulas[k]&&lines.some(l=>l.hub&&l.panel===k))indicatorHub.open(k)
+ else if(k==='rsi')studyOptions()
  else if(k!=='vol'){editing=k;$('#formula').click()}
 }
 $('#paneMenu').onclick=()=>{manager();$('#panelManager').showModal()}

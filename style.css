@@ -656,3 +656,49 @@ body[data-theme=light] #signalForm :is(#zoneWarning,#signalError){color:#945000}
 #desktopOptions[hidden]{display:none}
 #desktopDetails{accent-color:var(--hilite);margin:0}
 #alarmTest:not(:empty){color:var(--hilite);font-size:12px;margin-bottom:10px}
+
+#indicatorDialog{width:min(980px,96vw);padding:0;max-height:92dvh;overflow:auto}
+.hubBar,.hubItem,#hubCats button,#hubDetail label{display:flex;align-items:center;gap:10px}
+.hubBar{padding:16px 20px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+#hubQuery{flex:1;min-width:140px;margin:0;background:transparent}
+.hubBody{display:grid;grid-template-columns:162px minmax(0,1fr) 275px;height:min(630px,72dvh)}
+.hubBody>div{padding:14px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+#hubCats{border-right:1px solid var(--rule)}
+#hubCats button,.hubItem button:not(.on){background:transparent;border:0;padding:9px;color:inherit}
+#hubCats button{justify-content:space-between;width:100%;margin-bottom:3px;white-space:nowrap}
+#hubCats button.on,.hubItem.chosen{background:color-mix(in srgb,var(--hilite) 12%,transparent)}
+#hubCats button.on,#hubNotice{color:var(--hilite)}
+#hubCats button:nth-child(4){margin-bottom:20px}
+#hubList .hubItem{border-radius:7px;gap:5px;padding:4px}
+#hubList .hubItem button:hover,#hubCats button:hover{background:var(--rule)}
+#hubList .starred{color:#e6ac40}
+.hubItem button:nth-child(2){flex:1;text-align:left;min-width:0}
+.hubItem button:first-child{font-size:17px}
+.hubItem span,.hubItem small,#hubDesc,#hubCats small{color:var(--muted);font-size:12px}
+.hubItem span{display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hubDetail{border-left:1px solid var(--rule);padding:22px}
+#hubDetail label{justify-content:space-between;margin:0 0 7px;padding:0;font-size:13px}
+#hubDetail :is(input,select){width:124px;margin:0;height:32px;padding:4px}
+#hubDesc{line-height:1.7;margin:10px 0 20px}
+#hubDetail{background:var(--surface);padding-bottom:0}
+.hubActions{position:sticky;bottom:0;background:inherit;padding:10px 0}
+#hubApply{width:100%;margin:0}
+#hubNotice:not(:empty){margin-top:6px}
+#hubDetail #hubName{font-size:15px}
+#hubDetail #hubDesc{margin:6px 0 12px}
+#hubNotice,#hubFormula{font-size:12px;line-height:1.6}
+#hubFormula summary{cursor:pointer;color:var(--muted)}
+#hubCode{height:96px;font-size:12px;padding:6px}
+#indicatorDialog [hidden]{display:none}
+@media(max-width:840px){
+.hubBody{grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto minmax(0,1fr)}
+#hubCats{grid-column:1/-1;display:flex;gap:6px;padding:6px}
+#hubCats button:nth-child(n){margin:0;width:auto}
+}
+@media(max-width:620px){
+.hubBody{display:block;height:auto}
+#hubList{max-height:30dvh}
+#hubDetail{border-top:1px solid var(--rule)}
+.hubBar{padding:10px}
+#hubQuery{order:4;flex-basis:100%}
+}

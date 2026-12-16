@@ -113,6 +113,7 @@ function recalculate(){
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  const warnings=[]
+ if(globalThis.indicatorHub?.series)lines.push(...indicatorHub.series(rows,mode))
  for(const pane of paneKeys){
    if(!formulas[pane])continue
    try{
@@ -233,12 +234,13 @@ function plotSeries(series,start,end,x,scale,A,limit,bottom){
    const project=scale(l)
    ctx.beginPath()
    ctx.strokeStyle=contrast(l.color)
+   if(l.dash)ctx.setLineDash(l.dash)
    ctx.lineWidth=l.thickness||1.5
    for(let j=start;j<end;j++){
      const value=l.values[j]
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
-     if(l.kind==='signal'){
+     if(l.kind==='dots'){ctx.fillStyle=contrast(l.color);const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(l.kind==='signal'){
        drawSignal(l,j,px,py,project,l.panel?.startsWith('sub')?limit+15:0,l.panel?.startsWith('sub')?bottom:A)
      }else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
@@ -251,6 +253,7 @@ function plotSeries(series,start,end,x,scale,A,limit,bottom){
      else ctx.lineTo(px,py)
    }
    ctx.stroke()
+   if(l.dash)ctx.setLineDash([])
    ctx.lineWidth=1
  }
 }
