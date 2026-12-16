@@ -112,3 +112,47 @@ test('app replay isolates signals, preserves source and restores live data',()=>
  assert.equal(run('rows.length'),full)
  assert.equal(run('rows.at(-1).c'),endValue)
 })
+
+const {geometry,matchTime}=require('./dashboard')
+test('panes respect order, minimum price space, folded height and saved ratios',()=>{
+ const sequence=['sub','vol','rsi']
+ const layout=geometry(500,sequence,{vol:'fold',subSize:30})
+ assert.deepEqual(layout.slots.map(s=>s.panel),sequence)
+ assert.equal(layout.slots[0].base-layout.A,150)
+ assert.equal(layout.slots[1].base-layout.slots[1].top,26)
+ assert.equal(layout.slots.at(-1).base,500)
+ for(let h=100;h<1200;h+=13){
+   const {A,slots}=geometry(h,sequence,{volSize:80,rsiSize:70})
+   assert.ok(A>=88)
+   assert.ok(slots.every((p,i)=>p.top===(i?slots[i-1].base:A)&&p.base-p.top>=62))
+   assert.equal(slots.at(-1)?.base??A,h)
+ }
+})
+test('multi chart compact and zoom layouts preserve pane settings',()=>{
+ const state={rsi:'fold'}
+ assert.equal(geometry(150,['vol','rsi'],state).compact,true)
+ assert.deepEqual(geometry(150,['vol','rsi'],state,'rsi'),{A:0,slots:[{panel:'rsi',top:0,base:150,fold:false}]})
+ assert.equal(state.rsi,'fold')
+ assert.equal(geometry(600,['vol','rsi'],state).slots.length,2)
+})
+test('crosshair maps minutes, skips gaps and never carries across days',()=>{
+ const data=['09:30','09:35','09:50'].map(t=>({date:'2026-12-14 '+t}))
+ assert.equal(matchTime(data,5,'2026-12-14 09:34'),0)
+ assert.equal(matchTime(data,5,'2026-12-14 09:35'),1)
+ assert.equal(matchTime(data,5,'2026-12-14 09:40'),-1)
+ assert.equal(matchTime(data,5,'2026-12-14'),2)
+ assert.equal(matchTime(data,5,'2026-12-15 09:35'),-1)
+})
+test('crosshair matches dates, Monday-based weeks and calendar months',()=>{
+ const data=[undefined,{date:'2026-12-11'},{date:'2026-12-18'}]
+ assert.equal(matchTime(data,'W','2026-12-14 13:22'),2)
+ assert.equal(matchTime(data,'D','2026-12-14 13:22'),-1)
+ assert.equal(matchTime(data,'D','2026-12-11 13:22'),1)
+ assert.equal(matchTime(data.slice(-1),'M','2026-12-02'),0)
+})
+test('chart navigation and alert forms have unique IDs',()=>{
+ const html=require('node:fs').readFileSync('index.html','utf8')
+ const ids=Array.from(html.matchAll(/\sid="([^"]+)"/g),m=>m[1])
+ assert.equal(ids.length,new Set(ids).size)
+ assert.ok(ids.includes('alertPeriods')&&ids.includes('periods'))
+})

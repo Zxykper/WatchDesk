@@ -177,7 +177,9 @@ $('#editShape').onclick=()=>{
  $('#shapeError').textContent=''
  $('#shapeEditor').showModal()
 }
-cv.ondblclick=()=>{if(chosen)$('#editShape').click()}
+cv.addEventListener('dblclick',e=>{
+ if(chosen){e.stopImmediatePropagation();$('#editShape').click()}
+})
 $('#cancelShape').onclick=()=>$('#shapeEditor').close()
 $('#applyShape').onclick=()=>{
  const a=$('#priceA').valueAsNumber,b=$('#priceB').valueAsNumber
@@ -281,10 +283,12 @@ function overlay(view){
  if(scope!==key()){moving=null;scope=key();selectTool('')}
  const list=sketches[scope]||[]
  $('#undoLine').disabled=!list.length&&!first
+ if(view.A){
  for(const drawing of list)paintShape(drawing)
  if(first)paintShape({tool,a:first,b:anchor(hover)||first,color:ink.value},true)
  highlight()
- if(!replay)for(const tile of tiles)renderTile(tile)
+ }
+ redrawTiles()
  saveLayout()
 }
 const inFlight=new Set()
@@ -305,7 +309,7 @@ async function fetchBars(item,force=false){
 function invalidate(item){
  for(const t of tiles)if(t.item===item)t.cache=null
 }
-const periods=['D','W','M',1,5,15,30,60]
+const periods=[1,5,15,30,60,'D','W','M']
 const independent=Array.from({length:3},(_,i)=>periods.includes(prefs.periods?.[i])?prefs.periods[i]:null)
 let requestedPeriod=null
 const tilePeriod=t=>independent[t.i]||mode
@@ -316,7 +320,7 @@ function resizeBoards(){
  const maxSide=bound(window.innerWidth-620,260,540)
  document.documentElement.style.setProperty('--side',bound(geometry.side||310,260,maxSide)+'px')
  const minX=bound(28000/Math.max(1,boards.clientWidth),20,50)
- const minY=bound(25000/Math.max(1,boards.clientHeight),20,50)
+ const minY=bound(18000/Math.max(1,boards.clientHeight),20,50)
  boards.style.setProperty('--splitX',bound(geometry.x||50,minX,100-minX)+'%')
  boards.style.setProperty('--splitY',bound(geometry.y||50,minY,100-minY)+'%')
 }
@@ -346,7 +350,7 @@ new ResizeObserver(resizeBoards).observe(boards)
 resizeBoards()
 $('#cursorTool').onclick=()=>{selectTool('');draw()}
 $('#closeMulti').onclick=()=>{layout.value='1';build()}
-$('#resetSplit').onclick=()=>{Object.assign(geometry,{x:50,y:50,side:310});resizeBoards();store('geometry',geometry)}
+$('#resetSplit').onclick=()=>{for(const t of tiles){t.offset=0;t.zoom=null}draw();Object.assign(geometry,{x:50,y:50,side:310});resizeBoards();store('geometry',geometry)}
 function removeTile(i){
  const size=+layout.value
  const move=list=>{const value=list.splice(i,1)[0];list.splice(size-2,0,value)}
@@ -497,7 +501,32 @@ $('#deleteGroup').onclick=()=>{
 $('#groupCancel').onclick=()=>$('#groupDialog').close()
 showGroups()
 
+let linked=read('linked',true),sourceTile=null,zoomed=null
+function showLink(){
+ $('#linkTime').setAttribute('aria-pressed',String(linked))
+ $('#linkTime').classList.toggle('on',linked)
+ $('#linkTime').textContent=linked?'联动开':'联动关'
+}
+showLink()
+$('#linkTime').onclick=()=>{linked=!linked;store('linked',linked);showLink();draw()}
+function zoomBoard(el){
+ if(layout.value==='1'||replay)el=null
+ zoomed=el===zoomed?null:el
+ boards.classList.toggle('zoomed',!!zoomed)
+ for(const pane of [$('#plot'),...tiles.map(t=>t.el)])pane.classList.toggle('expanded',pane===zoomed)
+ $('#restoreGrid').hidden=!zoomed
+ hover=null;sourceTile=null
+ requestAnimationFrame(()=>{resizeBoards();draw()})
+}
+$('#restoreGrid').onclick=()=>zoomBoard(null)
+function redrawTiles(){if(frame&&!replay)for(const t of tiles)renderTile(t)}
+boards.addEventListener('pointerdown',e=>{
+ const active=e.target.closest('.tile,#plot')
+ if(active)for(const el of [$('#plot'),...tiles.map(t=>t.el)])el.classList.toggle('isActive',el===active)
+})
 function build(){
+ zoomBoard(null)
+ $('#plot').classList.add('isActive')
  $('#closeMulti').hidden=layout.value==='1'
  if(!ready)return
  for(const t of tiles)t.el.remove()
@@ -518,6 +547,7 @@ function build(){
    }
    t.swap.onclick=()=>{
      if(!t.item)return
+     zoomBoard(null)
      const next=independent[i],previous=mode
      if(t.item!==stock){companions[i]=stock.name;choose(t.item)}
      if(next){
@@ -525,6 +555,7 @@ function build(){
        if(typeof next==='number')requestMinutes(next);else setPeriod(next)
      }
    }
+   t.swap.title='设为主图'
    t.period=el.querySelector('.tilePeriod')
    t.period.replaceChildren(new Option('跟随主图',''),...periods.map(p=>new Option(tag(p),p)))
    t.period.value=independent[i]??''
@@ -541,16 +572,20 @@ function build(){
      t.drag={x:e.clientX,offset:t.offset}
    }
    t.canvas.onlostpointercapture=()=>t.drag=null
-   t.canvas.ondblclick=()=>{t.offset=0;t.zoom=null;draw()}
+   t.canvas.ondblclick=e=>{if(e.shiftKey){t.offset=0;t.zoom=null;draw()}else zoomBoard(t.el)}
+   t.canvas.title='双击放大或还原 · Shift + 双击重置缩放'
    t.canvas.onpointermove=e=>{
      const ratio=bound(e.offsetX/Math.max(1,t.canvas.clientWidth-56),0,.99999)
      if(independent[i]){
        if(t.drag&&t.total)t.offset=bound(t.drag.offset+Math.round((e.clientX-t.drag.x)/t.step),0,Math.max(0,t.total-t.length))
-       t.cursor=ratio;hover=null
-     }else hover={x:ratio*width,y:-1}
+     }
+     sourceTile=t;t.cursor=ratio;t.cursorY=e.offsetY
+     const local=t.visible?.[Math.floor(ratio*t.visible.length)]
+     const index=linked&&local&&frame?dashboard.matchTime(rows.slice(frame.start,end),mode,local.date):-1
+     hover=index>=0?{x:(index+.5)*step,y:-1}:null
      draw()
    }
-   t.canvas.onpointerleave=()=>{t.cursor=null;hover=null;draw()}
+   t.canvas.onpointerleave=()=>{sourceTile=null;t.cursor=null;hover=null;draw()}
    t.canvas.onwheel=e=>{
      e.preventDefault()
      if(independent[i]){
@@ -578,6 +613,7 @@ function syncTiles(){
    }
    if(!item.remote&&tileMinutes(t))independent[t.i]='W'
    t.period.value=independent[t.i]??''
+   t.period.options[0].textContent='跟随 · '+tag(mode)
    for(const opt of t.period.options)opt.disabled=!item.remote&&Number(opt.value)>0
    if(t.item!==item){t.item=item;t.cache=null;t.offset=0}
    const signature=stock.name+":"+available.map(s=>s.name).join('|')
@@ -586,6 +622,7 @@ function syncTiles(){
      t.select.replaceChildren(new Option(stock.name+' · 主图','@'),...available.map(s=>new Option(s.name,s.name)))
    }
    t.select.value=companions[t.i]
+   t.select.title=companions[t.i]==='@'?'跟随主图股票 '+stock.name:item.title||item.name
    t.swap.disabled=!item||(item===stock&&!independent[t.i])
    if(item&&tileMinutes(t)&&!(item===stock&&minuteMode())&&(!item.minutes||Date.now()-item.minutes.fetched>60000)&&!item.issue)fetchBars(item)
  }
@@ -595,6 +632,7 @@ function renderTile(t){
  if(!W||!H)return
  c.width=W*d;c.height=H*d;g.scale(d,d)
  const item=t.item
+ t.info.style.color=''
  if(!item){t.info.textContent='搜索添加更多股票';return}
  const period=tilePeriod(t),solo=!!independent[t.i]
  const id=[period,withExtended,basis.value,item.fetched,item.minutes?.fetched].join('/')
@@ -603,14 +641,20 @@ function renderTile(t){
    t.cache={id,bars,byDate:new Map(bars.map(r=>[r.date,r]))}
  }
  const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):rows.slice(frame.start,end).map(r=>t.cache.byDate.get(r.date))
+ t.visible=data
  const valid=data.filter(Boolean)
  if(!valid.length){t.info.textContent=item.issue||(inFlight.has(item.name)?'加载中…':'此区间暂无数据');return}
  const hi=Math.max(...valid.map(r=>r.h)),lo=Math.min(...valid.map(r=>r.l))
  const w=W-56,step=w/data.length,x=i=>(i+.5)*step,y=v=>14+(hi-v)/(hi-lo||1)*(H-54)
  t.total=t.cache.bars.length;t.length=data.length;t.step=step
- const cursor=solo?(t.cursor==null?-1:Math.floor(t.cursor*data.length)):hover?frame.idx:-1
+ const stamp=sourceTile?sourceTile.visible?.[Math.floor(sourceTile.cursor*sourceTile.visible.length)]?.date:hover?rows[frame.start+frame.idx]?.date:null
+ const cursor=sourceTile===t?Math.floor(t.cursor*data.length):linked?globalThis.dashboard?.matchTime(data,period,stamp)??-1:-1
  const point=cursor>=0?data[cursor]:valid.at(-1)
- t.info.textContent=(point?fmt(point.c):'—')+(tileMinutes(t)&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
+ const prev=point?t.cache.bars[t.cache.bars.indexOf(point)-1]?.c:null
+ const delta=prev?(point.c/prev-1)*100:null
+ t.info.textContent=(point?fmt(point.c):'—')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
+ t.info.title=item.name+' · '+tag(period)+' · 相对前一根收盘价 · '+t.info.textContent
+ t.info.style.color=delta==null?'':contrast(delta>=0?up:down)
  g.font='11px Consolas, monospace'
  function line(a,b,u,v,color){g.strokeStyle=themeColor(color);g.beginPath();g.moveTo(a,b);g.lineTo(u,v);g.stroke()}
  for(let i=0;i<5;i++){
@@ -624,7 +668,7 @@ function renderTile(t){
    line(x(i),y(r.h),x(i),y(r.l),col)
    g.fillStyle=col;g.fillRect(x(i)-b/2,Math.min(y(r.o),y(r.c)),b,Math.max(1,Math.abs(y(r.o)-y(r.c))))
  })
- if(cursor>=0){g.setLineDash([3,3]);line(x(cursor),0,x(cursor),H-24,'#9cb4d0')}
+ if(cursor>=0){g.setLineDash([3,3]);line(x(cursor),0,x(cursor),H-24,'#9cb4d0');if(point){const py=sourceTile===t?t.cursorY:y(point.c);line(0,py,w,py,'#9cb4d0')}}
  g.fillStyle=themeColor('#91a1b7');g.fillText(cursor>=0?(point?.date||'—'):valid[0].date+'  —  '+valid.at(-1).date,8,H-9)
 }
 layout.onchange=build
@@ -641,7 +685,7 @@ function description(r){
 function alarmForm(){
  const type=kind.value,price=priceRule({kind:type})
  $('#level').hidden=!price
- $('#periods').hidden=price||type==='formula'
+ $('#alertPeriods').hidden=price||type==='formula'
  $('#condition').hidden=type!=='formula'
  $('#ruleHint').textContent=price?'以连续收到的推送价判断穿越，包含盘前和盘后。第一笔报价作为基准。':
  '按当前周期和时段计算，条件从假变真时提醒。使用未额外复权的行情，未收盘信号可能变化。'
@@ -799,7 +843,7 @@ saveRules()
 setInterval(syncMonitoring,60000)
 setInterval(()=>{if(panel.open)renderAlarms()},10000)
 setInterval(reloadDaily,300000)
-globalThis.deskTools={moveShape,finishShape,resume(){for(const rule of rules)delete rule.previous;syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+globalThis.deskTools={zoomBoard,redrawTiles,moveShape,finishShape,resume(){for(const rule of rules)delete rule.previous;syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   restore(){
     if(ready)return

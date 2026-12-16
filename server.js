@@ -78,7 +78,7 @@ async function history(name,force,fetcher=request,dir=cache) {
   try {return await task} finally {pending.delete(name)}
 }
 
-const assets={'/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
+const assets={'/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
