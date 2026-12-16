@@ -404,11 +404,14 @@ function showPane(key){
  $('#error').textContent=''
  $('#clear').textContent='移除'+paneName(key)+'公式'
  $('#txt').value=''
+ globalThis.formulaUI?.sync()
 }
 $('#formula').onclick=()=>{
  drafts={};showLibrary();entryName.value='';$('#libraryTip').textContent=''
  showPane(editing)
+ pauseReplay()
  $('#editor').showModal()
+ globalThis.formulaUI?.open()
 }
 $('#pane').onchange=()=>{drafts[editing]=draft.value;showPane(activePane())}
 for(const key of Object.keys(examples)){
@@ -421,16 +424,20 @@ for(const key of Object.keys(examples)){
  }
 }
 $('#closeEditor').onclick=()=>$('#editor').close()
-$('#clear').onclick=()=>saveFormula('')
+$('#clear').onclick=()=>{if(!globalThis.formulaUI||confirm('移除'+paneName(activePane())+'当前公式？指标库中的副本会保留。'))saveFormula('')}
 $('#txt').onchange=async e=>{
  const f=e.target.files[0]
  if(!f)return
+ e.target.value=''
+ const target=editing,original=draft.value
  try{
    if(f.size>48000)throw Error('公式文件过大')
    const bytes=await f.arrayBuffer()
+   if(!$('#editor').open||editing!==target||draft.value!==original)return
    try{draft.value=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
    catch{draft.value=new TextDecoder('gb18030',{fatal:true}).decode(bytes)}
    $('#error').textContent=''
+   globalThis.formulaUI?.sync()
  }catch(e){$('#error').textContent='无法读取公式 · '+e.message}
 }
 $('#apply').onclick=()=>{
@@ -452,6 +459,7 @@ function showLibrary(index=-1){
  chooser.value=String(index)
  $('#forgetEntry').disabled=index<0
  $('#loadEntry').disabled=index<0
+ globalThis.formulaUI?.shelf()
 }
 function persistLibrary(items,index,message){
  try{localStorage.setItem('wd7.library',JSON.stringify(items))}

@@ -63,3 +63,28 @@ test('MACD and KDJ presets match independent values across 100 bars',()=>{
    last=delta
  }
 })
+
+const editor=require('./editor')
+test('editor preserves Chinese source, comment blocks, literals and formatting',()=>{
+ const source="{第一行\nMA(C,5)}\n快线:EMA(C,10),COLORRED;\nDRAWTEXT(C>O,L,'<金叉>');"
+ const tokens=editor.lex(source)
+ assert.equal(tokens.map(t=>t.word).join(''),source)
+ for(const [word,kind] of [['EMA','fn'],['C','field'],['10','number'],['COLORRED','style'],["'<金叉>'",'string']]){
+   assert.equal(tokens.find(t=>t.word===word).type,kind)
+ }
+ assert.equal(tokens[0].type,'comment')
+})
+test('completion handles Chinese variables and suppresses comments and strings',()=>{
+ const options=s=>editor.completions(s,s.length,false)
+ assert.deepEqual(options('快线:em'),[{key:'EMA',start:3}])
+ assert.deepEqual(options('快线:MA(C,5);{EM'),[])
+ assert.deepEqual(options("DRAWTEXT(C,L,'EM"),[])
+ assert.ok(editor.completions('',0,true).length>=18)
+})
+test('preview uses full history without changing input bars, reports correct line',()=>{
+ const before=structuredClone(rows)
+ assert.deepEqual(editor.compile('快线:MA(C,3);',rows)[0].values,run('MA(C,3)'))
+ assert.throws(()=>editor.compile('快线:C;\n慢线:BAD(C,2);',rows),/第 2 行/)
+ assert.throws(()=>editor.compile('X:MA(C,99);',rows),/没有有效值/)
+ assert.deepEqual(rows,before)
+})
