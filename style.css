@@ -39,3 +39,14 @@ section{min-width:0}
 .markActions{border-top:1px solid #2c394b;padding-top:16px}
 #defaultMarks{margin-right:auto;background:transparent;color:#aabace}
 @media(max-width:420px){#markDialog{padding:14px}.markRow>div{gap:3px}.markRow{gap:5px}}
+
+#ticker:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;background:#101824;border-bottom:1px solid #1f2b3c;font-size:12px;color:#99abbe}
+#tickPrice{font:600 20px Consolas,monospace}
+#feedState:before{content:'●';margin-right:6px}.connected{color:#53d9b9}.waiting,#loadingBars{color:#ecc075}
+#minutes{margin:0;padding:7px}#minutes:disabled{display:none}#minuteStatus{margin-left:auto}
+#extended.on:before{content:'✓ '}.row .streamPrice{color:#89ded2}
+#plot{min-height:350px}#ticker>span:empty{display:none}
+@media(max-width:1050px){nav{gap:5px}nav button{padding:6px 8px}#ticker:not([hidden]){padding:6px 10px;gap:7px}#minuteStatus{margin-left:0}}
+
+.row{grid-template-columns:1fr 1fr 1.1fr 1fr;gap:5px;font-size:12px;padding:13px 10px} .row .oldTick{color:#eabd73}
+@media(min-width:851px){main{grid-template-columns:minmax(0,1fr) 310px}}

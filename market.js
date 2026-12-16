@@ -56,5 +56,30 @@ function adjust(rows){
  if(rows.some(t=>!Number.isFinite(t.adj)||t.adj<=0||t.c<=0))return null
  return rows.map(t=>{const f=t.adj/t.c;return {...t,o:t.o*f,h:t.h*f,l:t.l*f,c:t.adj}})
 }
-root.market={adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+const et=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
+function intraday(snapshot,size,extended){
+ const result=[]
+ for(const r of snapshot.data){
+   const p=snapshot.periods.find(p=>r.t>=p.start&&r.t<p.end)
+   if(!p||(!extended&&p.session!=='regular'))continue
+   const t=p.start+Math.floor((r.t-p.start)/(size*60))*size*60
+   const prev=result.at(-1)
+   if(prev?.t===t){
+     prev.h=Math.max(prev.h,r.h);prev.l=Math.min(prev.l,r.l)
+     prev.c=r.c;prev.v+=r.v;prev.latest=r.t
+   }else result.push({...r,t,date:et.format(t*1000),session:p.session,latest:r.t})
+ }
+ return result
+}
+function addTick(snapshot,tick){
+ if(snapshot.name!==tick.name)return false
+ const t=Math.floor(tick.time/60000)*60,c=tick.price
+ const last=snapshot.data.at(-1)
+ if(!last||t<last.t||!snapshot.periods.some(p=>t>=p.start&&t<p.end))return false
+ if(t>last.t)snapshot.data.push({t,o:c,h:c,l:c,c,v:0})
+ else{last.h=Math.max(last.h,c);last.l=Math.min(last.l,c);last.c=c}
+ return true
+}
+
+root.market={intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)
