@@ -207,6 +207,7 @@ function refresh(){
 }
 const tickCells=new Map()
 function renderList(){
+ globalThis.deskTools?.syncTiles()
  tickCells.clear()
  $('#list').replaceChildren(...stocks.map(s=>{
  let b=document.createElement('button'),last=s.data.at(-1).c,p=s.data.at(-2).c,d=p?(last/p-1)*100:null
@@ -262,10 +263,11 @@ function draw(){
  const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
  plotSeries([...lines].sort((a,b)=>order(a)-order(b)),start,end,x,l=>l.panel==='sub'?fy:l.sub?ry:y,A,limit,bottom)
 
+ globalThis.deskTools?.overlay({x,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
  let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
+cv.onpointerdown=e=>{if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
 cv.onpointermove=e=>{hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));draw()}
 cv.onlostpointercapture=()=>drag=null
 cv.onpointerleave=()=>{hover=null;draw()}
@@ -277,7 +279,7 @@ $('#settings').onclick=()=>{
  $('dialog').showModal()
 }
 $('#cancel').onclick=()=>$('dialog').close()
-$('form').onsubmit=e=>{e.preventDefault();document.querySelectorAll('label').forEach((el,i)=>{defs[i][2]=el.firstChild.checked;defs[i][1]=+el.lastChild.value});$('dialog').close();refresh()}
+$('form').onsubmit=e=>{e.preventDefault();document.querySelectorAll('#options label').forEach((el,i)=>{defs[i][2]=el.firstChild.checked;defs[i][1]=+el.lastChild.value});$('dialog').close();refresh()}
 $('#upload').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return

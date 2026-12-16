@@ -50,3 +50,31 @@ section{min-width:0}
 
 .row{grid-template-columns:1fr 1fr 1.1fr 1fr;gap:5px;font-size:12px;padding:13px 10px} .row .oldTick{color:#eabd73}
 @media(min-width:851px){main{grid-template-columns:minmax(0,1fr) 310px}}
+
+#workbar,#pens,.alarmInputs,.alarmActions,.rule,.tileHead{display:flex;align-items:center;gap:6px}
+#workbar{padding:7px 14px;flex-wrap:wrap;border-bottom:1px solid #253041;background:#101824}
+#workbar button,#workbar select,.tileHead button,.tileHead select{padding:5px 9px;font-size:12px}
+#workbar select,.tileHead select,.alarmInputs select{margin:0}
+#workbar #alarmBtn{margin-left:auto;color:#61ddca;border-color:#2c635e}
+#ink{padding:1px 3px;width:30px;height:28px}
+#drawHelp:not(:empty){padding:5px 16px;color:#efc771;font-size:12px}
+#boards{flex:1;display:grid;min-height:350px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:1px;background:#293849}
+#boards[data-size="2"],#boards[data-size="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+#boards[data-size="4"]{grid-template-rows:repeat(2,minmax(0,1fr));min-height:650px}
+#boards #plot,.tile{min-width:0;min-height:0;background:#0c111b;position:relative}
+#boards:not([data-size="1"]) #plot{box-shadow:inset 0 0 0 1px #44baa7}
+.tileHead{padding:6px 8px;background:#101a28;font-size:12px;min-height:42px}
+.tileHead span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.tile canvas{top:42px;height:calc(100% - 42px)}
+#alarmDialog{width:min(490px,95vw);max-height:90vh;overflow:auto}
+#alarmContext{color:#7ad9cd;margin:14px 0}
+.alarmInputs input{margin:0}#level{width:130px}#condition{height:98px;margin-top:10px}
+.alarmActions{justify-content:space-between}
+#alarmError{color:#ff8899}#alarmDialog h4{margin-bottom:6px}
+.rule,#historyList div{padding:10px 0;font-size:12px;border-bottom:1px solid #293546;line-height:1.65}
+.rule span{flex:1;overflow-wrap:anywhere}.rule button{padding:4px 7px;font-size:12px}
+#alertPopup:not([hidden]){position:fixed;bottom:22px;right:20px;z-index:10;background:#183c43;border:1px solid #41c7b5;padding:12px 16px;border-radius:8px;max-width:90vw;box-shadow:0 6px 32px #0006;display:flex;align-items:center;gap:12px}
+#alertPopup button{padding:2px 8px}
+#alarmDialog[open]~#alertPopup{display:none}
+@media(max-width:850px){#boards{flex:none;height:57dvh}#boards[data-size="4"]{height:820px}#workbar{padding:6px}#pens{flex-wrap:wrap}}
+@media(max-width:660px){#boards[data-size="2"],#boards[data-size="4"]{display:flex;flex-direction:column;height:auto}#boards #plot,.tile{height:390px;flex:none}#workbar button{padding:5px}#boards{min-height:390px}}

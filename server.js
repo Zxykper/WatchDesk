@@ -13,7 +13,7 @@ const pending = new Map()
 const cache = path.join(__dirname,'private','history-v2')
 
 async function request(url) {
-  const res = await fetch(base+url, {headers:{'User-Agent':'Mozilla/5.0 WatchDesk/0.4'},signal:AbortSignal.timeout(12000)})
+  const res = await fetch(base+url, {headers:{'User-Agent':'Mozilla/5.0 WatchDesk/0.5'},signal:AbortSignal.timeout(12000)})
   if (res.status===404) throw Error('未找到该美股代码')
   if (res.status===429) throw Error('行情源限流，请稍后重试')
   if (!res.ok) throw Error('行情源返回 '+res.status)
@@ -78,7 +78,7 @@ async function history(name,force,fetcher=request,dir=cache) {
   try {return await task} finally {pending.delete(name)}
 }
 
-const assets={'/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
+const assets={'/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
@@ -114,7 +114,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.4  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.5  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')

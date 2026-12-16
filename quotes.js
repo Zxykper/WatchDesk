@@ -91,6 +91,7 @@ function subscribe(){
      quoteStatus()
      if(minuteMode()&&market.addTick(stock.minutes,msg)&&(withExtended||sessionName(msg.time)==='常规'))queuePaint()
    }
+   globalThis.deskTools?.ticked(msg)
    updateTickCell(msg.name)
  }
 }
@@ -120,6 +121,7 @@ async function requestMinutes(interval,keep=false){
    if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
    if(snap.stale&&target.minutes&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
    target.minutes=snap
+   globalThis.deskTools?.checkAlerts(target)
    mode=interval
    $('#loadingBars').textContent=''
    chartSync(keep)
@@ -197,6 +199,7 @@ async function load(name,force=false,background=false){
      if(item.status.includes('失败'))notice('更新失败，正在显示旧缓存')
    }else {renderList();subscribe()}
    if(!savedNames.includes(name))savedNames.push(name)
+   globalThis.deskTools?.checkAlerts(existing||item)
    remember()
  }catch(e){
    if(ticket===selection&&!background)notice(name+' · '+e.message)
@@ -271,11 +274,13 @@ if(online){
  savedNames=[...initial]
  const queue=[...initial]
  async function start(){
+   const pref=globalThis.deskTools?.preferred
+   if(queue.includes(pref))queue.unshift(...queue.splice(queue.indexOf(pref),1))
    if(!queue.length){notice('自选为空，搜索股票代码即可添加');return}
    await load(queue.shift())
    for(const s of queue)await load(s,false,true)
  }
- start()
+ window.addEventListener("DOMContentLoaded",()=>start().finally(()=>globalThis.deskTools?.restore()))
 }else{
  query.disabled=true
  query.placeholder='运行 Start-WatchDesk.cmd 启用搜索'
