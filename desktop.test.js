@@ -37,3 +37,14 @@ test('desktop refuses to reuse a busy port',{timeout:10000},async t=>{
  assert.match((await once(p.stdout,'data'))[0],/^BUSY/)
  assert.equal((await done)[0],1)
 })
+
+test('installer and uninstaller include every bundled web runtime file',()=>{
+ const read=file=>require('node:fs').readFileSync(path.join(__dirname,'desktop',file),'utf8')
+ const build=read('build.ps1'),setup=read('Setup.nsi')
+ const list=build.match(/foreach \(\$name in @\(([^)]+)\)/)
+ assert.ok(list)
+ for(const [,file] of list[1].matchAll(/'([^']+)'/g)){
+   assert.ok(setup.includes('File "${APP}\\runtime\\'+file+'"'),file)
+   assert.ok(setup.includes('Delete "$INSTDIR\\runtime\\'+file+'"'),file)
+ }
+})
