@@ -154,6 +154,34 @@ function minutes(name,rows,scale=1){
  if(!data.length)throw Error('暂无分钟线')
  return {name,china:true,scale,data,periods,fetched:Date.now()}
 }
+function trend(name,raw){
+ const record=raw?.data?.[ticker(name)],series=record?.data,info=record?.qt?.[ticker(name)]
+ const prev=Number(info?.[4]),day=series?.date
+ if(!/^\d{8}$/.test(day)||!Array.isArray(series.data)||info?.[2]!==name.slice(0,6)||!Number.isFinite(prev)||prev<=0)throw Error('暂无可用分时数据')
+ const points=[]
+ let last=-1,total=0
+ for(const line of series.data){
+   const [stamp,p,v,a]=line.trim().split(/\s+/)
+   if(!/^\d{4}$/.test(stamp)||+stamp.slice(2)>59)continue
+   const minute=Number(stamp.slice(0,2))*60+Number(stamp.slice(2))
+   if(minute<570||minute>900||(minute>690&&minute<780))continue
+   const x=minute-570-(minute>=780?90:0)
+   const price=Number(p),volume=Number(v),amount=Number(a)
+   if(x===120&&last===120&&volume===total)continue
+   if(x<=last||!Number.isFinite(price)||price<=0||!Number.isFinite(volume)||volume<total)throw Error('分时数据次序或数值异常')
+   const avg=!indexNames.has(name)&&volume>0&&Number.isFinite(amount)&&amount>0?amount/(volume*100):null
+   points.push({x,time:stamp.slice(0,2)+':'+stamp.slice(2),price,volume:volume-total,avg})
+   total=volume;last=x
+ }
+ if(!points.length)throw Error('暂无可用分时数据')
+ return {name,day:day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6),prev,points,fetched:Date.now()}
+}
+function depth(fields,start){
+ return Array.from({length:5},(_,i)=>{
+   const price=Number(fields[start+i*2]),lots=Number(fields[start+i*2+1])
+   return Number.isFinite(price)&&price>0&&Number.isSafeInteger(lots)&&lots>0?{price,lots}:null
+ })
+}
 function quotes(names,body){
  const result=[]
  for(const line of body.split(';')){
@@ -166,6 +194,10 @@ function quotes(names,body){
    const upper=Number(fields[47]),lower=Number(fields[48])
    if(!indexNames.has(name)&&Number.isFinite(upper)&&lower>0&&upper>prev&&lower<prev&&price<=upper&&price>=lower){
      tick.upper=upper;tick.lower=lower
+   }
+   if(!indexNames.has(name)){
+     const bids=depth(fields,9),asks=depth(fields,19)
+     if(bids.some(Boolean)||asks.some(Boolean))tick.book={bids,asks}
    }
    result.push(tick)
  }
@@ -185,21 +217,21 @@ async function api(route,q,force,scale=1,more=false){
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
    return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
  }
- if(!q||code(q)!==q||!['history','adjusted','minutes'].includes(route))throw Error('无效的 A 股请求')
- const isDay=route!=='minutes'
+ if(!q||code(q)!==q||!['history','adjusted','minutes','trend'].includes(route))throw Error('无效的 A 股请求')
+ const isDay=route==='history'||route==='adjusted'
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
- if(!force&&old&&Date.now()-old.fetched<(isDay?300000:45000))return {...old,status:'缓存'}
+ if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'?20000:45000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt=1250&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
+   const url=route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt=1250&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))
-     const item=isDay?daily(q,raw):minutes(q,raw,scale)
-     if(!isDay)item.expanded=more
+     const item=route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+     if(route==='minutes')item.expanded=more
      if(cache.size>=120)cache.delete(cache.keys().next().value)
      cache.set(key,item)
      return item
@@ -211,4 +243,4 @@ async function api(route,q,force,scale=1,more=false){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes}
+module.exports={api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
