@@ -43,8 +43,8 @@ section{min-width:0}
 #ticker:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;background:#101824;border-bottom:1px solid #1f2b3c;font-size:12px;color:#99abbe}
 #tickPrice{font:600 20px Consolas,monospace}
 #feedState:before{content:'●';margin-right:6px}.connected{color:#53d9b9}.waiting,#loadingBars{color:#ecc075}
-#minutes{margin:0;padding:7px}#minutes:disabled{display:none}#minuteStatus{margin-left:auto}
-#extended.on:before{content:'✓ '}.row .streamPrice{color:#89ded2}
+#minuteStatus{margin-left:auto}
+.row .streamPrice{color:#89ded2}
 #plot{min-height:350px}#ticker>span:empty{display:none}
 @media(max-width:1050px){nav{gap:5px}nav button{padding:6px 8px}#ticker:not([hidden]){padding:6px 10px;gap:7px}#minuteStatus{margin-left:0}}
 
@@ -162,7 +162,7 @@ body.focusMode section{height:100dvh}
 #editor #libraryTip{color:#70dbc3;margin:4px 0}
 #editor .tools button{padding:6px 10px}
 #studio #pens{overflow:auto}
-body.replaying #ticker,body.replaying #finder,body.replaying #source,body.replaying #upload,body.replaying #basis,body.replaying #message,body.replaying #alarmBtn,body.replaying #resetSplit,body.replaying #layout,body.replaying #closeMulti,body.replaying #replay,body.replaying #minutes,body.replaying #extended,body.replaying aside>*:not(#eventBox),body.replaying #boards .tile,body.replaying #boards .splitter,body.replaying #quickAlert,body.replaying #alertPopup{display:none!important}
+body.replaying #ticker,body.replaying #finder,body.replaying #source,body.replaying #upload,body.replaying #basis,body.replaying #message,body.replaying #alarmBtn,body.replaying #resetSplit,body.replaying #layout,body.replaying #closeMulti,body.replaying #replay,body.replaying #extended,body.replaying aside>*:not(#eventBox),body.replaying #boards .tile,body.replaying #boards .splitter,body.replaying #quickAlert,body.replaying #alertPopup{display:none!important}
 body.replaying [data-mode]{pointer-events:none;opacity:.55}
 body.replaying #studio #boards{display:grid;grid-template-columns:1fr;grid-template-rows:1fr;min-height:350px}
 body.replaying #studio #plot{grid-row:auto;height:auto}
@@ -273,3 +273,66 @@ body[data-theme="light"] #lab .hit{color:#086e61}
 #lab button:focus-visible{outline:2px solid #19b6a3}
 #lab #labRun{padding:8px 20px}
 #lab #labClose{margin-left:auto}
+
+/* Keep the timeframe picker and analysis tools independent of sidebar width. */
+#chartNav{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:12px;min-height:54px;padding:8px 16px;flex:none;--edge:#8598b43d;--quiet:#b7c5d9;--accent:#58e0ca;--selected:#29baa628}
+#chartNav #name{margin:0;max-width:12ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.2px}
+#periods,#minutes:not([hidden]),#calendarPeriods,#studyTools,#chartNav button{display:flex;align-items:center;gap:2px}
+#chartNav button,#ticker #extended{font:500 13px/1 "Segoe UI","Microsoft YaHei",sans-serif;white-space:nowrap;color:var(--quiet,#b7c5d9);background:transparent;border:1px solid transparent;border-radius:6px;height:32px;padding:0 9px;justify-content:center;margin:0}
+#chartNav button:hover:not(:disabled),#ticker #extended:hover{background:#8598b421;color:inherit}
+#chartNav button.on,#chartNav button.on:hover{color:var(--accent);background:var(--selected);border-color:#32c2ad44;font-weight:600}
+#chartNav button:focus-visible,#ticker #extended:focus-visible{outline:2px solid #33bca7;outline-offset:1px}
+#chartNav button.loadingPeriod{box-shadow:inset 0 -2px #40bfa9}
+#periods{border-left:1px solid var(--edge);padding-left:12px}
+#minutes:not([hidden]){margin-right:6px;padding-right:8px;border-right:1px solid var(--edge)}
+#studyTools{justify-self:end;border:1px solid var(--edge);padding:2px;border-radius:9px;background:#8396b009}
+#chartNav #studyTools button{gap:6px;height:30px}
+#chartNav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#chartNav #reset{font-size:12px;gap:4px;padding:0 5px}
+#ticker #extended:not([hidden]){display:inline-flex;align-items:center;gap:6px;font-size:12px;height:25px;border-color:#8293ab50;padding:0 8px}
+#ticker #extended:before{content:"";width:10px;height:10px;border:1px solid currentColor;border-radius:3px}
+#ticker #extended.on{background:#30b99e19;color:#55d8bf}
+#ticker #extended.on:before{background:currentColor;box-shadow:inset 0 0 0 2px #17363b}
+body[data-theme="light"] :is(#chartNav,#ticker){--quiet:#485e78;--selected:#d7f0ed;--accent:#086e61}
+body[data-theme="light"] #ticker #extended.on{color:#086e61}
+body[data-theme="carbon"] #chartNav{--quiet:#c3c6cf}
+section:has(>#chartNav){container-type:inline-size}
+@container (max-width:1060px){
+ #chartNav{gap:8px;padding-inline:12px}
+ #chartNav button{padding-inline:7px}
+ #chartNav #reset span{display:none}
+}
+@container (max-width:905px){
+ #chartNav{grid-template-columns:minmax(0,1fr) auto;gap:5px 8px}
+ #chartNav #name{grid-column:1;grid-row:1}
+ #chartNav #studyTools{grid-column:2;grid-row:1}
+ #chartNav #periods{grid-column:1/-1;grid-row:2;border:0;padding:0;margin-right:38px}
+ #chartNav #reset{grid-column:2;grid-row:2;justify-self:end}
+ #chartNav #reset span{display:inline}
+}
+@container (max-width:550px){
+ #chartNav{padding:7px 8px}
+ #chartNav button{font-size:12px;padding-inline:5px}
+ #chartNav #studyTools button{gap:3px}
+ #chartNav #reset span{display:none}
+ #chartNav #name{font-size:15px}
+ #chartNav #periods{gap:0}
+ #chartNav #minutes:not([hidden]){margin-right:3px;padding-right:3px}
+ #chartNav #periods button{padding-inline:3px;min-width:32px}
+ #chartNav #studyTools svg{display:none}
+}
+@container (max-width:370px){
+ #chartNav #periods{margin-right:0;overflow-x:auto;scrollbar-width:thin}
+ #chartNav #reset{grid-row:1;grid-column:1;justify-self:end;padding-inline:2px}
+ #chartNav #name{max-width:calc(100% - 24px)}
+ #chartNav #studyTools button{padding-inline:3px}
+}
+@media(max-width:365px){
+ header b,#upload{white-space:nowrap}
+ #source{max-width:95px;line-height:1.3}
+ #upload{font-size:12px}
+}
+@container (max-width:330px){
+ #chartNav #periods button{min-width:0;padding-inline:2px}
+ #chartNav #minutes:not([hidden]),#chartNav #calendarPeriods{gap:1px}
+}

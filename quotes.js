@@ -14,7 +14,7 @@ function displayData(item){
  if(!item.remote||basis.value==='close')return item.data
  return market.adjust(item.data)
 }
-const minuteSelect=$('#minutes'), extended=$('#extended')
+const minuteGroup=$('#minutes'), extended=$('#extended')
 const sessions={pre:'盘前',regular:'常规',post:'盘后'}
 const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const etStamp=t=>new Date(t).toLocaleString('sv-SE',{timeZone:'America/New_York'})
@@ -28,13 +28,17 @@ function sessionName(ms){
 function quoteStatus(){
  const selected=stock.remote
  $('#ticker').hidden=!selected
- minuteSelect.disabled=!selected
+ minuteGroup.hidden=!selected
  extended.hidden=!selected||!minuteMode()
- minuteSelect.value=wanted||(minuteMode()?mode:'')
  extended.classList.toggle('on',withExtended)
  extended.setAttribute('aria-pressed',String(withExtended))
  basis.hidden=!selected||minuteMode()
- for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('on',b.dataset.mode===mode)
+ for(const b of document.querySelectorAll('[data-mode]')){
+   const active=b.dataset.mode===String(mode)
+   b.classList.toggle('on',active)
+   b.setAttribute('aria-pressed',String(active))
+   b.classList.toggle('loadingPeriod',!!wanted&&!active&&b.dataset.mode===String(wanted))
+ }
  if(!selected)return
  const tick=ticks.get(stock.name)
  const stale=tick&&Date.now()-tick.time>90000
@@ -104,6 +108,12 @@ function updateTickCell(name){
  cell.classList.toggle('oldTick',Date.now()-tick.time>90000)
 }
 function setPeriod(period){
+ if(replay)return
+ if(['1','5','15','30','60'].includes(period)){
+   const snap=stock.minutes
+   if(!minuteMode()||!snap||snap.stale||Date.now()-snap.fetched>=20000)return requestMinutes(Number(period))
+   period=Number(period)
+ }
  requestId++;wanted=0
  $('#loadingBars').textContent=''
  mode=period;refresh()
@@ -114,6 +124,7 @@ async function requestMinutes(interval,keep=false){
  if(!target.remote)return
  const id=++requestId
  wanted=interval
+ quoteStatus()
  $('#loadingBars').textContent=keep?'同步中…':'正在载入 '+interval+' 分钟线…'
  try{
    const snap=await api('minutes?q='+encodeURIComponent(target.name)+(keep?'&refresh=1':''))
@@ -134,7 +145,6 @@ async function requestMinutes(interval,keep=false){
    quoteStatus()
  }finally{if(id===requestId){wanted=0;quoteStatus()}}
 }
-minuteSelect.onchange=()=>{if(minuteSelect.value)requestMinutes(Number(minuteSelect.value))}
 extended.onclick=()=>{
  if(!minuteMode())return
  if(!market.intraday(stock.minutes,mode,!withExtended).length)return
