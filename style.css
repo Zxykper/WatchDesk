@@ -141,3 +141,67 @@ body.focusMode section{height:100dvh}
 #list .row span:first-child{min-width:0}
 #options .study label{padding:5px 0}
 #groupDialog p{margin:10px 0}
+
+#playback:not([hidden]),#selectionBar:not([hidden]),.catalog{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:7px 12px}
+#playback{background:#30291e;color:#ffd37c}
+#playback select,#selectionBar select,.catalog select{margin:0}
+#seek{flex:1;min-width:100px;padding:0}
+#playback button,#selectionBar button,.catalog button{padding:5px 9px;font-size:12px}
+#playDate{font:13px Consolas,monospace}
+#playback strong{font-size:14px}
+#selectionBar{position:absolute;top:6px;right:10px;z-index:6;border:1px solid #385066;border-radius:7px;background:#152133f5;font-size:12px;box-shadow:0 5px 16px #0004}
+#eraseShape,#shapeError{color:#ff8c9c}
+#shapeEditor label[hidden]{display:none}
+#shapeEditor input[type=number]{width:140px}
+#shapeEditor input[type=color],#appearance input[type=color]{padding:2px;margin-left:auto;width:68px;height:34px}
+#resetTheme{margin-right:auto}
+#editor .catalog{background:#101825;border-radius:6px;padding:8px;margin:12px 0}
+.catalog input,.catalog select{flex:1;min-width:98px;width:120px;font-size:12px}
+#editor .catalog button{flex:none}
+#editor .tools select{max-width:127px}
+#editor #libraryTip{color:#70dbc3;margin:4px 0}
+#editor .tools button{padding:6px 10px}
+#studio #pens{overflow:auto}
+body.replaying #ticker,body.replaying #finder,body.replaying #source,body.replaying #upload,body.replaying #basis,body.replaying #message,body.replaying #alarmBtn,body.replaying #resetSplit,body.replaying #layout,body.replaying #closeMulti,body.replaying #replay,body.replaying #minutes,body.replaying #extended,body.replaying aside>*:not(#eventBox),body.replaying #boards .tile,body.replaying #boards .splitter,body.replaying #quickAlert,body.replaying #alertPopup{display:none!important}
+body.replaying [data-mode]{pointer-events:none;opacity:.55}
+body.replaying #studio #boards{display:grid;grid-template-columns:1fr;grid-template-rows:1fr;min-height:350px}
+body.replaying #studio #plot{grid-row:auto;height:auto}
+body.replaying #studio{min-height:350px}
+#legend{display:flex;gap:4px 16px;flex-wrap:wrap}
+#workbar{gap:6px}
+#workbar #replay{color:#eabe78}
+body[data-theme="carbon"],body[data-theme="carbon"] #boards #plot,body[data-theme="carbon"] .tile{background:#0e0e10}
+body[data-theme="carbon"] :is(header,nav,aside,footer,#workbar,#studio #pens,#ticker,.tileHead,dialog,#quick){background:#19191c}
+body[data-theme="carbon"] :is(button,input,select,textarea):not(.on):not(.active){background:#232327;border-color:#38383d}
+body[data-theme="light"],body[data-theme="light"] #boards #plot,body[data-theme="light"] .tile{background:#fff;color:#192942}
+body[data-theme="light"] :is(header,nav,aside,footer,#workbar,#studio #pens,#ticker,.tileHead,dialog,#quick,#selectionBar,#hits,#editor .catalog){background:#f3f6fa;color:#192942;border-color:#ccd7e3}
+body[data-theme="light"] :is(button,input,select,textarea,#query):not(.on):not(.active){background:#fff;color:#32465d;border-color:#cbd5e2}
+body[data-theme="light"] :is(#company,#info,#source,.note,small,p,.muted,#tickTime,#minuteStatus,#studio #pens button,#workbar #replay,#workbar #alarmBtn,#quickTitle,#alarmContext,#libraryTip){color:#465e77}
+body[data-theme="light"] :is(.on,.active,#studio #pens button.on,button:hover,#quick button:hover){background:#d7f0ed;color:#086e61}
+body[data-theme="light"] #playback{background:#fff3d6;color:#715009}
+body[data-theme="light"] #boards{background:#cbd5e2}
+body[data-theme="light"] .markRow button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #199987}
+body[data-theme="light"] #workbar #closeMulti{color:#9a3e28}
+@media(max-width:850px){body.replaying #studio{height:62dvh}#selectionBar{right:3px;padding:5px;max-width:98%}}
+
+#studio{min-height:var(--studyHeight,350px)}
+#studio:has(#boards:is([data-size="3"],[data-size="4"])){min-height:max(600px,calc(2 * var(--studyHeight,350px) - 100px))}
+body.replaying #studio{min-height:var(--studyHeight,350px)!important}
+@media(max-width:720px){#studio #boards #plot{min-height:var(--studyHeight,350px)}}
+
+body.replaying main{grid-template-columns:minmax(0,1fr)}
+body.replaying :is(aside,#sideGrip){display:none}
+body.replaying #playback{position:sticky;top:0;z-index:8}
+body.replaying #workbar{justify-content:flex-end}
+body.replaying #fullView{margin-left:0}
+body[data-theme="light"] :is(#drawHelp,#formulaStatus,.row .streamPrice,.connected,#libraryTip){color:#146456}
+body[data-theme="light"] :is(#drawHelp,#formulaStatus,.row .oldTick){color:#905206}
+body[data-theme="light"] #pens button.on{box-shadow:inset 0 0 0 1px #238d87}
+#selectionBar{right:94px;max-width:calc(100% - 140px)}
+#selectionBar button{white-space:nowrap}
+@media(max-width:730px){#selectionBar{position:fixed;right:10px;top:auto;bottom:8px;max-width:95vw}}
+section,aside{scrollbar-width:thin;scrollbar-color:#465871 transparent}
+body.replaying #studio:has(#boards) #boards #plot{grid-row:1;min-height:var(--studyHeight,350px)}
+#shapeEditor #priceA,#shapeEditor #priceB{cursor:text}
+
+#dateJump{font-size:12px;padding:5px 6px;color-scheme:dark}body[data-theme="light"] #dateJump{color-scheme:light}

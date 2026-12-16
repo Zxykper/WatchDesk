@@ -48,8 +48,18 @@ function tileRange(bars,count,offset){
  return bars.slice(end-size,end)
 }
 
+function segmentDistance(x,y,x1,y1,x2,y2){
+ const dx=x2-x1,dy=y2-y1
+ const t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1)))
+ return Math.hypot(x-x1-t*dx,y-y1-t*dy)
+}
+function difference(a,b){
+ const diff=b-a
+ return {diff,pct:a===0?null:diff/a*100}
+}
+
 if(typeof document==='undefined'){
- module.exports={evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -71,7 +81,7 @@ if(Array.isArray(prefs.indicators))defs.forEach((d,i)=>{
 })
 const tag=p=>({D:'日线',W:'周线',M:'月线'})[p]||p+' 分钟'
 function saveLayout(){
- if(!ready)return
+ if(!ready||replay)return
  const data={size:+layout.value,periods:independent,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
    name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
  const raw=JSON.stringify(data)
@@ -80,9 +90,118 @@ function saveLayout(){
 let lastPrimary
 let lastLayout=''
 function key(){
- return [stock.remote?'us':stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
+ return (replay?'replay/':'')+[stock.remote?'us':stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
 }
+let chosen=null,moving=null
+const shapeTitles={trend:'趋势线',flat:'水平线',box:'矩形',fib:'斐波那契',measure:'测量'}
+function selectShape(shape){
+ chosen=shape
+ $('#selectionBar').hidden=!shape
+ if(shape)$('#shapeName').textContent=shape.role||shapeTitles[shape.tool]
+}
+function coordinates(p){
+ const index=locate(rows,p.date)
+ return {x:frame.x(index-frame.start),y:frame.y(p.price),index}
+}
+function pickShape(x,y){
+ for(const item of [...(sketches[key()]||[])].reverse()){
+   const a=coordinates(item.a),b=coordinates(item.b)
+   if(replay&&(a.index<0||b.index<0))continue
+   if(item.tool==='flat'){
+     if(Math.abs(y-a.y)<7)return {item,part:'whole'}
+     continue
+   }
+   if(a.index<0||b.index<0)continue
+   if(Math.hypot(x-a.x,y-a.y)<8)return {item,part:'a'}
+   if(Math.hypot(x-b.x,y-b.y)<8)return {item,part:'b'}
+   const dist=(ax,ay,bx,by)=>segmentDistance(x,y,ax,ay,bx,by)
+   const hit=item.tool==='box'?
+     Math.min(dist(a.x,a.y,b.x,a.y),dist(b.x,a.y,b.x,b.y),dist(a.x,b.y,b.x,b.y),dist(a.x,a.y,a.x,b.y))<6:
+     item.tool==='fib'?[0,.236,.382,.5,.618,.786,1].some(r=>Math.abs(y-b.y-(a.y-b.y)*r)<6&&x>=Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)):
+     dist(a.x,a.y,b.x,b.y)<6
+   if(hit)return {item,part:'whole'}
+ }
+}
+function startMove(e){
+ const hit=e.offsetY<=frame.A&&e.offsetX<=width&&pickShape(e.offsetX,e.offsetY)
+ selectShape(hit?.item||null)
+ if(!hit){draw();return false}
+ moving={...hit,startX:e.offsetX,startY:e.offsetY,initial:structuredClone(hit.item)}
+ cv.setPointerCapture(e.pointerId)
+ draw();return true
+}
+function moveShape(e){
+ if(!moving)return false
+ const {item,part,initial,startX,startY}=moving
+ const dx=Math.round((e.offsetX-startX)/step),dy=frame.inverse(e.offsetY)-frame.inverse(startY)
+ const ai=locate(rows,initial.a.date),bi=locate(rows,initial.b.date)
+ const offset=part==='whole'?bound(dx,-Math.min(ai,bi),rows.length-1-Math.max(ai,bi)):dx
+ for(const side of ['a','b']){
+   if(part!=='whole'&&part!==side)continue
+   const i=side==='a'?ai:bi
+   const date=item.tool==='flat'?initial[side].date:rows[bound(i+offset,0,rows.length-1)].date
+   item[side]={date,price:initial[side].price+dy}
+ }
+ hover=null;draw();return true
+}
+function finishShape(){
+ if(!moving)return
+ moving=null;store('drawings',sketches);draw()
+}
+$('#deselect').onclick=()=>{selectShape(null);draw()}
+$('#eraseShape').onclick=()=>{
+ if(!chosen)return
+ const list=sketches[key()]||[],idx=list.indexOf(chosen)
+ if(idx>=0)list.splice(idx,1)
+ selectShape(null);store('drawings',sketches);draw()
+}
+document.addEventListener('keydown',e=>{
+ if(!chosen||document.querySelector('dialog[open]')||e.target.matches('input,textarea,select'))return
+ if(e.key==='Delete')$('#eraseShape').click()
+ if(e.key==='Escape'){
+   if(moving){Object.assign(moving.item,moving.initial);moving=null}
+   selectShape(null);draw()
+ }
+})
+$('#editShape').onclick=()=>{
+ if(!chosen)return
+ pauseReplay()
+ const flat=chosen.tool==='flat'
+ $('#levelType').hidden=!flat
+ $('#endPrice').hidden=flat
+ $('#shapeRole').value=chosen.role||''
+ $('#shapeWeight').value=chosen.weight||1.6
+ $('#shapeColor').value=chosen.color
+ $('#priceA').value=Number(chosen.a.price.toFixed(6))
+ $('#priceB').value=Number(chosen.b.price.toFixed(6))
+ $('#shapeError').textContent=''
+ $('#shapeEditor').showModal()
+}
+cv.ondblclick=()=>{if(chosen)$('#editShape').click()}
+$('#cancelShape').onclick=()=>$('#shapeEditor').close()
+$('#applyShape').onclick=()=>{
+ const a=$('#priceA').valueAsNumber,b=$('#priceB').valueAsNumber
+ if(!chosen||!Number.isFinite(a)||!Number.isFinite(b)){$('#shapeError').textContent='请输入有效价格';return}
+ chosen.a.price=a;chosen.b.price=chosen.tool==='flat'?a:b
+ chosen.color=$('#shapeColor').value;chosen.weight=Number($('#shapeWeight').value)
+ chosen.role=chosen.tool==='flat'?$('#shapeRole').value:''
+ store('drawings',sketches);$('#shapeEditor').close();selectShape(chosen);draw()
+}
+function highlight(){
+ if(!chosen)return
+ ctx.save()
+ const a=coordinates(chosen.a),b=coordinates(chosen.b)
+ if(chosen.tool==='flat')a.x=12
+ ctx.fillStyle='#122337';ctx.strokeStyle=chosen.color;ctx.lineWidth=2
+ for(const p of chosen.tool==='flat'?[a]:[a,b]){
+   if(p.y<0||p.y>frame.A||p.x<0||p.x>width)continue
+   ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();ctx.stroke()
+ }
+ ctx.restore()
+}
+
 function selectTool(next){
+ selectShape(null)
  tool=next;first=null
  $('#cursorTool').classList.toggle('on',!next)
  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool))
@@ -94,6 +213,7 @@ document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
 ink.onchange=saveLayout
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool){selectTool('');draw()}})
 $('#undoLine').onclick=()=>{
+ selectShape(null)
  if(first)selectTool('')
  else {sketches[key()]?.pop();store('drawings',sketches)}
  draw()
@@ -104,7 +224,8 @@ function anchor(pt){
  return {date:rows[i].date,price:frame.inverse(pt.y)}
 }
 function point(e){
- if(!tool)return false
+ if(replay)pauseReplay()
+ if(!tool)return startMove(e)
  const p=anchor({x:e.offsetX,y:e.offsetY})
  if(!p)return true
  if(!first&&tool!=='flat'){
@@ -112,31 +233,38 @@ function point(e){
  }else{
    const list=sketches[key()]??=[]
    list.push({tool,a:first||p,b:p,color:ink.value})
-   store('drawings',sketches);selectTool('')
+   store('drawings',sketches);selectTool('');selectShape(list.at(-1))
  }
  draw()
  return true
 }
-function paintShape({tool,a,b,color},preview=false){
+function paintShape({tool,a,b,color,role,weight},preview=false){
  const ia=locate(rows,a.date),ib=locate(rows,b.date)
- if(tool!=='flat'&&(ia<0||ib<0))return
+ if((replay||tool!=='flat')&&(ia<0||ib<0))return
  const x1=frame.x(ia-frame.start),x2=frame.x(ib-frame.start),y1=frame.y(a.price),y2=frame.y(b.price)
  ctx.save()
  ctx.beginPath();ctx.rect(0,0,width,frame.A);ctx.clip()
- ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1.6
+ ctx.strokeStyle=contrast(color);ctx.fillStyle=contrast(color);ctx.lineWidth=weight||1.6
  if(preview)ctx.setLineDash([4,3])
  function stroke(x,y,u,v){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()}
- if(tool==='trend')stroke(x1,y1,x2,y2)
+ if(tool==='trend'||tool==='measure')stroke(x1,y1,x2,y2)
+ if(tool==='measure'){
+   const {diff,pct}=difference(a.price,b.price)
+   const text=(diff>0?'+':'')+fmt(diff)+'  '+(pct===null?'—':fmt(pct)+'%')+'  ·  '+Math.abs(ib-ia)+' 根'
+   const w=ctx.measureText(text).width+14,px=bound(x2-w/2,0,Math.max(0,width-w)),py=bound(y2-32,0,frame.A-24)
+   ctx.fillStyle='#172c41';ctx.fillRect(px,py,w,23);ctx.fillStyle='#eff7ff';ctx.fillText(text,px+7,py+15)
+ }
  if(tool==='flat'){
    stroke(0,y1,width,y1)
-   ctx.fillText(fmt(a.price),8,y1-4)
+   const text=(role?role+'  ':'')+fmt(a.price),w=ctx.measureText(text).width+12,top=bound(y1-20,0,frame.A-20)
+   ctx.fillStyle='#16283c';ctx.fillRect(21,top,w,20);ctx.fillStyle=color;ctx.fillText(text,27,top+14)
  }
  if(tool==='box'){
    ctx.globalAlpha=.13;ctx.fillRect(x1,y1,x2-x1,y2-y1)
    ctx.globalAlpha=1;ctx.strokeRect(x1,y1,x2-x1,y2-y1)
  }
  if(tool==='fib'){
-   ctx.lineWidth=1
+   ctx.lineWidth=weight||1
    for(const ratio of [0,.236,.382,.5,.618,.786,1]){
      const y=y2+(y1-y2)*ratio
      stroke(x1,y,x2,y)
@@ -149,12 +277,14 @@ function paintShape({tool,a,b,color},preview=false){
 }
 function overlay(view){
  frame=view
- if(scope!==key()){scope=key();selectTool('')}
+ if(chosen&&replay&&[chosen.a,chosen.b].some(p=>locate(rows,p.date)<0))selectShape(null)
+ if(scope!==key()){moving=null;scope=key();selectTool('')}
  const list=sketches[scope]||[]
  $('#undoLine').disabled=!list.length&&!first
  for(const drawing of list)paintShape(drawing)
  if(first)paintShape({tool,a:first,b:anchor(hover)||first,color:ink.value},true)
- for(const tile of tiles)renderTile(tile)
+ highlight()
+ if(!replay)for(const tile of tiles)renderTile(tile)
  saveLayout()
 }
 const inFlight=new Set()
@@ -255,6 +385,9 @@ cv.oncontextmenu=e=>{
  const p=anchor({x:e.offsetX,y:e.offsetY})
  selectTool('')
  $('#quickTitle').textContent=stock.name+(p?' · '+fmt(p.price):'')
+ $('#quickReplay').hidden=!!replay
+ $('#quickReplay').disabled=!p
+ $('#quickReplay').onclick=()=>startReplay(p.date)
  $('#quickLine').disabled=!p
  $('#quickAlert').disabled=!p||!stock.remote||p.price<=0
  $('#quickUndo').disabled=!sketches[key()]?.length
@@ -262,7 +395,7 @@ cv.oncontextmenu=e=>{
  $('#quickLine').onclick=()=>{
    const list=sketches[key()]??=[]
    list.push({a:p,b:p,tool:'flat',color:ink.value})
-   store('drawings',sketches);draw()
+   store('drawings',sketches);selectShape(list.at(-1));draw()
  }
  $('#quickAlert').onclick=()=>{
    const current=ticks.get(stock.name)?.price??rows.at(-1).c
@@ -479,10 +612,10 @@ function renderTile(t){
  const point=cursor>=0?data[cursor]:valid.at(-1)
  t.info.textContent=(point?fmt(point.c):'—')+(tileMinutes(t)&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
  g.font='11px Consolas, monospace'
- function line(a,b,u,v,color){g.strokeStyle=color;g.beginPath();g.moveTo(a,b);g.lineTo(u,v);g.stroke()}
+ function line(a,b,u,v,color){g.strokeStyle=themeColor(color);g.beginPath();g.moveTo(a,b);g.lineTo(u,v);g.stroke()}
  for(let i=0;i<5;i++){
    const v=lo+(hi-lo)*i/4
-   line(0,y(v),w,y(v),'#202c3e');g.fillStyle='#91a1b7';g.fillText(fmt(v),w+4,y(v)+4)
+   line(0,y(v),w,y(v),'#202c3e');g.fillStyle=themeColor('#91a1b7');g.fillText(fmt(v),w+4,y(v)+4)
  }
  data.forEach((r,i)=>{
    if(!r)return
@@ -492,7 +625,7 @@ function renderTile(t){
    g.fillStyle=col;g.fillRect(x(i)-b/2,Math.min(y(r.o),y(r.c)),b,Math.max(1,Math.abs(y(r.o)-y(r.c))))
  })
  if(cursor>=0){g.setLineDash([3,3]);line(x(cursor),0,x(cursor),H-24,'#9cb4d0')}
- g.fillStyle='#91a1b7';g.fillText(cursor>=0?(point?.date||'—'):valid[0].date+'  —  '+valid.at(-1).date,8,H-9)
+ g.fillStyle=themeColor('#91a1b7');g.fillText(cursor>=0?(point?.date||'—'):valid[0].date+'  —  '+valid.at(-1).date,8,H-9)
 }
 layout.onchange=build
 $('#closeMulti').hidden=layout.value==='1'
@@ -535,6 +668,7 @@ function fire(r,text){
  if(panel.open)renderAlarms()
 }
 function checkAlerts(item,tick){
+ if(replay)return
  if(!item?.remote)return
  for(const r of rules){
    if(!r.active||r.name!==item.name)continue
@@ -631,12 +765,14 @@ function needsMinutes(item){
  return rules.some(r=>r.name===item.name&&r.active&&typeof r.period==='number')||tiles.some(t=>t.item===item&&tileMinutes(t))
 }
 function syncMonitoring(){
+ if(replay)return
  for(const item of stocks){
    if(item.remote&&needsMinutes(item)&&!(stock===item&&minuteMode())&&(!item.minutes||Date.now()-item.minutes.fetched>50000))fetchBars(item,true)
  }
 }
 let repaint
 function ticked(tick){
+ if(replay)return
  const item=stocks.find(s=>s.remote&&s.name===tick.name)
  if(!item)return
  if(item.minutes&&!(item===stock&&minuteMode()))market.addTick(item.minutes,tick)
@@ -645,6 +781,7 @@ function ticked(tick){
  if(tiles.some(tileMinutes)&&!repaint)repaint=setTimeout(()=>{repaint=null;if(!drag)draw()},900)
 }
 async function reloadDaily(){
+ if(replay)return
  for(const item of stocks){
    if(!item.remote||!rules.some(r=>r.name===item.name&&r.active&&!priceRule(r)&&typeof r.period==='string'))continue
    try{
@@ -662,7 +799,7 @@ saveRules()
 setInterval(syncMonitoring,60000)
 setInterval(()=>{if(panel.open)renderAlarms()},10000)
 setInterval(reloadDaily,300000)
-globalThis.deskTools={listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+globalThis.deskTools={moveShape,finishShape,resume(){for(const rule of rules)delete rule.previous;syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   restore(){
     if(ready)return

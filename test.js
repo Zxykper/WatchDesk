@@ -18,7 +18,7 @@ assert.equal(market.aggregate(data,'M').reduce((s,r)=>s+r.v,0),data.reduce((s,r)
 console.log('11 checks passed')
 const noop=()=>{},els={}
 const el=()=>({clientWidth:980,clientHeight:650,firstChild:{},replaceChildren:noop,classList:{toggle:noop},close:noop,getContext:()=>new Proxy({},{get:()=>noop})})
-global.document={querySelector:s=>els[s]??=el(),querySelectorAll:()=>[],createElement:el}
+global.document={addEventListener:noop,querySelector:s=>els[s]??=el(),querySelectorAll:()=>[],createElement:el}
 global.devicePixelRatio=1;global.ResizeObserver=class{observe(){}}
 require('./app')
 document.querySelector('textarea').value=fs.readFileSync('example.txt','utf8')
