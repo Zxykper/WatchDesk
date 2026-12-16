@@ -35,3 +35,38 @@ test('VWAP resets on new trading day, RVOL excludes current bar',()=>{
  assert.throws(()=>validate('MACD',[20,10,9]))
  assert.throws(()=>validate('MA',[2.5]))
 })
+
+const {recipes,preset,persist,named}=require('./indicators')
+test('six combinations use valid panes and preserve original settings',()=>{
+ const base=[{n:20,on:true}],ids=[]
+ for(const [i] of recipes.entries()){
+   const s=preset(i,base)
+   assert.ok(!s.base[0].on&&base[0].on)
+   const panels=new Set()
+   for(const x of s.active){
+     assert.ok(['main','sub','sub2','sub3'].includes(x.panel))
+     if(x.panel!=='main'){assert.ok(!panels.has(x.panel));panels.add(x.panel)}
+     compute(x.id,x.p,data)
+   }
+   ids.push(s.active.map(x=>x.id).join(' ')+(s.panes.vol?'':' VOL'))
+ }
+ assert.deepEqual(ids,['EMA EMA EMA MACD','VWAP EMA EMA RVOL','RSI KDJ BOLL','DC ATR VOL','MA MA MA MA MA MA','MA MA MACD KDJ VOL'])
+ assert.deepEqual(preset(4,base).active.map(x=>x.p[0]),[5,10,20,60,120,250])
+})
+test('named chart snapshots are independent and reject duplicate names',()=>{
+ const s=preset(0,[]),a=named([],' A ',s)
+ s.active[0].p[0]=7
+ assert.equal(a[0].active[0].p[0],20)
+ assert.throws(()=>named(a,'A',s))
+ assert.throws(()=>named(a,' ',s))
+ const changed=named(a,'B',a[0],0)
+ assert.equal(changed[0].name,'B')
+ assert.equal(a[0].name,'A')
+ assert.equal(named(a,'A',s,0)[0].active[0].p[0],7)
+})
+test('failed chart switch rolls back all earlier storage writes',()=>{
+ const values=new Map([['layout','original']])
+ const storage={getItem:k=>values.get(k)??null,setItem(k,v){if(k==='bad')throw Error();values.set(k,v)},removeItem:k=>values.delete(k)}
+ assert.throws(()=>persist(storage,{backup:{},layout:{},bad:1}))
+ assert.deepEqual([...values],[['layout','original']])
+})

@@ -372,6 +372,16 @@ function highlight(start,end,x,A,slots){
  ctx.fillRect(x(i-start)-w/2,slot?.top||0,w,slot?slot.base-slot.top:A)
  ctx.restore()
 }
-globalThis.dashboard={watch,paintTick,events,highlight,arrange,reopen,matchTime}
+function restorePanes(panes){
+ large=null;selectedSignal=null
+ for(const k of keys){
+   delete state[k];delete state[k+'Size']
+   if(['hide','close','fold'].includes(panes[k]))state[k]=panes[k]
+   if(Number.isFinite(panes[k+'Size']))state[k+'Size']=panes[k+'Size']
+ }
+ const saved=Array.isArray(panes.order)?panes.order:[]
+ order.splice(0,order.length,...new Set([...saved.filter(k=>keys.includes(k)),...keys]))
+}
+globalThis.dashboard={capturePanes:()=>structuredClone(state),withPanes:panes=>({...prefs,panes}),restorePanes,watch,paintTick,events,highlight,arrange,reopen,matchTime}
 renderList();events();draw()
 })()

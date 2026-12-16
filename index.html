@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.11.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.11.1</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -16,7 +16,7 @@
 </nav>
 <div id="quoteRow"><div id="ticker" hidden><span id="tickPrice"></span><span id="tickMove"></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span><button hidden id="extended">盘前盘后</button></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div></div><div id="readings"><div id="ohlc"></div><div id="legend"></div></div><div id="formulaStatus" role="status"></div><div id="workbar">
 <select id="layout" aria-label="图表布局"><option value="1">▣　单图</option><option value="2">◫　双图</option><option value="3">◧　三图</option><option value="4">⊞　四图</option></select>
-<button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图</button><button id="replay">▷ K 线回放</button><button id="labOpen">选股与回测</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="appearanceBtn">图表外观</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="sideToggle">收起自选</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
+<button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图</button><button id="replay">▷ K 线回放</button><button id="labOpen">选股与回测</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="quickCombos">指标组合</button><button id="appearanceBtn">图表外观</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="sideToggle">收起自选</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
 </div>
 <div id="playback" hidden>
 <strong>历史回放</strong><input type="date" aria-label="回放日期" id="dateJump"><output id="playDate"></output>
@@ -201,8 +201,18 @@
 </dialog>
 <dialog id="panelManager"><h3>管理副图</h3><div id="panelList"></div><p>拖动分隔线调整高度，拖动副图标题排序。双击副图放大或还原。关闭后可在此重新打开，公式保留。</p><button id="resetPanels">恢复默认布局</button> <button class="on" id="finishPanels">完成</button></dialog>
 <dialog id="columnDialog"><h3>自选列设置</h3><p>点击列名可切换排序，再次点击可恢复手动顺序。日涨跌按最近两根日线收盘计算。</p><div id="columnList"></div><button class="on" id="finishColumns">完成</button></dialog>
+<dialog id="combos" aria-labelledby="comboHeading">
+<div class="hubBar"><h3 id="comboHeading">指标组合</h3><button id="undoCombo">恢复上次配置</button><button id="closeCombos" aria-label="关闭指标组合">×</button></div>
+<div class="comboBody">
+<p>点击组合即可切换。当前指标、图表公式和副图布局会被替换，可恢复上一次配置。预警和信号规则不变。</p>
+<h4>预设组合</h4><div id="presetCards"></div>
+<h4>我的模板</h4>
+<div class="comboSave"><input id="templateName" maxlength="30" placeholder="模板名称，如「我的波段」" aria-label="模板名称"><button id="cancelRename" hidden>取消</button><button class="on" id="saveCombo">保存当前图表</button></div>
+<p>当前图表 · <span id="comboNow"></span></p><div id="comboStatus" role="status"></div>
+<div id="personalCards"></div>
+</div></dialog>
 <dialog id="indicatorDialog" aria-label="指标中心">
-<div class="hubBar"><h3>指标中心</h3><input id="hubQuery" type="search" placeholder="搜索 MACD、布林带、成交量…" aria-label="搜索指标"><button id="hubClassic">基础指标设置</button><button id="hubClose" aria-label="关闭指标中心">×</button></div>
+<div class="hubBar"><h3>指标中心</h3><input id="hubQuery" type="search" placeholder="搜索 MACD、布林带、成交量…" aria-label="搜索指标"><button id="hubCombos">指标组合</button><button id="hubClassic">基础指标设置</button><button id="hubClose" aria-label="关闭指标中心">×</button></div>
 <div class="hubBody"><div id="hubCats"></div><div id="hubList"></div>
 <div id="hubDetail">
 <strong id="hubName"></strong><p id="hubDesc"></p>

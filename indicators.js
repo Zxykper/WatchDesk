@@ -216,11 +216,58 @@ function compute(id,p,bars,mode='D'){
  }
  }
 }
-const api={catalog,groups,compute,validate,formula}
+const palette=['#ffbf62','#55dcca','#a792ff','#60abff','#fc819f','#c4d86b']
+const recipes=[
+ ['趋势跟踪','EMA:20 EMA:50 EMA:200 MACD'],
+ ['日内交易','VWAP EMA:9 EMA:21 RVOL'],
+ ['超买超卖','RSI KDJ BOLL'],
+ ['突破观察','DC ATR VOL'],
+ ['多周期均线','MA:5 MA:10 MA:20 MA:60 MA:120 MA:250'],
+ ['经典技术分析','MA:5 MA:20 MACD KDJ VOL']
+]
+function preset(index,base){
+ const [name,list]=recipes[index]
+ let next=0
+ const active=list.split(' ').filter(s=>s!=='VOL').map((s,i)=>{
+   const [id,period]=s.split(':')
+   const def=catalog.find(d=>d.id===id)
+   const p=period?[+period]:def.params.map(x=>x[1])
+   validate(id,p)
+   return {id,p,panel:def.main?'main':['sub','sub2','sub3'][next++],width:1.5,style:0,color:palette[i]}
+ })
+ return {name,active,base:base.map(x=>({...x,on:false})),formulas:{main:'',sub:'',sub2:'',sub3:''},
+   panes:{vol:list.split(' ').includes('VOL')?'':'hide'}}
+}
+// Save the undo point before replacing chart settings. Roll back a partially written layout.
+function persist(storage,changes){
+ const before=[]
+ try{
+   for(const [key,value] of Object.entries(changes)){
+     const old=storage.getItem(key)
+     storage.setItem(key,JSON.stringify(value))
+     before.push([key,old])
+   }
+ }catch(e){
+   for(const [key,value] of before.reverse()){
+     if(value===null)storage.removeItem(key)
+     else storage.setItem(key,value)
+   }
+   throw Error('本地保存失败，请检查浏览器存储空间')
+ }
+}
+function named(list,name,snapshot,index=-1){
+ name=name.trim()
+ if(!name||name.length>30)throw Error('请输入 1 至 30 个字符的模板名称')
+ if(list.some((x,i)=>i!==index&&x.name===name))throw Error('模板名称已存在，请换一个名称')
+ const result=list.slice()
+ result[index<0?result.length:index]={...structuredClone(snapshot),name}
+ return result
+}
+const api={catalog,groups,compute,validate,formula,recipes,preset,persist,named}
 if(typeof module!=='undefined'){module.exports=api;return}
 globalThis.indicatorHub=api
 const key='watchdesk.indicators.v1',lookup=id=>catalog.find(d=>d.id===id)
-const palette=['#ffbf62','#55dcca','#a792ff','#60abff','#fc819f','#c4d86b']
+
 let active=[],stars=[],recent=[],category='全部指标',selected=catalog[0],edit=-1
 function valid(x){
  try{return validate(x.id,x.p)&&paneKeys.includes(x.panel)&&/^#[a-f0-9]{6}$/i.test(x.color)&&[1,1.5,2,3,4].includes(x.width)&&[0,1,2].includes(x.style)}
@@ -386,4 +433,102 @@ $('#hubCopy').onclick=async()=>{
  catch{code.select();notice.textContent='请按 Ctrl+C 复制'}
 }
 
+const templateKey='watchdesk.templates.v1',undoKey='watchdesk.previousChart.v1'
+const combos=$('#combos'),message=$('#comboStatus'),nameField=$('#templateName')
+let library=[],undo=null,renaming=-1
+function checked(s){
+ return s&&typeof s.name==='string'&&Array.isArray(s.active)&&s.active.length<=24&&s.active.every(valid)&&
+   Array.isArray(s.base)&&s.base.length===defs.length&&s.base.every(b=>Number.isInteger(b.n)&&b.n>=2&&b.n<=250&&
+   typeof b.on==='boolean'&&/^#[0-9a-f]{6}$/i.test(b.color)&&[1,1.5,2,3,4].includes(b.width))&&
+   paneKeys.every(k=>typeof s.formulas?.[k]==='string')&&s.panes&&typeof s.panes==='object'
+}
+try{
+ const saved=JSON.parse(localStorage.getItem(templateKey))
+ if(Array.isArray(saved))library=saved.filter(checked)
+ const prev=JSON.parse(localStorage.getItem(undoKey))
+ if(checked(prev))undo=prev
+}catch{}
+function snapshot(){
+ return structuredClone({name:'切换前',active,formulas,panes:dashboard.capturePanes(),
+   base:defs.map((d,i)=>({n:d[1],on:d[2],color:colors[i],width:studyWidths[i]}))})
+}
+function summary(s){
+ const names=s.base.flatMap((b,i)=>b.on?[defs[i][0]+b.n]:[])
+ for(const x of s.active)names.push(x.id+(x.p.length?' '+x.p.join('/'):'')+(x.hidden?'（隐藏）':''))
+ if(!['hide','close'].includes(s.panes.vol))names.push('VOL')
+ const count=Object.values(s.formulas).filter(Boolean).length
+ if(count)names.push('通达信 × '+count)
+ return names.join(' · ')||'仅 K 线'
+}
+function attempt(fn){
+ message.textContent=''
+ try{fn()}catch(e){message.textContent=e.message}
+}
+function switchTo(source){
+ attempt(()=>{
+   if(!checked(source))throw Error('模板内容不完整')
+   const s=structuredClone(source),before=snapshot()
+   const layout=JSON.parse(localStorage.getItem('wd5.layout')||'{}')
+   layout.indicators=s.base.map(b=>[b.n,b.on])
+   persist(localStorage,{
+     [undoKey]:before,[key]:{active:s.active,stars,recent},
+     'watchdesk.formulas.v3':s.formulas,'wd6.studies':s.base.map(({color,width})=>({color,width})),
+     'wd5.layout':layout,wd85:dashboard.withPanes(s.panes)
+   })
+   undo=before
+   active=s.active;formulas=s.formulas
+   s.base.forEach((b,i)=>{defs[i][1]=b.n;defs[i][2]=b.on;colors[i]=b.color;studyWidths[i]=b.width})
+   dashboard.restorePanes(s.panes)
+   recalculate();draw()
+   combos.close()
+   if(dialog.open)dialog.close()
+ })
+}
+function commit(list,text){
+ persist(localStorage,{[templateKey]:list})
+ library=list;resetName();showCombos();message.textContent=text
+}
+function resetName(){
+ renaming=-1;nameField.value=''
+ $('#saveCombo').textContent='保存当前图表'
+ $('#cancelRename').hidden=true
+}
+function showCombos(){
+ const now=snapshot()
+ $('#comboNow').textContent=summary(now)
+ $('#undoCombo').disabled=!undo
+ $('#undoCombo').title=undo?summary(undo):'还没有可恢复的配置'
+ const cards=$('#presetCards'),mine=$('#personalCards')
+ cards.replaceChildren();mine.replaceChildren()
+ recipes.forEach((_,i)=>{
+   const s=preset(i,now.base),card=button('',()=>switchTo(s),'应用'+s.name)
+   card.append(el('strong',s.name),el('span',summary(s)))
+   cards.append(card)
+ })
+ for(const [i,s] of library.entries()){
+   const row=el('div','','personalRow'),apply=button('',()=>switchTo(s),'应用模板 '+s.name)
+   apply.append(el('strong',s.name),el('span',summary(s)))
+   row.append(apply,button('更新',()=>attempt(()=>{
+     if(confirm('用当前图表覆盖「'+s.name+'」？'))commit(named(library,s.name,snapshot(),i),'模板已更新')
+   })),button('改名',()=>{
+     renaming=i;nameField.value=s.name;nameField.select();$('#saveCombo').textContent='确认改名';$('#cancelRename').hidden=false
+   }),button('删除',()=>attempt(()=>{
+     if(confirm('删除个人模板「'+s.name+'」？'))commit(library.filter((_,j)=>j!==i),'模板已删除')
+   })))
+   mine.append(row)
+ }
+ if(!library.length)mine.append(el('p','保存后，可在这里一键切换自己的指标组合。'))
+}
+function openCombos(){
+ resetName();message.textContent='';showCombos();combos.showModal();combos.scrollTop=0
+}
+$('#hubCombos').onclick=$('#quickCombos').onclick=openCombos
+$('#closeCombos').onclick=()=>combos.close()
+$('#undoCombo').onclick=()=>{if(undo)switchTo(undo)}
+$('#cancelRename').onclick=resetName
+$('#saveCombo').onclick=()=>attempt(()=>{
+ const rename=renaming>=0
+ commit(named(library,nameField.value,rename?library[renaming]:snapshot(),renaming),rename?'名称已更新':'已保存当前图表')
+})
+nameField.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#saveCombo').click()}}
 })()
