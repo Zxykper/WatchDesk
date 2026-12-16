@@ -112,8 +112,8 @@ function saveFormula(source){
 function recalculate(){
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
- const warnings=[]
- if(globalThis.indicatorHub?.series)lines.push(...indicatorHub.series(rows,mode))
+ const warnings=[],studyCache=new Map()
+ if(globalThis.indicatorHub?.series)lines.push(...indicatorHub.series(rows,mode,studyCache))
  for(const pane of paneKeys){
    if(!formulas[pane])continue
    try{
@@ -125,7 +125,7 @@ function recalculate(){
  }
  if(globalThis.signals?.active()){
    lines=lines.filter(l=>!crossLabel(l))
-   try{lines.push(...signals.markers(signals.snapshot(),rows))}
+   try{lines.push(...signals.markers(signals.snapshot(),rows,mode,studyCache))}
    catch(err){warnings.push('信号 · '+err.message)}
  }
  $('#formulaStatus').textContent=warnings.join(' / ')

@@ -9,7 +9,7 @@ function defaults(){
 }
 const validPeriod=n=>Number.isInteger(n)&&n>=1&&n<=500
 function validate(c){
- if(!['legacy','MA','EMA','MACD','KDJ','TDX'].includes(c.type)||!Array.isArray(c.zones)||c.zones.some(x=>!zones.includes(x)))throw Error('信号设置无效')
+ if(!['legacy','MA','EMA','MACD','KDJ','TDX','LINK'].includes(c.type)||!Array.isArray(c.zones)||c.zones.some(x=>!zones.includes(x)))throw Error('信号设置无效')
  for(const k of ['fast','slow','short','long','smooth','n','k','d','days','period'])
    if(!validPeriod(c[k]))throw Error('周期须为 1 至 500 的整数')
  if(c.fast>=c.slow||c.short>=c.long)throw Error('快线周期必须小于慢线周期')
@@ -19,7 +19,11 @@ function validate(c){
 function load(){
  try{return validate({...defaults(),...JSON.parse(localStorage.getItem(key))})}catch{return defaults()}
 }
+function linked(){
+ return typeof module!=='undefined'?require('./indicators'):globalThis.indicatorHub
+}
 function title(c){
+ if(c.type==='LINK')return linked().linkPair(c.link,[]).map(s=>s.name).join(' 穿越 ')
  const ma=c.type==='legacy'?'MA':c.type
  if(ma==='MACD')return 'MACD '+[c.short,c.long,c.smooth].join('/')+(c.split?' · 零轴':'')
  if(ma==='KDJ')return 'KDJ '+[c.n,c.k,c.d].join('/')
@@ -31,13 +35,15 @@ function classify(a,b,x,y,split){
  if(!side||!split)return side
  return x>0&&y>0?'水上'+side:x<0&&y<0?'水下'+side:''
 }
-function evaluate(c,bars){
+function evaluate(c,bars,period='D',cache){
  validate(c)
  const pair=src=>tdx(src,bars).map(l=>l.values)
  const mac=c.type==='MACD'||c.macd?pair('DIF:EMA(C,'+c.short+')-EMA(C,'+c.long+');DEA:EMA(DIF,'+c.smooth+');'):null
  const kd=c.type==='KDJ'||c.kdj?pair('低:=LLV(L,'+c.n+');差:=HHV(H,'+c.n+')-低;RSV:=IF(差=0,50,(C-低)/差*100);K:SMA(RSV,'+c.k+',1);D:SMA(K,'+c.d+',1);'):null
  let lines
- if(c.type==='TDX'){
+ if(c.type==='LINK'){
+   lines=linked().linkPair(c.link,bars,period,cache).map(s=>s.values)
+ }else if(c.type==='TDX'){
    const out=tdx(c.code,bars)
    if(out.length!==2||out.some(l=>l.kind!=='line'))throw Error('请依次输出金叉和死叉两个条件，辅助变量用 :=')
    lines=out.map(l=>l.values)
@@ -64,8 +70,9 @@ function evaluate(c,bars){
    return name
  })
 }
-function markers(c,bars){
- const names=evaluate(c,bars)
+function markers(c,bars,period,cache){
+ if(c.type==='LINK'&&!linked())return []
+ const names=evaluate(c,bars,period,cache)
  return (c.type==='MACD'&&c.split?zones:['金叉','死叉']).map(text=>{
    const direction=text.slice(-2),up=direction==='金叉'
    return {kind:'signal',panel:'main',custom:true,direction,text,source:title(c),color:up?'#36cf9b':'#ff627b',
@@ -75,12 +82,12 @@ function markers(c,bars){
 function alertHit(rule,bars){
  const c=rule.config,i=bars.length-(c.confirm?2:1)
  if(i<0)return
- const name=evaluate(c,bars)[i],stamp=bars[i].date
+ const name=evaluate(c,bars,rule.period)[i],stamp=bars[i].date
  const before=rule.previous
  if(!before||before.stamp!==stamp)rule.previous={stamp,seen:[]}
- if(!name||rule.previous.seen.includes(name))return
+ if(!name||rule.previous.seen.includes(name)||(rule.direction&&!name.endsWith(rule.direction)))return
  rule.previous.seen.push(name)
- if(before)return stamp+' · '+name+(c.confirm?' · 已确认':' · 待确认')
+ if(before)return stamp+' · '+(c.type==='LINK'?(name==='金叉'?'上穿':'下穿'):name)+(c.confirm?' · 已确认':' · 待确认')
 }
 let current=load()
 const api={defaults,load,validate,title,classify,evaluate,markers,alertHit,active:()=>current.type!=='legacy',
@@ -97,6 +104,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      if(k==='zones')c.zones=zones.filter(x=>field(x).checked)
      else c[k]=typeof c[k]==='boolean'?el.checked:typeof c[k]==='number'?Number(el.value):el.value
    }
+   if(c.type==='LINK')c.link=indicatorHub.chartLink.read()
    return c
  }
  function change(){
@@ -110,6 +118,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    error.textContent=''
  }
  function fill(c){
+   indicatorHub.chartLink.fill(c.link||indicatorHub.linkFor())
    for(const k in defaults()){
      if(k==='zones')for(const x of zones)field(x).checked=c.zones.includes(x)
      else if(typeof c[k]==='boolean')field(k).checked=c[k]

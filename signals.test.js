@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-require('./tdx')
+require('./market');require('./tdx')
 const s=globalThis.signals=require('./signals')
 const {simulate,scan}=require('./research')
 const {recentSignals}=require('./dashboard')
@@ -69,4 +69,56 @@ test('chart, recent signals, scanner and next open execution agree',()=>{
  assert.equal(result.trades[0].date,bars[i+1].date)
  assert.equal(result.trades[0].price,bars[i+1].o)
  assert.deepEqual(simulate(bars.slice(0,i+1),c,null,0,0).curve,result.curve.slice(0,i+1))
+})
+
+const hub=require('./indicators')
+const linked=link=>({...s.defaults(),type:'LINK',link})
+test('all 40 indicator defaults produce valid independent links',()=>{
+ for(const d of hub.catalog){
+   const c=linked(hub.linkFor(d.id))
+   assert.ok(s.title(c).includes(d.id))
+   assert.equal(s.evaluate(c,bars).length,bars.length)
+   assert.deepEqual(s.evaluate(c,bars.slice(0,100)),s.evaluate(c,bars).slice(0,100))
+ }
+})
+test('MACD and KDJ output links match their chart rules, without cache duplication',()=>{
+ for(const type of ['MACD','KDJ']){
+   const c=linked(hub.linkFor(type)),cache=new Map()
+   const actual=s.evaluate(c,bars,'D',cache)
+   assert.equal(cache.size,1)
+   assert.deepEqual(actual,s.evaluate({...s.defaults(),type},bars))
+   assert.equal(scan(bars,{config:c,side:'金叉'},300),bars[actual.lastIndexOf('金叉')].date)
+   assert.deepEqual(simulate(bars,c,null,0,0),simulate(bars,{...s.defaults(),type},null,0,0))
+ }
+})
+test('threshold directions, confirmation, equality and repeated quotes',()=>{
+ const series=[10,10,12,8,11].map((c,i)=>({...bars[i],c}))
+ const c=linked([{id:'close'},{id:'level',value:10}])
+ assert.deepEqual(s.evaluate(c,series),['','','金叉','死叉','金叉'])
+ const rule={config:c,direction:'死叉'}
+ assert.equal(s.alertHit(rule,series.slice(0,2)),undefined)
+ assert.equal(s.alertHit(rule,series.slice(0,3)),undefined)
+ assert.match(s.alertHit(rule,series.slice(0,4)),/下穿/)
+ assert.equal(s.alertHit(rule,series.slice(0,4)),undefined)
+ const up={config:{...c,confirm:true},direction:'金叉'}
+ s.alertHit(up,series.slice(0,3))
+ assert.match(s.alertHit(up,series.slice(0,4)),/D2 · 上穿 · 已确认/)
+})
+test('period-aware comparisons and invalid links',()=>{
+ const series=[30,10,16].map((c,i)=>({c,h:c,l:c,v:1,date:i<2?'2026-01-01':'2026-01-02'}))
+ const c=linked(hub.linkFor('VWAP'))
+ assert.equal(s.evaluate(c,series,5)[2],'')
+ const points=hub.linkPair(c.link,series,5)
+ assert.equal(points[1].values[2],16)
+ assert.notEqual(hub.linkPair(c.link,series,'D')[1].values[2],16)
+ assert.throws(()=>s.evaluate(linked([{id:'close'},{id:'close'}]),bars))
+ assert.throws(()=>s.evaluate(linked([{id:'close'},{id:'level',value:NaN}]),bars))
+ assert.throws(()=>s.evaluate(linked([{id:'close'},{id:'MA',line:8,p:[12]}]),bars))
+})
+
+test('BOLL lower band is unambiguous and rejects identical lines',()=>{
+ const rule=linked(hub.linkFor('BOLL'))
+ rule.link[1].line=2
+ assert.equal(s.title(rule),'收盘价 穿越 BOLL(20/2) 下轨')
+ assert.throws(()=>s.evaluate(linked([rule.link[1],rule.link[1]]),bars))
 })

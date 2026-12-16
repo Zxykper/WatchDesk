@@ -263,7 +263,41 @@ function named(list,name,snapshot,index=-1){
  result[index<0?result.length:index]={...structuredClone(snapshot),name}
  return result
 }
-const api={catalog,groups,compute,validate,formula,recipes,preset,persist,named}
+// Cache only within one pass. The live candle may change without changing the array identity.
+function calculated(id,p,bars,period,cache){
+ const key=JSON.stringify([id,p,period])
+ if(!cache)return compute(id,p,bars,period)
+ if(!cache.has(key))cache.set(key,compute(id,p,bars,period))
+ return cache.get(key)
+}
+function linkFor(id='RSI',params){
+ const def=catalog.find(d=>d.id===id)
+ const a={id,p:params??def.params.map(x=>x[1]),line:0}
+ const close={id:'close'}
+ const threshold={id:'level',value:({RSI:30,MFI:20,WR:-80,'Stoch RSI':20,RVOL:1.5,ADX:25,'%B':.2})[id]??0}
+ if(['MACD','KDJ','Stochastic','DMI'].includes(id))return [a,structuredClone({...a,line:1})]
+ if(def.main)return [close,a]
+ return [a,threshold]
+}
+function linkPair(link,bars,period='D',cache=new Map()){
+ if(!Array.isArray(link)||link.length!==2)throw Error('请选择两项比较对象')
+ const sides=link.map((x,index)=>{
+   if(x.id==='close')return {name:'收盘价',values:bars.map(r=>r.c)}
+   if(x.id==='level'){
+     if(!index||!Number.isFinite(x.value))throw Error('请输入有效的比较数值')
+     return {name:String(x.value),values:bars.map(()=>x.value)}
+   }
+   const out=calculated(x.id,x.p,bars,period,cache)
+   if(!Number.isInteger(x.line)||!out[x.line])throw Error('请选择有效的指标输出线')
+   const line=out[x.line]
+   const band=['BOLL','DC','KC'].includes(x.id)
+   const suffix=band?[' 中轨',' 上轨',' 下轨'][x.line]:line.label===x.id?(x.id==='MACD'?' 柱体':''):' '+line.label
+   return {name:x.id+(x.p.length?'('+x.p.join('/')+')':'')+suffix,values:line.values}
+ })
+ if(sides[0].name===sides[1].name)throw Error('两侧完全相同，请更换指标、参数或输出线')
+ return sides
+}
+const api={linkFor,linkPair,catalog,groups,compute,validate,formula,recipes,preset,persist,named}
 if(typeof module!=='undefined'){module.exports=api;return}
 globalThis.indicatorHub=api
 const key='watchdesk.indicators.v1',lookup=id=>catalog.find(d=>d.id===id)
@@ -279,9 +313,9 @@ try{
  stars=data.stars.filter(lookup)
  recent=data.recent.filter(lookup)
 }catch{}
-api.series=(bars,period)=>active.flatMap(x=>{
+api.series=(bars,period,cache=new Map())=>active.flatMap(x=>{
  if(x.hidden)return []
- const series=compute(x.id,x.p,bars,period)
+ const series=calculated(x.id,x.p,bars,period,cache)
  return series.map((l,i)=>({...l,values:l.values.map(v=>finite(v)?v:null),hub:true,panel:x.panel,
    label:l.label+(x.p.length?'('+x.p.join(',')+')':''),color:i?palette[(palette.indexOf(x.color)+i+palette.length+1)%palette.length]:x.color,
    thickness:x.width,dash:[[],[6,4],[2,3]][x.style]}))
@@ -426,7 +460,89 @@ $('#hubQuery').oninput=()=>{
  if(first)pick(first.d,first.index);else render()
 }
 $('#hubApply').onclick=apply
-if(active.length){recalculate();draw()}
+function linkEditor(container){
+ const summary=el('div','','linkSummary')
+ function side(index){
+   const group=el('div','','linkSide'),head=el('div','','linkHead')
+   const title=index?'对比 B':'指标 A'
+   const source=el('select',''),line=el('select',''),inputs=el('div','','linkInputs')
+   source.setAttribute('aria-label',title);line.setAttribute('aria-label',title+' 输出线')
+   if(index)source.add(new Option('固定数值','level'))
+   source.add(new Option('收盘价','close'))
+   for(const name of groups){
+     const g=el('optgroup','');g.label=name
+     for(const d of catalog.filter(x=>x.group===name))g.append(new Option(d.id+' · '+d.name,d.id))
+     source.append(g)
+   }
+   head.append(el('strong',title),source,line)
+   group.append(head,inputs);container.append(group)
+   function input(key,v){
+     const label=el('label',key),field=el('input','')
+     field.type='number';field.step='any';field.value=v
+     field.setAttribute('aria-label',title+' '+key)
+     label.append(field);inputs.append(label)
+   }
+   function fill(x){
+     source.value=x.id
+     inputs.replaceChildren();line.replaceChildren()
+     if(x.id==='level')input('数值',x.value)
+     const def=lookup(x.id)
+     if(def){
+       def.params.forEach(([key,v],i)=>input(def.id==='MACD'&&!i?'快线':key,x.p?.[i]??v))
+       const outputs=compute(x.id,def.params.map(x=>x[1]),[])
+       outputs.forEach((l,i)=>line.add(new Option(['BOLL','DC','KC'].includes(x.id)?['中轨','上轨','下轨'][i]:x.id==='MACD'&&i===2?'柱体':l.label,i)))
+       line.value=x.line??0
+     }
+     line.hidden=line.options.length<2
+     inputs.hidden=!inputs.children.length
+   }
+   source.onchange=()=>{fill({id:source.value,value:0});previewLink()}
+   function read(){
+     const p=Array.from(inputs.querySelectorAll('input'),f=>f.valueAsNumber)
+     const id=source.value
+     return id==='close'?{id}:id==='level'?{id,value:p[0]}:{id,p,line:+line.value}
+   }
+   return {read,fill}
+ }
+ const sides=[side(0),side(1)]
+ container.append(summary)
+ const read=()=>sides.map(s=>s.read())
+ function previewLink(){
+   try{
+     summary.textContent=linkPair(read(),[]).map(s=>s.name).join(' 穿越 ')
+     summary.classList.remove('invalid')
+   }catch(e){summary.textContent=e.message;summary.classList.add('invalid')}
+ }
+ container.oninput=previewLink
+ const fill=pair=>{sides.forEach((s,i)=>s.fill(pair[i]));previewLink()}
+ fill(linkFor())
+ return {read,fill}
+}
+api.chartLink=linkEditor($('#chartLink'))
+api.alarmLink=linkEditor($('#alarmLink'))
+function fromIndicator(alarm){
+ try{
+   const p=params()
+   validate(selected.id,p)
+   const pair=linkFor(selected.id,p)
+   if(alarm&&replay)throw Error('请退出回放再创建预警')
+   dialog.close()
+   if(alarm){
+     api.alarmLink.fill(pair)
+     $('#kind').value='linked'
+     $('#alarmBtn').click()
+   }else{
+     $('#rulesButton').click()
+     api.chartLink.fill(pair)
+     const select=$('#signalForm').elements.namedItem('type')
+     select.value='LINK'
+     select.dispatchEvent(new Event('input',{bubbles:true}))
+   }
+ }catch(e){notice.textContent=e.message}
+}
+$('#linkSignal').onclick=()=>fromIndicator(false)
+$('#linkAlarm').onclick=()=>fromIndicator(true)
+if(active.length||signals.active()){recalculate();draw()}
 $('#hubCopy').onclick=async()=>{
  const code=$('#hubCode')
  try{await navigator.clipboard.writeText(code.value);notice.textContent='公式已复制'}

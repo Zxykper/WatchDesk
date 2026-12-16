@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.11.1</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.11.2</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -73,7 +73,8 @@
 <div class="ruleRow"><h3 id="configTitle">信号设置</h3><button type="button" id="markButton">信号样式</button></div>
 <div class="ruleBody">
 <label>判定依据<select name="type">
-<option value="legacy">沿用图表公式</option><option>MA</option><option>EMA</option><option>MACD</option><option>KDJ</option><option value="TDX">通达信自定义</option></select></label>
+<option value="legacy">沿用图表公式</option><option>MA</option><option>EMA</option><option>MACD</option><option>KDJ</option><option value="LINK">指标联动 · 自定义交叉</option><option value="TDX">通达信自定义</option></select></label>
+<div data-types="LINK" hidden><div id="chartLink" class="linkEditor"></div><p>A 上穿 B 记为金叉，下穿记为死叉。保存时固定参数，不随图表模板变化。</p></div>
 <p data-types="legacy">保留图表中的公式标记。预警和回测默认使用 MA 5 / 20。</p>
 <div data-types="MA EMA" class="ruleRow"><label>快线<input type="number" name="fast" aria-label="快线"></label><label>慢线<input type="number" name="slow" aria-label="慢线"></label></div>
 <div id="macParams" class="ruleRow"><label>快 EMA<input type="number" name="short" aria-label="快 EMA"></label><label>慢 EMA<input type="number" name="long" aria-label="慢 EMA"></label><label>DEA 周期<input type="number" name="smooth" aria-label="DEA 周期"></label></div>
@@ -91,7 +92,7 @@
 <p>开启收盘确认后，下一根 K 线出现时才确认前一根。关闭时末根信号可能回撤。</p>
 <div class="ruleRow"><label><input type="checkbox" name="volume">放量</label><label>前 N 根均量<input type="number" name="days" aria-label="前 N 根均量"></label><label>倍数<input type="number" name="multiple" aria-label="倍数"></label></div>
 <div class="ruleRow"><label><input type="checkbox" name="trend">趋势同向</label><label>MA 周期<input type="number" name="period" aria-label="MA 周期"></label></div>
-<div class="ruleRow"><span data-types="MA EMA TDX KDJ"><label><input type="checkbox" name="macd">MACD 共振</label></span><span data-types="MA EMA TDX MACD"><label><input type="checkbox" name="kdj">KDJ 共振</label></span></div>
+<div class="ruleRow"><span data-types="MA EMA TDX KDJ LINK"><label><input type="checkbox" name="macd">MACD 共振</label></span><span data-types="MA EMA TDX MACD LINK"><label><input type="checkbox" name="kdj">KDJ 共振</label></span></div>
 <p>勾选项需同时满足。金叉要求收盘价高于趋势线、DIF 高于 DEA、K 高于 D，死叉反向。仅替代图表公式中的金叉、死叉标记，指标线保持原样。</p>
 </div>
 </div>
@@ -126,11 +127,16 @@
 <select id="kind" aria-label="预警条件">
 <option value="above">价格上穿</option><option value="below">价格下穿</option>
 <option value="gold">均线金叉</option><option value="death">均线死叉</option>
-<option value="engine">信号设置 · 双向</option><option value="formula">通达信条件</option>
+<option value="linked">指标联动</option><option value="engine">信号设置</option><option value="formula">通达信条件</option>
 </select>
 <input id="level" type="number" aria-label="目标价格" min="0" step="any" placeholder="目标价 USD">
 <div id="alertPeriods" hidden><input id="fastN" aria-label="快线周期" type="number" min="1" max="999" value="5"> / <input id="slowN" aria-label="慢线周期" type="number" min="2" max="1000" value="20"></div>
 </div>
+<div id="linkedOptions" hidden>
+<div class="linkEditor" id="alarmLink"></div>
+<label><input type="checkbox" id="linkConfirmed">收盘确认 · 下一根出现时确认</label>
+</div>
+<label id="alarmSide" hidden>触发方向<select id="alarmDirection"><option value="">双向</option><option value="金叉">仅上穿 / 金叉</option><option value="死叉">仅下穿 / 死叉</option></select></label>
 <textarea hidden id="condition" aria-label="预警公式" spellcheck="false">信号:CROSS(MA(C,5),MA(C,20));</textarea>
 <p id="ruleHint"></p><p id="alarmError" role="alert"></p>
 <div role="group" class="notificationPrefs" aria-label="通知设置">
@@ -222,7 +228,7 @@
 <label>线宽<select id="hubWidth"><option>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option></select></label>
 <label>线型<select id="hubStyle"><option value="0">实线</option><option value="1">虚线</option><option value="2">点线</option></select></label>
 <details id="hubFormula"><summary>通达信公式</summary><textarea readonly id="hubCode" aria-label="预设公式"></textarea><button id="hubCopy">复制公式</button></details>
-<div class="hubActions"><button id="hubApply" class="on">添加到图表</button><div id="hubNotice" role="status"></div></div>
+<div class="hubActions"><div class="hubLinks"><button id="linkSignal">设为信号</button><button id="linkAlarm">创建预警</button></div><button id="hubApply" class="on">添加到图表</button><div id="hubNotice" role="status"></div></div>
 </div></div></dialog>
 <script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script>
 <script>
