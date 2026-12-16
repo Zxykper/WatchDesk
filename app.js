@@ -1,5 +1,45 @@
 const $=s=>document.querySelector(s),cv=$('canvas'),ctx=cv.getContext('2d')
-const up='#36cfb3',down='#fa7185',colors=['#f5bc60','#85aaff','#c59aff','#f19cce']
+let up='#36cfb3',down='#fa7185',colors=['#f5bc60','#85aaff','#c59aff','#f19cce']
+const paneKeys=['main','sub','sub2','sub3']
+let replay=null
+const themeDefaults={theme:'night',up:'#36cfb3',down:'#fa7185'}
+let themeName='night'
+function themeColor(color){
+ if(themeName!=='light')return color
+ if(color==='#202c3e')return '#e4e9f0'
+ if(color==='#39475c')return '#bfc9d6'
+ if(color==='#334054')return '#c4cfdd'
+ if(color==='#455268')return '#9aaabc'
+ if(color==='#899bb3'||color==='#91a1b7')return '#546980'
+ return color
+}
+function contrast(color){
+ if(themeName!=='light'||!/^#[0-9a-f]{6}$/i.test(color))return color
+ const rgb=color.slice(1).match(/../g).map(s=>parseInt(s,16))
+ const factor=Math.min(1,132/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
+ return '#'+rgb.map(v=>Math.round(v*factor).toString(16).padStart(2,'0')).join('')
+}
+function setAppearance(pref){
+ themeName=['night','carbon','light'].includes(pref.theme)?pref.theme:'night'
+ up=/^#[a-f0-9]{6}$/i.test(pref.up)?pref.up:themeDefaults.up
+ down=/^#[a-f0-9]{6}$/i.test(pref.down)?pref.down:themeDefaults.down
+ if(document.body)document.body.dataset.theme=themeName
+}
+try{setAppearance(JSON.parse(localStorage.getItem('wd7.appearance'))||themeDefaults)}catch{}
+function fillAppearance(v){
+ $('#theme').value=v.theme;$('#rise').value=v.up;$('#fall').value=v.down
+}
+$('#appearanceBtn').onclick=()=>{fillAppearance({theme:themeName,up,down});$('#appearance').showModal()}
+$('#reverseColors').onclick=()=>{const a=$('#rise').value;$('#rise').value=$('#fall').value;$('#fall').value=a}
+$('#resetTheme').onclick=()=>fillAppearance(themeDefaults)
+$('#cancelTheme').onclick=()=>$('#appearance').close()
+$('#applyTheme').onclick=()=>{
+ const pref={theme:$('#theme').value,up:$('#rise').value,down:$('#fall').value}
+ setAppearance(pref)
+ try{localStorage.setItem('wd7.appearance',JSON.stringify(pref))}catch{}
+ $('#appearance').close();recalculate();renderList();draw()
+}
+
 const defs=[
  ['MA',20,true,a=>[market.sma(a.close,a.n)]],
  ['EMA',50,true,a=>[market.ema(a.close,a.n)]],
@@ -51,14 +91,14 @@ K:SMA(RSV,3,1),COLORYELLOW;
 D:SMA(K,3,1),COLORCYAN;
 J:3*K-2*D,COLORMAGENTA;`]
 }
-let formulas={main:'',sub:''}
+let formulas={main:'',sub:'',sub2:'',sub3:''}
 try{
  const saved=JSON.parse(localStorage.getItem('watchdesk.formulas.v3'))
- if(saved&&['main','sub'].every(k=>typeof saved[k]==='string'))formulas=saved
+ for(const k of paneKeys)if(typeof saved?.[k]==='string')formulas[k]=saved[k]
 }catch{}
-const paneName=k=>k==='sub'?'副图':'主图'
+const paneName=k=>k==='main'?'主图':'副图 '+paneKeys.indexOf(k)
 const panelColors=['#5ce1ef','#ff89b0','#bdd779','#e99b68','#ac93fc','#fff']
-const activePane=()=>$('#pane').value==='sub'?'sub':'main'
+const activePane=()=>paneKeys.includes($('#pane').value)?$('#pane').value:'main'
 function saveFormula(source){
  formulas[activePane()]=source
  let failed=false
@@ -69,7 +109,7 @@ function saveFormula(source){
 }
 function recalculate(){
  const warnings=[]
- for(const pane of ['main','sub']){
+ for(const pane of paneKeys){
    if(!formulas[pane])continue
    try{
      const output=tdx(formulas[pane],rows)
@@ -79,7 +119,7 @@ function recalculate(){
    }catch(e){warnings.push(paneName(pane)+' · '+e.message)}
  }
  $('#formulaStatus').textContent=warnings.join(' / ')
- $('#formula').classList.toggle('on',!!(formulas.main||formulas.sub))
+ $('#formula').classList.toggle('on',paneKeys.some(k=>!!formulas[k]))
  const signals=[]
  const markers=lines.filter(l=>l.kind==='signal')
  for(let j=rows.length-1;j>=0&&signals.length<6&&markers.length;j--){
@@ -88,7 +128,7 @@ function recalculate(){
  $('#events').replaceChildren(...signals.slice(0,6).map(({j,pane,text,color})=>{
    const b=document.createElement('button')
    b.textContent=rows[j].date+'   '+paneName(pane)+'   '+text
-   b.style.color=color
+   b.style.color=contrast(color)
    b.onclick=()=>{end=Math.min(rows.length,Math.max(count,j+Math.ceil(count/2)));hover={x:(j-end+Math.min(count,rows.length)+.5)*step,y:0};draw()}
    return b
  }))
@@ -161,7 +201,7 @@ function drawSignal(l,j,px,py,project,top,bottom){
  const left=Math.max(2,Math.min(width-w-2,px-w/2))
  if(key){
    const bullish=key==='金叉'
-   const anchor=l.panel==='sub'?py:project(bullish?rows[j].l:rows[j].h)
+   const anchor=l.panel?.startsWith('sub')?py:project(bullish?rows[j].l:rows[j].h)
    py=Math.max(top+10,Math.min(bottom-10,anchor+(bullish?15:-15)))
  }
  ctx.textBaseline='middle'
@@ -196,14 +236,14 @@ function plotSeries(series,start,end,x,scale,A,limit,bottom){
    if(l.kind==='hidden')continue
    const project=scale(l)
    ctx.beginPath()
-   ctx.strokeStyle=l.color
+   ctx.strokeStyle=contrast(l.color)
    ctx.lineWidth=l.thickness||1.5
    for(let j=start;j<end;j++){
      const value=l.values[j]
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
      if(l.kind==='signal'){
-       drawSignal(l,j,px,py,project,l.panel==='sub'?limit+15:0,l.panel==='sub'?bottom:A)
+       drawSignal(l,j,px,py,project,l.panel?.startsWith('sub')?limit+15:0,l.panel?.startsWith('sub')?bottom:A)
      }else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
        if(!Number.isFinite(v))continue
@@ -223,10 +263,11 @@ let withExtended=false
 let stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
 function refresh(){
- rows=Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
+ rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  recalculate()
+ if(document.body)document.documentElement.style.setProperty('--studyHeight',(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px')
  $('#name').textContent=stock.name
  $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
  $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
@@ -254,16 +295,16 @@ function draw(){
  width=W-88;step=width/n
  const x=i=>(i+.5)*step,idx=hover?Math.max(0,Math.min(n-1,Math.floor(hover.x/step))):n-1,r=data[idx]
  $('#ohlc').textContent=r.date+(r.session?' ET · '+sessions[r.session]:'')+'　开 '+fmt(r.o)+'　高 '+fmt(r.h)+'　低 '+fmt(r.l)+'　收 '+fmt(r.c)+'　量 '+(r.session&&!r.v?'—':Math.round(r.v).toLocaleString())
- $('#legend').innerHTML=lines.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>'<span style="color:'+l.color+'">'+l.label+' '+fmt(l.values[start+idx])+'</span>').join('　　 ')
+ $('#legend').innerHTML=lines.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>'<span style="color:'+contrast(l.color)+'">'+l.label+' '+fmt(l.values[start+idx])+'</span>').join('　　 ')
  $('#range').textContent=data[0].date+' — '+data.at(-1).date
- const sub=lines.filter(l=>l.panel==='sub'),hasSub=sub.length>0
- const bottom=H-29,limit=hasSub?Math.floor(bottom*.75):bottom,A=Math.floor(limit*(osc?.62:.78)),B=osc?Math.floor(limit*.8):limit
- const prices=data.flatMap(t=>[t.h,t.l]).concat(extent(lines.filter(l=>!l.sub&&l.panel!=='sub'),start,end))
+ const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
+ const bottom=H-29,panelHeight=Math.floor(bottom/(3+panels.length)),limit=bottom-panelHeight*panels.length,A=Math.floor(limit*(osc?.62:.78)),B=osc?Math.floor(limit*.8):limit
+ const prices=data.flatMap(t=>[t.h,t.l]).concat(extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end))
  const hi=Math.max(...prices),lo=Math.min(...prices),span=hi-lo||1,maxV=Math.max(1,...data.map(t=>t.v))
  const padding=lines.some(l=>l.panel==='main'&&crossLabel(l)&&marks[l.text])?27:14
  const y=v=>padding+(hi-v)/span*(A-2*padding),ry=v=>limit-6-v/100*(limit-B-16)
- function line(a,b,c,e,color='#202c3e'){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e);ctx.stroke()}
- function label(t,a,b,color='#899bb3'){ctx.fillStyle=color;ctx.fillText(t,a,b)}
+ function line(a,b,c,e,color='#202c3e'){ctx.strokeStyle=themeColor(color);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e);ctx.stroke()}
+ function label(t,a,b,color='#899bb3'){ctx.fillStyle=themeColor(color);ctx.fillText(t,a,b)}
  if(r.session)data.forEach((bar,i)=>{if(bar.session==='regular')return;ctx.fillStyle=bar.session==='pre'?'#617de61c':'#ac77ee20';ctx.fillRect(i*step,0,step+.3,bottom)})
  for(let i=0;i<=5;i++){let v=hi-span*i/5;line(0,y(v),width,y(v));label(fmt(v),width+7,y(v)+4)}
  for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
@@ -275,29 +316,39 @@ function draw(){
  line(x(i),y(t.l),x(i),y(t.h),col);ctx.fillStyle=col;ctx.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
  ctx.fillStyle=col+'88';ctx.fillRect(x(i)-w/2,B,w,-t.v/maxV*(B-A-20))
  })
- let fy
- if(hasSub){
-   const values=extent(sub,start,end)
+ const scales=new Map()
+ panels.forEach((panel,i)=>{
+   const group=lines.filter(l=>l.panel===panel)
+   const top=limit+i*panelHeight,base=top+panelHeight
+   const values=extent(group,start,end)
    let low=values.length?Math.min(...values):-1,high=values.length?Math.max(...values):1
    if(low===high){low--;high++}
-   fy=v=>bottom-10-(v-low)/(high-low)*(bottom-limit-36)
-   line(0,limit,W,limit,'#39475c')
-   label('副图  '+sub.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>l.label).join(' / ').slice(0,44),8,limit+15)
-   for(const v of [low,low<0&&high>0?0:(high+low)/2,high]){
-     line(0,fy(v),width,fy(v),v===0?'#455268':'#202c3e')
-     label(fmt(v),width+7,fy(v)+4)
+   const map=v=>base-10-(v-low)/(high-low)*(panelHeight-36)
+   scales.set(panel,{map,top,base})
+   line(0,top,W,top,'#39475c')
+   label(paneName(panel)+'  '+group.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>l.label+' '+fmt(l.values[start+idx])).join('  ').slice(0,Math.max(10,Math.floor(width/8))),8,top+14)
+   const refs=[low,high]
+   if(panelHeight>=95){const mid=low<0&&high>0?0:(high+low)/2;if(Math.min(map(low)-map(mid),map(mid)-map(high))>=16)refs.push(mid)}
+   for(const v of refs){
+     line(0,map(v),width,map(v),v===0?'#455268':'#202c3e')
+     label(fmt(v),width+7,map(v)+4)
    }
- }
+ })
  const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
- plotSeries([...lines].sort((a,b)=>order(a)-order(b)),start,end,x,l=>l.panel==='sub'?fy:l.sub?ry:y,A,limit,bottom)
+ const ordered=[...lines].sort((a,b)=>order(a)-order(b))
+ plotSeries(ordered.filter(l=>!scales.has(l.panel)),start,end,x,l=>l.sub?ry:y,A,limit,bottom)
+ for(const [panel,{map,top,base}] of scales){
+   plotSeries(ordered.filter(l=>l.panel===panel),start,end,x,()=>map,A,top,base)
+ }
 
  globalThis.deskTools?.overlay({x,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
  let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
+ if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-padding)*span/(A-2*padding),pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,hover.y);ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,88,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
-cv.onpointermove=e=>{hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));draw()}
-cv.onlostpointercapture=()=>drag=null
+cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));draw()}
+cv.onlostpointercapture=()=>{drag=null;globalThis.deskTools?.finishShape()}
 cv.onpointerleave=()=>{hover=null;draw()}
 cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));draw()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
@@ -323,7 +374,7 @@ function showPane(key){
  $('#txt').value=''
 }
 $('#formula').onclick=()=>{
- drafts={}
+ drafts={};showLibrary();entryName.value='';$('#libraryTip').textContent=''
  showPane(editing)
  $('#editor').showModal()
 }
@@ -331,7 +382,8 @@ $('#pane').onchange=()=>{drafts[editing]=draft.value;showPane(activePane())}
 for(const key of Object.keys(examples)){
  $('#'+key).onclick=()=>{
   drafts[editing]=draft.value
-  const [pane,src]=examples[key]
+  const [target,src]=examples[key]
+  const pane=target==='sub'&&editing!=='main'?editing:target
   drafts[pane]=src
   showPane(pane)
  }
@@ -356,3 +408,123 @@ $('#apply').onclick=()=>{
    saveFormula(draft.value)
  }catch(e){$('#error').textContent=e.message}
 }
+
+let library=[]
+try{
+ const items=JSON.parse(localStorage.getItem('wd7.library'))
+ if(Array.isArray(items))library=items.filter(v=>typeof v?.name==='string'&&typeof v.source==='string'&&paneKeys.includes(v.pane))
+}catch{}
+const chooser=$('#catalog'),entryName=$('#entryName')
+function showLibrary(index=-1){
+ chooser.replaceChildren(new Option('我的指标库','-1'),...library.map((v,i)=>new Option(v.name,i)))
+ chooser.value=String(index)
+ $('#forgetEntry').disabled=index<0
+ $('#loadEntry').disabled=index<0
+}
+function persistLibrary(items,index,message){
+ try{localStorage.setItem('wd7.library',JSON.stringify(items))}
+ catch{$('#error').textContent='浏览器存储不可用，未修改指标库';return}
+ library=items;showLibrary(index);$('#libraryTip').textContent=message
+}
+chooser.onchange=()=>{
+ const entry=library[+chooser.value]
+ $('#forgetEntry').disabled=$('#loadEntry').disabled=!entry
+ entryName.value=entry?.name||''
+ $('#libraryTip').textContent=entry?'点击载入以编辑，或另取名称保存副本。':''
+}
+$('#loadEntry').onclick=()=>{
+ const item=library[+chooser.value]
+ if(!item)return
+ drafts[editing]=draft.value
+ const dest=item.pane==='main'?'main':editing==='main'?item.pane:editing
+ drafts[dest]=item.source
+ showPane(dest)
+ $('#libraryTip').textContent='已载入草稿 · '+item.name
+}
+$('#saveEntry').onclick=()=>{
+ $('#error').textContent=''
+ const name=entryName.value.trim()
+ if(!name){$('#error').textContent='请填写指标名称';return}
+ try{tdx(draft.value,rows)}catch(e){$('#error').textContent=e.message;return}
+ const copy=library.slice(),existing=library.findIndex(v=>v.name===name)
+ if(existing>=0&&existing!==+chooser.value){$('#error').textContent='该名称已存在。请选择对应条目更新，或使用新名称。';return}
+ if(existing>=0&&!confirm('更新指标库中的“'+name+'”？'))return
+ const index=existing<0?copy.length:existing
+ copy[index]={name,source:draft.value,pane:activePane()}
+ persistLibrary(copy,index,'已保存 · '+name)
+}
+$('#forgetEntry').onclick=()=>{
+ const index=+chooser.value
+ if(!library[index]||!confirm('从指标库移除“'+library[index].name+'”？已应用的公式仍保留。'))return
+ persistLibrary(library.filter((_,i)=>i!==index),-1,'已从库中删除')
+ entryName.value=''
+}
+$('#exportFormula').onclick=()=>{
+ const file=new Blob([draft.value],{type:'text/plain;charset=utf-8'})
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(file);a.download=(entryName.value.trim()||'WatchDesk')+'.txt'
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+
+function pauseReplay(){
+ if(replay)clearInterval(replay.timer)
+ if(replay)replay.timer=null
+ $('#play').textContent='播放'
+}
+function seekReplay(value){
+ if(!replay)return
+ replay.position=Math.min(replay.all.length,Math.max(1,Math.round(value)))
+ $('#seek').value=replay.position
+ $('#dateJump').value=replay.all[replay.position-1].date.slice(0,10)
+ $('#playDate').textContent=replay.all[replay.position-1].date+'  ·  '+replay.position+' / '+replay.all.length
+ $('#prevBar').disabled=replay.position<=1
+ $('#nextBar').disabled=replay.position===replay.all.length
+ if($('#nextBar').disabled)pauseReplay()
+ refresh()
+}
+function runReplay(){
+ if(!replay)return
+ if(replay.timer){pauseReplay();return}
+ if(replay.position===replay.all.length)seekReplay(1)
+ $('#play').textContent='暂停'
+ replay.timer=setInterval(()=>seekReplay(replay.position+1),Number($('#speed').value))
+}
+function startReplay(date){
+ if(replay||!rows.length)return
+ if(wanted){$('#formulaStatus').textContent='请等分钟数据加载完成后再开始回放';return}
+ selection++
+ replay={all:rows.map(r=>({...r})),position:0,timer:null,priorCount:count}
+ document.body.classList.add('replaying')
+ if(document.body.dataset)document.querySelector('section').scrollTop=0
+ $('#playback').hidden=false
+ $('#alertPopup').hidden=true
+ $('#seek').max=rows.length
+ $('#dateJump').min=rows[0].date.slice(0,10)
+ $('#dateJump').max=rows.at(-1).date.slice(0,10)
+ document.querySelectorAll('[data-mode]').forEach(b=>b.disabled=true)
+ seekReplay(date?rows.findIndex(r=>r.date===date)+1:Math.max(1,end-Math.min(40,Math.ceil(end/4))))
+}
+$('#replay').onclick=()=>startReplay()
+$('#dateJump').onchange=e=>{
+ if(!replay||!e.target.value)return
+ pauseReplay()
+ const i=replay.all.findIndex(r=>r.date.slice(0,10)>=e.target.value)
+ seekReplay(i<0?replay.all.length:i+1)
+}
+$('#seek').oninput=e=>{pauseReplay();seekReplay(+e.target.value)}
+$('#prevBar').onclick=()=>{pauseReplay();seekReplay(replay.position-1)}
+$('#nextBar').onclick=()=>{pauseReplay();seekReplay(replay.position+1)}
+$('#play').onclick=runReplay
+$('#speed').onchange=()=>{if(replay?.timer){pauseReplay();runReplay()}}
+$('#stopReplay').onclick=()=>{
+ pauseReplay()
+ count=replay.priorCount
+ replay=null
+ document.body.classList.remove('replaying')
+ $('#playback').hidden=true
+ document.querySelectorAll('[data-mode]').forEach(b=>b.disabled=false)
+ globalThis.deskTools?.resume()
+ refresh()
+ if(minuteMode())catchUp()
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&replay)pauseReplay()})

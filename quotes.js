@@ -47,6 +47,7 @@ function quoteStatus(){
  $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
 }
 function chartSync(keep){
+ if(replay)return
  const anchor=keep&&end<rows.length?rows[end-1].date:null
  const pointer=hover
  refresh()
@@ -108,6 +109,7 @@ function setPeriod(period){
  mode=period;refresh()
 }
 async function requestMinutes(interval,keep=false){
+ if(replay)return
  const target=stock
  if(!target.remote)return
  const id=++requestId
@@ -140,6 +142,7 @@ extended.onclick=()=>{
  refresh()
 }
 function catchUp(){
+ if(replay)return
  if(minuteMode()&&!wanted&&!document.hidden&&!drag)requestMinutes(mode,true)
 }
 if(online){
@@ -171,6 +174,7 @@ function remember(){
  try{localStorage.setItem('watchdesk.v2',JSON.stringify(savedNames))}catch{}
 }
 function choose(item){
+ if(replay)return
  const desired=wanted||(minuteMode()?mode:0)
  requestId++;wanted=0
  $('#loadingBars').textContent=''
