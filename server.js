@@ -10,7 +10,7 @@ const valid = (type, exchange) => ['EQUITY','ETF'].includes(type) && venues.has(
 const calendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'})
 const day = seconds => calendar.format(seconds * 1000)
 const pending = new Map()
-const cache = path.join(__dirname,'private','history-v2')
+const cache = path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'history-v2')
 
 async function request(url) {
   const res = await fetch(base+url, {headers:{'User-Agent':'Mozilla/5.0 WatchDesk/0.9'},signal:AbortSignal.timeout(12000)})
@@ -114,7 +114,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.9.2  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.10.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')

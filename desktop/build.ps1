@@ -1,0 +1,52 @@
+param([string]$Output, [string]$SdkCache)
+$ErrorActionPreference = 'Stop'
+$project = Split-Path $PSScriptRoot
+if (!$Output) { $Output = Join-Path $project 'dist\WatchDesk' }
+if (!$SdkCache) { $SdkCache = Join-Path $env:LOCALAPPDATA 'WatchDeskBuild\1.0.4402.50' }
+$runtime = Join-Path $Output 'runtime'
+foreach ($dir in @($Output,$runtime,"$runtime\desktop",$SdkCache)) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+}
+$sdk = Join-Path $SdkCache 'sdk.zip'
+if (!(Test-Path -LiteralPath $sdk)) {
+    Invoke-WebRequest -UseBasicParsing 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg' -OutFile $sdk
+}
+if ((Get-FileHash $sdk).Hash -ne 'CE932A5FC2E49A050839434EEC3D31F8FF0B7CB8E2FFCC79CB541B256F4B1F2B') { throw 'WebView2 SDK checksum mismatch' }
+Expand-Archive -LiteralPath $sdk -DestinationPath $SdkCache -Force
+$node = (Get-Command node.exe).Source
+$version = & $node -p 'process.version'
+if ((& $node -p 'process.arch') -ne 'x64' -or [int](& $node -p 'parseInt(process.versions.node)') -lt 22) { throw 'Node x64 22+ required' }
+if ((Get-AuthenticodeSignature $node).Status -ne 'Valid') { throw 'Node signature verification failed' }
+$license = Join-Path $SdkCache "node-$version.txt"
+if (!(Test-Path $license)) {
+    Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile $license
+}
+Copy-Item -LiteralPath $node -Destination "$runtime\node.exe"
+Copy-Item $license "$runtime\Node-LICENSE.txt"
+Copy-Item "$SdkCache\LICENSE.txt" "$Output\WebView2-LICENSE.txt"
+Copy-Item "$SdkCache\NOTICE.txt" "$Output\WebView2-NOTICE.txt"
+Copy-Item "$SdkCache\build\native\x64\WebView2Loader.dll" $Output
+foreach ($part in @('Core','WinForms')) { Copy-Item "$SdkCache\lib\net462\Microsoft.Web.WebView2.$part.dll" $Output }
+foreach ($name in @('app.js','dashboard.js','editor.js','index.html','intraday.js','market.js','quotes.js','research.js','server.js','signals.js','style.css','tdx.js','workspace.js')) {
+    Copy-Item -LiteralPath (Join-Path $project $name) -Destination $runtime
+}
+Copy-Item "$PSScriptRoot\host.js" "$runtime\desktop"
+Copy-Item "$project\README.md","$project\example.csv","$project\example.txt" $Output
+Add-Type -AssemblyName System.Drawing
+$icon = Join-Path $SdkCache 'WatchDesk.ico'
+$img = New-Object System.Drawing.Bitmap 128,128
+$g = [Drawing.Graphics]::FromImage($img)
+$g.SmoothingMode = 'AntiAlias'
+$bg = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(20,30,45))
+$g.FillEllipse($bg,1,1,126,126)
+$pen = New-Object Drawing.Pen ([Drawing.Color]::FromArgb(83,223,197)),10
+$pen.LineJoin = 'Round'
+$g.DrawLines($pen,[Drawing.Point[]]@([Drawing.Point]::new(20,82),[Drawing.Point]::new(48,44),[Drawing.Point]::new(79,84),[Drawing.Point]::new(108,40)))
+$g.DrawLine($pen,50,96,81,37)
+$stream = [IO.File]::Create($icon)
+try { [Drawing.Icon]::FromHandle($img.GetHicon()).Save($stream) }
+finally { $stream.Dispose();$g.Dispose();$img.Dispose();$pen.Dispose();$bg.Dispose() }
+$compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\WatchDesk.cs"
+if ($LASTEXITCODE -ne 0) { throw 'Desktop compilation failed' }
+Write-Output "$Output\WatchDesk.exe"
