@@ -1,0 +1,4 @@
+FAST:=MA(CLOSE,5);
+短线:FAST;
+中线:MA(C,20);
+昨收:REF(C,1);
