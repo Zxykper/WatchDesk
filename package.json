@@ -1,6 +1,6 @@
 {
   "name": "watchdesk",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "engines": {"node": ">=22"},
   "scripts": {"start":"node server.js","test":"node test.js && node --test history.test.js formula.test.js intraday.test.js workspace.test.js research.test.js signals.test.js"}
