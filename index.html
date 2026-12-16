@@ -1,10 +1,10 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.7.1</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.8.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav><strong id="name"></strong><button data-mode="D" class="on">日线</button><button data-mode="W">周线</button><button data-mode="M">月线</button><select id="minutes" aria-label="分钟周期"><option value="" disabled selected>分钟线</option><option value="1">1 分钟</option><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select><button hidden id="extended">盘前盘后</button><button id="settings">ƒx　指标</button><button id="formula">通达信公式</button><button id="markButton">信号样式</button><button id="reset">最新</button></nav>
 <div id="ticker" hidden><span id="feedState"></span><span id="tickPrice"></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div><div id="ohlc"></div><div id="legend"></div><div id="formulaStatus" role="status"></div><div id="workbar">
 <select id="layout" aria-label="图表布局"><option value="1">▣　单图</option><option value="2">◫　双图</option><option value="3">◧　三图</option><option value="4">⊞　四图</option></select>
-<button id="closeMulti" hidden>× 关闭多图</button><button id="resetSplit" title="重置图表和侧栏宽度">重置比例</button><button id="replay">▷ K 线回放</button><button id="appearanceBtn">图表外观</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
+<button id="closeMulti" hidden>× 关闭多图</button><button id="resetSplit" title="重置图表和侧栏宽度">重置比例</button><button id="replay">▷ K 线回放</button><button id="labOpen">选股与回测</button><button id="appearanceBtn">图表外观</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
 </div><div id="drawHelp" role="status"></div>
 <div id="playback" hidden>
 <strong>历史回放</strong><input type="date" aria-label="回放日期" id="dateJump"><output id="playDate"></output>
@@ -107,4 +107,24 @@
 <button id="reverseColors">互换涨跌色</button>
 <div class="markActions"><button id="resetTheme">恢复默认</button><button id="cancelTheme">取消</button><button class="on" id="applyTheme">应用外观</button></div>
 </dialog>
-<script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script></html>
+<dialog id="lab" aria-label="选股与回测">
+<div class="labRow"><button id="screenTab">条件选股</button><button id="testTab">策略回测</button><small id="labScope"></small><button id="labClose">关闭</button></div>
+<div id="labControls">
+<label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label>
+<div id="screenOptions">
+<div class="labRow"><label>信号<select id="direction"><option value="0">买入 / 金叉</option><option value="1">卖出 / 死叉</option></select></label><label>最近<select id="lookback"><option value="1">1 个交易日</option><option value="5">5 个交易日</option><option value="20">20 个交易日</option></select></label></div>
+<label>选股条件<textarea id="screenRule" spellcheck="false"></textarea></label>
+</div>
+<div id="testOptions" hidden>
+<div class="labRow"><label>区间<select id="testPeriod"><option value="252">近 252 根日线</option><option value="756">近 756 根日线</option><option value="0">全部可用日线</option></select></label>
+<label>单边费用（基点）<input id="fee" type="number" min="0" max="1000" step="any" value="5"></label></div>
+<label>买入条件<textarea id="buyRule" spellcheck="false"></textarea></label>
+<label>卖出条件<textarea id="sellRule" spellcheck="false"></textarea></label>
+<p>区间初始空仓，收盘判断，次日开盘全仓买卖，冲突时卖出优先。按收盘净值计算回撤，胜率只统计已平仓交易。1 基点为 0.01%。</p>
+</div>
+<p>使用已加载的拆股调整日线，不计分红。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
+<button class="on" id="labRun">扫描自选</button>
+</div>
+<p role="status" id="labStatus"></p><div id="labResults"></div>
+</dialog>
+<script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script></html>

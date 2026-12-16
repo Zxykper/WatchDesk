@@ -1,0 +1,211 @@
+;(function(){
+const presets={
+ ma:['CROSS(MA(C,5),MA(C,20))','CROSS(MA(C,20),MA(C,5))'],
+ macd:['CROSS(DIF,DEA)','CROSS(DEA,DIF)'].map(x=>'DIF:=EMA(C,12)-EMA(C,26);DEA:=EMA(DIF,9);条件:'+x+';'),
+ breakout:['C>REF(HHV(H,20),1)','C<REF(LLV(L,10),1)']
+}
+function condition(src,bars){
+ const code=src.trim()
+ if(!code)throw Error('请填写条件')
+ const out=tdx(code.includes(':')?code:'条件:'+code,bars)
+ if(out.length!==1||['signal','stick'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
+ return out[0].values
+}
+function scan(bars,src,window){
+ const values=condition(src,bars)
+ const start=Math.max(0,bars.length-window)
+ for(let i=bars.length-1;i>=start;i--)if(values[i])return bars[i].date
+ if(!values.slice(start).some(Number.isFinite))throw Error('条件无有效值')
+ return ''
+}
+// A close signal can only affect the next session. Equity is marked at each close.
+function simulate(bars,entry,exit,period,bps){
+ if(bars.length<2||bars.some(r=>![r.o,r.c].every(p=>Number.isFinite(p)&&p>0)))throw Error('日线不足或存在无效价格')
+ if(!Number.isFinite(bps)||bps<0||bps>1000)throw Error('单边费用应为 0 至 1000 基点')
+ const fee=bps/10000,start=period?Math.max(0,bars.length-period):0
+ const buys=condition(entry,bars),sells=condition(exit,bars)
+ if([buys,sells].some(a=>!a.slice(start).some(Number.isFinite)))throw Error('区间内条件无有效值，请检查周期')
+ const trades=[],curve=[]
+ let capital=1,peak=1,drawdown=0,position=null
+ for(let i=start;i<bars.length;i++){
+   const {o,c,date}=bars[i]
+   if(i>start){
+     if(position&&sells[i-1]){
+       const net=o*(1-fee)/(position.price*(1+fee))
+       capital*=net
+       trades.push({...position,end:date,sale:o,gain:net-1})
+       position=null
+     }else if(!position&&buys[i-1]&&!sells[i-1])position={date,price:o}
+   }
+   const equity=position?capital*c/(position.price*(1+fee)):capital
+   peak=Math.max(peak,equity)
+   drawdown=Math.max(drawdown,1-equity/peak)
+   curve.push({date,value:equity-1})
+ }
+ return {curve,trades,position,drawdown,gain:curve.at(-1).value,
+   win:trades.length?trades.filter(t=>t.gain>0).length/trades.length:null}
+}
+function benchmark(curve,bars){
+ const prices=new Map(bars.map(r=>[r.date,r.c]))
+ const first=prices.get(curve[0].date)
+ if(!first||!prices.get(curve.at(-1).date))throw Error('SPY 缺少区间首日或末日价格')
+ return curve.map(r=>prices.has(r.date)?prices.get(r.date)/first-1:null)
+}
+if(typeof module!=='undefined'){module.exports={condition,scan,simulate,benchmark,presets};return}
+const modal=$('#lab'),status=$('#labStatus'),results=$('#labResults')
+const pct=x=>x==null?'—':(x>0?'+':'')+(x*100).toFixed(2)+'%'
+let ticket=0,tab='screen',target
+function node(tag,text,cls){
+ const el=document.createElement(tag)
+ if(text!=null)el.textContent=text
+ if(cls)el.className=cls
+ return el
+}
+function clear(){
+ ticket++
+ status.textContent=''
+ results.replaceChildren()
+}
+const templates={screen:'ma',test:'ma'}
+function select(page){
+ clear()
+ tab=page
+ $('#strategy').value=templates[page]
+ const screening=tab==='screen'
+ $('#screenTab').classList.toggle('on',screening)
+ $('#testTab').classList.toggle('on',!screening)
+ $('#screenOptions').hidden=!screening
+ $('#testOptions').hidden=screening
+ $('#labScope').textContent=screening?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date
+ $('#labRun').textContent=screening?'扫描自选':'运行回测'
+}
+function fill(){
+ const key=templates[tab]=$('#strategy').value
+ const pair=presets[key]
+ if(tab==='screen')$('#direction').disabled=!pair
+ if(!pair)return
+ if(tab==='screen')$('#screenRule').value=pair[$('#direction').value]
+ else{
+   $('#buyRule').value=pair[0]
+   $('#sellRule').value=pair[1]
+ }
+}
+fill()
+$('#buyRule').value=presets.ma[0]
+$('#sellRule').value=presets.ma[1]
+$('#labOpen').onclick=()=>{
+ if(replay)return
+ target=stock
+ select(tab)
+ modal.showModal()
+}
+$('#labClose').onclick=()=>modal.close()
+modal.onclose=clear
+$('#screenTab').onclick=()=>select('screen')
+$('#testTab').onclick=()=>select('test')
+$('#strategy').onchange=fill
+$('#direction').onchange=()=>{const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
+$('#labControls').oninput=e=>{
+ clear()
+ if(e.target.tagName==='TEXTAREA'){
+   $('#strategy').value=templates[tab]='custom'
+   if(tab==='screen')$('#direction').disabled=true
+ }
+}
+function table(headers,body){
+ const wrap=node('div',null,'labTable'),grid=node('table')
+ const head=grid.createTHead().insertRow()
+ for(const h of headers)head.append(node('th',h))
+ const tbody=grid.createTBody()
+ for(const row of body){
+   const tr=tbody.insertRow()
+   for(const v of row)tr.insertCell().append(v)
+ }
+ wrap.append(grid)
+ results.append(wrap)
+}
+function screen(){
+ const items=deskTools.listItems()
+ if(!items.length)throw Error('分组为空，请先添加自选股')
+ const src=$('#screenRule').value,days=Number($('#lookback').value)
+ condition(src,items[0].data)
+ const list=items.map(item=>{
+   try{return {item,hit:scan(item.data,src,days)}}
+   catch(e){return {item,error:e.message}}
+ }).sort((a,b)=>(b.hit||'').localeCompare(a.hit||''))
+ status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 点击代码切换图表'
+ table(['代码','最近命中','最新收盘','数据截至','来源'],list.map(({item,hit,error})=>{
+   const link=node('button',item.name)
+   link.onclick=()=>{modal.close();choose(item)}
+   const bar=item.data.at(-1)
+   return [link,node('span',hit||error||'未命中',hit?'hit':''),fmt(bar.c),bar.date,item.status||(item.local?'CSV':'模拟')]
+ }))
+}
+function plot(result,spy){
+ results.replaceChildren()
+ const {gain,drawdown,win,trades,curve,position}=result
+ const metrics=node('div',null,'metrics')
+ for(const [key,value] of [['策略收益',pct(gain)],['最大回撤',(drawdown*100).toFixed(2)+'%'],['胜率',win==null?'—':(win*100).toFixed(1)+'%'],['已平仓',trades.length+' 笔'],['SPY 收益',pct(spy?.at(-1))]]){
+   const box=node('div');box.append(node('small',key),node('strong',value));metrics.append(box)
+ }
+ results.append(metrics)
+ const series=curve.map(r=>r.value),all=series.concat(spy||[]).filter(Number.isFinite)
+ const lo=Math.min(-.001,...all),hi=Math.max(.001,...all)
+ const x=i=>78+650*i/(curve.length-1),y=v=>18+150*(hi-v)/(hi-lo)
+ const svg=(tag,attrs)=>{
+   const elem=document.createElementNS('http://www.w3.org/2000/svg',tag)
+   for(const [k,v] of Object.entries(attrs))elem.setAttribute(k,v)
+   return elem
+ }
+ const chart=svg('svg',{viewBox:'0 0 740 200',role:'img','aria-label':'累计收益率，实线为策略，虚线为 SPY'})
+ const label=(a,b,t)=>{const el=svg('text',{x:a,y:b,fill:'currentColor','font-size':12});el.textContent=t;chart.append(el)}
+ for(const v of [hi,0,lo]){
+   chart.append(svg('line',{x1:78,x2:728,y1:y(v),y2:y(v),stroke:'currentColor',opacity:v?.13:.42}))
+   if(!v||Math.abs(y(v)-y(0))>14)label(3,y(v)+4,pct(v))
+ }
+ function path(values,color,dash){
+   const d=values.map((v,i)=>v==null?'':(values[i-1]==null?'M':'L')+x(i).toFixed(2)+' '+y(v).toFixed(2)).join(' ')
+   chart.append(svg('path',{d,fill:'none',stroke:color,'stroke-width':2,'stroke-dasharray':dash}))
+ }
+ if(spy)path(spy,'#cc913b','5 3')
+ path(series,'#19b6a3','none')
+ label(78,193,curve[0].date);label(655,193,curve.at(-1).date)
+ const guide=svg('line',{y1:16,y2:170,stroke:'currentColor',opacity:.4})
+ chart.append(guide)
+ const readout=node('div',null,'curveReadout')
+ function inspect(i){
+   guide.setAttribute('x1',x(i));guide.setAttribute('x2',x(i))
+   readout.textContent=curve[i].date+'　策略 '+pct(series[i])+(spy?'　SPY '+pct(spy[i]):'')
+ }
+ chart.onpointermove=e=>{
+   const px=(e.clientX-chart.getBoundingClientRect().left)*740/chart.getBoundingClientRect().width
+   inspect(Math.round(Math.max(0,Math.min(1,(px-78)/650))*(curve.length-1)))
+ }
+ chart.onpointerleave=()=>inspect(curve.length-1)
+ inspect(curve.length-1)
+ results.append(readout,chart,node('p',position?'期末持仓 · '+position.date+' 开盘买入 '+fmt(position.price)+'，浮盈亏已计入收益':'期末空仓'))
+ if(trades.length)table(['买入日期','买入价','卖出日期','卖出价','净收益'],trades.slice().reverse().map(t=>[t.date,fmt(t.price),t.end,fmt(t.sale),pct(t.gain)]))
+ else results.append(node('p','区间内无已平仓交易，胜率暂不可用。'))
+}
+async function backtest(id){
+ const bars=target.data
+ if(!$('#fee').value)throw Error('请填写单边费用')
+ const result=simulate(bars,$('#buyRule').value,$('#sellRule').value,+$('#testPeriod').value,+$('#fee').value)
+ plot(result)
+ const note=target.name+' · '+result.curve.length+' 个交易日 · '+(target.status||(target.local?'CSV':'模拟'))+' · 实线为策略'
+ status.textContent=note+' · 正在获取 SPY…'
+ if(!online||!target.remote){status.textContent=note+' · 本地数据不加载基准';return}
+ try{
+   const ref=target.name==='SPY'?target:await api('history?q=SPY')
+   if(ticket!==id)return
+   const spy=benchmark(result.curve,ref.data)
+   plot(result,spy)
+   status.textContent=note+' · 虚线为标普 500 ETF（SPY，'+ref.status+'）'+(spy.includes(null)?' · 缺失日断线':'')
+ }catch(e){if(ticket===id)status.textContent=note+' · 基准不可用，'+e.message}
+}
+$('#labRun').onclick=async()=>{
+ clear()
+ try{if(tab==='screen')screen();else await backtest(ticket)}
+ catch(e){status.textContent=e.message}
+}
+})()
