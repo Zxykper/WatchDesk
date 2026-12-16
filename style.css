@@ -26,3 +26,16 @@ section{min-width:0}
 #events button{display:block;width:100%;white-space:pre;text-align:left;margin:4px 0;padding:8px;border:0;font-size:13px;overflow:hidden;text-overflow:ellipsis}
 #formulaStatus:not(:empty){padding:6px 18px;color:#eabd73;font-size:12px}#legend{line-height:1.7}
 #plot{min-height:320px}section{overflow:auto}
+
+#markDialog{width:min(480px,96vw);padding:22px}
+#markDialog svg{display:block;width:100%;background:#0c111b;border-radius:8px;margin:18px 0;border:1px solid #28374a}
+.markRow,.markActions{display:flex;gap:10px;align-items:center;margin-top:12px}
+.markRow{color:#36cf9b}.markRow+.markRow{color:#ff627b}
+.markRow>div{display:grid;grid-template-columns:repeat(5,1fr) 1.35fr 1.35fr;gap:5px;flex:1}
+.markRow button{padding:0;height:37px;font:bold 16px "Segoe UI Symbol",sans-serif}
+.markRow button:nth-last-child(-n+2){font:13px "Microsoft YaHei",sans-serif}
+.markRow button:hover,.markRow button[aria-pressed=true]{color:inherit;border-color:currentColor;background:#223442}
+.markRow button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
+.markActions{border-top:1px solid #2c394b;padding-top:16px}
+#defaultMarks{margin-right:auto;background:transparent;color:#aabace}
+@media(max-width:420px){#markDialog{padding:14px}.markRow>div{gap:3px}.markRow{gap:5px}}

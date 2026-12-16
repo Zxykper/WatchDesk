@@ -67,10 +67,93 @@ function recalculate(){
  $('#eventBox').hidden=!lines.some(l=>l.kind==='signal')
  $('#emptyEvents').hidden=!!signals.length
 }
+const markKey='watchdesk.crossStyle.v1'
+const markOptions={
+ 金叉:['▲','↑','●','◆','★','金叉',''],
+ 死叉:['▼','↓','●','◆','★','死叉','']
+}
+const markNames=['三角','箭头','圆点','菱形','星形','文字','隐藏']
+const defaultMarks={金叉:'▲',死叉:'▼'}
+let marks={...defaultMarks},pendingMarks
+try{
+ const saved=JSON.parse(localStorage.getItem(markKey))
+ for(const key of Object.keys(markOptions)){
+   if(markOptions[key].includes(saved?.[key]))marks[key]=saved[key]
+ }
+}catch{}
+function crossLabel(l){
+ return l.kind==='signal'&&Object.hasOwn(markOptions,l.text)?l.text:null
+}
+function previewMarks(){
+ for(const key of Object.keys(markOptions)){
+   const selected=pendingMarks[key]
+   const sample=$(key==='金叉'?'#sampleUp':'#sampleDown')
+   sample.textContent=selected
+   sample.setAttribute('font-size',selected===key?'13':'16')
+   for(const b of document.querySelectorAll('[data-cross="'+key+'"]')){
+     b.setAttribute('aria-pressed',String(selected===b.value))
+   }
+ }
+}
+$('#markButton').onclick=()=>{
+ pendingMarks={...marks}
+ for(const key of Object.keys(markOptions)){
+   const group=$(key==='金叉'?'#goldChoices':'#deathChoices')
+   group.replaceChildren(...markOptions[key].map((value,i)=>{
+     const b=document.createElement('button')
+     b.value=value
+     b.dataset.cross=key
+     b.title=key+' · '+markNames[i]
+     b.setAttribute('aria-label',key+markNames[i])
+     b.textContent=i<5?value:markNames[i]
+     b.onclick=()=>{pendingMarks[key]=value;previewMarks()}
+     return b
+   }))
+ }
+ previewMarks()
+ $('#markDialog').showModal()
+}
+$('#defaultMarks').onclick=()=>{pendingMarks={...defaultMarks};previewMarks()}
+$('#cancelMarks').onclick=()=>$('#markDialog').close()
+$('#applyMarks').onclick=()=>{
+ marks={...pendingMarks}
+ try{localStorage.setItem(markKey,JSON.stringify(marks))}
+ catch{$('#formulaStatus').textContent='信号样式仅在本次页面生效'}
+ $('#markDialog').close()
+ draw()
+}
+function drawSignal(l,j,px,py,project,top,bottom){
+ const key=crossLabel(l)
+ const text=key?marks[key]:l.text
+ if(!text)return
+ ctx.save()
+ const symbol=key&&text!==key
+ ctx.font=symbol?'bold 15px "Segoe UI Symbol",sans-serif':'12px "Microsoft YaHei",sans-serif'
+ const w=ctx.measureText(text).width
+ const left=Math.max(2,Math.min(width-w-2,px-w/2))
+ if(key){
+   const bullish=key==='金叉'
+   const anchor=l.panel==='sub'?py:project(bullish?rows[j].l:rows[j].h)
+   py=Math.max(top+10,Math.min(bottom-10,anchor+(bullish?15:-15)))
+ }
+ ctx.textBaseline='middle'
+ if(!symbol){
+   ctx.fillStyle='#0c111be8'
+   ctx.fillRect(left-2,py-8,w+4,16)
+ }else{
+   ctx.strokeStyle='#0c111b'
+   ctx.lineWidth=2.5
+   ctx.strokeText(text,left,py)
+ }
+ ctx.fillStyle=l.color
+ ctx.fillText(text,left,py)
+ ctx.restore()
+}
+
 function extent(group,start,end){
  const values=[]
  for(const l of group){
-   if(l.kind==='hidden')continue
+   if(l.kind==='hidden'||(crossLabel(l)&&(l.panel==='main'||!marks[l.text])))continue
    if(l.kind==='hist'||l.kind==='bar')values.push(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
@@ -80,7 +163,7 @@ function extent(group,start,end){
  }
  return values
 }
-function plotSeries(series,start,end,x,scale){
+function plotSeries(series,start,end,x,scale,A,limit,bottom){
  for(const l of series){
    if(l.kind==='hidden')continue
    const project=scale(l)
@@ -92,12 +175,7 @@ function plotSeries(series,start,end,x,scale){
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
      if(l.kind==='signal'){
-       const w=ctx.measureText(l.text).width
-       const left=Math.max(1,Math.min(width-w,px-w/2))
-       ctx.fillStyle='#0c111bdf'
-       ctx.fillRect(left-2,py-8,w+4,16)
-       ctx.fillStyle=l.color
-       ctx.fillText(l.text,left,py+4)
+       drawSignal(l,j,px,py,project,l.panel==='sub'?limit+15:0,l.panel==='sub'?bottom:A)
      }else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
        if(!Number.isFinite(v))continue
@@ -147,7 +225,8 @@ function draw(){
  const bottom=H-29,limit=hasSub?Math.floor(bottom*.75):bottom,A=Math.floor(limit*(osc?.62:.78)),B=osc?Math.floor(limit*.8):limit
  const prices=data.flatMap(t=>[t.h,t.l]).concat(extent(lines.filter(l=>!l.sub&&l.panel!=='sub'),start,end))
  const hi=Math.max(...prices),lo=Math.min(...prices),span=hi-lo||1,maxV=Math.max(1,...data.map(t=>t.v))
- const y=v=>12+(hi-v)/span*(A-28),ry=v=>limit-6-v/100*(limit-B-16)
+ const padding=lines.some(l=>l.panel==='main'&&crossLabel(l)&&marks[l.text])?27:14
+ const y=v=>padding+(hi-v)/span*(A-2*padding),ry=v=>limit-6-v/100*(limit-B-16)
  function line(a,b,c,e,color='#202c3e'){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e);ctx.stroke()}
  function label(t,a,b,color='#899bb3'){ctx.fillStyle=color;ctx.fillText(t,a,b)}
  for(let i=0;i<=5;i++){let v=hi-span*i/5;line(0,y(v),width,y(v));label(fmt(v),width+7,y(v)+4)}
@@ -174,7 +253,7 @@ function draw(){
    }
  }
  const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
- plotSeries([...lines].sort((a,b)=>order(a)-order(b)),start,end,x,l=>l.panel==='sub'?fy:l.sub?ry:y)
+ plotSeries([...lines].sort((a,b)=>order(a)-order(b)),start,end,x,l=>l.panel==='sub'?fy:l.sub?ry:y,A,limit,bottom)
 
  let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';ctx.fillRect(x(idx)-39<0?0:x(idx)-39,bottom,80,25);label(r.date,Math.max(5,x(idx)-34),H-9,'white')}
