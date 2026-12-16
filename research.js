@@ -12,7 +12,7 @@ function condition(src,bars){
  return out[0].values
 }
 function scan(bars,src,window){
- const values=condition(src,bars)
+ const values=typeof src==='object'?globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side)):condition(src,bars)
  const start=Math.max(0,bars.length-window)
  for(let i=bars.length-1;i>=start;i--)if(values[i])return bars[i].date
  if(!values.slice(start).some(Number.isFinite))throw Error('条件无有效值')
@@ -23,7 +23,9 @@ function simulate(bars,entry,exit,period,bps){
  if(bars.length<2||bars.some(r=>![r.o,r.c].every(p=>Number.isFinite(p)&&p>0)))throw Error('日线不足或存在无效价格')
  if(!Number.isFinite(bps)||bps<0||bps>1000)throw Error('单边费用应为 0 至 1000 基点')
  const fee=bps/10000,start=period?Math.max(0,bars.length-period):0
- const buys=condition(entry,bars),sells=condition(exit,bars)
+ const names=typeof entry==='object'?globalThis.signals.evaluate(entry,bars):null
+ const buys=names?names.map(n=>+n.endsWith('金叉')):condition(entry,bars)
+ const sells=names?names.map(n=>+n.endsWith('死叉')):condition(exit,bars)
  if([buys,sells].some(a=>!a.slice(start).some(Number.isFinite)))throw Error('区间内条件无有效值，请检查周期')
  const trades=[],curve=[]
  let capital=1,peak=1,drawdown=0,position=null
@@ -71,6 +73,7 @@ function select(page){
  clear()
  tab=page
  $('#strategy').value=templates[page]
+ syncEngine()
  const screening=tab==='screen'
  $('#screenTab').classList.toggle('on',screening)
  $('#testTab').classList.toggle('on',!screening)
@@ -79,10 +82,25 @@ function select(page){
  $('#labScope').textContent=screening?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date
  $('#labRun').textContent=screening?'扫描自选':'运行回测'
 }
+function syncEngine(){
+ const active=templates[tab]==='engine'
+ const fields=tab==='screen'?['#screenRule']:['#buyRule','#sellRule']
+ for(const [i,id] of fields.entries()){
+   const el=$(id)
+   if(active){
+     if(!el.readOnly)el.dataset.original=el.value
+     const c=signals.snapshot()
+     const side=(tab==='screen'?+$('#direction').value:i)?'死叉':'金叉'
+     el.value=signals.title(c)+' · '+side+' · '+(c.confirm?'收盘确认':'末根待确认')+(c.split&&c.type==='MACD'?'\n'+(c.zones.filter(x=>x.endsWith(side)).join('、')||'该方向已关闭'):'')
+   }else if(el.readOnly)el.value=el.dataset.original
+   el.readOnly=active
+ }
+ if(tab==='screen')$('#direction').disabled=templates[tab]==='custom'
+}
 function fill(){
  const key=templates[tab]=$('#strategy').value
  const pair=presets[key]
- if(tab==='screen')$('#direction').disabled=!pair
+ syncEngine()
  if(!pair)return
  if(tab==='screen')$('#screenRule').value=pair[$('#direction').value]
  else{
@@ -104,7 +122,7 @@ modal.onclose=clear
 $('#screenTab').onclick=()=>select('screen')
 $('#testTab').onclick=()=>select('test')
 $('#strategy').onchange=fill
-$('#direction').onchange=()=>{const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
+$('#direction').onchange=()=>{syncEngine();const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
 $('#labControls').oninput=e=>{
  clear()
  if(e.target.tagName==='TEXTAREA'){
@@ -127,8 +145,8 @@ function table(headers,body){
 function screen(){
  const items=deskTools.listItems()
  if(!items.length)throw Error('分组为空，请先添加自选股')
- const src=$('#screenRule').value,days=Number($('#lookback').value)
- condition(src,items[0].data)
+ const src=templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value,days=Number($('#lookback').value)
+ if(typeof src==='string')condition(src,items[0].data)
  const list=items.map(item=>{
    try{return {item,hit:scan(item.data,src,days)}}
    catch(e){return {item,error:e.message}}
@@ -190,7 +208,7 @@ function plot(result,spy){
 async function backtest(id){
  const bars=target.data
  if(!$('#fee').value)throw Error('请填写单边费用')
- const result=simulate(bars,$('#buyRule').value,$('#sellRule').value,+$('#testPeriod').value,+$('#fee').value)
+ const result=simulate(bars,templates.test==='engine'?signals.snapshot():$('#buyRule').value,$('#sellRule').value,+$('#testPeriod').value,+$('#fee').value)
  plot(result)
  const note=target.name+' · '+result.curve.length+' 个交易日 · '+(target.status||(target.local?'CSV':'模拟'))+' · 实线为策略'
  status.textContent=note+' · 正在获取 SPY…'

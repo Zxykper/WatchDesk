@@ -615,3 +615,23 @@ body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field
 #editor #error:not([hidden]){white-space:normal;overflow-wrap:anywhere}
 #editor #shelf input{min-width:0}
 #editor #savedItems{grid-template-columns:minmax(0,1fr)}
+
+#signalConfig{width:min(540px,94vw);max-height:90dvh;padding:20px 24px}
+#signalForm{display:grid;gap:14px}
+#signalForm .ruleActions{position:sticky;bottom:-20px;background:#141e2d;padding:12px 0}
+#signalForm :is(h3,h4,p){margin:0}
+#signalForm p{font-size:12px;line-height:1.7;color:#9caec5}
+#signalForm input[type=number]{width:76px;padding:6px}
+#signalForm input[type=checkbox]{accent-color:#38c7b1;width:16px;height:16px;margin:0}
+#signalForm select{flex:1}
+#signalForm textarea{height:118px;margin-top:8px}
+#signalForm .ruleRow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#signalForm [hidden]{display:none}
+#signalForm h3,#signalReset{margin-right:auto}
+#crossFilters,#zoneChoices{display:grid;gap:12px}
+#crossFilters,.ruleActions{border-top:1px solid #33465f;padding-top:15px}
+.zonePanel{background:#163339;padding:14px;border-radius:8px}
+#zoneChoices{margin-top:14px}
+#signalForm #zoneWarning,#signalError{color:#ffbd70}
+#signalError:empty{display:none}
+#events .signalMark{white-space:nowrap}

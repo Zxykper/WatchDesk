@@ -122,6 +122,11 @@ function recalculate(){
      output.forEach((item,i)=>lines.push({...item,custom:true,panel:pane,color:item.color||panelColors[i%6]}))
    }catch(e){warnings.push(paneName(pane)+' · '+e.message)}
  }
+ if(globalThis.signals?.active()){
+   lines=lines.filter(l=>!crossLabel(l))
+   try{lines.push(...signals.markers(signals.snapshot(),rows))}
+   catch(err){warnings.push('信号 · '+err.message)}
+ }
  $('#formulaStatus').textContent=warnings.join(' / ')
  $('#formula').classList.toggle('on',paneKeys.some(k=>!!formulas[k]))
  globalThis.dashboard?.events()
@@ -141,7 +146,7 @@ try{
  }
 }catch{}
 function crossLabel(l){
- return l.kind==='signal'&&Object.hasOwn(markOptions,l.text)?l.text:null
+ return l.direction||(l.kind==='signal'&&Object.hasOwn(markOptions,l.text)?l.text:null)
 }
 function previewMarks(){
  for(const key of Object.keys(markOptions)){
@@ -183,10 +188,10 @@ $('#applyMarks').onclick=()=>{
 }
 function drawSignal(l,j,px,py,project,top,bottom){
  const key=crossLabel(l)
- const text=key?marks[key]:l.text
+ const text=key&&marks[key]!==key?marks[key]:l.text
  if(!text)return
  ctx.save()
- const symbol=key&&text!==key
+ const symbol=key&&text!==l.text
  ctx.font=symbol?'bold 15px "Segoe UI Symbol",sans-serif':'12px "Microsoft YaHei",sans-serif'
  const w=ctx.measureText(text).width
  const left=Math.max(2,Math.min(width-w-2,px-w/2))
@@ -212,7 +217,7 @@ function drawSignal(l,j,px,py,project,top,bottom){
 function extent(group,start,end){
  const values=[]
  for(const l of group){
-   if(l.kind==='hidden'||(crossLabel(l)&&(l.panel==='main'||!marks[l.text])))continue
+   if(l.kind==='hidden'||(crossLabel(l)&&(l.panel==='main'||!marks[crossLabel(l)])))continue
    if(l.kind==='hist'||l.kind==='bar')values.push(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
@@ -309,7 +314,7 @@ function draw(){
  const {A,slots}=panes
  const prices=data.flatMap(t=>[t.h,t.l]).concat(extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end))
  const hi=Math.max(...prices),lo=Math.min(...prices),span=hi-lo||1,maxV=Math.max(1,...data.map(t=>t.v))
- const padding=Math.min(A*.2,lines.some(l=>l.panel==='main'&&crossLabel(l)&&marks[l.text])?27:14)
+ const padding=Math.min(A*.2,lines.some(l=>l.panel==='main'&&crossLabel(l)&&marks[crossLabel(l)])?27:14)
  const y=v=>padding+(hi-v)/span*(A-2*padding)
  function line(a,b,c,e,color='#202c3e'){ctx.strokeStyle=themeColor(color);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e);ctx.stroke()}
  function label(t,a,b,color='#899bb3'){ctx.fillStyle=themeColor(color);ctx.fillText(t,a,b)}
