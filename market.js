@@ -52,5 +52,9 @@ function demo(seed,start){
  }
  return rows
 }
-root.market={sma,ema,rsi,bands,parseCSV,aggregate,demo}
+function adjust(rows){
+ if(rows.some(t=>!Number.isFinite(t.adj)||t.adj<=0||t.c<=0))return null
+ return rows.map(t=>{const f=t.adj/t.c;return {...t,o:t.o*f,h:t.h*f,l:t.l*f,c:t.adj}})
+}
+root.market={adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

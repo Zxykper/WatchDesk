@@ -1,0 +1,7 @@
+{
+  "name": "watchdesk",
+  "version": "0.2.0",
+  "private": true,
+  "engines": {"node": ">=22"},
+  "scripts": {"start":"node server.js","test":"node test.js && node --test history.test.js"}
+}

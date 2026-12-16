@@ -1,0 +1,115 @@
+const http = require('node:http')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const {execFile} = require('node:child_process')
+const base = 'https://query1.finance.yahoo.com'
+const ticker = /^[A-Z][A-Z0-9]{0,8}(?:-[A-Z]{1,2})?$/
+const venues = new Set(['NMS','NGM','NCM','NYQ','ASE','PCX','BTS','BZX'])
+const valid = (type, exchange) => ['EQUITY','ETF'].includes(type) && venues.has(exchange)
+const calendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'})
+const day = seconds => calendar.format(seconds * 1000)
+const pending = new Map()
+const cache = path.join(__dirname,'private','history-v2')
+
+async function request(url) {
+  const res = await fetch(base+url, {headers:{'User-Agent':'Mozilla/5.0 WatchDesk/0.2'},signal:AbortSignal.timeout(12000)})
+  if (res.status===404) throw Error('未找到该美股代码')
+  if (res.status===429) throw Error('行情源限流，请稍后重试')
+  if (!res.ok) throw Error('行情源返回 '+res.status)
+  return res.json()
+}
+
+async function search(q) {
+  const result = await request('/v1/finance/search?quotesCount=25&newsCount=0&q='+encodeURIComponent(q))
+  return result.quotes.filter(x=>ticker.test(x.symbol)&&valid(x.quoteType,x.exchange))
+    .slice(0,10).map(x=>({name:x.symbol,title:x.longname||x.shortname,venue:x.exchDisp}))
+}
+
+function normalize(raw,name) {
+  const r = raw.chart.result?.[0], m = r?.meta
+  if (!m || m.symbol!==name || m.currency!=='USD' || !valid(m.instrumentType,m.exchangeName))
+    throw Error('仅支持美国主要交易所的美元股票和 ETF')
+  const quotes=r.indicators.quote[0], adj=r.indicators.adjclose?.[0]?.adjclose
+  const data=[]
+  let skipped=0
+  for (const [i,time] of r.timestamp.entries()) {
+    const [o,h,l,c,v]=['open','high','low','close','volume'].map(k=>quotes[k][i])
+    if (![time,o,h,l,c,v].every(Number.isFinite)||l<=0||l>Math.min(o,c)||h<Math.max(o,c)||v<0) {
+      skipped++
+      continue
+    }
+    const date=day(time)
+    if(data.length && date<=data.at(-1).date) throw Error('行情日期重复或乱序')
+    data.push({date,o,h,l,c,v,adj:adj?.[i]??null})
+  }
+  if(data.length<2) throw Error('可用日线不足两根')
+  return {name,title:m.longName||m.shortName||name,venue:m.fullExchangeName,
+    fetched:Date.now(),skipped,data}
+}
+
+async function history(name,force,fetcher=request,dir=cache) {
+  if(!ticker.test(name)) throw Error('无效代码')
+  const file=path.join(dir,'us-'+name+'.json')
+  let saved
+  try {
+    const item=JSON.parse(await fs.readFile(file,'utf8'))
+    if(item.name===name && item.data?.length>=2 && item.fetched) saved=item
+  } catch {}
+  if(saved&&!force&&Date.now()-saved.fetched<900000) return {...saved,status:'缓存'}
+  if(pending.has(name)) return pending.get(name)
+  const task=(async()=>{
+    let raw,item
+    try {
+      raw=await fetcher('/v8/finance/chart/'+name+'?range=5y&interval=1d&events=splits')
+      item=normalize(raw,name)
+    } catch(e) {
+      if(saved) return {...saved,status:'更新失败 · 旧缓存'}
+      throw e
+    }
+    try {
+      await fs.mkdir(dir,{recursive:true})
+      await fs.writeFile(file+'.tmp',JSON.stringify({...item,raw}))
+      await fs.rename(file+'.tmp',file)
+    } catch { return {...item,status:'未能缓存'} }
+    return {...item,status:'已更新'}
+  })()
+  pending.set(name,task)
+  try {return await task} finally {pending.delete(name)}
+}
+
+const assets={'/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
+  '/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
+const server=http.createServer(async(req,res)=>{
+  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  if(req.headers.host!=='127.0.0.1:'+server.address().port || req.method!=='GET'||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
+  try {
+    const url=new URL(req.url,'http://127.0.0.1')
+    const route=url.pathname==='/'?'/index.html':url.pathname
+    if(Object.hasOwn(assets,route)){
+      const file=await fs.readFile(path.join(__dirname,route))
+      res.writeHead(200,{'Content-Type':assets[route]+'; charset=utf-8'})
+      return res.end(file)
+    }
+    const q=(url.searchParams.get('q')||'').trim()
+    if(route==='/api/search'&&q&&q.length<=70) return send(200,await search(q))
+    if(route==='/api/history'&&ticker.test(q)) return send(200,await history(q,url.searchParams.has('refresh')))
+    send(404,{error:'请检查代码或请求路径'})
+  } catch(e) {
+    send(502,{error:/^[\u4e00-\u9fff]/.test(e.message)?e.message:'行情源连接失败，请检查网络后重试'})
+  }
+})
+if(require.main===module){
+  server.on('error',err=>{
+    if(err.code==='EADDRINUSE') server.listen(0,'127.0.0.1')
+    else throw err
+  })
+  server.on('listening',()=>{
+    const url='http://127.0.0.1:'+server.address().port
+    console.log('WatchDesk v0.2  '+url+'   Ctrl+C to stop')
+    if(process.argv.includes('--open')) execFile('explorer.exe',[url])
+  })
+  server.listen(8765,'127.0.0.1')
+}
+module.exports={normalize,history,server}
