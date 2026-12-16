@@ -218,3 +218,15 @@ test('order book retains empty levels without inventing an index book',()=>{
  assert.deepEqual(asks[4],{price:12.05,lots:30})
  assert.equal(snapshot('000001.SH').book,undefined)
 })
+
+test('index spark requests 20 unadjusted daily bars and caches separately',async t=>{
+ const original=global.fetch,limits=[]
+ t.after(()=>{global.fetch=original})
+ global.fetch=async url=>{
+   const params=new URL(url).searchParams
+   limits.push([params.get('lmt'),params.get('fqt')])
+   return Response.json({data:{code:'000688',market:1,name:'科创50',klines:['2026-05-06,8,9,11,7,20','2026-05-07,9,9,10,8,15']}})
+ }
+ for(const route of ['spark','spark','history'])assert.equal((await cn.api(route,'000688.SH')).data.length,2)
+ assert.deepEqual(limits,[['20','0'],['1250','0']])
+})
