@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.11.2</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.12.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -16,7 +16,7 @@
 </nav>
 <div id="quoteRow"><div id="ticker" hidden><span id="tickPrice"></span><span id="tickMove"></span><span id="tickTime"></span><span id="loadingBars"></span><span id="minuteStatus"></span><button hidden id="extended">盘前盘后</button></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div></div><div id="readings"><div id="ohlc"></div><div id="legend"></div></div><div id="formulaStatus" role="status"></div><div id="workbar">
 <select id="layout" aria-label="图表布局"><option value="1">▣　单图</option><option value="2">◫　双图</option><option value="3">◧　三图</option><option value="4">⊞　四图</option></select>
-<button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图</button><button id="replay">▷ K 线回放</button><button id="labOpen">选股与回测</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="quickCombos">指标组合</button><button id="appearanceBtn">图表外观</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="sideToggle">收起自选</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
+<button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图</button><button id="replay">▷ K 线回放</button><button id="labOpen">选股与回测</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="objectOpen">画线管理</button><button id="quickCombos">指标组合</button><button id="appearanceBtn">图表外观</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="sideToggle">收起自选</button><button id="alarmBtn">＋ 预警</button><button id="fullView">⛶ 全屏</button>
 </div>
 <div id="playback" hidden>
 <strong>历史回放</strong><input type="date" aria-label="回放日期" id="dateJump"><output id="playDate"></output>
@@ -25,14 +25,19 @@
 <select id="speed" aria-label="回放速度"><option value="2000">0.5×</option><option selected value="1000">1×</option><option value="500">2×</option><option value="250">4×</option></select>
 <button id="stopReplay">退出回放</button><small>仅主图 · 实盘预警暂停</small>
 </div>
-<div id="studio"><div id="selectionBar" hidden><span id="shapeName"></span><button id="editShape">编辑画线</button><button id="eraseShape">删除</button><button id="deselect">完成</button></div><div id="pens" role="group" aria-label="画线工具">
+<div id="studio"><div id="selectionBar" hidden><span id="shapeName"></span><button id="pinShape">锁定</button><button id="editShape">编辑画线</button><button id="eraseShape">删除</button><button id="deselect">完成</button></div><div id="pens" role="group" aria-label="画线工具">
 <button id="cursorTool" class="on" title="光标" aria-label="光标"><svg viewBox="0 0 24 24"><path d="M12 2v7m0 6v7M2 12h7m6 0h7"/><circle cx="12" cy="12" r="2"/></svg></button>
 <button data-tool="trend" title="趋势线" aria-label="趋势线"><svg viewBox="0 0 24 24"><path d="M6 18L18 6"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg></button>
 <button data-tool="flat" title="水平线" aria-label="水平线"><svg viewBox="0 0 24 24"><path d="M2 12h8m4 0h8"/><circle cx="12" cy="12" r="2"/></svg></button>
 <button data-tool="box" title="矩形" aria-label="矩形"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M3 5h2v2H3zm16 12h2v2h-2z"/></svg></button>
 <button data-tool="fib" title="斐波那契回撤" aria-label="斐波那契回撤"><svg viewBox="0 0 24 24"><path d="M3 4h18M3 9h15M3 13h13M3 16h16M3 20h18"/></svg></button>
-<button data-tool="measure" title="测量涨跌幅" aria-label="测量涨跌幅"><svg viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM8 12l3 3m0-6 2 2m1-5 3 3"/></svg></button><input id="ink" type="color" value="#f8c75b" aria-label="画线颜色" title="画线颜色">
-<button id="undoLine" title="撤销上次画线" aria-label="撤销画线">↶</button></div>
+<button data-tool="measure" title="测量涨跌幅" aria-label="测量涨跌幅"><svg viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM8 12l3 3m0-6 2 2m1-5 3 3"/></svg></button><button data-tool="ray" title="射线" aria-label="射线"><svg viewBox="0 0 24 24"><path d="M4 19L21 3M15 3H21V9M3 18h3v3H3z"/></svg></button>
+<button data-tool="channel" title="平行通道" aria-label="平行通道"><svg viewBox="0 0 24 24"><path d="M3 14L20 4M4 21L21 11M4 17L20 8"/></svg></button>
+<button data-tool="text" title="文字标注" aria-label="文字标注"><svg viewBox="0 0 24 24"><path d="M5 7V4H19V7M12 4V20M8 20H16"/></svg></button>
+<button id="magnet" title="磁吸高低点" aria-label="磁吸高低点"><svg viewBox="0 0 24 24"><path d="M4 4H9V13A3 3 0 0 0 15 13V4H20V13A8 8 0 0 1 4 13ZM4 9H9M15 9H20"/></svg></button>
+<button id="objects" title="画线管理" aria-label="画线管理"><svg viewBox="0 0 24 24"><path d="M3 8L12 3L21 8L12 13ZM3 12L12 17L21 12M3 16L12 21L21 16"/></svg></button>
+<input id="ink" type="color" value="#f8c75b" aria-label="画线颜色" title="画线颜色">
+<button id="undoLine" title="撤销画线 Ctrl+Z" aria-label="撤销画线">↶</button><button id="redoLine" title="重做画线 Ctrl+Y" aria-label="重做画线">↷</button></div>
 <div id="boards" data-size="1">
 <div id="plot"><canvas></canvas><div id="mainStamp"></div><div id="paneControls"></div><div class="paneLegend" id="legend-vol" hidden></div><div class="paneLegend" id="legend-rsi" hidden></div>
 <div class="paneLegend" id="legend-sub" hidden></div>
@@ -169,7 +174,12 @@
 <button id="quickSingle">关闭多图</button>
 <button id="quickFull">全屏看盘</button>
 </div>
+<dialog id="objectManager" aria-labelledby="objectHeading">
+<div class="hubBar"><h3 id="objectHeading">画线管理</h3><button id="objectClose">完成</button></div>
+<p id="objectScope"></p><div id="objectList"></div></dialog>
 <dialog id="shapeEditor">
+<label hidden id="textField">标注文字<input id="annotation" maxlength="80" placeholder="输入标注内容"></label>
+<label hidden id="offsetField">通道价差<input id="channelOffset" type="number" step="any"></label>
 <h3>编辑画线</h3>
 <label>颜色<input id="shapeColor" type="color"></label>
 <label>线宽<select id="shapeWeight"><option>1</option><option>1.6</option><option>2</option><option>3</option><option>4</option></select></label>

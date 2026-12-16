@@ -105,8 +105,35 @@ function desktopAlerts(host,settings,save,render){
  return {sync,toggle,notify,details}
 }
 
+function rayEnd(a,b,w,h){
+ const dx=b.x-a.x,dy=b.y-a.y
+ if(!dx&&!dy)return b
+ const t=Math.max(1,Math.min(dx?(dx>0?w-a.x:-a.x)/dx:Infinity,dy?(dy>0?h-a.y:-a.y)/dy:Infinity))
+ return {x:a.x+t*dx,y:a.y+t*dy}
+}
+function channelGap(a,b,p){
+ return a.index===b.index?0:p.price-a.price-(b.price-a.price)*(p.index-a.index)/(b.index-a.index)
+}
+function snapPrice(price,bar,project){
+ const near=Math.abs(bar.h-price)<=Math.abs(bar.l-price)?bar.h:bar.l
+ return Math.abs(project(near)-project(price))<=10?near:price
+}
+function drawingHistory(){
+ const past=[],future=[]
+ function push(stack,list){stack.push(structuredClone(list));if(stack.length>50)stack.shift()}
+ return {
+   record(list){push(past,list);future.length=0},
+   can(redo){return !!(redo?future:past).length},
+   step(list,redo){
+     const src=redo?future:past
+     if(!src.length)return list
+     push(redo?past:future,list)
+     return src.pop()
+   }
+ }
+}
 if(typeof document==='undefined'){
- module.exports={desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -140,11 +167,36 @@ function key(){
  return (replay?'replay/':'')+[stock.remote?'us':stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
 }
 let chosen=null,moving=null
-const shapeTitles={trend:'趋势线',flat:'水平线',box:'矩形',fib:'斐波那契',measure:'测量'}
+let second=null,magnetic=read('magnet',false),pendingText=null
+const histories=new Map()
+function historyFor(){
+ if(!histories.has(key())){
+   if(histories.size>=24)histories.delete(histories.keys().next().value)
+   histories.set(key(),drawingHistory())
+ }
+ return histories.get(key())
+}
+function remember(){historyFor().record(sketches[key()]||[])}
+function commitDrawing(){store('drawings',sketches);draw()}
+function gap(a,b,p){
+ const at=q=>({...q,index:locate(rows,q.date)})
+ return channelGap(at(a),at(b),at(p))
+}
+function shifted(s){return frame.y(s.a.price+s.offset)-frame.y(s.a.price)}
+function textRect(a,text){
+ ctx.save();ctx.font='600 14px "Microsoft YaHei",sans-serif'
+ const w=Math.min(width,ctx.measureText(text).width+14);ctx.restore()
+ return {x:bound(a.x+5,0,width-w),y:bound(a.y-25,0,Math.max(0,frame.A-24)),w}
+}
+const shapeTitles={ray:'射线',channel:'平行通道',text:'文字标注',trend:'趋势线',flat:'水平线',box:'矩形',fib:'斐波那契',measure:'测量'}
 function selectShape(shape){
  chosen=shape
  $('#selectionBar').hidden=!shape
- if(shape)$('#shapeName').textContent=shape.role||shapeTitles[shape.tool]
+ if(shape){
+   $('#shapeName').textContent=shape.text||shape.role||shapeTitles[shape.tool]
+   $('#pinShape').textContent=shape.locked?'解锁':'锁定'
+   $('#eraseShape').disabled=$('#editShape').disabled=!!shape.locked
+ }
 }
 function coordinates(p){
  const index=locate(rows,p.date)
@@ -152,6 +204,7 @@ function coordinates(p){
 }
 function pickShape(x,y){
  for(const item of [...(sketches[key()]||[])].reverse()){
+   if(item.hidden)continue
    const a=coordinates(item.a),b=coordinates(item.b)
    if(replay&&(a.index<0||b.index<0))continue
    if(item.tool==='flat'){
@@ -159,9 +212,25 @@ function pickShape(x,y){
      continue
    }
    if(a.index<0||b.index<0)continue
+   if(item.tool==='text'){
+     if(a.x<0||a.x>width||a.y<0||a.y>frame.A)continue
+     const r=textRect(a,item.text)
+     if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+24)return {item,part:'whole'}
+     continue
+   }
+   if(item.tool==='channel'){
+     const off=shifted(item)
+     if(Math.hypot(x-b.x,y-b.y-off)<8)return {item,part:'offset'}
+     if(segmentDistance(x,y,a.x,a.y+off,b.x,b.y+off)<6)return {item,part:'whole'}
+   }
    if(Math.hypot(x-a.x,y-a.y)<8)return {item,part:'a'}
    if(Math.hypot(x-b.x,y-b.y)<8)return {item,part:'b'}
    const dist=(ax,ay,bx,by)=>segmentDistance(x,y,ax,ay,bx,by)
+   if(item.tool==='ray'){
+     const end=rayEnd(a,b,width,frame.A)
+     if(dist(a.x,a.y,end.x,end.y)<6)return {item,part:'whole'}
+     continue
+   }
    const hit=item.tool==='box'?
      Math.min(dist(a.x,a.y,b.x,a.y),dist(b.x,a.y,b.x,b.y),dist(a.x,b.y,b.x,b.y),dist(a.x,a.y,a.x,b.y))<6:
      item.tool==='fib'?[0,.236,.382,.5,.618,.786,1].some(r=>Math.abs(y-b.y-(a.y-b.y)*r)<6&&x>=Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)):
@@ -173,7 +242,8 @@ function startMove(e){
  const hit=e.offsetY<=frame.A&&e.offsetX<=width&&pickShape(e.offsetX,e.offsetY)
  selectShape(hit?.item||null)
  if(!hit){draw();return false}
- moving={...hit,startX:e.offsetX,startY:e.offsetY,initial:structuredClone(hit.item)}
+ if(hit.item.locked){draw();return true}
+ moving={before:structuredClone(sketches[key()]),...hit,startX:e.offsetX,startY:e.offsetY,initial:structuredClone(hit.item)}
  cv.setPointerCapture(e.pointerId)
  draw();return true
 }
@@ -181,25 +251,43 @@ function moveShape(e){
  if(!moving)return false
  const {item,part,initial,startX,startY}=moving
  const dx=Math.round((e.offsetX-startX)/step),dy=frame.inverse(e.offsetY)-frame.inverse(startY)
+ if(part==='offset'){
+   const price=initial.b.price+initial.offset+dy
+   const bar=rows[locate(rows,item.b.date)]
+   const edge=magnetic&&bar?snapPrice(price,bar,frame.y):price
+   if(Math.abs(frame.y(edge)-frame.y(item.b.price))>=2)item.offset=edge-item.b.price
+   draw();return true
+ }
  const ai=locate(rows,initial.a.date),bi=locate(rows,initial.b.date)
  const offset=part==='whole'?bound(dx,-Math.min(ai,bi),rows.length-1-Math.max(ai,bi)):dx
  for(const side of ['a','b']){
    if(part!=='whole'&&part!==side)continue
    const i=side==='a'?ai:bi
    const date=item.tool==='flat'?initial[side].date:rows[bound(i+offset,0,rows.length-1)].date
-   item[side]={date,price:initial[side].price+dy}
+   if(item.tool==='channel'&&part!=='whole'&&date===initial[side==='a'?'b':'a'].date)continue
+   const price=initial[side].price+dy
+   const target=item.tool==='flat'?anchor({x:e.offsetX,y:e.offsetY}):null
+   const bar=rows[target?locate(rows,target.date):bound(i+offset,0,rows.length-1)]
+   const snap=magnetic&&bar&&(part!=='whole'||item.tool==='flat'||item.tool==='text')
+   item[side]={date,price:snap?snapPrice(price,bar,frame.y):price}
  }
  hover=null;draw();return true
 }
 function finishShape(){
  if(!moving)return
- moving=null;store('drawings',sketches);draw()
+ if(JSON.stringify(moving.initial)!==JSON.stringify(moving.item))historyFor().record(moving.before)
+ moving=null;commitDrawing()
+}
+$('#pinShape').onclick=()=>{
+ if(!chosen)return
+ remember();chosen.locked=!chosen.locked;selectShape(chosen);commitDrawing()
 }
 $('#deselect').onclick=()=>{selectShape(null);draw()}
 $('#eraseShape').onclick=()=>{
  if(!chosen)return
  const list=sketches[key()]||[],idx=list.indexOf(chosen)
- if(idx>=0)list.splice(idx,1)
+ if(chosen.locked)return
+ if(idx>=0){remember();list.splice(idx,1)}
  selectShape(null);store('drawings',sketches);draw()
 }
 document.addEventListener('keydown',e=>{
@@ -213,8 +301,12 @@ document.addEventListener('keydown',e=>{
 $('#editShape').onclick=()=>{
  if(!chosen)return
  pauseReplay()
- const flat=chosen.tool==='flat'
- $('#levelType').hidden=!flat
+ const flat=chosen.tool==='flat'||chosen.tool==='text'
+ $('#textField').hidden=chosen.tool!=='text'
+ $('#annotation').value=chosen.text||''
+ $('#offsetField').hidden=chosen.tool!=='channel'
+ $('#channelOffset').value=chosen.offset??''
+ $('#levelType').hidden=chosen.tool!=='flat'
  $('#endPrice').hidden=flat
  $('#shapeRole').value=chosen.role||''
  $('#shapeWeight').value=chosen.weight||1.6
@@ -223,6 +315,7 @@ $('#editShape').onclick=()=>{
  $('#priceB').value=Number(chosen.b.price.toFixed(6))
  $('#shapeError').textContent=''
  $('#shapeEditor').showModal()
+ if(chosen.tool==='text')$('#annotation').focus()
 }
 cv.addEventListener('dblclick',e=>{
  if(chosen){e.stopImmediatePropagation();$('#editShape').click()}
@@ -231,18 +324,29 @@ $('#cancelShape').onclick=()=>$('#shapeEditor').close()
 $('#applyShape').onclick=()=>{
  const a=$('#priceA').valueAsNumber,b=$('#priceB').valueAsNumber
  if(!chosen||!Number.isFinite(a)||!Number.isFinite(b)){$('#shapeError').textContent='请输入有效价格';return}
- chosen.a.price=a;chosen.b.price=chosen.tool==='flat'?a:b
+ if(chosen.locked)return
+ const text=$('#annotation').value.trim(),offset=$('#channelOffset').valueAsNumber
+ if(chosen.tool==='text'&&!text){$('#shapeError').textContent='请输入标注文字';return}
+ if(chosen.tool==='channel'&&(!Number.isFinite(offset)||!offset)){$('#shapeError').textContent='请输入非零价差';return}
+ remember()
+ if(pendingText){(sketches[key()]??=[]).push(chosen);pendingText=null}
+ if(chosen.tool==='text')chosen.text=text
+ if(chosen.tool==='channel')chosen.offset=offset
+ chosen.a.price=a;chosen.b.price=['flat','text'].includes(chosen.tool)?a:b
  chosen.color=$('#shapeColor').value;chosen.weight=Number($('#shapeWeight').value)
  chosen.role=chosen.tool==='flat'?$('#shapeRole').value:''
  store('drawings',sketches);$('#shapeEditor').close();selectShape(chosen);draw()
 }
+$('#shapeEditor').onclose=()=>{if(pendingText){pendingText=null;selectShape(null);draw()}}
 function highlight(){
  if(!chosen)return
  ctx.save()
  const a=coordinates(chosen.a),b=coordinates(chosen.b)
  if(chosen.tool==='flat')a.x=12
  ctx.fillStyle='#122337';ctx.strokeStyle=chosen.color;ctx.lineWidth=2
- for(const p of chosen.tool==='flat'?[a]:[a,b]){
+ const handles=['flat','text'].includes(chosen.tool)?[a]:[a,b]
+ if(chosen.tool==='channel')handles.push({x:b.x,y:b.y+shifted(chosen)})
+ for(const p of handles){
    if(p.y<0||p.y>frame.A||p.x<0||p.x>width)continue
    ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill();ctx.stroke()
  }
@@ -251,43 +355,105 @@ function highlight(){
 
 function selectTool(next){
  selectShape(null)
- tool=next;first=null
+ tool=next;first=null;second=null
  $('#cursorTool').classList.toggle('on',!next)
  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool))
- $('#drawHelp').textContent=tool?(tool==='flat'?'点击主图选择价格':'在主图依次点击起点和终点')+' · Esc 取消':''
+ $('#drawHelp').textContent=tool?(tool==='channel'?'依次点击起点、终点和通道边界':tool==='text'?'点击主图添加文字':tool==='flat'?'点击主图选择价格':'在主图依次点击起点和终点')+' · Esc 取消':''
 }
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
  selectTool(tool===b.dataset.tool?'':b.dataset.tool);draw()
 })
 ink.onchange=saveLayout
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool){selectTool('');draw()}})
-$('#undoLine').onclick=()=>{
- selectShape(null)
- if(first)selectTool('')
- else {sketches[key()]?.pop();store('drawings',sketches)}
- draw()
+function undoDrawing(redo){
+ if(moving)return
+ if(first){selectTool('');draw();return}
+ if(!historyFor().can(redo))return
+ selectTool('')
+ sketches[key()]=historyFor().step(sketches[key()]||[],redo)
+ commitDrawing()
 }
+$('#undoLine').onclick=()=>undoDrawing(false)
+$('#redoLine').onclick=()=>undoDrawing(true)
+document.addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.target.matches('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return
+ const k=e.key.toLowerCase()
+ if(k==='z'||k==='y'){e.preventDefault();undoDrawing(k==='y'||e.shiftKey)}
+})
+const magnet=$('#magnet')
+function displayMagnet(){
+ magnet.classList.toggle('on',magnetic)
+ magnet.setAttribute('aria-pressed',String(magnetic))
+}
+displayMagnet()
+magnet.onclick=()=>{magnetic=!magnetic;store('magnet',magnetic);displayMagnet();draw()}
+const manager=$('#objectManager')
+function objects(){
+ const list=$('#objectList'),items=sketches[key()]||[]
+ list.replaceChildren()
+ $('#objectScope').textContent=stock.name+' · '+tag(mode)+' · '+items.length+' 个对象'+(replay?' · 回放':'')
+ if(!items.length)list.textContent='当前图表还没有画线'
+ for(const s of items.slice().reverse()){
+   const row=document.createElement('div'),label=document.createElement('span'),info=document.createElement('small')
+   label.textContent=s.text||s.role||shapeTitles[s.tool]
+   label.style.borderColor=s.color
+   info.textContent=s.a.date+' · '+fmt(s.a.price)
+   label.append(info);row.append(label)
+   function action(name,fn,disabled=false){
+     const b=document.createElement('button')
+     b.textContent=name;b.disabled=disabled;b.onclick=fn;row.append(b)
+   }
+   function mutate(fn){remember();fn();selectShape(null);commitDrawing();objects()}
+   action(s.hidden?'显示':'隐藏',()=>mutate(()=>s.hidden=!s.hidden))
+   action(s.locked?'解锁':'锁定',()=>mutate(()=>s.locked=!s.locked))
+   action('编辑',()=>{manager.close();selectShape(s);$('#editShape').click()},s.locked||s.hidden)
+   action('删除',()=>mutate(()=>items.splice(items.indexOf(s),1)),s.locked)
+   list.append(row)
+ }
+}
+$('#objects').onclick=$('#objectOpen').onclick=()=>{
+ pauseReplay();selectTool('');draw();objects();manager.showModal()
+}
+$('#objectClose').onclick=()=>manager.close()
 function anchor(pt){
  if(!pt||!frame||pt.x<0||pt.y<0||pt.x>width||pt.y>frame.A)return null
  const i=Math.min(end-1,frame.start+Math.floor(pt.x/step))
- return {date:rows[i].date,price:frame.inverse(pt.y)}
+ const price=frame.inverse(pt.y)
+ return {date:rows[i].date,price:magnetic&&tool?snapPrice(price,rows[i],frame.y):price}
 }
 function point(e){
  if(replay)pauseReplay()
  if(!tool)return startMove(e)
  const p=anchor({x:e.offsetX,y:e.offsetY})
  if(!p)return true
+ if(tool==='text'){
+   pendingText={tool,a:p,b:{...p},color:ink.value,text:''}
+   selectTool('');selectShape(pendingText);$('#editShape').click();return true
+ }
+ if(tool==='channel'&&first&&!second){
+   if(p.date===first.date){$('#drawHelp').textContent='请选择另一根 K 线作为终点';return true}
+   second=p;$('#drawHelp').textContent='点击确定平行边界 · Esc 取消';draw();return true
+ }
  if(!first&&tool!=='flat'){
-   first=p;$('#drawHelp').textContent='点击终点完成 · Esc 取消'
+   first=p;$('#drawHelp').textContent=tool==='channel'?'点击确定通道方向':'点击终点完成 · Esc 取消'
  }else{
    const list=sketches[key()]??=[]
-   list.push({tool,a:first||p,b:p,color:ink.value})
+   if(tool==='ray'&&first.date===p.date&&first.price===p.price){
+     $('#drawHelp').textContent='请选择与起点不同的方向点';return true
+   }
+   const offset=second?gap(first,second,p):undefined
+   if(second&&Math.abs(frame.y(first.price+offset)-frame.y(first.price))<2){
+     $('#drawHelp').textContent='请在基线外点击确定通道宽度';return true
+   }
+   remember()
+   list.push({tool,a:first||p,b:second||p,color:ink.value,offset})
    store('drawings',sketches);selectTool('');selectShape(list.at(-1))
  }
  draw()
  return true
 }
-function paintShape({tool,a,b,color,role,weight},preview=false){
+function paintShape({tool,a,b,color,role,weight,offset,text,hidden},preview=false){
+ if(hidden)return
  const ia=locate(rows,a.date),ib=locate(rows,b.date)
  if((replay||tool!=='flat')&&(ia<0||ib<0))return
  const x1=frame.x(ia-frame.start),x2=frame.x(ib-frame.start),y1=frame.y(a.price),y2=frame.y(b.price)
@@ -296,7 +462,26 @@ function paintShape({tool,a,b,color,role,weight},preview=false){
  ctx.strokeStyle=contrast(color);ctx.fillStyle=contrast(color);ctx.lineWidth=weight||1.6
  if(preview)ctx.setLineDash([4,3])
  function stroke(x,y,u,v){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()}
- if(tool==='trend'||tool==='measure')stroke(x1,y1,x2,y2)
+ if(tool==='ray'){
+   const end=rayEnd({x:x1,y:y1},{x:x2,y:y2},width,frame.A)
+   stroke(x1,y1,end.x,end.y)
+ }
+ if(tool==='text'){
+   if(x1<0||x1>width||y1<0||y1>frame.A){ctx.restore();return}
+   const r=textRect({x:x1,y:y1},text)
+   ctx.fillStyle='#121a29ee';ctx.fillRect(r.x,r.y,r.w,24)
+   ctx.font='600 14px "Microsoft YaHei",sans-serif';ctx.fillStyle=color
+   ctx.fillText(text,r.x+7,r.y+17,Math.max(1,r.w-14))
+   ctx.beginPath();ctx.arc(x1,y1,3,0,Math.PI*2);ctx.fill()
+ }
+ if(tool==='channel'&&Number.isFinite(offset)){
+   const dy=frame.y(a.price+offset)-y1
+   ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x2,y2+dy);ctx.lineTo(x1,y1+dy);ctx.closePath()
+   ctx.globalAlpha=.1;ctx.fill();ctx.globalAlpha=1
+   stroke(x1,y1+dy,x2,y2+dy)
+   ctx.save();ctx.setLineDash([4,4]);ctx.lineWidth=1;stroke(x1,y1+dy/2,x2,y2+dy/2);ctx.restore()
+ }
+ if(tool==='channel'||tool==='trend'||tool==='measure')stroke(x1,y1,x2,y2)
  if(tool==='measure'){
    const {diff,pct}=difference(a.price,b.price)
    const text=(diff>0?'+':'')+fmt(diff)+'  '+(pct===null?'—':fmt(pct)+'%')+'  ·  '+Math.abs(ib-ia)+' 根'
@@ -329,10 +514,16 @@ function overlay(view){
  if(chosen&&replay&&[chosen.a,chosen.b].some(p=>locate(rows,p.date)<0))selectShape(null)
  if(scope!==key()){moving=null;scope=key();selectTool('')}
  const list=sketches[scope]||[]
- $('#undoLine').disabled=!list.length&&!first
+ $('#undoLine').disabled=!historyFor().can(false)&&!first
+ $('#redoLine').disabled=!historyFor().can(true)||!!first
  if(view.A){
  for(const drawing of list)paintShape(drawing)
- if(first)paintShape({tool,a:first,b:anchor(hover)||first,color:ink.value},true)
+ const cursor=tool&&anchor(hover)
+ if(first)paintShape({tool,a:first,b:second||cursor||first,color:ink.value,offset:second&&cursor?gap(first,second,cursor):undefined},true)
+ if(cursor&&magnetic){
+   const p=coordinates(cursor)
+   ctx.save();ctx.strokeStyle=ink.value;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,5,0,2*Math.PI);ctx.stroke();ctx.restore()
+ }
  highlight()
  }
  redrawTiles()
@@ -441,10 +632,11 @@ cv.oncontextmenu=e=>{
  $('#quickReplay').onclick=()=>startReplay(p.date)
  $('#quickLine').disabled=!p
  $('#quickAlert').disabled=!p||!stock.remote||p.price<=0
- $('#quickUndo').disabled=!sketches[key()]?.length
+ $('#quickUndo').disabled=!historyFor().can(false)
  $('#quickSingle').hidden=layout.value==='1'
  $('#quickLine').onclick=()=>{
    const list=sketches[key()]??=[]
+   remember()
    list.push({a:p,b:p,tool:'flat',color:ink.value})
    store('drawings',sketches);selectShape(list.at(-1));draw()
  }
