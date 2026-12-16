@@ -1,0 +1,62 @@
+const {chromium}=require('playwright-core')
+const {catalog}=require('./indicators')
+const {server}=require('./server')
+const {once}=require('node:events')
+const ids='MA EMA WMA SMA HMA MACD KDJ WR Stochastic ROC MOM CCI VOL VMA RVOL DC STD HV BBW %B'.split(' ')
+async function run(){
+ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true})
+ try{
+ server.listen(0,'127.0.0.1')
+ await once(server,'listening')
+ const page=await browser.newPage({viewport:{width:1440,height:900}})
+ const errors=[]
+ page.on('pageerror',err=>errors.push(err.message))
+ await page.route('**/api/**',route=>route.abort())
+ await page.addInitScript(studies=>{
+   localStorage.setItem('watchdesk.v2','[]')
+   localStorage.setItem('watchdesk.indicators.v1',JSON.stringify({active:studies,recent:[],stars:[]}))
+ },ids.map((id,i)=>{
+   const d=catalog.find(d=>d.id===id)
+   return {id,p:d.params.map(x=>x[1]),panel:d.main?'main':['sub','sub2','sub3'][i%3],color:'#ffbf62',style:0,width:1.5}
+ }))
+ await page.goto('http://127.0.0.1:'+server.address().port)
+ const result=await page.evaluate(async()=>{
+   const data=Array.from({length:50000},(_,i)=>{
+     const c=100+Math.sin(i*.01)*10+Math.sin(i)
+     return {date:new Date(Date.UTC(1880,0,1+i)).toISOString().slice(0,10),o:c-.1,c,h:c+2,l:c-2,v:1000+i%19}
+   })
+   stocks.length=0
+   for(const name of ['AAA','BBB','CCC','DDD'])stocks.push({name,remote:true,data,status:'fixture',fetched:Date.now()})
+   stock=stocks[0];mode='D';count=400;refresh()
+   if(lines.filter(l=>l.hub).length<20)throw Error('Indicators not loaded')
+   const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+   const measure=(n,fn)=>{
+     const times=[]
+     for(let i=0;i<n;i++){const t=performance.now();fn(i);times.push(performance.now()-t)}
+     return +times.sort((a,b)=>a-b)[Math.floor(n/2)].toFixed(2)
+   }
+   const output={}
+   output.full=measure(5,i=>{rows[1].c+=.001;recalculate()})
+   output.tail=measure(7,i=>{rows.at(-1).c+=.001;recalculate()})
+   for(const size of ['1','4']){
+     $('#layout').value=size;$('#layout').onchange()
+     await frame();await frame()
+     if(document.querySelectorAll('.tile').length!==Number(size)-1)throw Error('Invalid layout')
+     output['draw'+size]=measure(21,i=>{hover={x:100+i*7,y:80};draw()})
+     const original=deskTools.overlay
+     let paints=0
+     deskTools.overlay=(...args)=>{paints++;return original(...args)}
+     const start=performance.now()
+     for(let i=0;i<60;i++)cv.onpointermove({offsetX:40+i*5,offsetY:80})
+     await frame()
+     if(paints!==1||hover.x!==335)throw Error('Expected one paint at latest pointer')
+     output['burst'+size]={paints,ms:+(performance.now()-start).toFixed(2)}
+     deskTools.overlay=original
+   }
+   return output
+ })
+ if(errors.length)throw Error(errors.join(', '))
+ console.log(JSON.stringify(result))
+ }finally{server.close();await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

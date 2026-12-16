@@ -60,7 +60,7 @@ function chartSync(keep){
  if(replay)return
  const anchor=keep&&end<rows.length?rows[end-1].date:null
  const pointer=hover
- refresh()
+ refresh(keep)
  if(anchor){
    const pos=rows.findIndex(r=>r.date>=anchor)
    if(pos>=0)end=Math.max(Math.min(rows.length,count),pos+1)

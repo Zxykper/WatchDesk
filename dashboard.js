@@ -153,6 +153,7 @@ for(const k of keys){
  legend.ondblclick=()=>maximize(k)
  layer.append(bar,grip);controls[k]={bar,grip,legend,fold,zoom}
 }
+function updateLabel(el,text){if(el.textContent!==text)el.textContent=text}
 function arrange(height,osc,panels,index){
  available=order.filter(k=>k==='vol'||(k==='rsi'?osc:panels.includes(k)))
  const visible=available.filter(k=>!['hide','close'].includes(state[k]))
@@ -161,7 +162,7 @@ function arrange(height,osc,panels,index){
  const minHeight=125+visible.reduce((n,k)=>n+(state[k]==='fold'?26:62),0)
  $('#studio').style.setProperty('--paneMin',minHeight+'px')
  slots=layout.slots
- $('#paneMenu').textContent=layout.compact?'副图 · 已收起':'副图'
+ updateLabel($('#paneMenu'),layout.compact?'副图 · 已收起':'副图')
  $('#paneMenu').title=layout.compact?'双击主图放大或增加窗口高度以显示副图':'管理副图'
  for(const k of keys){
    const s=slots.find(s=>s.panel===k),{bar,legend,grip,fold,zoom}=controls[k]
@@ -169,7 +170,7 @@ function arrange(height,osc,panels,index){
    grip.hidden=!s||!!large||s.fold
    if(!s)continue
    bar.style.top=s.top+2+'px';grip.style.top=s.top-3+'px'
-   fold.textContent=s.fold?'+':'−';zoom.textContent=large?'↙':'⛶'
+   updateLabel(fold,s.fold?'+':'−');updateLabel(zoom,large?'↙':'⛶')
  }
  const point=rows[index],last=rows[index-1]?.c
  const delta=last?(point.c/last-1)*100:null
