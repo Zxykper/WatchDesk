@@ -70,3 +70,27 @@ test('failed chart switch rolls back all earlier storage writes',()=>{
  assert.throws(()=>persist(storage,{backup:{},layout:{},bad:1}))
  assert.deepEqual([...values],[['layout','original']])
 })
+
+test('live study passes match full history after edits, append, replay and period changes',()=>{
+ const {createStudyCache,calculated}=require('./indicators'),begin=createStudyCache()
+ const bars=data.slice(0,145).map(r=>({...r}))
+ function check(period='D'){
+   const pass=begin(bars,period)
+   for(const d of catalog){
+     const p=d.params.map(x=>x[1])
+     assert.deepEqual(calculated(d.id,p,bars,period,pass),compute(d.id,p,bars,period),d.id)
+   }
+ }
+ check()
+ bars.at(-1).c+=1;bars.at(-1).v+=100
+ check()
+ bars.push(...data.slice(145))
+ check()
+ bars[12].h+=8;bars[30].c-=2
+ check()
+ check('W')
+ bars.length=3
+ check('W')
+ bars[2].c+=1
+ check('W')
+})

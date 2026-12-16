@@ -117,7 +117,7 @@ function saveFormula(source){
 function recalculate(){
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
- const warnings=[],studyCache=new Map()
+ const warnings=[],studyCache=globalThis.indicatorHub?.beginPass?.(rows,mode)??new Map()
  if(globalThis.indicatorHub?.series)lines.push(...indicatorHub.series(rows,mode,studyCache))
  for(const pane of paneKeys){
    if(!formulas[pane])continue
@@ -267,7 +267,7 @@ function plotSeries(series,start,end,x,scale,A,limit,bottom){
 let withExtended=false
 let stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
-function refresh(){
+function refresh(deferDraw=false){
  rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  recalculate()
  if(document.body)document.documentElement.style.setProperty('--studyHeight',(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px')
@@ -275,7 +275,7 @@ function refresh(){
  $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
  $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
  if(typeof details==='function')details()
- renderList();draw()
+ renderList();if(deferDraw!==true)draw()
 }
 const tickCells=new Map()
 function renderList(){
@@ -308,7 +308,12 @@ function showReadings(r,index){
  const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index)
  setReadings($('#legend'),main?'<span class="paneTitle">主图</span>'+main:'')
 }
+let paintFrame=null
+function scheduleDraw(){
+ if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
+}
 function draw(){
+ if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
  if(!W||!H){globalThis.deskTools?.redrawTiles?.();return}
  cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='12px Consolas,monospace'
@@ -396,7 +401,7 @@ function draw(){
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
-cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));draw()}
+cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));scheduleDraw()}
 cv.onlostpointercapture=()=>{drag=null;globalThis.deskTools?.finishShape()}
 cv.onpointerleave=()=>{hover=null;draw()}
 cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));draw()}

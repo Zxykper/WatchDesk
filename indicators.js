@@ -78,9 +78,9 @@ function validate(id,p){
  if(id==='HV'&&p[0]<2)throw Error('历史波动率至少需要 2 期')
  return def
 }
-function compute(id,p,bars,mode='D'){
+function compute(id,p,bars,mode='D',columns={}){
  validate(id,p)
- const [n,m,k]=p,C=bars.map(r=>r.c),H=bars.map(r=>r.h),L=bars.map(r=>r.l),V=bars.map(r=>r.v)
+ const [n,m,k]=p,C=columns.C??=bars.map(r=>r.c),H=columns.H??=bars.map(r=>r.h),L=columns.L??=bars.map(r=>r.l),V=columns.V??=bars.map(r=>r.v)
  const map=f=>C.map((v,i)=>f(i,v))
  const mid=i=>(H[i]+L[i])/2
  const tp=()=>map((i,c)=>(H[i]+L[i]+c)/3)
@@ -263,11 +263,58 @@ function named(list,name,snapshot,index=-1){
  result[index<0?result.length:index]={...structuredClone(snapshot),name}
  return result
 }
-// Cache only within one pass. The live candle may change without changing the array identity.
+// Retain one pass. Copy input fields because live feeds also edit bars in place.
+function createStudyCache(){
+ let snapshot=[],mode,last
+ return (bars,period)=>{
+   const start=snapshot.length-1
+   const reuse=period===mode&&start>0&&bars.length>=snapshot.length
+   let valid=reuse
+   if(reuse)for(let i=0;i<start;i++){
+     const a=snapshot[i],b=bars[i]
+     if(a.date!==b.date||a.o!==b.o||a.h!==b.h||a.l!==b.l||a.c!==b.c||a.v!==b.v){valid=false;break}
+   }
+   snapshot.length=bars.length
+   for(let i=valid?start:0;i<bars.length;i++){
+     const {date,o,h,l,c,v}=bars[i]
+     snapshot[i]={date,o,h,l,c,v}
+   }
+   const pass=new Map()
+   if(last){delete last.previous;delete last.columns}
+   if(valid){pass.previous=last;pass.start=start}
+   mode=period
+   last=pass
+   return pass
+ }
+}
+const bounded=new Set('WMA HMA WR Stochastic ROC MOM CCI VOL MFI CMF EOM DC STD HV'.split(' '))
+function updateTail(id,p,bars,period,old,start){
+ const [n,m]=p
+ if(id==='EMA'||id==='SMA'){
+   let prev=old[0].values[start-1]
+   if(!finite(prev))return
+   const values=old[0].values.slice(0,start)
+   for(let i=start;i<bars.length;i++){
+     const diff=bars[i].c-prev
+     prev+=id==='EMA'?diff*2/(n+1):diff/n
+     values.push(prev)
+   }
+   return [{...old[0],values}]
+ }
+ if(!bounded.has(id))return
+ // HMA and Stochastic need both the inner and outer windows warmed up.
+ const offset=Math.max(0,start-2*(n||1)-(m||0)-2)
+ const tail=compute(id,p,bars.slice(offset),period)
+ return tail.map((line,i)=>({...line,values:old[i].values.slice(0,start).concat(line.values.slice(start-offset))}))
+}
 function calculated(id,p,bars,period,cache){
  const key=JSON.stringify([id,p,period])
  if(!cache)return compute(id,p,bars,period)
- if(!cache.has(key))cache.set(key,compute(id,p,bars,period))
+ if(!cache.has(key)){
+   const old=cache.previous?.get(key)
+   const updated=old&&updateTail(id,p,bars,period,old,cache.start)
+   cache.set(key,updated??compute(id,p,bars,period,cache.columns??={}))
+ }
  return cache.get(key)
 }
 function linkFor(id='RSI',params){
@@ -297,7 +344,7 @@ function linkPair(link,bars,period='D',cache=new Map()){
  if(sides[0].name===sides[1].name)throw Error('两侧完全相同，请更换指标、参数或输出线')
  return sides
 }
-const api={linkFor,linkPair,catalog,groups,compute,validate,formula,recipes,preset,persist,named}
+const api={createStudyCache,calculated,beginPass:createStudyCache(),linkFor,linkPair,catalog,groups,compute,validate,formula,recipes,preset,persist,named}
 if(typeof module!=='undefined'){module.exports=api;return}
 globalThis.indicatorHub=api
 const key='watchdesk.indicators.v1',lookup=id=>catalog.find(d=>d.id===id)

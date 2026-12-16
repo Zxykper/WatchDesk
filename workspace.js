@@ -822,7 +822,7 @@ function build(){
      const local=t.visible?.[Math.floor(ratio*t.visible.length)]
      const index=linked&&local&&frame?dashboard.matchTime(rows.slice(frame.start,end),mode,local.date):-1
      hover=index>=0?{x:(index+.5)*step,y:-1}:null
-     draw()
+     scheduleDraw()
    }
    t.canvas.onpointerleave=()=>{sourceTile=null;t.cursor=null;hover=null;draw()}
    t.canvas.onwheel=e=>{
@@ -877,7 +877,9 @@ function renderTile(t){
  const id=[period,withExtended,basis.value,item.fetched,item.minutes?.fetched].join('/')
  if(!t.cache||t.cache.id!==id){
    const bars=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
-   t.cache={id,bars,byDate:new Map(bars.map(r=>[r.date,r]))}
+   const byDate=new Map(),indices=new Map()
+   bars.forEach((r,i)=>{byDate.set(r.date,r);indices.set(r,i)})
+   t.cache={id,bars,byDate,indices}
  }
  const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):rows.slice(frame.start,end).map(r=>t.cache.byDate.get(r.date))
  t.visible=data
@@ -889,7 +891,7 @@ function renderTile(t){
  const stamp=sourceTile?sourceTile.visible?.[Math.floor(sourceTile.cursor*sourceTile.visible.length)]?.date:hover?rows[frame.start+frame.idx]?.date:null
  const cursor=sourceTile===t?Math.floor(t.cursor*data.length):linked?globalThis.dashboard?.matchTime(data,period,stamp)??-1:-1
  const point=cursor>=0?data[cursor]:valid.at(-1)
- const prev=point?t.cache.bars[t.cache.bars.indexOf(point)-1]?.c:null
+ const prev=point?t.cache.bars[t.cache.indices.get(point)-1]?.c:null
  const delta=prev?(point.c/prev-1)*100:null
  t.info.textContent=(point?fmt(point.c):'—')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
  t.info.title=item.name+' · '+tag(period)+' · 相对前一根收盘价 · '+t.info.textContent
