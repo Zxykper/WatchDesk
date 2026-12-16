@@ -163,7 +163,7 @@ function plot(result,spy){
  results.replaceChildren()
  const {gain,drawdown,win,trades,curve,position}=result
  const metrics=node('div',null,'metrics')
- for(const [key,value] of [['策略收益',pct(gain)],['最大回撤',(drawdown*100).toFixed(2)+'%'],['胜率',win==null?'—':(win*100).toFixed(1)+'%'],['已平仓',trades.length+' 笔'],['SPY 收益',pct(spy?.at(-1))]]){
+ for(const [key,value] of [['策略收益',pct(gain)],['最大回撤',(drawdown*100).toFixed(2)+'%'],['胜率',win==null?'—':(win*100).toFixed(1)+'%'],['已平仓',trades.length+' 笔'],...(globalThis.chinaMarket?[]:[['SPY 收益',pct(spy?.at(-1))]])]){
    const box=node('div');box.append(node('small',key),node('strong',value));metrics.append(box)
  }
  results.append(metrics)
@@ -175,7 +175,7 @@ function plot(result,spy){
    for(const [k,v] of Object.entries(attrs))elem.setAttribute(k,v)
    return elem
  }
- const chart=svg('svg',{viewBox:'0 0 740 200',role:'img','aria-label':'累计收益率，实线为策略，虚线为 SPY'})
+ const chart=svg('svg',{viewBox:'0 0 740 200',role:'img','aria-label':globalThis.chinaMarket?'策略累计收益率':'累计收益率，实线为策略，虚线为 SPY'})
  const label=(a,b,t)=>{const el=svg('text',{x:a,y:b,fill:'currentColor','font-size':12});el.textContent=t;chart.append(el)}
  for(const v of [hi,0,lo]){
    chart.append(svg('line',{x1:78,x2:728,y1:y(v),y2:y(v),stroke:'currentColor',opacity:v?.13:.42}))
@@ -211,6 +211,7 @@ async function backtest(id){
  const result=simulate(bars,templates.test==='engine'?signals.snapshot():$('#buyRule').value,$('#sellRule').value,+$('#testPeriod').value,+$('#fee').value)
  plot(result)
  const note=target.name+' · '+result.curve.length+' 个交易日 · '+(target.status||(target.local?'CSV':'模拟'))+' · 实线为策略'
+ if(globalThis.chinaMarket){status.textContent=note+' · A 股不加载美股基准';return}
  status.textContent=note+' · 正在获取 SPY…'
  if(!online||!target.remote){status.textContent=note+' · 本地数据不加载基准';return}
  try{

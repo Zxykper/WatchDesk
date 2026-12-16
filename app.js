@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s),cv=$('canvas'),ctx=cv.getContext('2d')
 let up='#36cfb3',down='#fa7185',colors=['#f5bc60','#85aaff','#c59aff','#f19cce']
 const paneKeys=['main','sub','sub2','sub3']
 let replay=null
-const themeDefaults={theme:'night',up:'#36cfb3',down:'#fa7185'}
+const themeDefaults=globalThis.chinaMarket?{theme:'night',up:'#fa7185',down:'#36cfb3'}:{theme:'night',up:'#36cfb3',down:'#fa7185'}
 let themeName='night'
 function priceInk(color){
  const [r,g,b]=color.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
@@ -300,7 +300,7 @@ function indicatorReadings(group,index){
  }).join('')
 }
 function showReadings(r,index){
- const stamp=r.date+(r.session?' ET · '+sessions[r.session]:'')
+ const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
  const volume=r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')
  const fields=[['开',fmt(r.o)],['高',fmt(r.h)],['低',fmt(r.l)],['收',fmt(r.c)],['量',volume]]
  setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>

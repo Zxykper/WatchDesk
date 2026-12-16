@@ -864,3 +864,11 @@ body[data-theme=light] #signalConfig #signalForm .ruleActions button[type=submit
  #indicatorDialog .hubBar button{padding:6px;font-size:12px}
  #indicatorDialog .hubBar h3{font-size:14px}
 }
+
+#switchMarket{white-space:nowrap;color:var(--accent,#58dacf);padding:5px 9px}
+.china :is(#alarmBtn,#linkAlarm,#quickAlert,#basis,#extended){display:none!important}
+.china #name{font-size:15px;white-space:nowrap}
+.china #watchGrid .row span:first-child{font-size:12px}
+@media(max-width:700px){body header b small{display:none}#switchMarket{padding:4px}}
+
+.china #list .row span small{display:block;font-size:10px}

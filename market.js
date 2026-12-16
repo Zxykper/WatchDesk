@@ -56,6 +56,7 @@ function adjust(rows){
  if(rows.some(t=>!Number.isFinite(t.adj)||t.adj<=0||t.c<=0))return null
  return rows.map(t=>{const f=t.adj/t.c;return {...t,o:t.o*f,h:t.h*f,l:t.l*f,c:t.adj}})
 }
+const beijing=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
 const et=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
 function intraday(snapshot,size,extended){
  const result=[]
@@ -67,7 +68,7 @@ function intraday(snapshot,size,extended){
    if(prev?.t===t){
      prev.h=Math.max(prev.h,r.h);prev.l=Math.min(prev.l,r.l)
      prev.c=r.c;prev.v+=r.v;prev.latest=r.t
-   }else result.push({...r,t,date:et.format(t*1000),session:p.session,latest:r.t})
+   }else result.push({...r,t,date:(snapshot.china?beijing:et).format(t*1000),session:p.session,latest:r.t})
  }
  return result
 }
