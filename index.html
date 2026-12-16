@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
+<link rel="stylesheet" href="style.css">
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk</small></b><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<main><section><nav><strong id="name"></strong><button data-mode="D" class="on">日线</button><button data-mode="W">周线</button><button data-mode="M">月线</button><button id="settings">ƒx　指标</button><button id="formula">通达信公式</button><button id="reset">最新</button></nav>
+<div id="ohlc"></div><div id="legend"></div><div id="plot"><canvas></canvas></div>
+<footer>滚轮缩放　·　拖动平移　·　悬停查看数据 <span id="range"></span></footer></section>
+<aside><h3>美股自选</h3><div class="row muted"><span>品种</span><span>最新收盘</span><span>日涨跌</span></div><div id="list"></div><div class="note" id="note"></div></aside></main>
+<dialog><form><h3>指标设置</h3><p>选择指标并设置周期（2–250 根 K 线）</p><div id="options"></div><p>布林带使用 2 倍标准差。成交量默认显示。</p><button type="button" id="cancel">取消</button> <button class="on">应用设置</button></form></dialog>
+<dialog id="editor"><h3>通达信公式 · 主图叠加</h3><p>粘贴公式或打开 UTF-8 文本。支持 MA、EMA、REF、四则运算和 OHLCV 字段。仅适合价格曲线。</p><textarea spellcheck="false">FAST:=MA(CLOSE,5);
+短线:FAST;
+中线:MA(C,20);
+昨收:REF(C,1);</textarea><input type="file" id="txt" accept=".txt"><p id="error"></p><button id="closeEditor">取消</button> <button id="clear">移除公式</button> <button class="on" id="apply">应用公式</button></dialog><script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script></html>
+
