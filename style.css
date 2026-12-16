@@ -336,3 +336,176 @@ section:has(>#chartNav){container-type:inline-size}
  #chartNav #periods button{min-width:0;padding-inline:2px}
  #chartNav #minutes:not([hidden]),#chartNav #calendarPeriods{gap:1px}
 }
+
+/* Desk spacing and quote hierarchy */
+body{--rule:#8394ad30;--muted:#9bacc1;--surface:#151f30;--hilite:#4ecebb}
+body[data-theme=carbon]{--surface:#1b1b20;--muted:#acafbc}
+body[data-theme=light]{--surface:#f5f8fc;--muted:#516681;--hilite:#168478}
+header{height:46px;gap:12px}
+header b{font-size:17px}
+header #query{padding-block:7px}
+#feedState{margin-left:auto;font-size:12px}
+#source{margin-left:0}
+#chartNav{padding-block:4px;min-height:44px}
+#quoteRow,#readings{display:flex;align-items:center;gap:6px 16px;padding:4px 15px;flex-wrap:wrap}
+#quoteRow{border-bottom:1px solid var(--rule)}
+#quoteRow #ticker:not([hidden]){padding:0;border:0;background:none;gap:8px;flex:1}
+#quoteRow #info{padding:0;font-size:12px;min-width:0}
+#quoteRow #company{max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#quoteRow #basis{font-size:11px;padding:4px;margin:0}
+#tickMove{font-size:12px;font-weight:600}
+#tickTime,#minuteStatus{font-size:11px;color:var(--muted)}
+#readings{padding-block:5px;gap:3px 16px}
+#readings :is(#legend,#ohlc){padding:0;gap:3px 12px;flex-shrink:1}
+#readings #legend .reading{min-width:0}
+#readings :is(.reading strong,#ohlc strong){min-width:0;font-size:12px}
+#workbar{padding:4px 12px;min-height:37px;gap:5px}
+#workbar button,#workbar select,#moreTools summary{padding:5px 7px;font-size:12px;white-space:nowrap}
+#moreTools{position:relative}
+#moreTools summary{list-style:none;color:var(--muted)}
+#moreTools>div{position:absolute;z-index:15;background:var(--surface);border:1px solid var(--rule);top:100%;right:0;display:grid;gap:4px;padding:6px;border-radius:7px}
+body:has(#boards[data-size="1"]) #linkTime,body.replaying :is(#linkTime,#feedState,#sideToggle),body.focusMode #sideToggle{display:none}
+body.sideOff main{grid-template-columns:minmax(0,1fr)}
+body.sideOff :is(aside,#sideGrip){display:none}
+#studio #pens{overflow-y:auto;scrollbar-width:thin;gap:4px;flex-basis:40px}
+#pens>*{flex-shrink:0}
+section footer{padding:4px 13px;font-size:11px;min-height:24px;color:var(--muted)}
+@media(min-width:851px){
+ main{height:calc(100dvh - 46px);min-height:0}
+ section{min-height:0}
+ body:not(.replaying) #studio:has(#boards){min-height:300px;height:auto;flex:1}
+ body:not(.replaying) #studio #boards{min-height:0;height:auto}
+ #studio #boards #plot{min-height:0}
+}
+@container(max-width:1060px){
+ #quoteRow #company{display:none}
+ #quoteRow #ticker:not([hidden]){gap:6px}
+ #readings :is(#legend,#ohlc){gap:4px 10px}
+}
+@container(max-width:840px){
+ #quoteRow,#readings{padding-inline:8px}
+ #quoteRow #minuteStatus{display:none}
+ #workbar{padding-inline:6px}
+ #workbar button,#workbar select{padding-inline:5px}
+}
+@media(max-width:850px){
+ header{height:auto;gap:5px}
+ header #source{display:none}
+ #quoteRow #info:has(#basis[hidden]){display:none}
+ #readings #legend{position:static}
+ #readings #legend .paneTitle{position:static}
+ #readings #ohlc time{flex-basis:auto}
+}
+@media(max-width:540px){
+ #feedState{font-size:10px}
+ #workbar #sideToggle{margin-left:auto}
+ #quoteRow #tickTime{flex-basis:100%}
+ #quoteRow #ticker:not([hidden]){display:grid;grid-template-columns:auto 1fr auto}
+ #tickTime{grid-row:2;grid-column:1/-1}
+ #extended{grid-column:3;grid-row:1}
+ #workbar{gap:3px}
+}
+/* Watchlist */
+aside>h3{margin:14px 12px;gap:6px}
+aside>h3 #columns{margin-left:auto}
+aside>h3 #reload{margin-left:0}
+#watchGrid{overflow-x:auto;scrollbar-width:thin}
+#watchGrid .row{grid-template-columns:var(--watchCols);gap:1px;padding:9px 6px;min-width:100%;width:max-content;align-items:center;width:100%}
+#watchGrid .row>*{text-align:right;white-space:nowrap;min-width:0}
+#watchGrid .row>*:first-child{text-align:left}
+#watchGrid #watchHead button{padding:3px 0;border:none;font-size:11px;background:none;color:inherit}
+#watchGrid #watchHead button:hover{color:var(--hilite)}
+#watchGrid svg{width:100%;height:22px}
+#dataInfo{margin:12px;font-size:12px;color:var(--muted)}
+#dataInfo .note{margin:8px}
+#eventBox{margin:12px}
+#eventBox h3{display:flex;align-items:center}
+#eventFilter{margin:0 0 0 auto;padding:4px;font-size:12px}
+#events button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 4px;font-size:12px;margin:1px 0;background:transparent}
+#events button:hover{background:#7a98ba1a}
+#events button span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#events time,.eventDay{color:var(--muted);font-size:11px}
+.eventDay{border-bottom:1px solid var(--rule);padding:6px 3px}
+#panelManager{width:min(440px,96vw)}
+.panelItem{display:flex;gap:5px;align-items:center;margin:10px 0}
+.panelItem span{margin-right:auto}
+.panelItem button{padding:6px}
+#columnList{margin-bottom:14px}
+/* Pane controls */
+#plot .paneLegend{cursor:grab;user-select:none;right:4px;height:22px}
+.paneGrip{height:7px;cursor:row-resize;position:absolute;left:0;right:0;z-index:3;touch-action:none}
+.paneGrip:is(:hover,:focus,:active){background:#4ecebb61}
+.paneActions{display:flex;align-items:center;position:absolute;right:4px;background:var(--surface);border-radius:5px;z-index:2;opacity:0}
+.paneActions[hidden]{display:none}
+.paneActions button{padding:2px 6px;height:23px;font-size:13px;border:none}
+#plot:hover .paneActions,.paneActions:focus-within{opacity:1}
+#plot:hover .paneLegend{right:134px}
+@media(hover:none){.paneActions{opacity:1}#plot .paneLegend{right:134px}}
+#mainStamp{display:none}
+body:not(.replaying) #boards:not([data-size="1"]) #mainStamp{display:block;position:absolute;left:6px;top:3px;pointer-events:none;font-size:11px;background:var(--surface);padding:3px 6px;border-radius:4px;opacity:.93}
+#boards:not([data-size="1"]) #plot{box-shadow:none}
+#boards:not([data-size="1"]) :is(#plot,.tile).isActive{outline:1px solid var(--hilite);outline-offset:-1px}
+#boards.zoomed>:not(.expanded){display:none!important}
+#boards.zoomed>.expanded{grid-area:1/1/-1/-1!important}
+#boards .tileHead{padding:3px 5px;min-height:34px;height:34px;font-size:11px}
+#boards .tile canvas{top:34px;height:calc(100% - 34px)}
+#boards .tileHead :is(select,button){font-size:11px;padding:3px}
+@container(max-width:430px){
+ .tileHead select{max-width:81px}
+ .tileHead button:not(.tileX){font-size:0!important}
+ .tileHead button:not(.tileX):after{content:'⇄';font-size:14px}
+}
+@media(min-width:721px) and (max-width:850px){
+ #studio:has(#boards:not([data-size="1"])){height:68dvh;min-height:420px}
+ #studio #boards:not([data-size="1"]){min-height:0}
+}
+@media(max-width:720px){
+ #studio:has(#boards.zoomed){min-height:0;height:65dvh}
+ #studio #boards.zoomed>.expanded{height:65dvh}
+}
+
+
+
+#plot .paneLegend{touch-action:pan-x}
+#plot .paneLegend.dropPane{background:#45d3be38;box-shadow:inset 0 2px var(--hilite)}
+#watchGrid .row{min-width:var(--listMin)}
+#watchGrid .row span:first-child{overflow:hidden;text-overflow:ellipsis}
+#watchGrid .row button{margin:0}
+#panelManager button:disabled{opacity:.4}
+#mainStamp{max-width:100%;white-space:nowrap;overflow:hidden}
+#plot:has(#paneControls .paneActions:not([hidden])) .paneLegend{font-size:11px}
+#plot:has(.paneGrip:hover) .paneActions{opacity:0}
+#studio:has(#boards[data-size="1"]) #mainStamp{display:none}
+#quoteRow #company{display:inline-block;max-width:135px}
+#quoteRow #company:empty{display:none}
+#ticker #tickMove{white-space:nowrap}
+#ticker #minuteStatus{margin-left:auto}
+#ticker #tickTime{font-size:11px}
+#quoteRow #info{flex-shrink:1}
+@media(min-width:851px){
+ body:not(.replaying) #studio:has(#boards:is([data-size="1"],[data-size="2"],[data-size="3"])){min-height:max(300px,var(--paneMin,300px))}
+}
+@container(max-width:1120px){
+ #quoteRow #company{display:none}
+ #quoteRow #info:has(#basis[hidden]){display:none}
+}
+@container(min-width:990px){
+ #readings{column-gap:10px}
+ #readings :is(#legend,#ohlc){column-gap:9px}
+ #readings :is(.reading,#ohlc span){gap:4px}
+ #readings :is(.paneTitle,time){padding-right:7px}
+}
+@media(max-width:535px){
+ #readings #legend{display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));padding-left:46px;position:relative;width:100%}
+ #readings #legend:empty{display:none}
+ #readings #legend .paneTitle{position:absolute;left:0}
+ #readings #ohlc time{flex-basis:100%}
+ #readings #ohlc{column-gap:8px}
+ #quoteRow #company{display:none}
+}
+
+footer #drawHelp:empty,footer #drawHelp:not(:empty)+div{display:none}
+footer #drawHelp:not(:empty){padding:0}
+footer #range{white-space:nowrap}
+#studio #boards .tileHead span{min-width:0}
+@container(max-width:610px){footer #range{display:none}}

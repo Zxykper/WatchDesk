@@ -27,6 +27,7 @@ function sessionName(ms){
 }
 function quoteStatus(){
  const selected=stock.remote
+ $('#feedState').hidden=!selected
  $('#ticker').hidden=!selected
  minuteGroup.hidden=!selected
  extended.hidden=!selected||!minuteMode()
@@ -45,7 +46,11 @@ function quoteStatus(){
  $('#feedState').textContent=state
  $('#feedState').className=state==='推送已连接'?'connected':'waiting'
  $('#tickPrice').textContent=tick?fmt(tick.price):'—'
- $('#tickPrice').style.color=tick?(tick.price>=stock.data.at(-1).c?up:down):''
+ const ref=stock.data.at(-1),diff=tick?tick.price-ref.c:null
+ const delta=$('#tickMove')
+ delta.textContent=tick&&ref.c?(diff>0?'+':'')+fmt(diff)+'  ('+(diff>0?'+':'')+fmt(diff/ref.c*100)+'%) · 较 '+ref.date.slice(5)+' 日收':''
+ delta.title='推送价与 '+ref.date+' 日线收盘价 '+fmt(ref.c)+' 比较'
+ delta.style.color=$('#tickPrice').style.color=stale?'#c48c37':!diff?'':contrast(diff>0?up:down)
  $('#tickTime').textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):'等待 '+stock.name+' 报价'
  $('#tickTime').classList.toggle('warning',!!stale)
  $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
@@ -105,7 +110,7 @@ function updateTickCell(name){
  if(!cell||!tick)return
  cell.textContent=fmt(tick.price)
  cell.title=etStamp(tick.time)+' ET'
- cell.classList.toggle('oldTick',Date.now()-tick.time>90000)
+ globalThis.dashboard?.paintTick(cell,stocks.find(s=>s.name===name),tick)
 }
 function setPeriod(period){
  if(replay)return
@@ -170,6 +175,7 @@ function details(){
  $('#reload').disabled=!remote
  $('#remove').disabled=!remote
  $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+'   /   USD':stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
+ $('#company').title=$('#name').title=$('#company').textContent
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
  basis.hidden=minuteMode()
  const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:'America/New_York'}).slice(0,16)
