@@ -685,9 +685,9 @@ function description(r){
 function alarmForm(){
  const type=kind.value,price=priceRule({kind:type})
  $('#level').hidden=!price
- $('#alertPeriods').hidden=price||type==='formula'
+ $('#alertPeriods').hidden=price||type==='formula'||type==='engine'
  $('#condition').hidden=type!=='formula'
- $('#ruleHint').textContent=price?'以连续收到的推送价判断穿越，包含盘前和盘后。第一笔报价作为基准。':
+ $('#ruleHint').textContent=type==='engine'?signals.title(signals.snapshot())+' · 保存创建时的周期和规则，后续修改不影响此预警。':price?'以连续收到的推送价判断穿越，包含盘前和盘后。第一笔报价作为基准。':
  '按当前周期和时段计算，条件从假变真时提醒。使用未额外复权的行情，未收盘信号可能变化。'
 }
 kind.onchange=alarmForm
@@ -724,10 +724,13 @@ function checkAlerts(item,tick){
      if(typeof r.period==='number'){
        if(!item.minutes||item.minutes.stale||item.issue)continue
      }else if(tick||item.issueDaily||item.status?.includes('失败'))continue
-     const data=series(item,r.period,r.extended,false)
+     const data=series(item,r.period,r.extended,r.adjust)
      if(!data.length)continue
      const last=data.at(-1)
-     if(evaluateRule(r,null,data))fire(r,'K 线 '+last.date+' · '+fmt(last.c))
+     if(r.kind==='engine'){
+       const hit=signals.alertHit(r,data)
+       if(hit)fire(r,hit)
+     }else if(evaluateRule(r,null,data))fire(r,'K 线 '+last.date+' · '+fmt(last.c))
      r.error=''
    }catch(e){r.error=e.message}
  }
@@ -787,7 +790,12 @@ $('#addAlarm').onclick=()=>{
      if(tick&&Date.now()-tick.time<=90000)r.previous=tick.price
    }else{
      r.period=mode;r.extended=minuteMode()&&withExtended
-     if(type==='formula'){
+     if(type==='engine'){
+       r.config=signals.snapshot()
+       r.adjust=stock.remote&&basis.value==='adj'
+       r.title=signals.title(r.config)+(r.config.confirm?' · 收盘确认':' · 盘中')
+       signals.alertHit(r,series(stock,mode,r.extended,r.adjust))
+     }else if(type==='formula'){
        r.source=$('#condition').value.trim()
        r.title='自定义 · '+r.source.slice(0,40)
      }else{
@@ -797,7 +805,7 @@ $('#addAlarm').onclick=()=>{
        r.title=(type==='gold'?'金叉 ':'死叉 ')+a+'/'+b
        r.source='信号:CROSS(MA(C,'+pair[0]+'),MA(C,'+pair[1]+'));'
      }
-     evaluateRule(r,null,series(stock,mode,r.extended,false))
+     if(type!=='engine')evaluateRule(r,null,series(stock,mode,r.extended,false))
    }
    if(!subscribed.split(',').includes(stock.name)&&priceRule(r))throw Error('该股票尚未订阅推送')
    if(rules.length>=30)throw Error('最多保存 30 条预警')

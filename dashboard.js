@@ -29,12 +29,12 @@ function matchTime(data,period,date){
  return -1
 }
 function recentSignals(bars,markers,filter=''){
- const matches=markers.filter(l=>!filter||l.text===filter)
+ const matches=markers.filter(l=>!filter||(l.direction||l.text)===filter)
  const result=[]
  for(let i=bars.length-1;matches.length&&i>=0&&result.length<12;i--){
    for(const l of matches){
      if(l.values[i]==null)continue
-     result.push({index:i,stamp:bars[i].date,close:bars[i].c,text:l.text,pane:l.panel,color:l.color})
+     result.push({index:i,stamp:bars[i].date,close:bars[i].c,text:l.text,...(l.source?{source:l.source}:{}),pane:l.panel,color:l.color})
      if(result.length===12)break
    }
  }
@@ -328,7 +328,7 @@ function events(){
  let group=''
  for(const [index,s] of items.entries()){
    const first=index===0,day=s.stamp.slice(0,10),time=s.stamp.slice(11)
-   const source=sources.get(s.pane)
+   const source=s.source||sources.get(s.pane)
    const key=time?day:day.slice(0,4)
    if(!first&&key!==group){
      group=key
@@ -337,10 +337,10 @@ function events(){
      list.append(heading)
    }
    const b=node('button',null,first?'signalLead':'signalRow')
-   const direction=s.text==='金叉'?'golden':s.text==='死叉'?'death':'custom'
+   const direction=s.text.endsWith('金叉')?'golden':s.text.endsWith('死叉')?'death':'custom'
    b.dataset.direction=direction
    const mark=node('span',null,'signalMark')
-   mark.append(signalIcon(s.text),node('span',s.text))
+   mark.append(signalIcon(s.text.slice(-2)),node('span',s.text))
    const price=node('span',fmt(s.close),'signalClose')
    if(first){
      const meta=node('div',null,'signalMeta')
@@ -348,7 +348,7 @@ function events(){
      const main=node('div',null,'signalMain')
      main.append(mark,price)
      const detail=node('div',null,'signalMeta')
-     detail.append(node('span',source),node('span','K 线收盘价'))
+     detail.append(node('span',source),node('span',s.source&&s.index===rows.length-1?'待确认':'K 线收盘价'))
      b.append(meta,main,detail)
    }else{
      b.append(node('time',time||day.slice(5)),mark,price)
