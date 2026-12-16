@@ -71,9 +71,10 @@
 <dialog id="signalConfig" aria-labelledby="configTitle">
 <form id="signalForm" novalidate>
 <div class="ruleRow"><h3 id="configTitle">信号设置</h3><button type="button" id="markButton">信号样式</button></div>
+<div class="ruleBody">
 <label>判定依据<select name="type">
 <option value="legacy">沿用图表公式</option><option>MA</option><option>EMA</option><option>MACD</option><option>KDJ</option><option value="TDX">通达信自定义</option></select></label>
-<p data-types="legacy">保留原有公式标记。选择上方指标即可独立生成主图信号，预警和研究默认使用 MA 5 / 20。</p>
+<p data-types="legacy">保留图表中的公式标记。预警和回测默认使用 MA 5 / 20。</p>
 <div data-types="MA EMA" class="ruleRow"><label>快线<input type="number" name="fast" aria-label="快线"></label><label>慢线<input type="number" name="slow" aria-label="慢线"></label></div>
 <div id="macParams" class="ruleRow"><label>快 EMA<input type="number" name="short" aria-label="快 EMA"></label><label>慢 EMA<input type="number" name="long" aria-label="慢 EMA"></label><label>DEA 周期<input type="number" name="smooth" aria-label="DEA 周期"></label></div>
 <div id="kdParams" class="ruleRow"><label>RSV 周期<input type="number" name="n" aria-label="RSV 周期"></label><label>K 平滑<input type="number" name="k" aria-label="K 平滑"></label><label>D 平滑<input type="number" name="d" aria-label="D 平滑"></label></div>
@@ -92,6 +93,7 @@
 <div class="ruleRow"><label><input type="checkbox" name="trend">趋势同向</label><label>MA 周期<input type="number" name="period" aria-label="MA 周期"></label></div>
 <div class="ruleRow"><span data-types="MA EMA TDX KDJ"><label><input type="checkbox" name="macd">MACD 共振</label></span><span data-types="MA EMA TDX MACD"><label><input type="checkbox" name="kdj">KDJ 共振</label></span></div>
 <p>勾选项需同时满足。金叉要求收盘价高于趋势线、DIF 高于 DEA、K 高于 D，死叉反向。仅替代图表公式中的金叉、死叉标记，指标线保持原样。</p>
+</div>
 </div>
 <div id="signalError" role="alert"></div>
 <div class="ruleRow ruleActions"><button type="button" id="signalReset">恢复默认</button><button type="button" id="signalCancel">取消</button><button class="on" type="submit">保存设置</button></div>

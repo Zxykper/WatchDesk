@@ -616,22 +616,35 @@ body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field
 #editor #shelf input{min-width:0}
 #editor #savedItems{grid-template-columns:minmax(0,1fr)}
 
-#signalConfig{width:min(540px,94vw);max-height:90dvh;padding:20px 24px}
-#signalForm{display:grid;gap:14px}
-#signalForm .ruleActions{position:sticky;bottom:-20px;background:#141e2d;padding:12px 0}
+#signalConfig{width:min(540px,94vw);max-height:90dvh;padding:0;border-color:var(--rule);color-scheme:dark;--inset:clamp(14px,4vw,24px)}
+body[data-theme=light] #signalConfig{color-scheme:light}
+#signalForm{display:flex;flex-direction:column;max-height:calc(90dvh - 2px)}
+#signalForm>.ruleRow{flex:none;padding:18px var(--inset)}
+#signalForm .ruleBody{display:grid;gap:14px;overflow:auto;padding:0 var(--inset) 20px;min-height:0}
+#signalForm .ruleActions{border-top:1px solid var(--rule);padding-block:14px;gap:8px}
+#signalForm .ruleActions button{padding:9px 14px}
+#signalForm #signalReset:not(.on):not(.active){color:var(--muted);background:transparent;border-color:transparent;padding-inline:0}
+#signalForm #signalReset:hover{color:var(--hilite)}
+#signalForm .ruleActions button[type=submit]{background:var(--hilite);color:#092824;border-color:transparent;font-weight:600}
+body[data-theme=light] #signalForm .ruleActions button[type=submit]{color:white;background:#08766a}
+#signalForm .ruleActions button[type=submit]:hover{filter:brightness(1.08)}
+#signalForm #signalError{padding:0 var(--inset) 12px;overflow-wrap:anywhere}
+@media(max-width:390px){#signalForm .ruleActions button{padding:8px}}
+
 #signalForm :is(h3,h4,p){margin:0}
-#signalForm p{font-size:12px;line-height:1.7;color:#9caec5}
+#signalForm p{font-size:12px;line-height:1.7;color:var(--muted)}
 #signalForm input[type=number]{width:76px;padding:6px}
-#signalForm input[type=checkbox]{accent-color:#38c7b1;width:16px;height:16px;margin:0}
+#signalForm input[type=checkbox]{accent-color:var(--hilite);width:16px;height:16px;margin:0}
 #signalForm select{flex:1}
 #signalForm textarea{height:118px;margin-top:8px}
 #signalForm .ruleRow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 #signalForm [hidden]{display:none}
 #signalForm h3,#signalReset{margin-right:auto}
 #crossFilters,#zoneChoices{display:grid;gap:12px}
-#crossFilters,.ruleActions{border-top:1px solid #33465f;padding-top:15px}
-.zonePanel{background:#163339;padding:14px;border-radius:8px}
+#crossFilters{border-top:1px solid var(--rule);padding-top:15px}
+#signalForm .zonePanel{background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid var(--rule);padding:14px;border-radius:8px}
 #zoneChoices{margin-top:14px}
 #signalForm #zoneWarning,#signalError{color:#ffbd70}
+body[data-theme=light] #signalForm :is(#zoneWarning,#signalError){color:#945000}
 #signalError:empty{display:none}
 #events .signalMark{white-space:nowrap}
