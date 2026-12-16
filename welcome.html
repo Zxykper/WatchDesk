@@ -2,6 +2,17 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>选择市场 · 观澜 WatchDesk</title>
+<script>
+let restoring=false
+try{
+ const saved=localStorage.getItem('watchdesk.lastMarket')
+ if(saved==='us'||saved==='cn'){
+   location.replace('?market='+saved)
+   restoring=true
+   document.documentElement.hidden=true
+ }
+}catch{}
+</script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#18262d,transparent 65%),#0e1014;color:#eff3f8;font:15px "Segoe UI","Microsoft YaHei",sans-serif}
@@ -27,7 +38,7 @@ small{display:block;color:#94a3b4;margin-top:26px;line-height:1.8}
 <a href="?market=us"><i aria-hidden="true">→</i><b>US · USD</b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
 <a href="?market=cn"><i aria-hidden="true">→</i><b>CN · CNY</b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
 </nav>
-<small>自选股和图表设置按市场独立保存。进入后可从顶栏切换市场。</small>
+<small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场。</small>
 </main>
-<script>window.chrome?.webview?.postMessage('watchdesk-ready')</script>
+<script>if(!restoring)window.chrome?.webview?.postMessage('watchdesk-ready')</script>
 </html>

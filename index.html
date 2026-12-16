@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.13.3</small></b><button id="switchMarket" title="返回市场选择" aria-label="切换市场"></button><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.13.4</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -243,9 +243,20 @@
 <script>
 var chinaMarket=new URLSearchParams(location.search).get('market')==='cn'
 if(location.protocol.startsWith('http'))window.history.replaceState(null,'','/')
-const marketButton=document.querySelector('#switchMarket')
-marketButton.textContent=(chinaMarket?'A 股':'美股')+' ⇄'
-marketButton.onclick=()=>location.assign('/')
+const currentMarket=chinaMarket?'cn':'us'
+function rememberMarket(){
+ if(document.hidden)return
+ try{window.localStorage.setItem('watchdesk.lastMarket',currentMarket)}catch{}
+}
+rememberMarket()
+window.addEventListener('pageshow',rememberMarket)
+document.addEventListener('visibilitychange',rememberMarket)
+for(const button of document.querySelectorAll('#switchMarket button')){
+ const market=button.dataset.market
+ const active=market===currentMarket
+ button.setAttribute('aria-pressed',String(active))
+ if(!active)button.onclick=()=>location.replace('?market='+market)
+}
 // Existing US keys remain unchanged. Scope all workspace and indicator storage per market.
 const localStorage=Object.fromEntries(['getItem','setItem','removeItem'].map(method=>
  [method,(key,...args)=>window.localStorage[method]((chinaMarket?'cn:':'')+key,...args)]))
