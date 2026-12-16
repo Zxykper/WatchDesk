@@ -78,7 +78,7 @@ async function history(name,force,fetcher=request,dir=cache) {
   try {return await task} finally {pending.delete(name)}
 }
 
-const assets={'/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
+const assets={'/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/signals.js':'text/javascript','/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
@@ -114,7 +114,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.10.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.11.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')
