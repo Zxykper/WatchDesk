@@ -1,0 +1,161 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+[assembly:System.Reflection.AssemblyTitle("WatchDesk")]
+[assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
+[assembly:System.Reflection.AssemblyVersion("0.10.0.0")]
+
+sealed class Desk : Form {
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int val,int len);
+    readonly WebView2 view = new WebView2();
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly Label status = new Label();
+    readonly string data;
+    readonly bool smoke;
+    Process host;
+    bool closing, started, full;
+    FormWindowState prior, restored=FormWindowState.Maximized;
+    Rectangle priorBounds;
+    RegisteredWaitHandle listener;
+    readonly EventWaitHandle activation;
+    const string title = "观澜  ·  WatchDesk";
+    [STAThread]
+    static void Main(string[] args) {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        bool smoke=Array.IndexOf(args,"--smoke-test")>=0;
+        bool owner;
+        using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,
+              smoke?null:@"Local\WatchDesk.Desktop.Activate",out owner)){
+            if(!owner){signal.Set();return;}
+            using(var desk=new Desk(signal,smoke))Application.Run(desk);
+        }
+    }
+    Desk(EventWaitHandle signal,bool test) {
+        activation=signal;smoke=test;
+        data=smoke?Path.Combine(Path.GetTempPath(),"WatchDesk-Test-"+Guid.NewGuid().ToString("N")):
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WatchDesk");
+        Text=title;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        BackColor=Color.FromArgb(17,21,30);
+        MinimumSize=new Size(780,560);
+        Size=new Size(1240,820);
+        StartPosition=FormStartPosition.CenterScreen;
+        if(smoke){Opacity=0;ShowInTaskbar=false;Environment.ExitCode=1;}
+        else WindowState=FormWindowState.Maximized;
+        status.Dock=DockStyle.Fill;
+        status.ForeColor=Color.FromArgb(100,222,203);
+        status.Font=new Font("Microsoft YaHei UI",13);
+        status.TextAlign=ContentAlignment.MiddleCenter;
+        status.Text="观澜   /   WatchDesk\r\n\r\n正在启动本机行情服务…";
+        view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;
+        Controls.Add(view);Controls.Add(status);status.BringToFront();
+        tray.Text=title;tray.Icon=Icon;
+        tray.DoubleClick+=(s,e)=>RestoreDesk();
+        var menu=new ContextMenuStrip();
+        menu.Items.Add("打开观澜",null,(s,e)=>RestoreDesk());
+        menu.Items.Add("隐藏到托盘",null,(s,e)=>Hide());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("退出观澜",null,(s,e)=>Close());
+        tray.ContextMenuStrip=menu;
+        Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)restored=WindowState;};
+    }
+    void RestoreDesk(){
+        if(closing)return;
+        Show();
+        if(WindowState==FormWindowState.Minimized)WindowState=restored;
+        Activate();
+    }
+    void Report(string message){
+        if(closing)return;
+        if(smoke){Console.Error.WriteLine(message);Close();return;}
+        RestoreDesk();status.Text=message;status.Visible=true;status.BringToFront();
+    }
+    protected override async void OnShown(EventArgs e){
+        base.OnShown(e);
+        int dark=1;DwmSetWindowAttribute(Handle,20,ref dark,4);
+        tray.Visible=!smoke;
+        listener=ThreadPool.RegisterWaitForSingleObject(activation,(s,t)=>{
+            if(!closing&&IsHandleCreated)BeginInvoke(new Action(RestoreDesk));
+        },null,Timeout.Infinite,false);
+        try{
+            Directory.CreateDirectory(data);
+            var root=Path.Combine(Application.StartupPath,"runtime");
+            var start=new ProcessStartInfo(Path.Combine(root,"node.exe"),"desktop/host.js"+(smoke?" --test":"")){
+                WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardInput=true,RedirectStandardOutput=true
+            };
+            start.EnvironmentVariables["WATCHDESK_DATA"]=data;
+            host=Process.Start(start);
+            var hello=host.StandardOutput.ReadLineAsync();
+            if(await Task.WhenAny(hello,Task.Delay(12000))!=hello)throw new Exception("本机服务启动超时");
+            if(closing)return;
+            var result=await hello;
+            if(result=="BUSY")throw new Exception("本机端口 18765 已占用，请关闭占用该端口的程序后重试。");
+            int port;
+            if(result==null||!result.StartsWith("READY ")||!int.TryParse(result.Substring(6),out port)||(!smoke&&port!=18765))
+                throw new Exception("本机服务启动失败，请完整解压程序包。");
+            string origin="http://127.0.0.1:"+port+"/";
+            host.Exited+=(o,a)=>{if(!closing&&IsHandleCreated)BeginInvoke(new Action(()=>Report("本机服务已停止，请重新启动观澜。")));};
+            host.EnableRaisingEvents=true;
+            status.Text="观澜   /   WatchDesk\r\n\r\n正在载入工作区…";
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"Profile"));
+            if(closing)return;
+            await view.EnsureCoreWebView2Async(env);
+            if(closing)return;
+            var web=view.CoreWebView2;
+            web.Settings.IsStatusBarEnabled=false;
+            web.Settings.AreHostObjectsAllowed=false;
+            web.Settings.AreDevToolsEnabled=false;
+            web.NewWindowRequested+=(o,a)=>a.Handled=true;
+            web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
+            web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
+            web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report("加载失败，请退出后重新启动观澜。");};
+            web.WebMessageReceived+=(o,a)=>{
+                if(started||a.Source!=origin||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
+                started=true;status.Visible=false;view.Focus();
+                if(smoke){
+                    Fullscreen(true);
+                    bool entered=FormBorderStyle==FormBorderStyle.None;
+                    Fullscreen(false);
+                    if(entered&&FormBorderStyle==FormBorderStyle.Sizable)Environment.ExitCode=0;
+                    BeginInvoke(new Action(Close));
+                }
+            };
+            web.Navigate(origin);
+            await Task.Delay(20000);
+            if(!closing&&!started)Report("界面加载超时，请检查程序包是否完整。");
+        }catch(WebView2RuntimeNotFoundException){
+            Report("需要 Microsoft Edge WebView2 Runtime，请安装后重新打开观澜。");
+        }catch(Exception ex){Report("观澜启动失败\r\n"+ex.Message);}
+    }
+    void Fullscreen(bool on){
+        if(on==full)return;
+        full=on;
+        if(on){
+            prior=WindowState;priorBounds=prior==FormWindowState.Normal?Bounds:RestoreBounds;
+            var screen=Screen.FromControl(this).Bounds;
+            WindowState=FormWindowState.Normal;FormBorderStyle=FormBorderStyle.None;Bounds=screen;
+        }else{
+            FormBorderStyle=FormBorderStyle.Sizable;Bounds=priorBounds;WindowState=prior;
+        }
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e){
+        closing=true;
+        if(listener!=null)listener.Unregister(null);
+        tray.Visible=false;tray.Dispose();view.Dispose();
+        if(host!=null){
+            try{host.StandardInput.Close();if(!host.WaitForExit(1800))host.Kill();}
+            catch(InvalidOperationException){}finally{host.Dispose();}
+        }
+        base.OnFormClosed(e);
+    }
+}
