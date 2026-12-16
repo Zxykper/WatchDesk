@@ -6,6 +6,34 @@ const defs=[
  ['BOLL',20,false,a=>market.bands(a.close,a.n)],
  ['RSI',14,true,a=>[market.rsi(a.close,a.n)]]
 ]
+const studyWidths=[1.5,1.5,1.5,1.5]
+try{
+ const saved=JSON.parse(localStorage.getItem('wd6.studies'))
+ colors.forEach((_,i)=>{
+   if(/^#[0-9a-f]{6}$/i.test(saved?.[i]?.color))colors[i]=saved[i].color
+   if([1,1.5,2,3,4].includes(saved?.[i]?.width))studyWidths[i]=saved[i].width
+ })
+}catch{}
+function studyOptions(){
+ $('#options').innerHTML=defs.map(([name,n,on],i)=>
+  '<div class="study"><label><input type="checkbox" '+(on?'checked':'')+'>'+name+'</label>'+
+  '<input type="number" aria-label="'+name+' 周期" required min="2" max="250" value="'+n+'">'+
+  '<input type="color" aria-label="'+name+' 颜色" title="线条颜色" value="'+colors[i]+'">'+
+  '<select aria-label="'+name+' 线宽">'+[1,1.5,2,3,4].map(w=>'<option value="'+w+'" '+(studyWidths[i]===w?'selected':'')+'>'+w+' px</option>').join('')+'</select></div>').join('')
+ $('dialog').showModal()
+}
+function applyStudies(e){
+ e.preventDefault()
+ document.querySelectorAll('#options .study').forEach((el,i)=>{
+   defs[i][2]=el.querySelector('input[type=checkbox]').checked
+   defs[i][1]=Number(el.querySelector('input[type=number]').value)
+   colors[i]=el.querySelector('input[type=color]').value
+   studyWidths[i]=Number(el.querySelector('select').value)
+ })
+ try{localStorage.setItem('wd6.studies',JSON.stringify(colors.map((color,i)=>({color,width:studyWidths[i]}))))}catch{}
+ $('dialog').close();refresh()
+}
+
 const demoStock={name:'DEMO',data:market.demo(41,60)}
 const stocks=typeof location!=='undefined'&&location.protocol.startsWith('http')?[]:[demoStock]
 const examples={
@@ -197,7 +225,7 @@ const fmt=x=>x==null?'—':x.toFixed(2)
 function refresh(){
  rows=Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  const close=rows.map(r=>r.c)
- lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i]})):[])
+ lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  recalculate()
  $('#name').textContent=stock.name
  $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
@@ -209,14 +237,14 @@ const tickCells=new Map()
 function renderList(){
  globalThis.deskTools?.syncTiles()
  tickCells.clear()
- $('#list').replaceChildren(...stocks.map(s=>{
+ $('#list').replaceChildren(...(globalThis.deskTools?.listItems()??stocks).map(s=>{
  let b=document.createElement('button'),last=s.data.at(-1).c,p=s.data.at(-2).c,d=p?(last/p-1)*100:null
  b.className='row '+(stock===s?'active':'')
  const live=s.remote&&typeof getTick==='function'?getTick(s.name):null
  b.innerHTML='<span></span><span class="streamPrice">'+fmt(live?.price)+'</span><span>'+fmt(last)+'</span><span style="color:'+(d>=0?up:down)+'">'+(d===null?'—':(d>=0?'+':'')+fmt(d)+'%')+'</span>'
  if(s.remote)tickCells.set(s.name,b.children[1])
  if(live){b.children[1].title=etStamp(live.time)+' ET';b.children[1].classList.toggle('oldTick',Date.now()-live.time>90000)}
- b.firstChild.textContent=s.name;b.title=(s.title||s.name)+" · "+s.data.at(-1).date;b.onclick=()=>choose(s);return b
+ b.firstChild.textContent=s.name;b.title=(s.title||s.name)+" · "+s.data.at(-1).date;b.onclick=()=>choose(s);globalThis.deskTools?.makeDraggable(b,s);return b
  }))
 }
 function draw(){
@@ -267,19 +295,16 @@ function draw(){
  let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
-cv.onpointerdown=e=>{if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
+cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
 cv.onpointermove=e=>{hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));draw()}
 cv.onlostpointercapture=()=>drag=null
 cv.onpointerleave=()=>{hover=null;draw()}
 cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));draw()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
 $('#reset').onclick=()=>{count=105;refresh()}
-$('#settings').onclick=()=>{
- $('#options').innerHTML=defs.map(([name,n,on])=>'<label><input type="checkbox" '+(on?'checked':'')+'>'+name+'<input type="number" required min="2" max="250" value="'+n+'"></label>').join('')
- $('dialog').showModal()
-}
+$('#settings').onclick=studyOptions
 $('#cancel').onclick=()=>$('dialog').close()
-$('form').onsubmit=e=>{e.preventDefault();document.querySelectorAll('#options label').forEach((el,i)=>{defs[i][2]=el.firstChild.checked;defs[i][1]=+el.lastChild.value});$('dialog').close();refresh()}
+$('form').onsubmit=applyStudies
 $('#upload').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return

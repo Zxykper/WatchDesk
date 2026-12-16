@@ -29,8 +29,27 @@ function locate(data,date){
  }
  return data[a]?.date===date?a:-1
 }
+function alternate(i,main,remote){
+ return (remote?['W','M',5,'D',15]:['D','W','M']).filter(p=>p!==main)[i]||'W'
+}
+function orderedStocks(stocks,order,filter){
+ const rank=new Map(order.map((n,i)=>[n,i]))
+ const weight=s=>s.remote?(rank.get(s.name)??Infinity):-1
+ return stocks.filter(s=>!filter||(s.remote&&rank.has(s.name))).sort((a,b)=>weight(a)-weight(b))
+}
+function reorder(items,from,to){
+ const copy=items.slice(),a=copy.indexOf(from),b=copy.indexOf(to)
+ if(a>=0&&b>=0){copy.splice(a,1);copy.splice(b,0,from)}
+ return copy
+}
+function tileRange(bars,count,offset){
+ const size=Math.min(count,bars.length)
+ const end=Math.max(size,bars.length-offset)
+ return bars.slice(end-size,end)
+}
+
 if(typeof document==='undefined'){
- module.exports={evaluateRule,series,locate}
+ module.exports={evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -43,7 +62,7 @@ function store(name,value){
 const prefs=read('layout',{}), sketches=read('drawings',{})
 const layout=$('#layout'),boards=$('#boards'),ink=$('#ink')
 let ready=false,frame,tool='',first,scope='',tiles=[],companions=prefs.companions||[]
-layout.value=[1,2,4].includes(prefs.size)?prefs.size:1
+layout.value=[1,2,3,4].includes(prefs.size)?prefs.size:1
 if(prefs.ink)ink.value=prefs.ink
 if(prefs.count>=15&&prefs.count<=400)count=prefs.count
 if(Array.isArray(prefs.indicators))defs.forEach((d,i)=>{
@@ -53,7 +72,7 @@ if(Array.isArray(prefs.indicators))defs.forEach((d,i)=>{
 const tag=p=>({D:'日线',W:'周线',M:'月线'})[p]||p+' 分钟'
 function saveLayout(){
  if(!ready)return
- const data={size:+layout.value,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
+ const data={size:+layout.value,periods:independent,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
    name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
  const raw=JSON.stringify(data)
  if(lastLayout!==raw){store('layout',data);lastLayout=raw}
@@ -65,6 +84,7 @@ function key(){
 }
 function selectTool(next){
  tool=next;first=null
+ $('#cursorTool').classList.toggle('on',!next)
  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool))
  $('#drawHelp').textContent=tool?(tool==='flat'?'点击主图选择价格':'在主图依次点击起点和终点')+' · Esc 取消':''
 }
@@ -155,38 +175,258 @@ async function fetchBars(item,force=false){
 function invalidate(item){
  for(const t of tiles)if(t.item===item)t.cache=null
 }
+const periods=['D','W','M',1,5,15,30,60]
+const independent=Array.from({length:3},(_,i)=>periods.includes(prefs.periods?.[i])?prefs.periods[i]:null)
+let requestedPeriod=null
+const tilePeriod=t=>independent[t.i]||mode
+const tileMinutes=t=>typeof tilePeriod(t)==='number'
+const geometry=read('geometry',{})
+function bound(n,a,b){return Math.max(a,Math.min(b,n))}
+function resizeBoards(){
+ const maxSide=bound(window.innerWidth-620,260,540)
+ document.documentElement.style.setProperty('--side',bound(geometry.side||310,260,maxSide)+'px')
+ const minX=bound(28000/Math.max(1,boards.clientWidth),20,50)
+ const minY=bound(25000/Math.max(1,boards.clientHeight),20,50)
+ boards.style.setProperty('--splitX',bound(geometry.x||50,minX,100-minX)+'%')
+ boards.style.setProperty('--splitY',bound(geometry.y||50,minY,100-minY)+'%')
+}
+for(const [id,axis,initial] of [['#splitX','x',50],['#splitY','y',50],['#sideGrip','side',310]]){
+ const el=$(id)
+ const apply=n=>{
+   geometry[axis]=axis==='side'?bound(n,260,540):bound(n,20,80)
+   resizeBoards()
+ }
+ el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId)}
+ el.onpointermove=e=>{
+   if(!el.hasPointerCapture(e.pointerId))return
+   const box=boards.getBoundingClientRect()
+   apply(axis==='side'?window.innerWidth-e.clientX:axis==='x'?(e.clientX-box.left)*100/box.width:(e.clientY-box.top)*100/box.height)
+ }
+ el.onlostpointercapture=()=>store('geometry',geometry)
+ el.ondblclick=()=>{apply(initial);store('geometry',geometry)}
+ el.onkeydown=e=>{
+   if(!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(e.key))return
+   e.preventDefault()
+   apply((geometry[axis]||initial)+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)*(axis==='side'?-12:3))
+   store('geometry',geometry)
+ }
+}
+window.addEventListener('resize',resizeBoards)
+new ResizeObserver(resizeBoards).observe(boards)
+resizeBoards()
+$('#cursorTool').onclick=()=>{selectTool('');draw()}
+$('#closeMulti').onclick=()=>{layout.value='1';build()}
+$('#resetSplit').onclick=()=>{Object.assign(geometry,{x:50,y:50,side:310});resizeBoards();store('geometry',geometry)}
+function removeTile(i){
+ const size=+layout.value
+ const move=list=>{const value=list.splice(i,1)[0];list.splice(size-2,0,value)}
+ move(companions);move(independent)
+ layout.value=size-1
+ build()
+}
+function focusCharts(on){
+ document.body.classList.toggle('focusMode',on)
+ $('#fullView').textContent=on?'退出全屏':'⛶ 全屏'
+ $('#quickFull').textContent=on?'退出全屏':'全屏看盘'
+ resizeBoards()
+}
+$('#fullView').onclick=async()=>{
+ if(document.body.classList.contains('focusMode')){
+   focusCharts(false)
+   if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{})
+ }else{
+   focusCharts(true)
+   if(document.fullscreenEnabled)try{await document.documentElement.requestFullscreen()}catch{}
+ }
+}
+document.addEventListener('fullscreenchange',()=>focusCharts(!!document.fullscreenElement))
+const quick=$('#quick')
+function dismiss(){quick.hidden=true}
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return
+ if(!quick.hidden){dismiss();return}
+ if(!document.querySelector('dialog[open]')&&!document.fullscreenElement)focusCharts(false)
+})
+document.addEventListener('pointerdown',e=>{if(!quick.contains(e.target))dismiss()})
+window.addEventListener('blur',dismiss)
+document.addEventListener('scroll',dismiss,true)
+cv.oncontextmenu=e=>{
+ e.preventDefault()
+ const p=anchor({x:e.offsetX,y:e.offsetY})
+ selectTool('')
+ $('#quickTitle').textContent=stock.name+(p?' · '+fmt(p.price):'')
+ $('#quickLine').disabled=!p
+ $('#quickAlert').disabled=!p||!stock.remote||p.price<=0
+ $('#quickUndo').disabled=!sketches[key()]?.length
+ $('#quickSingle').hidden=layout.value==='1'
+ $('#quickLine').onclick=()=>{
+   const list=sketches[key()]??=[]
+   list.push({a:p,b:p,tool:'flat',color:ink.value})
+   store('drawings',sketches);draw()
+ }
+ $('#quickAlert').onclick=()=>{
+   const current=ticks.get(stock.name)?.price??rows.at(-1).c
+   kind.value=p.price>=current?'above':'below'
+   $('#alarmBtn').click()
+   $('#level').value=fmt(p.price)
+ }
+ quick.hidden=false
+ quick.style.left=Math.max(0,Math.min(innerWidth-quick.offsetWidth-6,e.clientX))+'px'
+ quick.style.top=Math.max(0,Math.min(innerHeight-quick.offsetHeight-6,e.clientY))+'px'
+}
+for(const [id,target] of Object.entries({quickStudy:'settings',quickReset:'reset',quickUndo:'undoLine',quickSingle:'closeMulti',quickFull:'fullView'})){
+ $('#'+id).onclick=()=>$('#'+target).click()
+}
+quick.onclick=dismiss
+const lists=read('lists',{groups:[],selected:'',order:[]})
+const groupSelect=$('#groupSelect'),editGroup=$('#editGroup')
+function currentGroup(){return lists.groups.find(g=>g.name===lists.selected)}
+function showGroups(){
+ groupSelect.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+ groupSelect.value=lists.selected
+}
+function listItems(){
+ const group=currentGroup()
+ const order=group?group.names:lists.order
+ const sorted=orderedStocks(stocks,order,!!group)
+ $('#emptyGroup').hidden=!group||sorted.length>0
+ return sorted
+}
+let draggingName=''
+function makeDraggable(button,item){
+ if(!item.remote)return
+ button.draggable=true
+ button.ondragstart=e=>{
+   draggingName=item.name
+   e.dataTransfer.setData('text/plain',item.name)
+   e.dataTransfer.effectAllowed='move'
+   button.classList.add('dragging')
+ }
+ button.ondragend=()=>{draggingName='';button.classList.remove('dragging');document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))}
+ button.ondragover=e=>{
+   if(!draggingName||draggingName===item.name)return
+   e.preventDefault();button.classList.add('drop')
+ }
+ button.ondragleave=()=>button.classList.remove('drop')
+ button.ondrop=e=>{
+   e.preventDefault()
+   const group=currentGroup(),items=listItems().filter(x=>x.remote).map(s=>s.name)
+   const moved=reorder(items,draggingName,item.name)
+   if(group)group.names=moved.concat(group.names.filter(n=>!items.includes(n)))
+   else lists.order=moved.concat(lists.order.filter(n=>!items.includes(n)))
+   draggingName=''
+   store('lists',lists);renderList()
+ }
+}
+groupSelect.onchange=()=>{
+ lists.selected=groupSelect.value;store('lists',lists);renderList()
+}
+function fillGroup(){
+ const group=lists.groups.find(g=>g.name===editGroup.value)
+ $('#groupName').value=group?.name||''
+ $('#deleteGroup').disabled=!group
+ $('#groupError').textContent=''
+ const names=[...new Set([...stocks.filter(s=>s.remote).map(s=>s.name),...(group?.names||[])])]
+ $('#members').replaceChildren(...names.map(name=>{
+   const label=document.createElement('label'),box=document.createElement('input')
+   box.type='checkbox';box.value=name
+   box.checked=group?group.names.includes(name):name===stock.name
+   label.append(box,document.createTextNode(name));return label
+ }))
+}
+editGroup.onchange=fillGroup
+$('#manageGroups').onclick=()=>{
+ editGroup.replaceChildren(new Option('＋ 新建分组',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+ editGroup.value=lists.selected
+ fillGroup();$('#groupDialog').showModal()
+}
+function commitGroups(name){
+ lists.selected=name
+ store('lists',lists);showGroups();renderList();$('#groupDialog').close()
+}
+$('#groupApply').onclick=()=>{
+ const name=$('#groupName').value.trim(),source=editGroup.value
+ if(!name||name==='全部自选'||(name!==source&&lists.groups.some(g=>g.name===name))){
+   $('#groupError').textContent='请填写不重复的分组名称';return
+ }
+ const selected=[...document.querySelectorAll('#members input:checked')].map(el=>el.value)
+ const group=lists.groups.find(g=>g.name===source)
+ if(group){
+   group.names=[...group.names.filter(n=>selected.includes(n)),...selected.filter(n=>!group.names.includes(n))]
+   group.name=name
+ }else lists.groups.push({name,names:selected})
+ commitGroups(name)
+}
+$('#deleteGroup').onclick=()=>{
+ lists.groups=lists.groups.filter(g=>g.name!==editGroup.value)
+ commitGroups('')
+}
+$('#groupCancel').onclick=()=>$('#groupDialog').close()
+showGroups()
+
 function build(){
+ $('#closeMulti').hidden=layout.value==='1'
+ if(!ready)return
  for(const t of tiles)t.el.remove()
  tiles=[]
  boards.dataset.size=layout.value
  for(let i=0;i<Number(layout.value)-1;i++){
    const el=document.createElement('div')
    el.className='tile'
-   el.innerHTML='<div class="tileHead"><select aria-label="对比图 '+(i+2)+'"></select><span></span><button>设为主图</button></div><canvas></canvas>'
+   el.innerHTML='<div class="tileHead"><select aria-label="对比图 '+(i+2)+'"></select><select class="tilePeriod" aria-label="对比周期 '+(i+2)+'"></select><span></span><button>设为主图</button><button class="tileX" aria-label="关闭对比图 '+(i+2)+'" title="关闭此图">×</button></div><canvas></canvas>'
    boards.append(el)
    const t={el,i,select:el.querySelector('select'),canvas:el.querySelector('canvas'),info:el.querySelector('span'),swap:el.querySelector('button')}
    tiles.push(t)
    t.select.onchange=()=>{
-     const other=companions.indexOf(t.select.value)
+     const other=t.select.value==='@'?-1:companions.indexOf(t.select.value)
      if(other>=0&&other!==i)companions[other]=companions[i]
+     if(t.select.value==='@'&&!independent[i])independent[i]=alternate(i,mode,stock.remote)
      companions[i]=t.select.value;syncTiles();draw()
    }
    t.swap.onclick=()=>{
      if(!t.item)return
-     companions[i]=stock.name
-     choose(t.item)
+     const next=independent[i],previous=mode
+     if(t.item!==stock){companions[i]=stock.name;choose(t.item)}
+     if(next){
+       independent[i]=previous;t.period.value=previous
+       if(typeof next==='number')requestMinutes(next);else setPeriod(next)
+     }
    }
+   t.period=el.querySelector('.tilePeriod')
+   t.period.replaceChildren(new Option('跟随主图',''),...periods.map(p=>new Option(tag(p),p)))
+   t.period.value=independent[i]??''
+   t.period.onchange=()=>{
+     independent[i]=periods.find(p=>String(p)===t.period.value)??null
+     t.offset=0;t.zoom=null;t.cache=null;t.cursor=null
+     syncTiles();draw()
+   }
+   el.querySelector('.tileX').onclick=()=>removeTile(i)
+   t.offset=0
+   t.canvas.onpointerdown=e=>{
+     if(!independent[i]||e.button!==0)return
+     t.canvas.setPointerCapture(e.pointerId)
+     t.drag={x:e.clientX,offset:t.offset}
+   }
+   t.canvas.onlostpointercapture=()=>t.drag=null
+   t.canvas.ondblclick=()=>{t.offset=0;t.zoom=null;draw()}
    t.canvas.onpointermove=e=>{
-     const ratio=e.offsetX/Math.max(1,t.canvas.clientWidth-56)
-     hover={x:ratio*width,y:-1};draw()
+     const ratio=bound(e.offsetX/Math.max(1,t.canvas.clientWidth-56),0,.99999)
+     if(independent[i]){
+       if(t.drag&&t.total)t.offset=bound(t.drag.offset+Math.round((e.clientX-t.drag.x)/t.step),0,Math.max(0,t.total-t.length))
+       t.cursor=ratio;hover=null
+     }else hover={x:ratio*width,y:-1}
+     draw()
    }
-   t.canvas.onpointerleave=()=>{hover=null;draw()}
+   t.canvas.onpointerleave=()=>{t.cursor=null;hover=null;draw()}
    t.canvas.onwheel=e=>{
      e.preventDefault()
-     cv.onwheel({preventDefault(){},offsetX:e.offsetX*width/Math.max(1,t.canvas.clientWidth-56),deltaY:e.deltaY})
+     if(independent[i]){
+       t.zoom=bound(Math.round((t.zoom||count)*(e.deltaY>0?1.16:.86)),15,400);draw()
+     }else cv.onwheel({preventDefault(){},offsetX:e.offsetX*width/Math.max(1,t.canvas.clientWidth-56),deltaY:e.deltaY})
    }
+
  }
- syncTiles();draw()
+ resizeBoards();syncTiles();draw()
 }
 function syncTiles(){
  const available=stocks.filter(s=>s.remote&&s!==stock)
@@ -196,17 +436,25 @@ function syncTiles(){
  const used=new Set([stock.name])
  for(const t of tiles){
    let item=available.find(s=>s.name===companions[t.i])
-   if(!item||used.has(item.name))item=available.find(s=>!used.has(s.name)&&!companions.slice(t.i+1,tiles.length).includes(s.name))||available.find(s=>!used.has(s.name))
+   if(companions[t.i]!=='@'&&(!item||used.has(item.name)))item=available.find(s=>!used.has(s.name)&&!companions.slice(t.i+1,tiles.length).includes(s.name))||available.find(s=>!used.has(s.name))
    if(item){used.add(item.name);companions[t.i]=item.name}
-   if(t.item!==item){t.item=item;t.cache=null}
-   const signature=available.map(s=>s.name).join('|')
+   else {
+     item=stock
+     if(companions[t.i]!=='@'&&!independent[t.i])independent[t.i]=alternate(t.i,requestedPeriod||mode,stock.remote)
+     companions[t.i]='@'
+   }
+   if(!item.remote&&tileMinutes(t))independent[t.i]='W'
+   t.period.value=independent[t.i]??''
+   for(const opt of t.period.options)opt.disabled=!item.remote&&Number(opt.value)>0
+   if(t.item!==item){t.item=item;t.cache=null;t.offset=0}
+   const signature=stock.name+":"+available.map(s=>s.name).join('|')
    if(signature!==t.signature){
      t.signature=signature
-     t.select.replaceChildren(Object.assign(new Option('选择自选股',''),{disabled:true}),...available.map(s=>new Option(s.name,s.name)))
+     t.select.replaceChildren(new Option(stock.name+' · 主图','@'),...available.map(s=>new Option(s.name,s.name)))
    }
-   t.select.value=item?.name||''
-   t.swap.disabled=!item
-   if(item&&minuteMode()&&(!item.minutes||Date.now()-item.minutes.fetched>60000)&&!item.issue)fetchBars(item)
+   t.select.value=companions[t.i]
+   t.swap.disabled=!item||(item===stock&&!independent[t.i])
+   if(item&&tileMinutes(t)&&!(item===stock&&minuteMode())&&(!item.minutes||Date.now()-item.minutes.fetched>60000)&&!item.issue)fetchBars(item)
  }
 }
 function renderTile(t){
@@ -215,18 +463,21 @@ function renderTile(t){
  c.width=W*d;c.height=H*d;g.scale(d,d)
  const item=t.item
  if(!item){t.info.textContent='搜索添加更多股票';return}
- const id=[mode,withExtended,basis.value,item.fetched,item.minutes?.fetched].join('/')
+ const period=tilePeriod(t),solo=!!independent[t.i]
+ const id=[period,withExtended,basis.value,item.fetched,item.minutes?.fetched].join('/')
  if(!t.cache||t.cache.id!==id){
-   const bars=series(item,mode,withExtended,basis.value==='adj'&&!minuteMode())
-   t.cache={id,byDate:new Map(bars.map(r=>[r.date,r]))}
+   const bars=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
+   t.cache={id,bars,byDate:new Map(bars.map(r=>[r.date,r]))}
  }
- const data=rows.slice(frame.start,end).map(r=>t.cache.byDate.get(r.date))
+ const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):rows.slice(frame.start,end).map(r=>t.cache.byDate.get(r.date))
  const valid=data.filter(Boolean)
  if(!valid.length){t.info.textContent=item.issue||(inFlight.has(item.name)?'加载中…':'此区间暂无数据');return}
  const hi=Math.max(...valid.map(r=>r.h)),lo=Math.min(...valid.map(r=>r.l))
  const w=W-56,step=w/data.length,x=i=>(i+.5)*step,y=v=>14+(hi-v)/(hi-lo||1)*(H-54)
- const point=hover?data[frame.idx]:valid.at(-1)
- t.info.textContent=tag(mode)+' · '+(point?fmt(point.c):'—')+(minuteMode()&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
+ t.total=t.cache.bars.length;t.length=data.length;t.step=step
+ const cursor=solo?(t.cursor==null?-1:Math.floor(t.cursor*data.length)):hover?frame.idx:-1
+ const point=cursor>=0?data[cursor]:valid.at(-1)
+ t.info.textContent=(point?fmt(point.c):'—')+(tileMinutes(t)&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
  g.font='11px Consolas, monospace'
  function line(a,b,u,v,color){g.strokeStyle=color;g.beginPath();g.moveTo(a,b);g.lineTo(u,v);g.stroke()}
  for(let i=0;i<5;i++){
@@ -240,10 +491,11 @@ function renderTile(t){
    line(x(i),y(r.h),x(i),y(r.l),col)
    g.fillStyle=col;g.fillRect(x(i)-b/2,Math.min(y(r.o),y(r.c)),b,Math.max(1,Math.abs(y(r.o)-y(r.c))))
  })
- if(hover){g.setLineDash([3,3]);line(x(frame.idx),0,x(frame.idx),H-24,'#9cb4d0')}
- g.fillStyle='#91a1b7';g.fillText(hover?rows[frame.start+frame.idx].date:valid[0].date+'  —  '+valid.at(-1).date,8,H-9)
+ if(cursor>=0){g.setLineDash([3,3]);line(x(cursor),0,x(cursor),H-24,'#9cb4d0')}
+ g.fillStyle='#91a1b7';g.fillText(cursor>=0?(point?.date||'—'):valid[0].date+'  —  '+valid.at(-1).date,8,H-9)
 }
 layout.onchange=build
+$('#closeMulti').hidden=layout.value==='1'
 
 
 const rules=read('rules',[]),historyLog=read('alarms',[])
@@ -376,7 +628,7 @@ $('#addAlarm').onclick=()=>{
  }catch(e){$('#alarmError').textContent=e.message}
 }
 function needsMinutes(item){
- return rules.some(r=>r.name===item.name&&r.active&&typeof r.period==='number')||(minuteMode()&&tiles.some(t=>t.item===item))
+ return rules.some(r=>r.name===item.name&&r.active&&typeof r.period==='number')||tiles.some(t=>t.item===item&&tileMinutes(t))
 }
 function syncMonitoring(){
  for(const item of stocks){
@@ -390,7 +642,7 @@ function ticked(tick){
  if(item.minutes&&!(item===stock&&minuteMode()))market.addTick(item.minutes,tick)
  invalidate(item)
  checkAlerts(item,tick)
- if(tiles.length&&minuteMode()&&!repaint)repaint=setTimeout(()=>{repaint=null;if(!drag)draw()},900)
+ if(tiles.some(tileMinutes)&&!repaint)repaint=setTimeout(()=>{repaint=null;if(!drag)draw()},900)
 }
 async function reloadDaily(){
  for(const item of stocks){
@@ -410,13 +662,15 @@ saveRules()
 setInterval(syncMonitoring,60000)
 setInterval(()=>{if(panel.open)renderAlarms()},10000)
 setInterval(reloadDaily,300000)
-globalThis.deskTools={overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+globalThis.deskTools={listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   restore(){
     if(ready)return
     ready=true;withExtended=!!prefs.extended
     if(prefs.basis==='adj'&&stock.remote&&market.adjust(stock.data))basis.value='adj'
+    requestedPeriod=prefs.mode
     build()
+    requestedPeriod=null
     if(stock.remote&&[1,5,15,30,60].includes(prefs.mode))requestMinutes(prefs.mode)
     else setPeriod(['D','W','M'].includes(prefs.mode)?prefs.mode:'D')
     syncMonitoring()
