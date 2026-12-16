@@ -648,3 +648,11 @@ body[data-theme=light] #signalForm .ruleActions button[type=submit]{color:white;
 body[data-theme=light] #signalForm :is(#zoneWarning,#signalError){color:#945000}
 #signalError:empty{display:none}
 #events .signalMark{white-space:nowrap}
+
+#alarmDialog .notificationPrefs{display:grid;gap:6px;padding:14px 0;margin:16px 0;border-block:1px solid var(--rule)}
+.notificationPrefs>div{display:flex;align-items:center;justify-content:space-between}
+#desktopToggle[aria-pressed=true]{color:var(--hilite)}
+#desktopHint,#desktopOptions{font-size:12px;line-height:1.6;color:var(--muted);margin:0}
+#desktopOptions[hidden]{display:none}
+#desktopDetails{accent-color:var(--hilite);margin:0}
+#alarmTest:not(:empty){color:var(--hilite);font-size:12px;margin-bottom:10px}

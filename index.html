@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.9.1</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.9.2</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -133,6 +133,12 @@
 </div>
 <textarea hidden id="condition" aria-label="预警公式" spellcheck="false">信号:CROSS(MA(C,5),MA(C,20));</textarea>
 <p id="ruleHint"></p><p id="alarmError" role="alert"></p>
+<div role="group" class="notificationPrefs" aria-label="通知设置">
+<div><strong>桌面通知</strong><button id="desktopToggle" aria-describedby="desktopHint">开启通知</button></div>
+<p id="desktopHint" role="status"></p>
+<label id="desktopOptions" hidden><input type="checkbox" id="desktopDetails">在系统通知中显示股票、价格和规则详情</label>
+</div>
+<div id="alarmTest" role="status"></div>
 <div class="alarmActions"><button id="tryAlarm">测试提醒</button><button id="addAlarm" class="on">添加预警</button></div>
 <h4>我的预警</h4><div id="ruleList"></div>
 <h4>最近触发</h4><div id="historyList"></div>

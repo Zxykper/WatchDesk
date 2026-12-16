@@ -58,8 +58,55 @@ function difference(a,b){
  return {diff,pct:a===0?null:diff/a*100}
 }
 
+// Only a user's explicit toggle can ask the browser for permission.
+function desktopAlerts(host,settings,save,render){
+ let busy=false,failed=false,dismissed=false
+ function permission(){
+   try{
+     if(!host.isSecureContext||typeof host.Notification!=='function'||typeof host.Notification.requestPermission!=='function')return 'unsupported'
+     return host.Notification.permission
+   }catch{return 'unsupported'}
+ }
+ function sync(){
+   const p=permission()
+   const active=settings.enabled&&p==='granted'
+   const hint=busy?'等待浏览器授权…':p==='unsupported'?'当前浏览器不支持桌面通知，请使用本机浏览器打开。':
+     p==='denied'?'通知被阻止。可在浏览器的网站权限中允许通知。':
+     failed?'系统通知不可用，已保留页面提醒。':dismissed?'未获得通知权限，仍使用页面提醒。':
+     active?'页面运行时同步发送系统通知。':'仅在页面内提醒。开启后可使用「测试提醒」验证。'
+   render({active,busy,disabled:busy||(!settings.enabled&&['unsupported','denied'].includes(p)),hint,...settings})
+ }
+ async function toggle(){
+   if(busy)return
+   failed=false
+   dismissed=false
+   if(settings.enabled){settings.enabled=false;save(settings);sync();return}
+   if(permission()==='default'){
+     busy=true;sync()
+     try{await host.Notification.requestPermission()}catch{failed=true}
+     finally{busy=false;dismissed=permission()==='default'}
+   }
+   if(permission()==='granted'){settings.enabled=true;save(settings)}
+   sync()
+ }
+ function notify(title,body){
+   if(!settings.enabled||permission()!=='granted'){sync();return}
+   try{
+     const note=new host.Notification(settings.details?title:'观澜 · WatchDesk',{
+       body:settings.details?body:'收到一条提醒，点击返回看盘页查看。'
+     })
+     failed=false
+     note.onclick=()=>{host.focus();note.close()}
+     note.onerror=()=>{failed=true;sync()}
+   }catch{failed=true}
+   sync()
+ }
+ function details(value){settings.details=value;save(settings);sync()}
+ return {sync,toggle,notify,details}
+}
+
 if(typeof document==='undefined'){
- module.exports={segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -695,6 +742,18 @@ function saveRules(){
  store('rules',rules)
  $('#alarmBtn').textContent='＋ 预警'+(rules.some(r=>r.active)?' · '+rules.filter(r=>r.active).length:'')
 }
+const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:false}),v=>store('notifications',v),s=>{
+ const btn=$('#desktopToggle')
+ btn.disabled=s.disabled
+ btn.textContent=s.busy?'授权中…':s.active?'关闭通知':s.enabled?'停用通知':'开启通知'
+ btn.setAttribute('aria-pressed',String(s.active))
+ $('#desktopHint').textContent=s.hint
+ $('#desktopDetails').checked=s.details
+ $('#desktopOptions').hidden=!s.active
+})
+$('#desktopToggle').onclick=desktop.toggle
+$('#desktopDetails').onchange=e=>desktop.details(e.target.checked)
+window.addEventListener('focus',()=>{if(panel.open)desktop.sync()})
 let popupTimer
 function showAlarm(text){
  const popup=$('#alertPopup')
@@ -709,6 +768,7 @@ function fire(r,text){
  const entry=etStamp(Date.now())+' ET · '+description(r)+' · '+text
  historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
  store('alarms',historyLog);saveRules();showAlarm(entry)
+ desktop.notify('观澜 · '+r.name,description(r)+' · '+text)
  if(panel.open)renderAlarms()
 }
 function checkAlerts(item,tick){
@@ -775,9 +835,13 @@ $('#alarmBtn').onclick=()=>{
  $('#level').value=fmt(ticks.get(stock.name)?.price??rows.at(-1).c)
  $('#alarmError').textContent=stock.remote?'':'请先选择联网美股或 ETF'
  $('#addAlarm').disabled=!stock.remote
- alarmForm();renderAlarms();panel.showModal()
+ desktop.sync();alarmForm();renderAlarms();panel.showModal()
 }
-$('#tryAlarm').onclick=()=>showAlarm('测试提醒 · '+stock.name+' · 提醒功能正常，未创建预警')
+$('#tryAlarm').onclick=()=>{
+ $('#alarmTest').textContent='页面提醒正常 · 未创建预警'
+ desktop.notify('观澜 · 测试提醒',stock.name+' · 桌面通知测试，未创建预警')
+}
+panel.addEventListener('close',()=>{$('#alarmTest').textContent=''})
 $('#closeAlarm').onclick=()=>panel.close()
 $('#addAlarm').onclick=()=>{
  try{

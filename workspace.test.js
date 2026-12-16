@@ -172,3 +172,66 @@ test('signal feed filters before limiting, displays bar close and keeps custom s
  assert.equal(recentSignals(bars,markers,'死叉').length,12)
  assert.deepEqual(recentSignals(bars,markers,'无'),[])
 })
+
+function notificationFixture(permission='default'){
+ const calls={requests:0,notes:[],saved:[],focus:0}
+ class Notification{
+   static permission=permission
+   static async requestPermission(){calls.requests++;return this.permission='granted'}
+   constructor(title,options){calls.notes.push({title,...options});calls.current=this}
+   close(){calls.closed=true}
+ }
+ const host={Notification,isSecureContext:true,focus(){calls.focus++}}
+ const control=require('./workspace').desktopAlerts(host,{enabled:false,details:false},
+   value=>calls.saved.push({...value}),state=>calls.state=state)
+ return {control,host,calls}
+}
+test('notifications require explicit opt-in and conceal details by default',async()=>{
+ const {control,calls}=notificationFixture()
+ control.sync();control.notify('AAPL','125')
+ assert.equal(calls.requests,0)
+ assert.equal(calls.notes.length,0)
+ await Promise.all([control.toggle(),control.toggle()])
+ assert.equal(calls.requests,1)
+ assert.equal(calls.state.active,true)
+ control.notify('AAPL','125')
+ assert.doesNotMatch(JSON.stringify(calls.notes),/AAPL|125/)
+ calls.current.onclick()
+ assert.ok(calls.closed&&calls.focus===1)
+ control.details(true)
+ control.notify('AAPL','125')
+ assert.deepEqual(calls.notes[1],{title:'AAPL',body:'125'})
+ await control.toggle()
+ control.notify('AAPL','126')
+ assert.equal(calls.notes.length,2)
+ assert.deepEqual(calls.saved.at(-1),{enabled:false,details:true})
+})
+test('denied, unavailable and dismissed permissions never send notifications',async()=>{
+ for(const state of ['denied','unsupported','dismissed','rejected']){
+   const {control,host,calls}=notificationFixture(state==='denied'?'denied':'default')
+   if(state==='unsupported')delete host.Notification
+   if(state==='dismissed')host.Notification.requestPermission=async()=> 'default'
+   if(state==='rejected')host.Notification.requestPermission=async()=>{throw Error('blocked')}
+   await control.toggle()
+   control.notify('stock','price')
+   assert.equal(calls.notes.length,0)
+   assert.equal(calls.state.active,false)
+   assert.equal(calls.state.busy,false)
+   assert.equal(calls.saved.length,0)
+ }
+})
+test('revoked permissions and delivery errors do not break an alert',async()=>{
+ const {control,host,calls}=notificationFixture('granted')
+ await control.toggle()
+ assert.equal(calls.requests,0)
+ control.notify('test','test')
+ calls.current.onerror()
+ assert.match(calls.state.hint,/不可用/)
+ host.Notification.permission='denied'
+ control.notify('test','test')
+ assert.equal(calls.notes.length,1)
+ assert.equal(calls.state.active,false)
+ host.Notification=class {static permission='granted';static requestPermission(){} constructor(){throw Error('blocked')}}
+ assert.doesNotThrow(()=>control.notify('test','test'))
+ assert.match(calls.state.hint,/不可用/)
+})
