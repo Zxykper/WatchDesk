@@ -545,3 +545,73 @@ body[data-theme=light] #events [data-direction=death]{--signal:#ba324c}
  header b,#feedState,#upload{white-space:nowrap}
  #finder{margin-left:4px}
 }
+
+/* Formula editor */
+#editor{width:min(1080px,96vw);max-height:94dvh;padding:0;overflow:auto;--code:#0c121d;--syntax:#dce6f6;--fn:#64dccc;--field:#8bbaff;--number:#ffc17b;--style:#d0a1ff;--comment:#8596ab}
+body[data-theme=carbon] #editor{--code:#101115}
+body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field:#1c53a2;--number:#a34d00;--style:#894da6;--comment:#67788b}
+#editor button,#editor select,#editor input{font-size:13px;margin:0;padding:7px 10px}
+#editor button:disabled{opacity:.45;cursor:default}
+.edTop,.edBottom,.edBar,.saveRow{display:flex;align-items:center;gap:9px}
+.edTop,.edBottom{padding:12px 18px;flex-wrap:wrap}
+.edTop{border-bottom:1px solid var(--rule)}
+.edTop h3{font-size:17px}
+#edSymbol,#cursorInfo,#previewInfo,.edBottom span,.edLabel{color:var(--muted);font-size:12px}
+#editor #importText,#editor #cancelEdit,#cursorInfo,#previewInfo{margin-left:auto}
+#editor #closeEditor{font-size:20px;background:none;border:none;padding:0 5px}
+.edGrid{display:grid;grid-template-columns:215px minmax(0,1fr)}
+#shelf{border-right:1px solid var(--rule);padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+#samples,#savedItems{display:grid;gap:4px}
+#editor :is(#samples,#savedItems) button{text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#editor :is(#samples,#savedItems) button:not(:hover,.on){background:none;border-color:transparent}
+#samples button:before{content:'ƒx';margin-right:10px;color:var(--hilite)}
+#savedItems button span{display:block;font-size:11px;color:var(--muted)}
+#savedItems{max-height:180px;overflow:auto;margin-bottom:auto}
+#savedItems p,#editor #libraryTip{margin:0;font-size:12px}
+#savedItems p{padding:10px 0}
+#editor #libraryTip:empty{display:none}
+.saveRow button{flex:1;white-space:nowrap}
+.edWork{padding:12px 16px;min-width:0;background:var(--code)}
+.edBar{height:36px;font-size:12px}
+.edBar strong{font-size:13px}
+#codeBox{display:grid;grid-template-columns:45px minmax(0,1fr);position:relative;height:clamp(165px,31dvh,360px);margin-top:8px;border:1px solid var(--rule);border-radius:7px;overflow:hidden;background:var(--code);resize:vertical;min-height:130px}
+#codeBox:focus-within{border-color:#319d90}
+#sourceBox{position:relative;min-width:0;overflow:hidden}
+#editor #codeBox :is(textarea,pre,#gutter){font:14px/24px Consolas,"Microsoft YaHei",monospace;letter-spacing:0;font-variant-ligatures:none;tab-size:4;white-space:pre;overflow-wrap:normal;border:none;border-radius:0;margin:0;padding:10px;outline:none}
+#editor #codeBox :is(textarea,pre){position:absolute;inset:0;height:100%;width:100%;resize:none;background:none;color:var(--syntax)}
+#editor #codeBox textarea{color:transparent;caret-color:var(--syntax);-webkit-text-fill-color:transparent;overflow:auto;scrollbar-width:thin}
+#codeBox textarea::selection{background:#5099d84d}
+#paint,#gutter{overflow:hidden;pointer-events:none}
+#editor #codeBox #gutter{color:var(--comment);font-size:12px;text-align:right;background:#8696ac0a;border-right:1px solid var(--rule);min-height:0}
+#badLine{position:absolute;left:0;right:0;height:24px;background:#ff586523;border-left:2px solid #fb677c}
+.tok-fn{color:var(--fn)}.tok-field{color:var(--field)}.tok-comment{color:var(--comment)}.tok-number,.tok-string{color:var(--number)}.tok-style{color:var(--style)}
+#suggest{position:absolute;z-index:3;left:50px;max-height:min(145px,95%);width:min(355px,calc(100% - 56px));overflow:auto;background:var(--surface);border:1px solid var(--rule);border-radius:6px;box-shadow:0 6px 22px #0003}
+#editor #suggest button{display:flex;justify-content:space-between;gap:8px;width:100%;border:none;font:13px Consolas,monospace}
+#suggest button span{font:12px "Microsoft YaHei",sans-serif}
+.edStatus{min-height:28px;padding-top:6px;font-size:12px;color:var(--hilite)}
+#editor #error{padding:0;background:none;border:none;color:#f27385;text-align:left}
+#editor #edChart{display:block;position:static;width:100%;height:clamp(120px,21dvh,240px);touch-action:auto;cursor:default}
+#edLegend{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;font-size:12px;min-height:23px;overflow-wrap:anywhere}
+.edBottom{border-top:1px solid var(--rule);position:sticky;bottom:0;background:var(--surface);z-index:4}
+#editor #clear:not(:disabled){color:#f27887}
+@media(max-width:760px){
+ .edGrid{display:flex;flex-direction:column}
+ #shelf{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:0}
+ #shelf .edLabel,.edBottom span{display:none}
+ #samples{display:flex;grid-column:1/-1;flex-wrap:wrap}
+ #savedItems{max-height:80px}
+ #shelf input{min-width:0;width:100%}
+ .edTop,.edBottom,.edWork{padding:8px;gap:5px}
+ #editor button,#editor select{font-size:12px;padding:6px}
+ .edTop h3{font-size:15px}
+ #edSymbol{order:5;width:100%}
+ #codeBox{grid-template-columns:32px minmax(0,1fr)}
+ #editor #codeBox #gutter{padding-inline:3px}
+ #editor .edBar label{gap:4px}
+}
+#codeBox{grid-template-rows:minmax(0,1fr)}
+#editor #codeBox #paint{margin:0;overflow:hidden}
+#editor #edChart{margin:0}
+#editor #error:not([hidden]){white-space:normal;overflow-wrap:anywhere}
+#editor #shelf input{min-width:0}
+#editor #savedItems{grid-template-columns:minmax(0,1fr)}

@@ -100,7 +100,7 @@ globalThis.tdx=function(src,rows){
     return tokens[i++].word
   }
   function take(s){
-    if(peek()!==s)throw Error('需要 '+s+'，遇到 '+(peek()||'结尾'))
+    if(peek()!==s){at=tokens[i]?.line??at;throw Error('需要 '+s+'，遇到 '+(peek()||'结尾'))}
     next()
   }
   function atom(){

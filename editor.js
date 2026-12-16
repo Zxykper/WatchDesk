@@ -1,0 +1,233 @@
+;(function(){
+const functions={
+ MA:['X,N','简单移动平均'],EMA:['X,N','指数移动平均'],SMA:['X,N,M','加权移动平均'],
+ REF:['X,N','前 N 根的值'],HHV:['X,N','区间最高值'],LLV:['X,N','区间最低值'],SUM:['X,N','区间求和'],
+ COUNT:['条件,N','条件成立次数'],BARSLAST:['条件','距上次成立的周期数'],CROSS:['A,B','A 上穿 B'],
+ IF:['条件,A,B','条件选择'],ABS:['X','绝对值'],MIN:['A,B','较小值'],MAX:['A,B','较大值'],NOT:['条件','逻辑非'],
+ DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','图标 1 或 2'],STICKLINE:['条件,A,B,宽度,空心','绘制柱线']
+}
+function lex(source){
+ const items=[]
+ for(const m of source.matchAll(/\{[^}]*\}?|'[^'\n]*'?|[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|:=|>=|<=|<>|!=|==|&&|\|\||\s+|./gu)){
+   const word=m[0],key=word.toUpperCase()
+   const type=word.startsWith('{')?'comment':word.startsWith("'")?'string':Object.hasOwn(functions,key)?'fn':
+    /^(O|H|L|C|V|OPEN|HIGH|LOW|CLOSE|VOL|DRAWNULL|AND|OR)$/.test(key)?'field':
+    /^(COLOR\w+|LINETHICK\d|NODRAW|STICK)$/.test(key)?'style':/^[.\d]/.test(word)?'number':''
+   items.push({word,type,start:m.index})
+ }
+ return items
+}
+function completions(source,pos,manual){
+ const before=source.slice(0,pos)
+ if(/\{[^}]*$/.test(before)||((before.split('\n').at(-1).match(/'/g)||[]).length%2))return []
+ const prefix=before.match(/[a-zA-Z_0-9\u4e00-\u9fff]+$/)?.[0]||''
+ if(!prefix&&!manual)return []
+ return Object.keys(functions).filter(k=>k.startsWith(prefix.toUpperCase())).map(k=>({key:k,start:pos-prefix.length}))
+}
+function compile(source,bars){
+ const output=tdx(source,bars)
+ if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite)))throw Error('没有有效值，请检查周期和数据长度')
+ return output
+}
+if(typeof document==='undefined'){module.exports={lex,completions,compile};return}
+const modal=$('#editor'),paint=$('#paint'),gutter=$('#gutter'),popup=$('#suggest'),error=$('#error')
+const canvas=$('#edChart'),ctx9=canvas.getContext('2d')
+let debounce,output=[],chosen=0,options=[],snapshot=[],bad=0,composing=false
+function el(tag,text,cls){
+ const n=document.createElement(tag)
+ n.textContent=text
+ if(cls)n.className=cls
+ return n
+}
+function shelf(){
+ const list=$('#savedItems'),filter=$('#libSearch').value.trim().toLowerCase()
+ list.replaceChildren()
+ library.forEach((item,i)=>{
+   if(!item.name.toLowerCase().includes(filter))return
+   const b=el('button',item.name,i===+chooser.value?'on':'')
+   b.title=item.name+' · '+paneName(item.pane)
+   b.append(el('span',paneName(item.pane)))
+   b.onclick=()=>{
+     chooser.value=String(i);chooser.onchange();$('#loadEntry').click();shelf()
+   }
+   list.append(b)
+ })
+ if(!list.childElementCount)list.append(el('p',filter?'没有匹配指标':'保存后可在这里载入'))
+}
+function scroll(){
+ paint.style.width=draft.clientWidth+'px'
+ paint.style.height=draft.clientHeight+'px'
+ gutter.style.height=draft.clientHeight+'px'
+ paint.scrollTop=gutter.scrollTop=draft.scrollTop
+ paint.scrollLeft=draft.scrollLeft
+}
+function caret(){
+ const left=draft.value.slice(0,draft.selectionStart).split('\n')
+ $('#cursorInfo').textContent='行 '+left.length+'　列 '+(left.at(-1).length+1)
+}
+function colorize(){
+ const frag=document.createDocumentFragment()
+ for(const {word,type} of lex(draft.value))frag.append(type?el('span',word,'tok-'+type):document.createTextNode(word))
+ frag.append('\n')
+ paint.replaceChildren(frag)
+ gutter.textContent=Array.from({length:draft.value.split('\n').length},(_,i)=>i+1).join('\n')
+ scroll();caret()
+}
+function flag(n){
+ bad=n
+ const marker=$('#badLine')
+ marker.hidden=!n
+ marker.style.top=(10+24*(n-1)-draft.scrollTop)+'px'
+}
+function validate(){
+ clearTimeout(debounce)
+ error.textContent=''
+ flag(0)
+ try{
+   output=compile(draft.value,snapshot)
+   $('#validation').textContent='✓  校验通过 · '+output.length+' 项输出'
+ }catch(e){
+   output=[]
+   $('#validation').textContent=''
+   error.textContent=e.message
+   flag(Number(e.message.match(/第 (\d+) 行/)?.[1]||0))
+ }
+ preview()
+}
+function preview(){
+ if(!modal.open||!canvas.clientWidth)return
+ const d=devicePixelRatio,W=canvas.clientWidth,H=canvas.clientHeight
+ canvas.width=W*d;canvas.height=H*d;ctx9.scale(d,d)
+ const c=ctx9,legend=$('#edLegend')
+ legend.replaceChildren()
+ const start=Math.max(0,snapshot.length-100),bars=snapshot.slice(start)
+ $('#previewInfo').textContent=output.length?'最近 '+bars.length+' 根 · '+bars.at(-1).date:'等待有效公式'
+ if(!output.length)return
+ const main=editing==='main',vals=main?bars.flatMap(r=>[r.l,r.h]):[]
+ for(const l of output){
+   if(l.kind==='hidden'||(crossLabel(l)&&(main||!marks[l.text])))continue
+   if(['hist','bar'].includes(l.kind))vals.push(0)
+   vals.push(...l.values.slice(start).filter(Number.isFinite),...(l.base||[]).slice(start).filter(Number.isFinite))
+ }
+ if(!vals.length){legend.textContent='当前区间没有可绘制的数值';return}
+ let lo=Math.min(...vals),hi=Math.max(...vals)
+ if(hi===lo){lo--;hi++}
+ const pad=main?22:17,w=W-66,step=w/bars.length,x=i=>(i+.5)*step,y=v=>pad+(hi-v)/(hi-lo)*(H-2*pad)
+ c.font='11px Consolas, monospace'
+ function stroke(a,b,u,v,col,size=1){c.beginPath();c.moveTo(a,b);c.lineTo(u,v);c.strokeStyle=col;c.lineWidth=size;c.stroke()}
+ for(let i=0;i<=3;i++){
+   const v=lo+(hi-lo)*i/3
+   stroke(0,y(v),w,y(v),themeColor('#202c3e'))
+   c.fillStyle=themeColor('#91a1b7');c.fillText(fmt(v),w+5,y(v)+3)
+ }
+ if(main)bars.forEach((r,i)=>{
+   const col=r.c>=r.o?up:down
+   stroke(x(i),y(r.h),x(i),y(r.l),col)
+   stroke(x(i),y(r.o),x(i),y(r.c)+.5,col,Math.max(1,step*.6))
+ })
+ for(const [j,l] of output.entries()){
+   if(l.kind==='hidden')continue
+   const col=contrast(l.color||panelColors[j%6])
+   if(!['signal','stick'].includes(l.kind)){
+     const item=el('span',l.label+' '+fmt(l.values.at(-1)));item.style.color=col;legend.append(item)
+   }
+   l.values.slice(start).forEach((v,i)=>{
+     if(!Number.isFinite(v))return
+     const k=i+start
+     if(l.kind==='signal'){
+       const key=crossLabel(l),text=key?marks[key]:l.text
+       if(!text)return
+       const py=key&&main?(key==='金叉'?y(bars[i].l)+15:y(bars[i].h)-6):y(v)
+       const size=c.measureText(text).width
+       c.fillStyle=col;c.fillText(text,Math.max(0,Math.min(w-size,x(i)-size/2)),Math.max(11,Math.min(H-2,py)))
+     }else if(['hist','bar','stick'].includes(l.kind)){
+       const base=l.base?l.base[k]:0
+       if(!Number.isFinite(base))return
+       const width=Math.max(1,step*(l.size??7)/10)
+       if(l.hollow){c.strokeStyle=col;c.lineWidth=1;c.strokeRect(x(i)-width/2,y(base),width,y(v)-y(base))}
+       else stroke(x(i),y(v),x(i),y(base),l.kind==='hist'?(v>=0?up:down):col,width)
+     }else if(i&&Number.isFinite(l.values[k-1]))stroke(x(i-1),y(l.values[k-1]),x(i),y(v),col,l.thickness||1.5)
+   })
+ }
+}
+function hideOptions(){popup.hidden=true;options=[]}
+function suggest(manual=false){
+ options=completions(draft.value,draft.selectionStart,manual)
+ if(!options.length||draft.selectionStart!==draft.selectionEnd)return hideOptions()
+ chosen=0
+ popup.replaceChildren(...options.map(({key},i)=>{
+   const b=el('button',key+'('+functions[key][0]+')',i?'':'on')
+   b.append(el('span',functions[key][1]))
+   b.onmousedown=e=>e.preventDefault()
+   b.onclick=()=>insert(i)
+   return b
+ }))
+ popup.hidden=false;popup.scrollTop=0
+ const top=10+24*draft.value.slice(0,draft.selectionStart).split('\n').length-draft.scrollTop
+ popup.style.top=Math.max(0,Math.min(top,$('#codeBox').clientHeight-popup.offsetHeight))+'px'
+}
+function insert(i){
+ const {start,key}=options[i],end=draft.selectionStart
+ const add=draft.value[end]==='('?key:key+'()'
+ draft.setRangeText(add,start,end,'end')
+ draft.focus();draft.setSelectionRange(start+key.length+1,start+key.length+1)
+ hideOptions();input(false)
+}
+function input(auto){
+ colorize();clearTimeout(debounce)
+ if(auto&&!composing)suggest()
+ else hideOptions()
+ $('#validation').textContent='校验中…';error.textContent='';flag(0)
+ debounce=setTimeout(validate,200)
+}
+function sync(){
+ hideOptions();clearTimeout(debounce)
+ draft.scrollTop=draft.scrollLeft=0
+ $('#clear').disabled=!formulas[editing]
+ if(modal.open){colorize();validate()}
+}
+function open(){
+ snapshot=rows.slice()
+ $('#edSymbol').textContent=stock.name+' · '+({D:'日线',W:'周线',M:'月线'}[mode]||mode+' 分钟')
+ $('#libSearch').value='';shelf();sync()
+ draft.focus({preventScroll:true});draft.setSelectionRange(0,0);caret()
+}
+const marker=el('div','')
+marker.id='badLine';marker.hidden=true;$('#sourceBox').prepend(marker)
+new MutationObserver(()=>{error.hidden=!error.textContent;if(error.textContent)$('#validation').textContent=''}).observe(error,{childList:true})
+error.onclick=()=>{
+ if(!bad)return
+ const a=draft.value.split('\n'),pos=a.slice(0,bad-1).join('\n').length+(bad>1?1:0)
+ draft.focus();draft.setSelectionRange(pos,pos+(a[bad-1]?.length||0));draft.scrollTop=Math.max(0,24*(bad-3))
+}
+draft.onscroll=()=>{scroll();flag(bad)}
+draft.oninput=e=>input(e.inputType==='insertText')
+draft.oncompositionstart=()=>{composing=true;hideOptions()}
+draft.oncompositionend=()=>{composing=false;input(false)}
+draft.onselect=draft.onkeyup=caret
+draft.onclick=()=>{caret();hideOptions()}
+draft.onkeydown=e=>{
+ if(e.isComposing||composing)return
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();$('#apply').click();return}
+ if(e.ctrlKey&&e.code==='Space'){e.preventDefault();suggest(true);return}
+ if(popup.hidden||!options.length)return
+ if(['ArrowDown','ArrowUp','Enter','Tab','Escape'].includes(e.key)){
+   e.preventDefault()
+   if(e.key==='Escape')return hideOptions()
+   if(e.key==='Enter'||e.key==='Tab')return insert(chosen)
+   popup.children[chosen].classList.remove('on')
+   chosen=(chosen+(e.key==='ArrowDown'?1:-1)+options.length)%options.length
+   popup.children[chosen].classList.add('on')
+   popup.children[chosen].scrollIntoView({block:'nearest'})
+ }else if(['ArrowLeft','ArrowRight','End','Home'].includes(e.key))hideOptions()
+}
+$('#fnMenu').onclick=()=>{draft.focus();suggest(true)}
+$('#libSearch').oninput=shelf
+$('#importText').onclick=()=>$('#txt').click()
+$('#cancelEdit').onclick=()=>modal.close()
+modal.addEventListener('pointerdown',e=>{if(!popup.contains(e.target))hideOptions()})
+modal.addEventListener('close',()=>{clearTimeout(debounce);hideOptions()})
+const resize=new ResizeObserver(()=>{if(modal.open){scroll();preview()}})
+resize.observe(canvas);resize.observe(draft)
+globalThis.formulaUI={open,shelf,sync}
+})()

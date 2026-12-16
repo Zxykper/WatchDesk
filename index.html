@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.8.6</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.9.0</small></b><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -42,10 +42,33 @@
 <aside><h3>美股自选 <button id="columns" title="自选列设置" aria-label="自选列设置">☷</button><button id="reload">刷新</button><button id="remove">移除</button></h3><div id="groupbar"><select id="groupSelect" aria-label="自选分组"></select><button id="manageGroups">管理分组</button></div><div id="watchGrid"><div id="watchHead" class="row muted"></div><div id="list"></div></div><p class="note" id="emptyGroup" hidden>本组暂无股票，可在管理分组中添加。</p><details id="dataInfo"><summary>ⓘ 数据与时段说明</summary><div class="note" id="note"></div></details><div id="eventBox" hidden><h3>近期信号<span id="signalPeriod"></span></h3>
 <div id="eventFilter" role="group" aria-label="筛选信号"><button value="" aria-pressed="true">全部</button><button value="金叉" aria-pressed="false">金叉</button><button value="死叉" aria-pressed="false">死叉</button></div><div id="events"></div><p id="emptyEvents">没有符合条件的信号</p><p id="eventHint">点击定位 K 线 · 未收盘信号可能变化</p></div></aside><div id="sideGrip" tabindex="0" role="separator" aria-orientation="vertical" aria-label="调整自选栏宽度" class="splitter"></div></main>
 <dialog><form><h3>指标设置</h3><p>选择指标，分别设置周期、颜色和线宽。</p><div id="options"></div><p>布林带使用 2 倍标准差。成交量默认显示。</p><button type="button" id="cancel">取消</button> <button class="on">应用设置</button></form></dialog>
-<dialog id="editor"><h3>通达信公式</h3><div class="catalog"><select id="catalog" aria-label="我的指标库"></select><button id="loadEntry">载入</button><input id="entryName" placeholder="指标名称" aria-label="指标名称" maxlength="28"><button id="saveEntry">保存到库</button><button id="forgetEntry">删除条目</button><button id="exportFormula">导出 TXT</button></div><p id="libraryTip"></p><div class="tools"><select id="pane" aria-label="公式位置"><option value="main">主图叠加</option><option value="sub">副图 1</option><option value="sub2">副图 2</option><option value="sub3">副图 3</option></select><button id="cross">均线交叉</button><button id="macd">MACD</button><button id="kdj">KDJ</button></div><p>点击示例可载入源码。应用后自动保存在当前浏览器，可同时显示一个主图和三个独立副图。</p><textarea aria-label="公式源码" spellcheck="false">FAST:=MA(CLOSE,5);
+<dialog id="editor" aria-labelledby="codeTitle">
+<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="importText">导入 TXT</button><input hidden type="file" id="txt" accept=".txt"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
+<div class="edGrid">
+<div id="shelf">
+<div class="edLabel">内置示例</div>
+<div id="samples"><button id="cross">均线交叉</button><button id="macd">MACD</button><button id="kdj">KDJ</button></div>
+<div class="edLabel">我的指标库</div>
+<input id="libSearch" type="search" aria-label="搜索指标库" placeholder="搜索已保存指标">
+<div id="savedItems"></div>
+<select id="catalog" hidden aria-label="我的指标库"></select><button id="loadEntry" hidden>载入</button>
+<input id="entryName" placeholder="输入指标名称" aria-label="指标名称" maxlength="28"><div class="saveRow"><button id="saveEntry">保存到库</button><button id="forgetEntry">删除条目</button></div>
+<p id="libraryTip" role="status"></p>
+</div>
+<div class="edWork">
+<div class="edBar"><label>位置<select id="pane" aria-label="公式位置"><option value="main">主图叠加</option><option value="sub">副图 1</option><option value="sub2">副图 2</option><option value="sub3">副图 3</option></select></label><button id="fnMenu">ƒx 函数</button><span id="cursorInfo"></span></div>
+<div id="codeBox"><div id="gutter" aria-hidden="true"></div><div id="sourceBox"><pre id="paint" aria-hidden="true"></pre><textarea aria-label="公式源码" aria-describedby="error" wrap="off" spellcheck="false" autocomplete="off" autocapitalize="off">FAST:=MA(CLOSE,5);
 短线:FAST;
 中线:MA(C,20);
-昨收:REF(C,1);</textarea><input type="file" id="txt" accept=".txt"><details><summary>函数与绘图说明</summary><p>支持 MA、EMA、SMA、REF、HHV、LLV、SUM、COUNT、BARSLAST、IF、CROSS、ABS、MAX、MIN、NOT、AND、OR。<br>绘图可用 DRAWTEXT、DRAWICON（1 或 2）、STICKLINE、COLORSTICK。支持 UTF-8 和 GB18030 明文。</p></details><p id="error" role="alert"></p><button id="closeEditor">取消</button> <button id="clear">移除公式</button> <button class="on" id="apply">应用公式</button></dialog><dialog id="markDialog" aria-labelledby="marksHeading">
+昨收:REF(C,1);</textarea></div><div id="suggest" hidden></div></div>
+<div class="edStatus"><span id="validation" role="status"></span><button id="error" hidden aria-live="polite" title="点击定位错误行"></button></div>
+<div class="edBar"><strong>实时预览</strong><span id="previewInfo"></span></div>
+<canvas id="edChart" aria-label="公式草稿预览图"></canvas>
+<div id="edLegend"></div>
+</div></div>
+<div class="edBottom"><button id="clear">移除公式</button><span>Ctrl + 空格 补全　·　Ctrl + Enter 应用</span><button id="cancelEdit">取消</button><button class="on" id="apply">应用公式</button></div>
+</dialog>
+<dialog id="markDialog" aria-labelledby="marksHeading">
 <h3 id="marksHeading">信号样式</h3>
 <svg viewBox="0 0 420 124" aria-label="金叉和死叉标记预览" role="img">
  <path stroke="#202c3e" d="M0 31H420M0 62H420M0 93H420M105 0V124M210 0V124M315 0V124"/>
@@ -142,4 +165,4 @@
 </dialog>
 <dialog id="panelManager"><h3>管理副图</h3><div id="panelList"></div><p>拖动分隔线调整高度，拖动副图标题排序。双击副图放大或还原。关闭后可在此重新打开，公式保留。</p><button id="resetPanels">恢复默认布局</button> <button class="on" id="finishPanels">完成</button></dialog>
 <dialog id="columnDialog"><h3>自选列设置</h3><p>点击列名可切换排序，再次点击可恢复手动顺序。日涨跌按最近两根日线收盘计算。</p><div id="columnList"></div><button class="on" id="finishColumns">完成</button></dialog>
-<script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script></html>
+<script src="tdx.js"></script><script src="market.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script></html>
