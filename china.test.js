@@ -48,3 +48,45 @@ test('startup serves the market selector before loading any chart scripts',async
  assert.equal((await fetch(root+'/api/cn/history?q=AAPL')).ok,false)
  assert.equal((await fetch(root+'/api/history?q=600519.SH')).ok,false)
 })
+
+test('Chinese search ranks exact matches, local nicknames, initials and partial names',()=>{
+ const sample=[
+   ['601398','工商银行','gsyh'],['000651','格力电器','gldq'],['301260','格力博','glb'],
+   ['000002','万 科Ａ','wka'],['920002','万达轴承','wdzc'],['000004','国华退','ght'],
+   ['830000','旧代码','jdm']
+ ]
+ const rows=cn.parseDirectory([...sample.map(([code,zwjc,pinyin])=>({category:'A股',code,zwjc,pinyin})),
+   {category:'B股',code:'000001',zwjc:'不要显示'}])
+ assert.equal(rows.length,5)
+ for(const q of ['工商银行','工行','中国工商银行','银行','ＧＳＹＨ','gsyh','SH601398']){
+   assert.equal(cn.search(q,rows)[0].name,'601398.SH')
+ }
+ assert.equal(cn.search('万科a',rows)[0].name,'000002.SZ')
+ assert.equal(cn.search('万达',rows)[0].name,'920002.BJ')
+ assert.deepEqual(cn.search('格力',rows).map(s=>s.name),['000651.SZ','301260.SZ'])
+ assert.deepEqual(cn.search('未知',rows),[])
+ assert.deepEqual(cn.search(' ',rows),[])
+})
+
+test('directory shares concurrent downloads and keeps cached names when offline',async t=>{
+ const fs=require('node:fs/promises'),path=require('node:path')
+ const folder=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'wd-cn-'))
+ t.after(()=>fs.rm(folder,{force:true,recursive:true}))
+ const file=path.join(folder,'index.json')
+ const stockList=Array.from({length:1100},(_,i)=>({category:'A股',code:String(600000+i),zwjc:'示例'+i,pinyin:'sl'+i}))
+ let calls=0
+ const fresh=cn.createDirectory(file,async()=>{calls++;return JSON.stringify({stockList})})
+ const [a,b]=await Promise.all([fresh(),fresh()])
+ assert.equal(calls,1)
+ assert.equal(a,b)
+ assert.equal(a.length,1100)
+ const offline=async()=>{calls++;throw Error('offline')}
+ assert.equal((await cn.createDirectory(file,offline)()).length,1100)
+ assert.equal(calls,1)
+ await fs.writeFile(file,JSON.stringify({saved:0,rows:stockList}))
+ const retry=cn.createDirectory(file,offline)
+ assert.equal(cn.search('示例100',await retry())[0].name,'600100.SH')
+ assert.equal((await retry()).length,1100)
+ assert.equal(calls,2)
+ assert.equal(cn.search('600006',await cn.createDirectory(file+'.missing',offline)())[0].name,'600006.SH')
+})

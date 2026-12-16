@@ -89,6 +89,7 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://127.0.0.1')
     const entry=['/','/index.html'].includes(url.pathname)
     const route=entry?(['us','cn'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
+    if(entry&&url.searchParams.get('market')==='cn')void require('./china').getDirectory()
     if(Object.hasOwn(assets,route)){
       const file=await fs.readFile(path.join(__dirname,route))
       res.writeHead(200,{'Content-Type':assets[route]+'; charset=utf-8'})
@@ -116,7 +117,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.13.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.13.1  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')

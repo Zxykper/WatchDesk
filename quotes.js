@@ -212,6 +212,13 @@ function details(){
  $('#remove').disabled=!remote
  $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+(chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
  $('#company').title=$('#name').title=$('#company').textContent
+ if(chinaMarket&&remote){
+   const id=document.createElement('small')
+   id.textContent=stock.name
+   $('#name').textContent=stock.title
+   $('#name').append(id)
+   $('#name').title=stock.title+' · '+stock.name+' · '+stock.venue
+ }
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
  basis.hidden=minuteMode()
  const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'}).slice(0,16)
@@ -269,7 +276,28 @@ async function load(name,force=false,background=false){
    if(ticket===selection&&!background)notice(name+' · '+e.message)
  }
 }
-function hide(){generation++;clearTimeout(timer);hits.replaceChildren();hits.hidden=true}
+let composing=false
+function hide(){
+ generation++;clearTimeout(timer);hits.replaceChildren();hits.hidden=true
+ if(chinaMarket){
+   query.setAttribute('aria-expanded','false')
+   query.removeAttribute('aria-activedescendant')
+ }
+}
+function highlightHit(index){
+ const options=hits.querySelectorAll('button')
+ if(!options.length)return
+ const selected=options[(index+options.length)%options.length]
+ for(const b of options)b.setAttribute('aria-selected',String(b===selected))
+ query.setAttribute('aria-activedescendant',selected.id)
+ selected.scrollIntoView({block:'nearest'})
+}
+if(chinaMarket){
+ query.onblur=e=>{if(!hits.contains(e.relatedTarget))hide()}
+ query.addEventListener('compositionstart',()=>{composing=true;hide()})
+ query.addEventListener('compositionend',()=>{composing=false;query.oninput()})
+ query.onfocus=()=>{if(query.value.trim()&&hits.hidden)query.oninput()}
+}
 function openName(name){hide();query.value='';load(name)}
 function results(items){
  hits.replaceChildren()
@@ -278,15 +306,30 @@ function results(items){
    const b=document.createElement('button')
    const code=document.createElement('strong')
    code.textContent=item.name
-   b.append(code,document.createTextNode(item.title||item.venue||''))
+   if(chinaMarket){
+     const [number,venue]=item.name.split('.')
+     const label=document.createElement('span'),tag=document.createElement('small')
+     code.textContent=number
+     label.textContent=item.title
+     tag.textContent={SH:'沪市',SZ:'深市',BJ:'北交所'}[venue]
+     b.id='cn-hit-'+number;b.setAttribute('role','option');b.tabIndex=-1
+     b.onmousedown=e=>e.preventDefault()
+     b.append(label,code,tag)
+   }else b.append(code,document.createTextNode(item.title||item.venue||''))
    b.onclick=()=>openName(item.name)
    hits.append(b)
  }
- if(!items.length)hits.textContent=chinaMarket?'请输入沪深北六位股票代码':'未找到匹配的美国上市股票或 ETF'
+ if(chinaMarket){
+   query.setAttribute('aria-expanded','true')
+   hits.scrollTop=0
+   if(items.length)highlightHit(0)
+ }
+ if(!items.length)hits.textContent=chinaMarket?'未找到匹配的 A 股，试试简称或六位代码':'未找到匹配的美国上市股票或 ETF'
 }
 const codeFor=q=>chinaMarket?q.toUpperCase():aliases[q]||q.toUpperCase().replace('.','-')
-query.oninput=()=>{
+query.oninput=e=>{
  hide()
+ if(composing||e?.isComposing)return
  const q=query.value.trim()
  if(!q)return
  const id=generation,name=codeFor(q)
@@ -298,23 +341,34 @@ query.oninput=()=>{
      if(id===generation){const exact=list.find(x=>x.name===name);results(exact?[exact,...list.filter(x=>x!==exact)]:[...list,...direct])}
    }catch(e){if(id===generation&&!direct.length){hits.hidden=false;hits.textContent=e.message}}
  }
- timer=setTimeout(suggest,320)
+ timer=setTimeout(suggest,chinaMarket?100:320)
 }
 query.onkeydown=async e=>{
- if(e.isComposing)return
- if(e.key==='Escape')hide()
+ if(composing||e.isComposing||e.keyCode===229)return
+ if(e.key==='Escape'){hide();e.stopPropagation();return}
+ if(chinaMarket&&['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault()
+   const i=Array.from(hits.children).findIndex(b=>b.getAttribute('aria-selected')==='true')
+   highlightHit(i+(e.key==='ArrowDown'?1:-1))
+   return
+ }
  if(e.key==='ArrowDown'){e.preventDefault();hits.querySelector('button')?.focus()}
  if(e.key==='Enter'){
    const q=query.value.trim(),name=codeFor(q)
    if(!q)return
    if((!chinaMarket&&q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
-   const first=hits.querySelector('button')
-   if(first&&!first.textContent.includes('按代码打开'))return first.click()
+   const first=hits.querySelector('[aria-selected=true]')||hits.querySelector('button')
+   if(first&&(chinaMarket||!first.textContent.includes('按代码打开')))return first.click()
    hide()
    const id=generation
    hits.hidden=false;hits.textContent='正在搜索…'
    let list=[]
-   try{list=await api('search?q='+encodeURIComponent(q))}catch{}
+   try{list=await api('search?q='+encodeURIComponent(q))}catch(err){
+     if(chinaMarket){
+       if(id===generation)hits.textContent=err.message
+       return
+     }
+   }
    if(id!==generation)return
    if(list.length)return openName(list.find(s=>s.name===name)?.name||list[0].name)
    if(!chinaMarket&&symbol.test(name))return openName(name)

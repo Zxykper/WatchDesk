@@ -872,3 +872,13 @@ body[data-theme=light] #signalConfig #signalForm .ruleActions button[type=submit
 @media(max-width:700px){body header b small{display:none}#switchMarket{padding:4px}}
 
 .china #list .row span small{display:block;font-size:10px}
+
+.china #hits button{display:grid;grid-template-columns:1fr 78px 52px;align-items:center;gap:8px;background:transparent}
+.china #hits button span{font-size:14px;font-weight:550}
+.china #hits button strong{font:14px Consolas,monospace;margin:0;color:var(--muted)}
+.china #hits button small{text-align:right;display:block;color:var(--muted)}
+.china #hits button:is(:hover,[aria-selected=true]){background:var(--wash-ui);color:var(--accent-ui)}
+.china #hits button[aria-selected=true]{box-shadow:inset 3px 0 var(--accent-ui)}
+
+.china #chartNav #name{max-width:10em}
+.china #chartNav #name small{display:block;font:11px Consolas,monospace;color:var(--muted)}
