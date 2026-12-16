@@ -191,10 +191,11 @@ function plotSeries(series,start,end,x,scale,A,limit,bottom){
  }
 }
 
+let withExtended=false
 let stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
 function refresh(){
- rows=market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
+ rows=Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i]})):[])
  recalculate()
@@ -204,11 +205,16 @@ function refresh(){
  if(typeof details==='function')details()
  renderList();draw()
 }
+const tickCells=new Map()
 function renderList(){
+ tickCells.clear()
  $('#list').replaceChildren(...stocks.map(s=>{
  let b=document.createElement('button'),last=s.data.at(-1).c,p=s.data.at(-2).c,d=p?(last/p-1)*100:null
  b.className='row '+(stock===s?'active':'')
- b.innerHTML='<span></span><span>'+fmt(last)+'</span><span style="color:'+(d>=0?up:down)+'">'+(d===null?'—':(d>=0?'+':'')+fmt(d)+'%')+'</span>'
+ const live=s.remote&&typeof getTick==='function'?getTick(s.name):null
+ b.innerHTML='<span></span><span class="streamPrice">'+fmt(live?.price)+'</span><span>'+fmt(last)+'</span><span style="color:'+(d>=0?up:down)+'">'+(d===null?'—':(d>=0?'+':'')+fmt(d)+'%')+'</span>'
+ if(s.remote)tickCells.set(s.name,b.children[1])
+ if(live){b.children[1].title=etStamp(live.time)+' ET';b.children[1].classList.toggle('oldTick',Date.now()-live.time>90000)}
  b.firstChild.textContent=s.name;b.title=(s.title||s.name)+" · "+s.data.at(-1).date;b.onclick=()=>choose(s);return b
  }))
 }
@@ -218,7 +224,7 @@ function draw(){
  const n=Math.min(count,rows.length),start=end-n,data=rows.slice(start,end),osc=lines.find(x=>x.sub)
  width=W-88;step=width/n
  const x=i=>(i+.5)*step,idx=hover?Math.max(0,Math.min(n-1,Math.floor(hover.x/step))):n-1,r=data[idx]
- $('#ohlc').textContent=r.date+'　开 '+fmt(r.o)+'　高 '+fmt(r.h)+'　低 '+fmt(r.l)+'　收 '+fmt(r.c)+'　量 '+Math.round(r.v).toLocaleString()
+ $('#ohlc').textContent=r.date+(r.session?' ET · '+sessions[r.session]:'')+'　开 '+fmt(r.o)+'　高 '+fmt(r.h)+'　低 '+fmt(r.l)+'　收 '+fmt(r.c)+'　量 '+(r.session&&!r.v?'—':Math.round(r.v).toLocaleString())
  $('#legend').innerHTML=lines.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>'<span style="color:'+l.color+'">'+l.label+' '+fmt(l.values[start+idx])+'</span>').join('　　 ')
  $('#range').textContent=data[0].date+' — '+data.at(-1).date
  const sub=lines.filter(l=>l.panel==='sub'),hasSub=sub.length>0
@@ -229,8 +235,9 @@ function draw(){
  const y=v=>padding+(hi-v)/span*(A-2*padding),ry=v=>limit-6-v/100*(limit-B-16)
  function line(a,b,c,e,color='#202c3e'){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,e);ctx.stroke()}
  function label(t,a,b,color='#899bb3'){ctx.fillStyle=color;ctx.fillText(t,a,b)}
+ if(r.session)data.forEach((bar,i)=>{if(bar.session==='regular')return;ctx.fillStyle=bar.session==='pre'?'#617de61c':'#ac77ee20';ctx.fillRect(i*step,0,step+.3,bottom)})
  for(let i=0;i<=5;i++){let v=hi-span*i/5;line(0,y(v),width,y(v));label(fmt(v),width+7,y(v)+4)}
- for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(data[i].date,Math.max(4,x(i)-34),H-9)}
+ for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
  for(let h of [A,B,bottom])line(0,h,W,h,'#334054')
  label('VOL',9,A+16)
  if(osc){label(osc.label,9,B+16);for(let v of [30,70]){line(0,ry(v),width,ry(v));label(v,width+7,ry(v)+4)}}
@@ -256,14 +263,14 @@ function draw(){
  plotSeries([...lines].sort((a,b)=>order(a)-order(b)),start,end,x,l=>l.panel==='sub'?fy:l.sub?ry:y,A,limit,bottom)
 
  let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
- if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';ctx.fillRect(x(idx)-39<0?0:x(idx)-39,bottom,80,25);label(r.date,Math.max(5,x(idx)-34),H-9,'white')}
+ if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
 cv.onpointermove=e=>{hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));draw()}
 cv.onlostpointercapture=()=>drag=null
 cv.onpointerleave=()=>{hover=null;draw()}
 cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));draw()}
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{$('nav .on').classList.remove('on');b.classList.add('on');mode=b.dataset.mode;refresh()})
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
 $('#reset').onclick=()=>{count=105;refresh()}
 $('#settings').onclick=()=>{
  $('#options').innerHTML=defs.map(([name,n,on])=>'<label><input type="checkbox" '+(on?'checked':'')+'>'+name+'<input type="number" required min="2" max="250" value="'+n+'"></label>').join('')

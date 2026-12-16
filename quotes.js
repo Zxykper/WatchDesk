@@ -14,17 +14,154 @@ function displayData(item){
  if(!item.remote||basis.value==='close')return item.data
  return market.adjust(item.data)
 }
+const minuteSelect=$('#minutes'), extended=$('#extended')
+const sessions={pre:'盘前',regular:'常规',post:'盘后'}
+const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const etStamp=t=>new Date(t).toLocaleString('sv-SE',{timeZone:'America/New_York'})
+let feed,subscribed='',state='正在连接',retrying=false,paint,requestId=0,wanted=0
+const ticks=new Map()
+function minuteMode(){return Number.isInteger(mode)}
+function sessionName(ms){
+ const period=stock.minutes?.periods.find(p=>p.start<=ms/1000&&ms/1000<p.end)
+ return period?sessions[period.session]:'推送价'
+}
+function quoteStatus(){
+ const selected=stock.remote
+ $('#ticker').hidden=!selected
+ minuteSelect.disabled=!selected
+ extended.hidden=!selected||!minuteMode()
+ minuteSelect.value=wanted||(minuteMode()?mode:'')
+ extended.classList.toggle('on',withExtended)
+ extended.setAttribute('aria-pressed',String(withExtended))
+ basis.hidden=!selected||minuteMode()
+ for(const b of document.querySelectorAll('[data-mode]'))b.classList.toggle('on',b.dataset.mode===mode)
+ if(!selected)return
+ const tick=ticks.get(stock.name)
+ const stale=tick&&Date.now()-tick.time>90000
+ $('#feedState').textContent=state
+ $('#feedState').className=state==='推送已连接'?'connected':'waiting'
+ $('#tickPrice').textContent=tick?fmt(tick.price):'—'
+ $('#tickPrice').style.color=tick?(tick.price>=stock.data.at(-1).c?up:down):''
+ $('#tickTime').textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):'等待 '+stock.name+' 报价'
+ $('#tickTime').classList.toggle('warning',!!stale)
+ $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
+}
+function chartSync(keep){
+ const anchor=keep&&end<rows.length?rows[end-1].date:null
+ const pointer=hover
+ refresh()
+ if(anchor){
+   const pos=rows.findIndex(r=>r.date>=anchor)
+   if(pos>=0)end=Math.max(Math.min(rows.length,count),pos+1)
+ }
+ if(keep){hover=pointer;draw()}
+}
+function queuePaint(){
+ if(paint)return
+ paint=setTimeout(()=>{
+   paint=null
+   if(minuteMode()&&!drag)chartSync(true)
+ },800)
+}
+function subscribe(){
+ if(!online||!window.EventSource)return
+ const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30).sort().join(',')
+ if(names===subscribed)return
+ subscribed=names
+ feed?.close()
+ if(!names){feed=null;return}
+ state='正在连接'
+ const current=feed=new EventSource('/api/live?q='+encodeURIComponent(names))
+ current.onerror=()=>{
+   if(feed!==current)return
+   retrying=true;state='推送断开 · 重连中';quoteStatus()
+ }
+ current.onmessage=e=>{
+   if(feed!==current)return
+   const msg=JSON.parse(e.data)
+   if(msg.state==='open'){
+     state='推送已连接'
+     if(retrying&&minuteMode()&&!wanted)requestMinutes(mode,true)
+     retrying=false
+     quoteStatus();return
+   }
+   if(ticks.get(msg.name)?.time>msg.time)return
+   ticks.set(msg.name,msg)
+   if(msg.name===stock.name){
+     quoteStatus()
+     if(minuteMode()&&market.addTick(stock.minutes,msg)&&(withExtended||sessionName(msg.time)==='常规'))queuePaint()
+   }
+   updateTickCell(msg.name)
+ }
+}
+function updateTickCell(name){
+ const cell=tickCells.get(name),tick=ticks.get(name)
+ if(!cell||!tick)return
+ cell.textContent=fmt(tick.price)
+ cell.title=etStamp(tick.time)+' ET'
+ cell.classList.toggle('oldTick',Date.now()-tick.time>90000)
+}
+function setPeriod(period){
+ requestId++;wanted=0
+ $('#loadingBars').textContent=''
+ mode=period;refresh()
+}
+async function requestMinutes(interval,keep=false){
+ const target=stock
+ if(!target.remote)return
+ const id=++requestId
+ wanted=interval
+ $('#loadingBars').textContent=keep?'同步中…':'正在载入 '+interval+' 分钟线…'
+ try{
+   const snap=await api('minutes?q='+encodeURIComponent(target.name)+(keep?'&refresh=1':''))
+   if(id!==requestId||stock!==target)return
+   const tick=ticks.get(target.name)
+   if(tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
+   if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
+   if(snap.stale&&target.minutes&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
+   target.minutes=snap
+   mode=interval
+   $('#loadingBars').textContent=''
+   chartSync(keep)
+ }catch(e){
+   if(id!==requestId||stock!==target)return
+   if(minuteMode())target.minutes.stale=true
+   $('#loadingBars').textContent='分钟行情加载失败 · '+e.message
+   quoteStatus()
+ }finally{if(id===requestId){wanted=0;quoteStatus()}}
+}
+minuteSelect.onchange=()=>{if(minuteSelect.value)requestMinutes(Number(minuteSelect.value))}
+extended.onclick=()=>{
+ if(!minuteMode())return
+ if(!market.intraday(stock.minutes,mode,!withExtended).length)return
+ withExtended=!withExtended
+ refresh()
+}
+function catchUp(){
+ if(minuteMode()&&!wanted&&!document.hidden&&!drag)requestMinutes(mode,true)
+}
+if(online){
+ setInterval(catchUp,60000)
+ setInterval(()=>{if(!wanted)quoteStatus();for(const name of tickCells.keys())updateTickCell(name)},15000)
+ window.addEventListener('online',catchUp)
+ document.addEventListener('visibilitychange',catchUp)
+}
+
+function getTick(name){return ticks.get(name)}
 function details(){
+ subscribe();quoteStatus()
  const remote=stock.remote
  basis.disabled=!remote
  $('#reload').disabled=!remote
  $('#remove').disabled=!remote
  $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+'   /   USD':stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
- basis.hidden=false
+ basis.hidden=minuteMode()
  const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:'America/New_York'}).slice(0,16)
- $('#source').textContent='Yahoo Finance   ·   历史行情'
+ $('#source').textContent='Yahoo Finance   ·   可能延迟'
  $('#note').textContent='日线截至 '+stock.data.at(-1).date+'（纽约）\n'+stock.status+' · 获取于 '+time+' ET\n'+(stock.skipped?'跳过 '+stock.skipped+' 条异常记录。\n':'')+'盘中当日数据可能不完整。列表使用原始收盘字段，图表按所选口径计算。'
+ if(minuteMode())$('#note').textContent='近 5 个交易日 · 纽约时间 · 未额外复权\n'+(withExtended?'蓝底为盘前，紫底为盘后。\n':'仅显示常规交易时段。\n')+'分钟同步于 '+nyClock.format(stock.minutes.fetched)+' ET。成交量按分钟源更新，缺失或零值显示为 —。'
+ $('#note').textContent+='\n推送价独立于日线，可能延迟。黄色表示超过 90 秒未更新。'
  $('#note').classList.toggle('warning',stock.status.includes('失败'))
 }
 let savedNames=[]
@@ -32,6 +169,10 @@ function remember(){
  try{localStorage.setItem('watchdesk.v2',JSON.stringify(savedNames))}catch{}
 }
 function choose(item){
+ const desired=wanted||(minuteMode()?mode:0)
+ requestId++;wanted=0
+ $('#loadingBars').textContent=''
+ if(desired)mode='D'
  selection++
  stock=item
  notice('')
@@ -39,6 +180,7 @@ function choose(item){
    basis.value='close';notice('复权数据不完整，已切回收盘价')
  }
  refresh()
+ if(desired&&item.remote)requestMinutes(desired)
 }
 async function load(name,force=false,background=false){
  const ticket=background?0:++selection
@@ -53,7 +195,7 @@ async function load(name,force=false,background=false){
    if((ticket===selection&&!background)||(background&&stock===demoStock&&selection===1)){
      choose(existing||item)
      if(item.status.includes('失败'))notice('更新失败，正在显示旧缓存')
-   }else renderList()
+   }else {renderList();subscribe()}
    if(!savedNames.includes(name))savedNames.push(name)
    remember()
  }catch(e){
@@ -113,7 +255,7 @@ query.onkeydown=async e=>{
  }
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#finder'))hide()})
-$('#reload').onclick=()=>load(stock.name,true)
+$('#reload').onclick=()=>minuteMode()?requestMinutes(mode,true):load(stock.name,true)
 basis.onchange=()=>choose(stock)
 $('#remove').onclick=()=>{
  const i=stocks.indexOf(stock)
