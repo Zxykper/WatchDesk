@@ -235,3 +235,36 @@ test('revoked permissions and delivery errors do not break an alert',async()=>{
  assert.doesNotThrow(()=>control.notify('test','test'))
  assert.match(calls.state.hint,/不可用/)
 })
+
+const {rayEnd,channelGap,snapPrice,drawingHistory}=require('./workspace')
+test('rays extend in the indicated direction including vertical and leftward lines',()=>{
+ const a={x:50,y:40}
+ assert.deepEqual(rayEnd(a,{x:40,y:40},100,80),{x:0,y:40})
+ assert.deepEqual(rayEnd(a,{x:50,y:30},100,80),{x:50,y:0})
+ assert.deepEqual(rayEnd(a,{x:60,y:50},100,80),{x:90,y:80})
+ assert.deepEqual(rayEnd(a,a,100,80),a)
+})
+test('channel width uses price and candle index, not screen scale',()=>{
+ const a={price:20,index:5},b={price:30,index:10}
+ assert.equal(channelGap(a,b,{price:25,index:6}),3)
+ assert.equal(channelGap(b,a,{price:19,index:6}),-3)
+ assert.equal(channelGap(a,a,b),0)
+})
+test('magnet selects nearest extreme within ten pixels only',()=>{
+ const bar={h:20,l:10}
+ assert.equal(snapPrice(19,bar,v=>v*10),20)
+ assert.equal(snapPrice(10.5,bar,v=>v*10),10)
+ assert.equal(snapPrice(19,bar,v=>v*11),19)
+})
+test('drawing edits have deep snapshots, redo branching and bounded history',()=>{
+ const h=drawingHistory(),a=[{a:{price:1}}]
+ h.record(a);a[0].a.price=2
+ const old=h.step(a,false)
+ assert.equal(old[0].a.price,1)
+ assert.equal(h.step(old,true)[0].a.price,2)
+ h.step(a,false);h.record(old)
+ assert.equal(h.can(true),false)
+ for(let i=0;i<55;i++)h.record([i])
+ for(let i=0;i<50;i++)assert.deepEqual(h.step([],false),[54-i])
+ assert.equal(h.can(false),false)
+})

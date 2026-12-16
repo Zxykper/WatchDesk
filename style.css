@@ -736,3 +736,18 @@ body[data-theme=light] #signalForm :is(#zoneWarning,#signalError){color:#945000}
 #alarmDialog [hidden],.linkEditor [hidden]{display:none}
 #alarmSide select{flex:1;margin:0}
 #linkConfirmed{margin:0;accent-color:var(--hilite)}
+
+#objectManager{width:min(590px,94vw);padding:0;max-height:82dvh;overflow:auto;scrollbar-width:thin}
+#objectHeading{margin-right:auto}
+#objectManager .hubBar{position:sticky;top:0;background:inherit}
+#objectScope{color:var(--muted);font-size:12px;padding:0 20px}
+#objectList{padding:0 20px 16px}
+#objectList>div{display:flex;gap:6px;align-items:center;border-top:1px solid var(--rule);padding:10px 0;flex-wrap:wrap}
+#objectList button{font-size:12px;padding:6px 8px}
+#objectList span{flex:1;min-width:120px;overflow-wrap:anywhere;padding-left:10px;border-left:3px solid}
+#objectList small{display:block;color:var(--muted);margin-top:4px}
+#shapeEditor [hidden]{display:none}
+#shapeEditor input{min-width:0}
+#studio #pens{scrollbar-width:none}
+#pens button:disabled{opacity:.38}
+#selectionBar #shapeName{max-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
