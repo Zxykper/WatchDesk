@@ -1,10 +1,10 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.13.5</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.14.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
-<div id="minutes" hidden><button data-mode="1" aria-pressed="false" aria-label="1 分钟">1分</button><button data-mode="5" aria-pressed="false" aria-label="5 分钟">5分</button><button data-mode="15" aria-pressed="false" aria-label="15 分钟">15分</button><button data-mode="30" aria-pressed="false" aria-label="30 分钟">30分</button><button data-mode="60" aria-pressed="false" aria-label="60 分钟">60分</button></div>
+<div id="minutes" hidden><button id="cnTrend" hidden aria-pressed="false">分时</button><button data-mode="1" aria-pressed="false" aria-label="1 分钟">1分</button><button data-mode="5" aria-pressed="false" aria-label="5 分钟">5分</button><button data-mode="15" aria-pressed="false" aria-label="15 分钟">15分</button><button data-mode="30" aria-pressed="false" aria-label="30 分钟">30分</button><button data-mode="60" aria-pressed="false" aria-label="60 分钟">60分</button></div>
 <div id="calendarPeriods"><button data-mode="D" class="on" aria-pressed="true">日线</button><button data-mode="W" aria-pressed="false">周线</button><button data-mode="M" aria-pressed="false">月线</button></div>
 </div>
 <button id="reset" aria-label="回到最新" title="回到最新 K 线并重置缩放"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M18 5v14"/></svg><span>最新</span></button>
@@ -43,10 +43,20 @@
 <div class="paneLegend" id="legend-sub" hidden></div>
 <div class="paneLegend" id="legend-sub2" hidden></div>
 <div class="paneLegend" id="legend-sub3" hidden></div></div><div role="separator" tabindex="0" aria-label="调整左右图宽" aria-orientation="vertical" class="splitter" id="splitX"></div><div role="separator" tabindex="0" aria-label="调整上下图高" class="splitter" id="splitY"></div></div></div>
+<div id="trendPanel" hidden>
+<div id="trendTop"><strong id="trendTitle"></strong><span id="trendReadout"></span><button id="trendRefresh">刷新</button></div>
+<div id="trendPlot"><canvas id="trendCanvas" aria-label="分时价格、成交均价与成交量"></canvas><span id="trendMessage" role="status"></span></div>
+</div>
 <footer><div id="drawHelp" role="status"></div><div>滚轮缩放　·　拖动平移　·　悬停查看数据</div><span id="range"></span></footer></section>
-<aside><h3>美股自选 <button id="columns" title="自选列设置" aria-label="自选列设置">☷</button><button id="reload">刷新</button><button id="remove">移除</button></h3><div id="groupbar"><select id="groupSelect" aria-label="自选分组"></select><button id="manageGroups">管理分组</button></div><div id="watchGrid"><div id="watchHead" class="row muted"></div><div id="list"></div></div><p class="note" id="emptyGroup" hidden>本组暂无股票，可在管理分组中添加。</p><details id="dataInfo"><summary>ⓘ 数据与时段说明</summary><div class="note" id="note"></div></details><div id="eventBox" hidden><h3>近期信号<span id="signalPeriod"></span></h3>
+<aside><h3>美股自选 <button id="columns" title="自选列设置" aria-label="自选列设置">☷</button><button id="reload">刷新</button><button id="remove">移除</button></h3><div id="groupbar"><select id="groupSelect" aria-label="自选分组"></select><button id="manageGroups">管理分组</button></div><div id="watchGrid"><div id="watchHead" class="row muted"></div><div id="list"></div></div><p class="note" id="emptyGroup" hidden>本组暂无股票，可在管理分组中添加。</p><details id="cnBook" hidden open><summary>五档盘口 <small id="bookTime"></small></summary><div id="bookLevels"></div></details><details id="dataInfo"><summary>ⓘ 数据与时段说明</summary><div class="note" id="note"></div></details><div id="eventBox" hidden><h3>近期信号<span id="signalPeriod"></span></h3>
 <div id="eventFilter" role="group" aria-label="筛选信号"><button value="" aria-pressed="true">全部</button><button value="金叉" aria-pressed="false">金叉</button><button value="死叉" aria-pressed="false">死叉</button></div><div id="events"></div><p id="emptyEvents">没有符合条件的信号</p><p id="eventHint">点击定位 K 线 · 未收盘信号可能变化</p></div></aside><div id="sideGrip" tabindex="0" role="separator" aria-orientation="vertical" aria-label="调整自选栏宽度" class="splitter"></div></main>
 <dialog><form><h3>指标设置</h3><p>选择指标，分别设置周期、颜色和线宽。</p><div id="options"></div><p>布林带使用 2 倍标准差。成交量默认显示。</p><button type="button" id="cancel">取消</button> <button class="on">应用设置</button></form></dialog>
+<dialog id="marketPanel" aria-labelledby="marketTitle">
+<div class="marketHead"><h3 id="marketTitle">行情中心</h3><button id="marketRefresh">刷新</button><button id="marketClose">关闭</button></div>
+<p id="marketHint" role="status"></p><div id="indexCards"></div>
+<div class="marketHead"><h4>自选股涨跌</h4><span id="breadth"></span></div>
+<div id="marketRows"></div>
+</dialog>
 <dialog id="editor" aria-labelledby="codeTitle">
 <div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="importText">导入 TXT</button><input hidden type="file" id="txt" accept=".txt"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
 <div class="edGrid">
@@ -278,7 +288,7 @@ if(chinaMarket){
  document.querySelector('aside h3').firstChild.textContent='A 股自选 '
 }
 </script>
-<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script>
+<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script><script src="cnview.js"></script>
 <script>
 if(window.chrome?.webview)window.addEventListener('DOMContentLoaded',()=>{
  if(globalThis.indicatorHub&&globalThis.formulaUI&&globalThis.dashboard&&globalThis.deskTools&&globalThis.signals&&document.querySelector('#labOpen').onclick)

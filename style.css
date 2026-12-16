@@ -893,3 +893,49 @@ body[data-theme=light] #signalConfig #signalForm .ruleActions button[type=submit
 .china #quoteRow #basis{min-width:70px}
 .china #hits button small{white-space:nowrap}
 @media(max-width:1050px){.china #quoteRow #company{display:none}}
+
+/* Mainland intraday view and market overview */
+#cnTrend[hidden],#cnMarket[hidden],body.replaying #cnMarket,body.replaying #cnBook{display:none!important}
+#cnMarket{white-space:nowrap;color:var(--accent-ui);background:var(--wash-ui);font-size:13px}
+body.trendMode :is(#studio,#readings,#workbar,#studyTools,#reset,#eventBox,#formulaStatus,#basis,#minuteStatus,#loadingBars,section>footer){display:none!important}
+body.trendMode #chartNav [data-mode]{background:none;color:var(--quiet);box-shadow:none;border-color:transparent}
+body.trendMode #chartNav [data-mode]:hover{background:var(--hover-ui)}
+#trendPanel:not([hidden]){flex:1;min-height:360px;display:flex;flex-direction:column}
+#trendTop,#trendReadout,.marketHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#trendTop{padding:10px 14px;border-bottom:1px solid var(--edge-ui);font-size:13px}
+#trendTop strong{font-size:13px;margin:0}
+#trendRefresh{margin-left:auto;padding:4px 9px;font-size:12px}
+#trendPlot{position:relative;flex:1}
+#trendCanvas{inset:0}
+#trendMessage:not(:empty){position:absolute;top:35%;left:50%;transform:translateX(-50%);padding:10px;background:var(--panel-ui);border-radius:7px}
+#cnBook{border-block:1px solid var(--edge-ui);padding:10px 14px;margin-top:8px}
+#cnBook summary{font-weight:600;cursor:pointer}
+#bookTime{float:right;font-weight:400;color:var(--muted)}
+#bookLevels{margin-top:8px}
+#bookLevels>div{display:grid;grid-template-columns:1fr 1.4fr 1.5fr;font-size:13px;line-height:23px;text-align:right}
+#bookLevels>div:nth-child(6){border-top:1px dashed var(--edge-ui);padding-top:4px;margin-top:4px}
+#bookLevels span:first-child{text-align:left;color:var(--muted)}
+#bookLevels span:last-child{margin-left:10px;padding-right:4px;background:linear-gradient(to left,color-mix(in srgb,var(--side) 15%,transparent) var(--depth),transparent var(--depth))}
+#marketPanel{width:min(740px,94vw);max-height:85dvh;padding:20px}
+.marketHead h3,.marketHead h4{margin:0 auto 0 0}
+#marketHint{margin:9px 0 12px;font-size:12px}
+#indexCards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:22px}
+#indexCards button,#marketRows button{display:grid;align-items:center;gap:6px;text-align:left;background:var(--hover-ui);border-color:var(--edge-ui)}
+#indexCards button{grid-template-columns:1fr auto;padding:12px}
+#indexCards button:hover,#marketRows button:hover{background:var(--wash-ui);border-color:var(--accent-ui)}
+#indexCards small,#indexCards button span:last-child,#marketRows button span:last-child{text-align:right}
+#breadth{color:var(--subtle-ui);font-size:13px}
+#marketRows{margin-top:10px}
+#marketRows button{width:100%;grid-template-columns:1.2fr 1fr 1fr 1fr;margin:3px 0}
+#marketRows strong{font-size:14px;text-align:right;margin:0}
+@media(max-width:720px){
+ #indexCards{grid-template-columns:repeat(2,1fr)}
+ #marketPanel{padding:12px}
+ #indexCards button{padding:8px}
+ #indexCards strong{font-size:15px;margin:0}
+ #marketRows button{grid-template-columns:1.3fr 1fr 1fr}
+ #marketRows small,#indexCards small{display:none}
+ #indexCards button span:first-child{grid-column:1/-1}
+}
+@media(max-width:1100px){.china header b small{display:none}}
+@media(max-width:580px){.china #feedState,.china header #source{display:none}.china #cnMarket{margin-left:auto;padding-inline:6px}}

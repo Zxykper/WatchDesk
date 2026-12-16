@@ -1,0 +1,188 @@
+// A-share views share the watchlist's selection, theme and snapshot clock.
+;(()=>{
+ if(!globalThis.chinaMarket)return
+ const panel=$('#marketPanel'),canvas=$('#trendCanvas'),g=canvas.getContext('2d')
+ const number=n=>n.toLocaleString('zh-CN')
+ const color=v=>v===0?'var(--muted)':contrast(v>0?up:down)
+ const pct=v=>(v>0?'+':'')+(v&&Math.abs(v)<.00005?(v*100).toFixed(3):fmt(v*100))+'%'
+ function node(tag,text){
+   const el=document.createElement(tag)
+   el.textContent=text
+   return el
+ }
+ let lastBook,lastColors
+ function book(){
+   const tick=getTick(stock.name),box=$('#cnBook')
+   box.hidden=!stock.remote||!!stock.index||!!replay
+   if(box.hidden)return
+   const colors=[up,down,themeName].join('/')
+   if(lastBook===tick&&lastColors===colors)return
+   lastBook=tick;lastColors=colors
+   const list=$('#bookLevels')
+   list.replaceChildren()
+   $('#bookTime').textContent=tick?etStamp(tick.time).slice(5)+' · 手':''
+   if(!tick?.book){list.append(node('p','暂无五档快照'));return}
+   const {asks,bids}=tick.book
+   const max=Math.max(1,...asks.concat(bids).map(x=>x?.lots||0))
+   for(const side of ['asks','bids']){
+     for(let j=0;j<5;j++){
+       const i=side==='asks'?4-j:j,level=tick.book[side][i]
+       const row=document.createElement('div')
+       const price=node('span',level?fmt(level.price):'—')
+       if(level){
+         price.style.color=color(level.price-tick.prev)
+         row.style.setProperty('--depth',level.lots/max*100+'%')
+       }
+       row.style.setProperty('--side',contrast(side==='asks'?down:up))
+       row.append(node('span',(side==='asks'?'卖':'买')+(i+1)),price,node('span',level?number(level.lots):'—'))
+       list.append(row)
+     }
+   }
+ }
+ let active=false,series=null,request=0,pointer=null,frame=0,selected=null
+ function paint(){
+   frame=0
+   if(!active||!series)return
+   const W=canvas.clientWidth,H=canvas.clientHeight,d=devicePixelRatio
+   if(!W||!H)return
+   canvas.width=W*d;canvas.height=H*d;g.scale(d,d)
+   const {prev,points}=series
+   const left=W<520?52:68,right=W-(W<520?50:66),top=16,base=Math.round(H*.72),bottom=H-27
+   const mid=(top+base)/2,step=(right-left)/240
+   const span=Math.max(.01,...points.flatMap(p=>[Math.abs(p.price-prev),Math.abs((p.avg??prev)-prev)]))*1.07
+   const max=Math.max(1,...points.map(p=>p.volume))
+   const x=p=>left+p.x*step,y=v=>mid-(v-prev)*(base-top)/(2*span)
+   const style=getComputedStyle(document.body),grid=style.getPropertyValue('--edge-ui'),text=style.getPropertyValue('--subtle-ui')
+   const blue=contrast('#62aeff'),gold=contrast('#efb352')
+   function line(a,b,c,e,ink=grid){
+     g.strokeStyle=ink;g.beginPath();g.moveTo(a,b);g.lineTo(c,e);g.stroke()
+   }
+   g.font='12px Consolas,monospace'
+   for(let i=-3;i<=3;i++){
+     const change=i*span/3,v=prev+change,h=y(v)
+     if(!i)g.setLineDash([5,4])
+     line(left,h,right,h,i?grid:text)
+     g.setLineDash([])
+     g.fillStyle=i?color(i):text
+     g.textAlign='right';g.fillText(fmt(v),left-6,h+4,left-8)
+     g.textAlign='left';g.fillText(i?pct(change/prev):'昨收',right+5,h+4,W-right-7)
+   }
+   g.fillStyle=text
+   for(const [m,time] of [[0,'09:30'],[60,'10:30'],[120,'11:30 / 13:00'],[180,'14:00'],[240,'15:00']]){
+     const pos=left+m*step
+     line(pos,top,pos,bottom)
+     g.textAlign='center'
+     if(W>=525||m%120===0)g.fillText(time,pos,H-8)
+   }
+   line(left,bottom,right,bottom)
+   g.textAlign='right';g.fillText('量(手)',left-6,base+24)
+   points.forEach((p,i)=>{
+     g.fillStyle=contrast(p.price>=(points[i-1]?.price??prev)?up:down)
+     const h=p.volume/max*(bottom-base-12)
+     g.fillRect(x(p)-step*.35,bottom-h,Math.max(1,step*.7),h)
+   })
+   for(const field of ['avg','price']){
+     g.strokeStyle=field==='avg'?gold:blue;g.lineWidth=1.6;g.beginPath()
+     let last=-2
+     for(const p of points){
+       if(p[field]==null)continue
+       if(p.x-last===1)g.lineTo(x(p),y(p[field]))
+       else g.moveTo(x(p),y(p[field]))
+       last=p.x
+     }
+     g.stroke()
+   }
+   const p=pointer===null?points.at(-1):points.reduce((a,b)=>Math.abs(x(a)-pointer)<=Math.abs(x(b)-pointer)?a:b)
+   if(pointer!==null){
+     g.lineWidth=1;g.setLineDash([4,4])
+     line(x(p),top,x(p),bottom,text);line(left,y(p.price),right,y(p.price),text)
+   }
+   g.fillStyle=blue;g.beginPath();g.arc(x(p),y(p.price),3,0,Math.PI*2);g.fill()
+   const price=node('span','价格 '+fmt(p.price)+'  '+pct(p.price/prev-1))
+   price.style.color=blue
+   const avg=node('span',p.avg==null?'':'均价 '+fmt(p.avg))
+   avg.style.color=gold
+   $('#trendReadout').replaceChildren(node('span',p.time),price,avg,node('span','量 '+number(p.volume)+' 手'))
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
+ canvas.onpointermove=e=>{pointer=e.offsetX;schedule()}
+ canvas.onpointerleave=()=>{pointer=null;schedule()}
+ new ResizeObserver(schedule).observe(canvas)
+ async function update(force=false){
+   if(!active)return
+   const id=++request,target=stock
+   const message=$('#trendMessage')
+   $('#trendRefresh').disabled=true
+   if(!series)message.textContent='正在获取分时数据…'
+   try{
+     const data=await api('trend?q='+encodeURIComponent(target.name)+(force?'&refresh=1':''))
+     if(id!==request||stock!==target)return
+     series=data
+     $('#trendTitle').textContent=data.day+' · 北京时间'
+     message.textContent=data.stale?'更新失败 · 使用旧数据':''
+     schedule()
+   }catch{
+     if(id===request)message.textContent=series?'更新失败 · 使用旧数据':'分时行情不可用，请稍后刷新'
+   }finally{if(id===request)$('#trendRefresh').disabled=false}
+ }
+ function toggle(on){
+   active=on&&!!stock.remote&&!replay
+   document.body.classList.toggle('trendMode',active)
+   $('#trendPanel').hidden=!active
+   $('#cnTrend').classList.toggle('on',active)
+   $('#cnTrend').setAttribute('aria-pressed',String(active))
+   request++;series=null;pointer=null;selected=null
+   if(active){sync();details()}
+   else{details();draw()}
+ }
+ function sync(){
+   book()
+   if(!active)return
+   if(!stock.remote||replay)return toggle(false)
+   if(selected===stock)return
+   selected=stock;series=null;pointer=null
+   g.clearRect(0,0,canvas.width,canvas.height)
+   $('#trendTitle').textContent=stock.title
+   $('#trendReadout').replaceChildren()
+   update()
+ }
+ $('#cnTrend').hidden=false
+ $('#cnTrend').onclick=()=>toggle(!active)
+ $('#periods').addEventListener('click',e=>{if(active&&e.target.closest('[data-mode]'))toggle(false)},true)
+ $('#trendRefresh').onclick=()=>{update(true);queueSnapshot()}
+ let centerId=0
+ function quoteButton(item,tick){
+   const b=node('button','')
+   const change=tick?tick.price/tick.prev-1:0
+   const price=node('strong',tick?fmt(tick.price):'—'),delta=node('span',tick?pct(change):'—')
+   price.style.color=delta.style.color=color(change)
+   b.append(node('span',item.title),node('small',item.name),price,delta)
+   b.title=tick?etStamp(tick.time)+' 北京时间':'报价暂不可用'
+   b.onclick=()=>{panel.close();const saved=stocks.find(s=>s.name===item.name&&s.remote);if(saved)choose(saved);else load(item.name)}
+   return b
+ }
+ async function center(){
+   const id=++centerId
+   $('#marketRefresh').disabled=true
+   $('#marketHint').textContent='正在获取腾讯快照…'
+   try{
+     const indices=await api('search?q='+encodeURIComponent('指数'))
+     const items=stocks.filter(s=>s.remote&&!s.index).slice(0,30)
+     const [quotes,watch]=await Promise.all([indices,items].map(list=>list.length?api('snapshot?q='+list.map(s=>s.name).join(',')).catch(()=>[]):[]))
+     if(id!==centerId||!panel.open)return
+     const byId=new Map([...quotes,...watch].map(t=>[t.name,t]))
+     const change=item=>{const t=byId.get(item.name);return t?t.price/t.prev-1:-Infinity}
+     const gain=watch.filter(t=>t.price>t.prev).length,loss=watch.filter(t=>t.price<t.prev).length
+     $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name))))
+     $('#marketRows').replaceChildren(...items.sort((a,b)=>change(b)-change(a)).map(i=>quoteButton(i,byId.get(i.name))))
+     $('#breadth').textContent=items.length?'涨 '+gain+'　平 '+(watch.length-gain-loss)+'　跌 '+loss+'　·　'+watch.length+'/'+items.length+' 只':'尚未添加个股'
+     $('#marketHint').textContent=byId.size?'腾讯快照 · 最新 '+etStamp(Math.max(...Array.from(byId.values(),q=>q.time)))+' 北京时间 · 自选前 30 只个股，按涨幅排序':'行情暂不可用，请稍后刷新'
+   }catch{if(id===centerId)$('#marketHint').textContent='更新失败，请稍后刷新'}
+   finally{if(id===centerId)$('#marketRefresh').disabled=false}
+ }
+ $('#cnMarket').hidden=false
+ $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
+ $('#marketClose').onclick=()=>panel.close()
+ $('#marketRefresh').onclick=center
+ globalThis.cnView={book,sync,get active(){return active},poll(){if(active)update();if(panel.open)center()}}
+})()

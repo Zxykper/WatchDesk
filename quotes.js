@@ -83,6 +83,7 @@ async function applyForward(item){
  }finally{if(stock===item&&raw===item.data)basis.disabled=false}
 }
 function chinaStatus(){
+ globalThis.cnView?.book()
  const tick=ticks.get(stock.name)
  const limits=$('#cnLimits')
  limits.hidden=!tick?.upper||stock.index||!!replay
@@ -117,7 +118,7 @@ function quoteStatus(){
  extended.setAttribute('aria-pressed',String(withExtended))
  basis.hidden=!selected||minuteMode()||!!stock.index
  for(const b of document.querySelectorAll('[data-mode]')){
-   const active=b.dataset.mode===String(mode)
+   const active=!globalThis.cnView?.active&&b.dataset.mode===String(mode)
    b.classList.toggle('on',active)
    b.setAttribute('aria-pressed',String(active))
    b.classList.toggle('loadingPeriod',!!wanted&&!active&&b.dataset.mode===String(wanted))
@@ -276,6 +277,7 @@ if(online){
 
 function getTick(name){return ticks.get(name)}
 function details(){
+ globalThis.cnView?.sync()
  subscribe();quoteStatus()
  const remote=stock.remote
  basis.disabled=!remote||forwardRequests.has(stock.data)
@@ -294,6 +296,12 @@ function details(){
  basis.hidden=minuteMode()||!!stock.index
  const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'}).slice(0,16)
  if(chinaMarket){
+   if(globalThis.cnView?.active){
+     $('#source').textContent='腾讯 · 分时'
+     $('#note').textContent='腾讯分时与五档快照 · 北京时间，成交量和挂单量按手显示。蓝线为价格，黄线为累计成交均价。指数或缺少成交额时不显示均价。仅展示常规交易时段，数据可能延迟。'
+     $('#note').classList.remove('warning')
+     return
+   }
    $('#source').textContent=minuteMode()?'新浪 · 分钟线':'东方财富 · 日线'
    $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · '+(!minuteMode()&&basis.value==='adj'?'前复权':'不复权')+' · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
@@ -489,7 +497,10 @@ if(online){
  }
  if(chinaMarket)setInterval(()=>{
    const now=etStamp(Date.now()),time=now.slice(11,16)
-   if(!document.hidden&&!replay&&stock.remote&&new Date(now.slice(0,10)).getUTCDay()%6&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01')))queueSnapshot()
+   if(!document.hidden&&!replay&&new Date(now.slice(0,10)).getUTCDay()%6&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))){
+     if(stock.remote)queueSnapshot()
+     globalThis.cnView?.poll()
+   }
  },30000)
  window.addEventListener("DOMContentLoaded",()=>start().finally(()=>globalThis.deskTools?.restore()))
 }else{

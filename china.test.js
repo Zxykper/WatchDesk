@@ -184,3 +184,37 @@ test('adjusted and raw histories cache independently and preserve provider OHLC'
  assert.equal((await cn.api('history','600519.SH')).data[0].o,10)
  assert.equal(calls,2)
 })
+
+test('mainland trend separates sessions and derives volume from cumulative lots',()=>{
+ const raw={data:{sz000002:{qt:{sz000002:['51','万科A','000002','3','2.9']},data:{
+   date:'20261216',data:['0930 3 10 3000','0931 3.1 15 4550','1130 3 20 6000','1200 3 20','1300 3 20 6000','1301 3 25','1500 3 30 9000','1530 3 45']
+ }}}}
+ const {points,prev,day}=cn.trend('000002.SZ',raw)
+ assert.equal(day,'2026-12-16')
+ assert.equal(prev,2.9)
+ assert.deepEqual(points.map(p=>p.x),[0,1,120,121,240])
+ assert.deepEqual(points.map(p=>p.volume),[10,5,5,5,5])
+ assert.equal(points[1].avg,4550/1500)
+ assert.equal(points[3].avg,null)
+ assert.throws(()=>cn.trend('000001.SH',raw))
+ raw.data.sz000002.data.data.push('1500 3 10')
+ assert.throws(()=>cn.trend('000002.SZ',raw))
+})
+test('order book retains empty levels without inventing an index book',()=>{
+ function snapshot(id){
+   const f=[]
+   f[0]='v_'+id.slice(-2).toLowerCase()+id.slice(0,6)+'="'
+   f[2]=id.slice(0,6);f[3]=12;f[4]=10;f[30]='20261216153202'
+   f[9]=11.99;f[10]=50;f[11]=11.98;f[12]=0;f[17]=11.95;f[18]=20
+   f[19]=12.01;f[20]=17;f[27]=12.05;f[28]=30
+   return cn.quotes([id],f.join('~'))[0]
+ }
+ const {asks,bids}=snapshot('000002.SZ').book
+ assert.equal(bids.length,5)
+ assert.equal(bids[1],null)
+ assert.deepEqual(bids[0],{price:11.99,lots:50})
+ assert.deepEqual(bids[4],{price:11.95,lots:20})
+ assert.deepEqual(asks[0],{price:12.01,lots:17})
+ assert.deepEqual(asks[4],{price:12.05,lots:30})
+ assert.equal(snapshot('000001.SH').book,undefined)
+})
