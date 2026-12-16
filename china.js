@@ -115,14 +115,15 @@ function daily(name,raw){
  if(data.length<2)throw Error('可用日线不足两根')
  return {name,title:item.name,venue:venues[name.slice(-2)],data,fetched:Date.now(),status:'已更新'}
 }
-function minutes(name,rows){
+function minutes(name,rows,scale=1){
+ if(!Array.isArray(rows))throw Error('分钟行情暂不可用')
  const data=[],periods=[]
  let last=0
  for(const r of rows){
    const date=r.day.slice(0,10)
    const start=Date.parse(date+'T09:30:00+08:00')/1000
    // Sina stamps the end of each trading minute. Bucket by its start.
-   const t=Date.parse(r.day.replace(' ','T')+'+08:00')/1000-60
+   const t=Date.parse(r.day.replace(' ','T')+'+08:00')/1000-scale*60
    if(!Number.isFinite(t)||t<=last)throw Error('分钟线时间异常')
    const offset=t-start
    if(!(offset>=0&&offset<7200||offset>=12600&&offset<19800))continue
@@ -131,7 +132,7 @@ function minutes(name,rows){
    data.push({t,...bar(r.open,r.high,r.low,r.close,r.volume)})
  }
  if(!data.length)throw Error('暂无分钟线')
- return {name,china:true,data,periods,fetched:Date.now()}
+ return {name,china:true,scale,data,periods,fetched:Date.now()}
 }
 function quotes(names,body){
  const result=[]
@@ -145,7 +146,7 @@ function quotes(names,body){
  return result
 }
 const cache=new Map(),pending=new Map()
-async function api(route,q,force){
+async function api(route,q,force,scale=1,more=false){
  if(route==='search'){
    const entries=await getDirectory(!code(normalize(q)))
    const items=search(q,entries)
@@ -158,16 +159,19 @@ async function api(route,q,force){
    return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
  }
  if(!q||code(q)!==q||!['history','minutes'].includes(route))throw Error('无效的 A 股请求')
- const key=route+q,old=cache.get(key),isDay=route==='history'
+ const isDay=route==='history'
+ if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
+ const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:45000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
    const url=isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt=1250&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt=0':
-     'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale=1&ma=no&datalen=1023'
+     'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))
-     const item=isDay?daily(q,raw):minutes(q,raw)
+     const item=isDay?daily(q,raw):minutes(q,raw,scale)
+     if(!isDay)item.expanded=more
      if(cache.size>=120)cache.delete(cache.keys().next().value)
      cache.set(key,item)
      return item

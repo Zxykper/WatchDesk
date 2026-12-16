@@ -15,8 +15,14 @@ function evaluateRule(rule,price,bars){
  rule.previous=!!value
  return before===false&&!!value
 }
+function snapshotFor(item,period){
+ return globalThis.chinaMarket?item.cnBars?.[period]:item.minutes
+}
 function series(item,period,extended,adjust){
- if(typeof period==='number')return item.minutes?market.intraday(item.minutes,period,extended):[]
+ if(typeof period==='number'){
+   const snap=snapshotFor(item,period)
+   return snap?market.intraday(snap,period,extended):[]
+ }
  const values=adjust?market.adjust(item.data):item.data
  return values?market.aggregate(values,period):[]
 }
@@ -530,19 +536,27 @@ function overlay(view){
  saveLayout()
 }
 const inFlight=new Set()
-async function fetchBars(item,force=false){
- if(!item?.remote||inFlight.has(item.name))return
- inFlight.add(item.name)
+const flightKey=(item,period)=>globalThis.chinaMarket?item.name+'/'+period:item.name
+async function fetchBars(item,force=false,period=1){
+ const key=flightKey(item,period)
+ if(!item.remote||inFlight.has(key))return
+ inFlight.add(key)
  try{
-   const snapshot=await api('minutes?q='+encodeURIComponent(item.name)+(force?'&refresh=1':''))
+   const snapshot=await api(minuteURL(item,period,force))
+   if(globalThis.chinaMarket){
+     const bars=item.cnBars??={}
+     if(!bars[period]||bars[period].fetched<=snapshot.fetched)bars[period]=snapshot
+     if(item.cnFailure)delete item.cnFailure[period]
+     return
+   }
    if(!item.minutes||snapshot.fetched>=item.minutes.fetched){
      item.minutes=snapshot
      const last=ticks.get(item.name)
      if(!globalThis.chinaMarket&&last&&last.time>=snapshot.fetched-1000)market.addTick(snapshot,last)
    }
    item.issue=''
- }catch{item.issue='分钟数据不可用'}
- finally{inFlight.delete(item.name);invalidate(item);checkAlerts(item);draw()}
+ }catch{if(globalThis.chinaMarket)(item.cnFailure??={})[period]=Date.now();else item.issue='分钟数据不可用'}
+ finally{inFlight.delete(key);invalidate(item);checkAlerts(item);draw()}
 }
 function invalidate(item){
  for(const t of tiles)if(t.item===item)t.cache=null
@@ -863,7 +877,8 @@ function syncTiles(){
    t.select.value=companions[t.i]
    t.select.title=companions[t.i]==='@'?'跟随主图股票 '+stock.name:item.title||item.name
    t.swap.disabled=!item||(item===stock&&!independent[t.i])
-   if(item&&tileMinutes(t)&&!(item===stock&&minuteMode())&&(!item.minutes||Date.now()-item.minutes.fetched>60000)&&!item.issue)fetchBars(item)
+   const period=tilePeriod(t),snap=snapshotFor(item,period)
+   if(tileMinutes(t)&&!(item===stock&&minuteMode()&&(!globalThis.chinaMarket||period===mode))&&(!snap||Date.now()-snap.fetched>60000)&&!item.issue&&Date.now()-(item.cnFailure?.[period]||0)>30000)fetchBars(item,false,period)
  }
 }
 function renderTile(t){
@@ -874,7 +889,7 @@ function renderTile(t){
  t.info.style.color=''
  if(!item){t.info.textContent='搜索添加更多股票';return}
  const period=tilePeriod(t),solo=!!independent[t.i]
- const id=[period,withExtended,basis.value,item.fetched,item.minutes?.fetched].join('/')
+ const id=[period,withExtended,basis.value,item.fetched,snapshotFor(item,period)?.fetched].join('/')
  if(!t.cache||t.cache.id!==id){
    const bars=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
    const byDate=new Map(),indices=new Map()
@@ -884,7 +899,7 @@ function renderTile(t){
  const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):rows.slice(frame.start,end).map(r=>t.cache.byDate.get(r.date))
  t.visible=data
  const valid=data.filter(Boolean)
- if(!valid.length){t.info.textContent=item.issue||(inFlight.has(item.name)?'加载中…':'此区间暂无数据');return}
+ if(!valid.length){t.info.textContent=item.issue||(inFlight.has(flightKey(item,period))?'加载中…':item.cnFailure?.[period]?'分钟数据不可用':'此区间暂无数据');return}
  const hi=Math.max(...valid.map(r=>r.h)),lo=Math.min(...valid.map(r=>r.l))
  const w=W-56,step=w/data.length,x=i=>(i+.5)*step,y=v=>14+(hi-v)/(hi-lo||1)*(H-54)
  t.total=t.cache.bars.length;t.length=data.length;t.step=step
@@ -893,7 +908,7 @@ function renderTile(t){
  const point=cursor>=0?data[cursor]:valid.at(-1)
  const prev=point?t.cache.bars[t.cache.indices.get(point)-1]?.c:null
  const delta=prev?(point.c/prev-1)*100:null
- t.info.textContent=(point?fmt(point.c):'—')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(item.minutes?.stale||item.issue)?' · 旧数据':'')
+ t.info.textContent=(point?fmt(point.c):'—')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(snapshotFor(item,period)?.stale||item.issue)?' · 旧数据':'')
  t.info.title=item.name+' · '+tag(period)+' · 相对前一根收盘价 · '+t.info.textContent
  t.info.style.color=delta==null?'':contrast(delta>=0?up:down)
  g.font='11px Consolas, monospace'
@@ -902,6 +917,7 @@ function renderTile(t){
    const v=lo+(hi-lo)*i/4
    line(0,y(v),w,y(v),'#202c3e');g.fillStyle=themeColor('#91a1b7');g.fillText(fmt(v),w+4,y(v)+4)
  }
+ if(globalThis.chinaMarket&&tileMinutes(t))drawSessionAxis(g,data,step,w,H-24)
  data.forEach((r,i)=>{
    if(!r)return
    const col=r.c>=r.o?up:down,b=Math.max(1,step*.65)

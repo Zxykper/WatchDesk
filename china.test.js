@@ -90,3 +90,36 @@ test('directory shares concurrent downloads and keeps cached names when offline'
  assert.equal(calls,2)
  assert.equal(cn.search('600006',await cn.createDirectory(file+'.missing',offline)())[0].name,'600006.SH')
 })
+
+test('native minute intervals map end stamps to Beijing session starts without changing prices',()=>{
+ for(const scale of [1,5,15,30,60]){
+   const raw=[570+scale,690,780+scale,900].map((m,i)=>({
+     day:'2026-12-16 '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')+':00',
+     open:3+i,high:4+i,low:3+i,close:4+i,volume:12+i
+   }))
+   const snap=cn.minutes('000002.SZ',raw,scale)
+   const bars=market.intraday(snap,scale,false)
+   assert.equal(bars.length,4)
+   assert.equal(bars[0].date,'2026-12-16 09:30')
+   assert.equal(bars[2].date,'2026-12-16 13:00')
+   assert.deepEqual(bars.map(b=>b.v),[12,13,14,15])
+   assert.equal(bars[3].t+scale*60,Date.parse('2026-12-16T15:00:00+08:00')/1000)
+ }
+})
+test('native history and expanded requests stay separate by symbol, interval and depth',async t=>{
+ const previous=global.fetch
+ t.after(()=>{global.fetch=previous})
+ const urls=[]
+ global.fetch=async url=>{
+   urls.push(new URL(url))
+   return Response.json([{day:'2026-12-16 15:00:00',open:3,high:4,low:3,close:4,volume:100}])
+ }
+ const get=(scale,more)=>cn.api('minutes','000002.SZ',false,scale,more)
+ for(const [scale,more] of [[15,false],[60,false],[15,true],[15,true]]){
+   const result=await get(scale,more)
+   assert.equal(result.scale,scale)
+   assert.equal(result.expanded,more)
+ }
+ await assert.rejects(get(7,false))
+ assert.deepEqual(urls.map(u=>[u.searchParams.get('scale'),u.searchParams.get('datalen')]),[['15','1023'],['60','1023'],['15','1970']])
+})
