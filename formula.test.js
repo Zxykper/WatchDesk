@@ -1,0 +1,65 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+require('./market')
+require('./tdx')
+const rows=[1,2,2,4,2,1,5].map(c=>({c,h:c+1,l:c-1,v:100,o:c}))
+const run=expr=>tdx('X:'+expr+';',rows)[0].values
+test('cross from equality, IF, comparison precedence and boolean operations',()=>{
+ assert.deepEqual(run('CROSS(C,2)'),[0,0,0,1,0,0,1])
+ assert.deepEqual(run('IF(C>1 AND C<=2 OR C=5,C,0)'),[0,2,2,0,2,0,5])
+ assert.deepEqual(run('NOT(C<>2)'),[0,1,1,0,1,0,0])
+})
+test('window extrema, rolling totals and expanding windows',()=>{
+ assert.deepEqual(run('HHV(C,3)'),[null,null,2,4,4,4,5])
+ assert.deepEqual(run('LLV(C,3)'),[null,null,1,2,2,1,1])
+ assert.deepEqual(run('COUNT(C>=2,2)'),[null,1,2,2,2,1,1])
+ assert.deepEqual(run('SUM(C,0)'),[1,3,5,9,11,12,17])
+ assert.deepEqual(run('BARSLAST(C>2)'),[null,null,null,0,1,2,0])
+})
+test('SMA recursive smoothing and warmup',()=>{
+ assert.deepEqual(run('SMA(C,2,1)'),[1,1.5,1.75,2.875,2.4375,1.71875,3.359375])
+ assert.deepEqual(run('IF(C>2,C,DRAWNULL)'),[null,null,null,4,null,null,5])
+ assert.deepEqual(run('ABS(MIN(C,3)-MAX(C,3))'),[2,1,1,1,1,2,2])
+})
+test('labels, arrows, histogram, BGR colors and sticks',()=>{
+ const [a,b,c,d]=tdx("DRAWTEXT(CROSS(C,2),H,'Hi'),COLORRED;DRAWICON(C>3,L,1);X:C-2,COLORSTICK;STICKLINE(C=2,H,L,4,0),COLOR0000FF;",rows)
+ assert.equal(a.text,'Hi')
+ assert.deepEqual(a.values,[null,null,null,5,null,null,6])
+ assert.equal(b.text,'▲')
+ assert.equal(c.kind,'hist')
+ assert.equal(d.color,'#FF0000')
+ assert.equal(d.base[1],1)
+ assert.equal(d.values[1],3)
+})
+test('invalid lines do not run JS and report a line number',()=>{
+ assert.throws(()=>tdx('A:=1;\nX:BAD(C,2);',rows),/第 2 行/)
+ for(const expr of ['C.constructor','SMA(C,2,3)','REF(C,-1)','MA(C,C)','MA(C,0)','IF(C,2)'])assert.throws(()=>run(expr))
+})
+test('MACD and KDJ presets match independent values across 100 bars',()=>{
+ const data=market.demo(37,70).slice(-250)
+ const presets=require('node:fs').readFileSync('app.js','utf8')
+ const example=k=>presets.split(k+':[')[1].split('\x60')[1]
+ const [dif,dea,macd]=tdx(example('macd'),data)
+ const [k,d,j]=tdx(example('kdj'),data)
+ const [fast,slow,up,down]=tdx(example('cross'),data)
+ const eq=(x,y)=>assert.ok(Math.abs(x-y)<1e-8)
+ let x=data[0].c,y=x,z=0,K,D,last
+ for(let i=0;i<data.length;i++){
+   const c=data[i].c
+   x=(11*x+2*c)/13;y=(25*y+2*c)/27;z=(8*z+2*(x-y))/10
+   if(i<8)continue
+   const recent=data.slice(i-8,i+1),lo=Math.min(...recent.map(t=>t.l)),hi=Math.max(...recent.map(t=>t.h))
+   const r=(c-lo)*100/(hi-lo)
+   K=K==null?r:(2*K+r)/3;D=D==null?K:(2*D+K)/3
+   if(i<19)continue
+   const avg=n=>data.slice(i-n+1,i+1).reduce((a,t)=>a+t.c,0)/n
+   const delta=avg(5)-avg(20)
+   if(i>=150){
+     eq(dif.values[i],x-y);eq(dea.values[i],z);eq(macd.values[i],2*(x-y-z))
+     eq(k.values[i],K);eq(d.values[i],D);eq(j.values[i],3*K-2*D)
+     eq(fast.values[i],avg(5));eq(slow.values[i],avg(20))
+     assert.equal(up.values[i]!=null,last<=0&&delta>0)
+     assert.equal(down.values[i]!=null,last>=0&&delta<0)
+   }
+   last=delta
+ }
+})
