@@ -12,11 +12,83 @@ function code(input){
  const venue=/^(60|68)/.test(s)?'SH':/^(00|30)/.test(s)?'SZ':/^92/.test(s)?'BJ':''
  return venue&&(!m[2]||m[2]===venue)?m[1]+'.'+venue:''
 }
-function search(input){
- const key=input.trim().toUpperCase(),name=code(key)
- const entries=directory.filter(([id,title,abbr])=>name?id===name:id.startsWith(key)||title.includes(key)||abbr.startsWith(key))
- if(name&&!entries.length)return [{name,title:'按代码打开'}]
- return entries.map(([name,title])=>({name,title}))
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const directoryUrl='https://www.cninfo.com.cn/new/data/szse_stock.json'
+const normalize=s=>s.normalize('NFKC').toUpperCase().replace(/\s+/g,'')
+function parseDirectory(rows){
+ const names=new Map()
+ for(const r of rows){
+   if(r?.category!=='A股'||typeof r.code!=='string'||typeof r.zwjc!=='string')continue
+   const id=code(r.code),title=r.zwjc.trim()
+   if(!id||!title||title.includes('退'))continue
+   names.set(id,[id,title,typeof r.pinyin==='string'?normalize(r.pinyin):''])
+ }
+ return [...names.values()]
+}
+function createDirectory(file,fetcher=request){
+ let index,expires=0,loading,checked=false
+ async function update(){
+   if(!checked){
+     checked=true
+     try{
+       const {saved,rows}=JSON.parse(await fs.readFile(file,'utf8'))
+       const parsed=parseDirectory(rows)
+       if(parsed.length>=1000){
+         index=parsed
+         expires=saved+86400000
+         if(expires>Date.now())return
+       }
+     }catch{}
+   }
+   try{
+     const {stockList}=JSON.parse(await fetcher(directoryUrl))
+     const parsed=parseDirectory(stockList)
+     if(parsed.length<1000)throw Error('股票目录不完整')
+     index=parsed
+     const saved=Date.now()
+     expires=saved+86400000
+     try{
+       await fs.mkdir(path.dirname(file),{recursive:true})
+       const rows=stockList.map(({code,zwjc,pinyin,category})=>({code,zwjc,pinyin,category}))
+       const temp=file+'.'+process.pid+'.tmp'
+       await fs.writeFile(temp,JSON.stringify({saved,rows}))
+       await fs.rename(temp,file)
+     }catch{} // Read-only installations can still search the in-memory index.
+   }catch{
+     expires=Date.now()+60000
+   }
+ }
+ return async function get(wait=true){
+   if(Date.now()>=expires&&!loading)loading=update().finally(()=>{loading=null})
+   if(!index&&loading&&wait)await loading
+   return index||directory
+ }
+}
+const getDirectory=createDirectory(path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'cn-stocks.json'))
+const nicknames=new Map(Object.entries({
+ 格力:'格力电器',茅台:'贵州茅台',平安:'中国平安',宁德:'宁德时代',招行:'招商银行',
+ 工行:'工商银行',农行:'农业银行',中行:'中国银行',建行:'建设银行',交行:'交通银行',
+ 浦发:'浦发银行',邮储:'邮储银行',民生:'民生银行',兴业:'兴业银行',
+ 中石油:'中国石油',中石化:'中国石化',中海油:'中国海油',中免:'中国中免',东财:'东方财富',
+ 中国工商银行:'工商银行',中国建设银行:'建设银行',中国农业银行:'农业银行'
+}))
+function search(input,entries=directory){
+ const key=normalize(input),name=code(key)
+ if(!key)return []
+ if(name){
+   const row=entries.find(([id])=>id===name)
+   return [{name,title:row?.[1]||'按代码打开'}]
+ }
+ const matches=[]
+ for(const [id,title,abbr] of entries){
+   const text=normalize(title)
+   const rank=text===key?0:text===nicknames.get(key)||abbr===key?1:text.startsWith(key)?2:
+     id.startsWith(key)||abbr.startsWith(key)?3:text.includes(key)?4:-1
+   if(rank>=0)matches.push({name:id,title,rank})
+ }
+ return matches.sort((a,b)=>a.rank-b.rank||a.title.length-b.title.length||a.name.localeCompare(b.name))
+   .slice(0,50).map(({name,title})=>({name,title}))
 }
 const ticker=name=>name.slice(-2).toLowerCase()+name.slice(0,6)
 async function request(url,encoding='utf8'){
@@ -74,7 +146,12 @@ function quotes(names,body){
 }
 const cache=new Map(),pending=new Map()
 async function api(route,q,force){
- if(route==='search')return search(q)
+ if(route==='search'){
+   const entries=await getDirectory(!code(normalize(q)))
+   const items=search(q,entries)
+   if(!items.length&&entries===directory)throw Error('股票目录暂不可用，请输入六位代码')
+   return items
+ }
  if(route==='snapshot'){
    const names=q.split(',')
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
@@ -102,4 +179,4 @@ async function api(route,q,force){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={api,code,search,daily,minutes,quotes}
+module.exports={api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes}
