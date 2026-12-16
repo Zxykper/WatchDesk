@@ -4,7 +4,12 @@ const paneKeys=['main','sub','sub2','sub3']
 let replay=null
 const themeDefaults={theme:'night',up:'#36cfb3',down:'#fa7185'}
 let themeName='night'
+function priceInk(color){
+ const [r,g,b]=color.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+ return .2126*r+.7152*g+.0722*b>.2?'#081320':'#ffffff'
+}
 function themeColor(color){
+ if(themeName==='carbon')return ({'#202c3e':'#26272c','#39475c':'#36383e','#334054':'#32343a','#899bb3':'#a7adb9'})[color]||color
  if(themeName!=='light')return color
  if(color==='#202c3e')return '#e4e9f0'
  if(color==='#39475c')return '#bfc9d6'
@@ -16,7 +21,7 @@ function themeColor(color){
 function contrast(color){
  if(themeName!=='light'||!/^#[0-9a-f]{6}$/i.test(color))return color
  const rgb=color.slice(1).match(/../g).map(s=>parseInt(s,16))
- const factor=Math.min(1,132/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
+ const factor=Math.min(1,108/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
  return '#'+rgb.map(v=>Math.round(v*factor).toString(16).padStart(2,'0')).join('')
 }
 function setAppearance(pref){
@@ -229,24 +234,25 @@ function extent(group,start,end){
  return values
 }
 function plotSeries(series,start,end,x,scale,A,limit,bottom){
+ const rise=contrast(up),fall=contrast(down)
  for(const l of series){
    if(l.kind==='hidden')continue
-   const project=scale(l)
+   const project=scale(l),strokeColor=contrast(l.color)
    ctx.beginPath()
-   ctx.strokeStyle=contrast(l.color)
+   ctx.strokeStyle=strokeColor
    if(l.dash)ctx.setLineDash(l.dash)
    ctx.lineWidth=l.thickness||1.5
    for(let j=start;j<end;j++){
      const value=l.values[j]
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
-     if(l.kind==='dots'){ctx.fillStyle=contrast(l.color);const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(l.kind==='signal'){
+     if(l.kind==='dots'){ctx.fillStyle=strokeColor;const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(l.kind==='signal'){
        drawSignal(l,j,px,py,project,l.panel?.startsWith('sub')?limit+15:0,l.panel?.startsWith('sub')?bottom:A)
      }else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
        if(!Number.isFinite(v))continue
        const from=project(v),w=Math.min(step,Math.max(1,step*(l.size??7)/10))
-       ctx.fillStyle=l.kind==='hist'?(value>=0?up:down):l.color
+       ctx.fillStyle=l.kind==='hist'?(value>=0?rise:fall):strokeColor
        if(l.hollow)ctx.strokeRect(px-w/2,py,w,from-py)
        else ctx.fillRect(px-w/2,py,w,from-py||1)
      }else if(j===start||l.values[j-1]==null)ctx.moveTo(px,py)
@@ -307,7 +313,9 @@ function draw(){
  if(!W||!H){globalThis.deskTools?.redrawTiles?.();return}
  cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='12px Consolas,monospace'
  const n=Math.min(count,rows.length),start=end-n,data=rows.slice(start,end),osc=lines.find(x=>x.sub)
- width=W-88;step=width/n
+ const axis=W<520?Math.min(88,Math.max(64,Math.ceil(ctx.measureText(fmt(data.at(-1).h)).width)+14)):88
+ const rise=contrast(up),fall=contrast(down)
+ width=Math.max(1,W-axis);step=width/n
  const x=i=>(i+.5)*step,idx=hover?Math.max(0,Math.min(n-1,Math.floor(hover.x/step))):n-1,r=data[idx]
  showReadings(r,start+idx)
  $('#range').textContent=data[0].date+' — '+data.at(-1).date
@@ -323,11 +331,12 @@ function draw(){
  function label(t,a,b,color='#899bb3'){ctx.fillStyle=themeColor(color);ctx.fillText(t,a,b)}
  if(r.session)data.forEach((bar,i)=>{if(bar.session==='regular')return;ctx.fillStyle=bar.session==='pre'?'#617de61c':'#ac77ee20';ctx.fillRect(i*step,0,step+.3,bottom)})
  const ticksY=A<150?3:5
- if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;line(0,y(v),width,y(v));label(fmt(v),width+7,y(v)+4)}
+ const closeY=y(data.at(-1).c)
+ if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;line(0,y(v),width,y(v));if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
  line(0,bottom,W,bottom,'#334054')
  if(A)data.forEach((t,i)=>{
- const col=t.c>=t.o?up:down,w=Math.max(1,step*.67)
+ const col=t.c>=t.o?rise:fall,w=Math.max(1,step*.67)
  line(x(i),y(t.l),x(i),y(t.h),col);ctx.fillStyle=col;ctx.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
 
  })
@@ -347,7 +356,7 @@ function draw(){
    if(panel==='vol'){
      data.forEach((t,i)=>{
        const w=Math.max(1,step*.67)
-       ctx.fillStyle=(t.c>=t.o?up:down)+'99'
+       ctx.fillStyle=(t.c>=t.o?rise:fall)+'99'
        ctx.fillRect(x(i)-w/2,base-2,w,-t.v/maxV*(panelHeight-26))
      })
      return
@@ -380,8 +389,8 @@ function draw(){
  globalThis.deskTools?.overlay({x,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
  globalThis.dashboard?.highlight(start,end,x,A,slots)
  if(A){
- let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
- if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-padding)*span/(A-2*padding),pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,hover.y);ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,88,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
+ let t=data.at(-1),tag=t.c>=t.o?rise:fall;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,axis,20);label(fmt(t.c),width+6,y(t.c)+4,priceInk(tag))
+ if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-padding)*span/(A-2*padding),pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
  }
  ctx.setLineDash([4,4])
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
