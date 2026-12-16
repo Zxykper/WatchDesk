@@ -151,12 +151,66 @@
  $('#periods').addEventListener('click',e=>{if(active&&e.target.closest('[data-mode]'))toggle(false)},true)
  $('#trendRefresh').onclick=()=>{update(true);queueSnapshot()}
  let centerId=0
- function quoteButton(item,tick){
+ // Draw daily closes independently of the daily snapshot change at the right.
+ function drawSpark(slot,bars){
+   const data=bars?.slice(-20)
+   if(!data||data.length<2){slot.textContent='暂无走势';return}
+   const values=data.map(r=>r.c)
+   const first=values[0],last=values.at(-1)
+   const low=Math.min(...values),range=Math.max(...values)-low
+   const y=v=>range?32-26*(v-low)/range:19
+   const points=values.map((v,i)=>(3+i*98/(values.length-1)).toFixed(2)+','+y(v).toFixed(2))
+   const svg=(name,attrs)=>{
+     const el=document.createElementNS('http://www.w3.org/2000/svg',name)
+     for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
+     return el
+   }
+   const desc=data[0].date+' 至 '+data.at(-1).date+' · '+values.length+' 日收盘走势 '+pct(last/first-1)
+   const plot=svg('svg',{viewBox:'0 0 108 38',role:'img','aria-label':desc})
+   plot.append(
+     svg('line',{x1:2,x2:106,y1:y(first),y2:y(first),stroke:'currentColor','stroke-dasharray':'2 3',opacity:.35}),
+     svg('polyline',{points:points.join(' '),fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'}),
+     svg('circle',{cx:101,cy:y(last),r:6,fill:'currentColor',opacity:.16}),
+     svg('circle',{cx:101,cy:y(last),r:2.6,fill:'currentColor'})
+   )
+   slot.style.color=color(last-first)
+   slot.title=desc
+   slot.replaceChildren(plot)
+ }
+ const sparkCache=new Map()
+ async function indexTrends(id,indices,slots){
+   // Limit concurrent history calls. Quotes and watchlist rows are already usable.
+   const queue=indices.slice()
+   async function worker(){
+     while(queue.length&&id===centerId&&panel.open){
+       const item=queue.shift(),slot=slots.get(item.name)
+       const cached=sparkCache.get(item.name)
+       if(cached&&Date.now()-cached.fetched<300000)continue
+       try{
+         const result=await api('spark?q='+item.name)
+         if(id!==centerId||!panel.open)return
+         sparkCache.set(item.name,result)
+         drawSpark(slot,result.data)
+       }catch{if(!cached)drawSpark(slot,null)}
+     }
+   }
+   await Promise.all([worker(),worker()])
+ }
+ function quoteButton(item,tick,slots){
    const b=node('button','')
    const change=tick?tick.price/tick.prev-1:0
    const price=node('strong',tick?fmt(tick.price):'—'),delta=node('span',tick?pct(change):'—')
    price.style.color=delta.style.color=color(change)
-   b.append(node('span',item.title),node('small',item.name),price,delta)
+   const identity=node('span',''),quote=node('span',''),slot=node('span','加载中…')
+   identity.className='quoteName';quote.className='quoteValue';slot.className='sparkSlot'
+   identity.append(node('span',item.title),node('small',item.name))
+   quote.append(price,delta)
+   b.append(identity,slot,quote)
+   if(item.index){
+     slots.set(item.name,slot)
+     const cached=sparkCache.get(item.name)
+     if(cached)drawSpark(slot,cached.data)
+   }else drawSpark(slot,item.data)
    b.title=tick?etStamp(tick.time)+' 北京时间':'报价暂不可用'
    b.onclick=()=>{panel.close();const saved=stocks.find(s=>s.name===item.name&&s.remote);if(saved)choose(saved);else load(item.name)}
    return b
@@ -173,7 +227,9 @@
      const byId=new Map([...quotes,...watch].map(t=>[t.name,t]))
      const change=item=>{const t=byId.get(item.name);return t?t.price/t.prev-1:-Infinity}
      const gain=watch.filter(t=>t.price>t.prev).length,loss=watch.filter(t=>t.price<t.prev).length
-     $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name))))
+     const slots=new Map()
+     $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name),slots)))
+     indexTrends(id,indices,slots)
      $('#marketRows').replaceChildren(...items.sort((a,b)=>change(b)-change(a)).map(i=>quoteButton(i,byId.get(i.name))))
      $('#breadth').textContent=items.length?'涨 '+gain+'　平 '+(watch.length-gain-loss)+'　跌 '+loss+'　·　'+watch.length+'/'+items.length+' 只':'尚未添加个股'
      $('#marketHint').textContent=byId.size?'腾讯快照 · 最新 '+etStamp(Math.max(...Array.from(byId.values(),q=>q.time)))+' 北京时间 · 自选前 30 只个股，按涨幅排序':'行情暂不可用，请稍后刷新'

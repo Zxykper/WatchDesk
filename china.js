@@ -217,8 +217,8 @@ async function api(route,q,force,scale=1,more=false){
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
    return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
  }
- if(!q||code(q)!==q||!['history','adjusted','minutes','trend'].includes(route))throw Error('无效的 A 股请求')
- const isDay=route==='history'||route==='adjusted'
+ if(!q||code(q)!==q||!['history','adjusted','minutes','trend','spark'].includes(route))throw Error('无效的 A 股请求')
+ const isDay=route==='history'||route==='adjusted'||route==='spark'
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
@@ -226,7 +226,7 @@ async function api(route,q,force,scale=1,more=false){
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt=1250&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
+   const url=route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))
