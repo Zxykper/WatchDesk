@@ -108,6 +108,8 @@ function saveFormula(source){
  if(failed)$('#formulaStatus').textContent='浏览器无法保存，本次更改仅在此页生效'
 }
 function recalculate(){
+ const close=rows.map(r=>r.c)
+ lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  const warnings=[]
  for(const pane of paneKeys){
    if(!formulas[pane])continue
@@ -264,8 +266,6 @@ let stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
 function refresh(){
  rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
- const close=rows.map(r=>r.c)
- lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  recalculate()
  if(document.body)document.documentElement.style.setProperty('--studyHeight',(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px')
  $('#name').textContent=stock.name
@@ -288,14 +288,38 @@ function renderList(){
  b.firstChild.textContent=s.name;b.title=(s.title||s.name)+" · "+s.data.at(-1).date;b.onclick=()=>choose(s);globalThis.deskTools?.makeDraggable(b,s);return b
  }))
 }
+// Keep each reading in its own pane. Reuse the markup between bars.
+const readingCache=new WeakMap()
+function setReadings(el,html){
+ if(readingCache.get(el)===html)return
+ el.innerHTML=html
+ readingCache.set(el,html)
+}
+function readingText(text){
+ return String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+}
+function indicatorReadings(group,index){
+ return group.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>{
+   const color=contrast(l.color)
+   return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong>'+fmt(l.values[index])+'</strong></span>'
+ }).join('')
+}
+function showReadings(r,index){
+ const stamp=r.date+(r.session?' ET · '+sessions[r.session]:'')
+ const volume=r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')
+ const fields=[['开',fmt(r.o)],['高',fmt(r.h)],['低',fmt(r.l)],['收',fmt(r.c)],['量',volume]]
+ setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>
+   '<span>'+key+'<strong>'+value+'</strong></span>').join(''))
+ const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index)
+ setReadings($('#legend'),main?'<span class="paneTitle">主图</span>'+main:'')
+}
 function draw(){
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
  cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='12px Consolas,monospace'
  const n=Math.min(count,rows.length),start=end-n,data=rows.slice(start,end),osc=lines.find(x=>x.sub)
  width=W-88;step=width/n
  const x=i=>(i+.5)*step,idx=hover?Math.max(0,Math.min(n-1,Math.floor(hover.x/step))):n-1,r=data[idx]
- $('#ohlc').textContent=r.date+(r.session?' ET · '+sessions[r.session]:'')+'　开 '+fmt(r.o)+'　高 '+fmt(r.h)+'　低 '+fmt(r.l)+'　收 '+fmt(r.c)+'　量 '+(r.session&&!r.v?'—':Math.round(r.v).toLocaleString())
- $('#legend').innerHTML=lines.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>'<span style="color:'+contrast(l.color)+'">'+l.label+' '+fmt(l.values[start+idx])+'</span>').join('　　 ')
+ showReadings(r,start+idx)
  $('#range').textContent=data[0].date+' — '+data.at(-1).date
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29,panelHeight=Math.floor(bottom/(3+panels.length)),limit=bottom-panelHeight*panels.length,A=Math.floor(limit*(osc?.62:.78)),B=osc?Math.floor(limit*.8):limit
@@ -310,12 +334,13 @@ function draw(){
  for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
  for(let h of [A,B,bottom])line(0,h,W,h,'#334054')
  label('VOL',9,A+16)
- if(osc){label(osc.label,9,B+16);for(let v of [30,70]){line(0,ry(v),width,ry(v));label(v,width+7,ry(v)+4)}}
+ if(osc){label(osc.label+'  '+fmt(osc.values[start+idx]),9,B+16,contrast(osc.color));for(let v of [30,70]){line(0,ry(v),width,ry(v));label(v,width+7,ry(v)+4)}}
  data.forEach((t,i)=>{
  const col=t.c>=t.o?up:down,w=Math.max(1,step*.67)
  line(x(i),y(t.l),x(i),y(t.h),col);ctx.fillStyle=col;ctx.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
  ctx.fillStyle=col+'88';ctx.fillRect(x(i)-w/2,B,w,-t.v/maxV*(B-A-20))
  })
+ for(const key of paneKeys.slice(1))$('#legend-'+key).hidden=!panels.includes(key)
  const scales=new Map()
  panels.forEach((panel,i)=>{
    const group=lines.filter(l=>l.panel===panel)
@@ -326,7 +351,10 @@ function draw(){
    const map=v=>base-10-(v-low)/(high-low)*(panelHeight-36)
    scales.set(panel,{map,top,base})
    line(0,top,W,top,'#39475c')
-   label(paneName(panel)+'  '+group.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>l.label+' '+fmt(l.values[start+idx])).join('  ').slice(0,Math.max(10,Math.floor(width/8))),8,top+14)
+   const legend=$('#legend-'+panel)
+   legend.style.top=(top+1)+'px'
+   setReadings(legend,'<span class="paneTitle">'+paneName(panel)+'</span>'+indicatorReadings(group,start+idx))
+   legend.style.pointerEvents=legend.scrollWidth>legend.clientWidth?'auto':'none'
    const refs=[low,high]
    if(panelHeight>=95){const mid=low<0&&high>0?0:(high+low)/2;if(Math.min(map(low)-map(mid),map(mid)-map(high))>=16)refs.push(mid)}
    for(const v of refs){

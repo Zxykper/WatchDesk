@@ -66,7 +66,7 @@ test('measurement calculates signed change and handles a zero baseline',()=>{
  assert.deepEqual(difference(100,75),{diff:-25,pct:-25})
  assert.deepEqual(difference(0,8),{diff:8,pct:null})
 })
-test('app replay isolates signals, preserves source and restores live data',()=>{
+function loadChart(){
  const vm=require('node:vm'),fs=require('node:fs')
  const noop=()=>{},els=new Map(),classes={toggle:noop,add:noop,remove:noop}
  const el=()=>({clientWidth:930,clientHeight:670,classList:classes,style:{},firstChild:{},replaceChildren(){},
@@ -77,6 +77,23 @@ test('app replay isolates signals, preserves source and restores live data',()=>
  const run=s=>vm.runInContext(s,context)
  run(fs.readFileSync('app.js','utf8'))
  run("formulas={main:examples.cross[1],sub:examples.macd[1],sub2:examples.kdj[1],sub3:'动量:C-REF(C,5);'};refresh()")
+ return run
+}
+test('reapplying appearance keeps each indicator in its own pane exactly once',()=>{
+ const run=loadChart()
+ const count=run('lines.length')
+ run("document.body.dataset={};for(let i=0;i<3;i++)$('#applyTheme').onclick()")
+ assert.equal(run('lines.length'),count)
+ const main=run("$('#legend').innerHTML")
+ assert.equal(main.match(/快线/g)?.length,1)
+ assert.doesNotMatch(main,/DIF|MACD|RSI|动量/)
+ assert.equal(run("$('#legend-sub').innerHTML").match(/MACD/g)?.length,1)
+ assert.match(run("$('#legend-sub3').innerHTML"),/动量/)
+ run("formulas.sub3='';refresh()")
+ assert.equal(run("$('#legend-sub3').hidden"),true)
+})
+test('app replay isolates signals, preserves source and restores live data',()=>{
+ const run=loadChart()
  const full=run('rows.length')
  const endValue=run('rows.at(-1).c')
  run("$('#replay').onclick();seekReplay(140)")
