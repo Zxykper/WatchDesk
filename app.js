@@ -6,11 +6,12 @@ const defs=[
  ['BOLL',20,false,a=>market.bands(a.close,a.n)],
  ['RSI',14,true,a=>[market.rsi(a.close,a.n)]]
 ]
-const stocks=['ALFA','BETA','NOVA','WAVE'].map((name,i)=>({name,data:market.demo(41+i*137,60+i*25)}))
-let formula='',stock=stocks[0],mode='D',rows,lines,end,count=105,hover,drag,step,width
+const demoStock={name:'DEMO',data:market.demo(41,60)}
+const stocks=typeof location!=='undefined'&&location.protocol.startsWith('http')?[]:[demoStock]
+let formula='',stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
 function refresh(){
- rows=market.aggregate(stock.data,mode);end=rows.length;hover=null
+ rows=market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i]})):[])
  if(formula){
@@ -20,14 +21,17 @@ function refresh(){
  $('#formula').classList.toggle('on',!!formula)
  $('#name').textContent=stock.name
  $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
- $('#note').textContent='ALFA、BETA、NOVA、WAVE 均为虚构品种。列表始终显示日线数据，绿色表示上涨。导入的数据仅在当前页面保留。'
+ $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
+ if(typeof details==='function')details()
+ renderList();draw()
+}
+function renderList(){
  $('#list').replaceChildren(...stocks.map(s=>{
  let b=document.createElement('button'),last=s.data.at(-1).c,p=s.data.at(-2).c,d=p?(last/p-1)*100:null
  b.className='row '+(stock===s?'active':'')
  b.innerHTML='<span></span><span>'+fmt(last)+'</span><span style="color:'+(d>=0?up:down)+'">'+(d===null?'—':(d>=0?'+':'')+fmt(d)+'%')+'</span>'
- b.firstChild.textContent=s.name;b.onclick=()=>{stock=s;refresh()};return b
+ b.firstChild.textContent=s.name;b.title=(s.title||s.name)+" · "+s.data.at(-1).date;b.onclick=()=>choose(s);return b
  }))
- draw()
 }
 function draw(){
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
@@ -54,8 +58,8 @@ function draw(){
  line(x(i),y(t.l),x(i),y(t.h),col);ctx.fillStyle=col;ctx.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
  ctx.fillStyle=col+'88';ctx.fillRect(x(i)-w/2,B,w,-t.v/maxV*(B-A-20))
  })
- for(let l of lines){ctx.beginPath();ctx.strokeStyle=l.color;ctx.lineWidth=1.5;l.values.slice(start,end).forEach((v,i)=>{if(v!=null)ctx.lineTo(x(i),l.sub?ry(v):y(v))});ctx.stroke();ctx.lineWidth=1}
- let t=data.at(-1);ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),up);ctx.fillStyle=up;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
+ for(let l of lines){ctx.beginPath();ctx.strokeStyle=l.color;ctx.lineWidth=1.5;l.values.slice(start,end).forEach((v,i)=>{if(v!=null){const pos=l.sub?ry(v):y(v);if(i===0||l.values[start+i-1]==null)ctx.moveTo(x(i),pos);else ctx.lineTo(x(i),pos)}});ctx.stroke();ctx.lineWidth=1}
+ let t=data.at(-1),tag=t.c>=t.o?up:down;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,86,20);label(fmt(t.c),width+6,y(t.c)+4,'#09151f')
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';ctx.fillRect(x(idx)-39<0?0:x(idx)-39,bottom,80,25);label(r.date,Math.max(5,x(idx)-34),H-9,'white')}
 }
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
@@ -74,7 +78,7 @@ $('form').onsubmit=e=>{e.preventDefault();document.querySelectorAll('label').for
 $('#upload').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return
- try{if(f.size>10000000)throw Error('文件超过 10 MB');let data=market.parseCSV(await f.text());stock={name:f.name.replace(/\.csv$/i,'').slice(0,12),local:true,data};stocks.unshift(stock);refresh()}catch(err){alert(err.message)}finally{e.target.value=''}
+ try{if(f.size>10000000)throw Error('文件超过 10 MB');let data=market.parseCSV(await f.text());const imported={name:f.name.replace(/\.csv$/i,'').slice(0,12),local:true,data};stocks.unshift(imported);choose(imported)}catch(err){alert(err.message)}finally{e.target.value=''}
 }
 refresh();new ResizeObserver(draw).observe(cv)
 
