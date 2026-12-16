@@ -156,3 +156,19 @@ test('chart navigation and alert forms have unique IDs',()=>{
  assert.equal(ids.length,new Set(ids).size)
  assert.ok(ids.includes('alertPeriods')&&ids.includes('periods'))
 })
+test('signal feed filters before limiting, displays bar close and keeps custom signals',()=>{
+ const {recentSignals}=require('./dashboard')
+ const bars=Array.from({length:16},(_,i)=>({date:'2026-12-'+String(i+1).padStart(2,'0'),c:100+i}))
+ const markers=[
+  {text:'金叉',panel:'main',values:bars.map((_,i)=>i===0?0:null)},
+  {text:'死叉',panel:'sub',values:bars.map((_,i)=>i?999:null)},
+  {text:'突破',panel:'sub2',values:bars.map((_,i)=>i===15?1:null)}
+ ]
+ const all=recentSignals(bars,markers)
+ assert.equal(all.length,12)
+ assert.equal(all[0].close,115)
+ assert.equal(all[1].text,'突破')
+ assert.equal(recentSignals(bars,markers,'金叉')[0].index,0)
+ assert.equal(recentSignals(bars,markers,'死叉').length,12)
+ assert.deepEqual(recentSignals(bars,markers,'无'),[])
+})
