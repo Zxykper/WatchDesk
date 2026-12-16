@@ -308,6 +308,46 @@ function showReadings(r,index){
  const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index)
  setReadings($('#legend'),main?'<span class="paneTitle">主图</span>'+main:'')
 }
+// Place day boundaries between bars, with dates taking priority over time ticks.
+function drawSessionAxis(g,data,pitch,w,bottom,baseline){
+ g.save()
+ const days=[]
+ let prior=''
+ data.forEach((bar,i)=>{
+   if(!bar)return
+   const day=bar.date.slice(0,10)
+   if(day!==prior)days.push({day,left:i*pitch})
+   prior=day
+ })
+ g.strokeStyle=themeName==='light'?'#9aabbe':'#495869'
+ g.setLineDash([3,5])
+ g.beginPath()
+ let last=-Infinity
+ for(const {left} of days){
+   if(left<1||left-last<12)continue
+   g.moveTo(left,0);g.lineTo(left,bottom);last=left
+ }
+ g.stroke()
+ if(baseline){
+   g.font='bold 12px Consolas,monospace'
+   g.fillStyle=themeName==='light'?'#385578':'#c0d4ed'
+   const labels=[]
+   for(const {day,left} of days){
+     if(left+48>w||left-(labels.at(-1)??-100)<60)continue
+     g.fillText(day.slice(5),left+4,baseline)
+     labels.push(left)
+   }
+   if(days.length>4){g.restore();return}
+   g.font='12px Consolas,monospace'
+   g.fillStyle=themeColor('#899bb3')
+   for(let i=0;i<data.length;i+=Math.max(1,Math.ceil(108/pitch))){
+     const left=(i+.5)*pitch-18
+     if(left<0||left+38>w||labels.some(p=>Math.abs(p-left)<55))continue
+     g.fillText(data[i].date.slice(11,16),left,baseline)
+   }
+ }
+ g.restore()
+}
 let paintFrame=null
 function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
@@ -338,10 +378,11 @@ function draw(){
  const ticksY=A<150?3:5
  const closeY=y(data.at(-1).c)
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;line(0,y(v),width,y(v));if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
- for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
+ if(globalThis.chinaMarket&&r.session)drawSessionAxis(ctx,data,step,width,bottom,H-9)
+ else for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
  line(0,bottom,W,bottom,'#334054')
  if(A)data.forEach((t,i)=>{
- const col=t.c>=t.o?rise:fall,w=Math.max(1,step*.67)
+ const col=t.c>=t.o?rise:fall,w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
  line(x(i),y(t.l),x(i),y(t.h),col);ctx.fillStyle=col;ctx.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
 
  })
@@ -360,7 +401,7 @@ function draw(){
    const panelHeight=base-top
    if(panel==='vol'){
      data.forEach((t,i)=>{
-       const w=Math.max(1,step*.67)
+       const w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
        ctx.fillStyle=(t.c>=t.o?rise:fall)+'99'
        ctx.fillRect(x(i)-w/2,base-2,w,-t.v/maxV*(panelHeight-26))
      })
@@ -401,10 +442,10 @@ function draw(){
  if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
-cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));scheduleDraw()}
+cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));if(drag)globalThis.extendMinutes?.();scheduleDraw()}
 cv.onlostpointercapture=()=>{drag=null;globalThis.deskTools?.finishShape()}
 cv.onpointerleave=()=>{hover=null;draw()}
-cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));draw()}
+cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));globalThis.extendMinutes?.();draw()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
 $('#reset').onclick=()=>{count=105;refresh()}
 $('#settings').onclick=studyOptions

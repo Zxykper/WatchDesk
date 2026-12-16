@@ -59,6 +59,9 @@ function adjust(rows){
 const beijing=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
 const et=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
 function intraday(snapshot,size,extended){
+ if(snapshot.china&&snapshot.scale===size){
+   return snapshot.data.map(r=>({...r,date:beijing.format(r.t*1000),session:'regular',latest:r.t}))
+ }
  const result=[]
  for(const r of snapshot.data){
    const p=snapshot.periods.find(p=>r.t>=p.start&&r.t<p.end)

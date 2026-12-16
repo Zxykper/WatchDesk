@@ -56,7 +56,7 @@ function chinaStatus(){
  $('#tickMove').textContent=tick?(change>0?'+':'')+fmt(change*100)+'% · 较昨收':''
  $('#tickMove').style.color=$('#tickPrice').style.color=!change?'':contrast(change>0?up:down)
  $('#tickTime').textContent=tick?etStamp(tick.time).slice(5)+' 北京时间 · 非实时推送':''
- $('#minuteStatus').textContent=minuteMode()?'末根起点 '+rows.at(-1).date.slice(5,16)+(stock.minutes.stale?' · 旧数据':''):''
+ $('#minuteStatus').textContent=minuteMode()?rows.length+' 根 · 末根起点 '+rows.at(-1).date.slice(5,16)+(stock.minutes.stale?' · 旧数据':''):''
 }
 function quoteStatus(){
  const selected=stock.remote
@@ -152,36 +152,58 @@ function setPeriod(period){
  if(replay)return
  if(['1','5','15','30','60'].includes(period)){
    const snap=stock.minutes
-   if(!minuteMode()||!snap||snap.stale||Date.now()-snap.fetched>=20000)return requestMinutes(Number(period))
+   if(!minuteMode()||!snap||(chinaMarket&&snap.scale!==Number(period))||snap.stale||Date.now()-snap.fetched>=20000)return requestMinutes(Number(period))
    period=Number(period)
  }
  requestId++;wanted=0
  $('#loadingBars').textContent=''
  mode=period;refresh()
 }
-async function requestMinutes(interval,keep=false){
+function minuteURL(item,interval,force,more=false){
+ const base='minutes?q='+encodeURIComponent(item.name)+(force?'&refresh=1':'')
+ return chinaMarket?base+'&scale='+interval+(more||item.cnBars?.[interval]?.expanded?'&more=1':''):base
+}
+function extendMinutes(){
+ if(!chinaMarket||!minuteMode()||wanted||replay||!stock.remote||end-count>120)return
+ const snap=stock.minutes
+ if(!snap||snap.expanded||Date.now()-(snap.moreAttempt||0)<30000)return
+ snap.moreAttempt=Date.now()
+ requestMinutes(mode,true,true)
+}
+async function requestMinutes(interval,keep=false,more=false){
  if(replay)return
  const target=stock
  if(!target.remote)return
  const id=++requestId
  wanted=interval
  quoteStatus()
- $('#loadingBars').textContent=keep?'同步中…':'正在载入 '+interval+' 分钟线…'
+ $('#loadingBars').textContent=more?'加载更早行情…':keep?'同步中…':'正在载入 '+interval+' 分钟线…'
  try{
-   const snap=await api('minutes?q='+encodeURIComponent(target.name)+(keep?'&refresh=1':''))
+   const snap=await api(minuteURL(target,interval,keep&&!more,more))
    if(id!==requestId||stock!==target)return
+   if(replay){$('#loadingBars').textContent='';return}
+   if(chinaMarket&&snap.scale!==interval)throw Error('返回周期不匹配')
    const tick=ticks.get(target.name)
    if(!chinaMarket&&tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
    if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
-   if(snap.stale&&target.minutes&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
+   if(snap.stale&&target.minutes&&(!chinaMarket||target.minutes.scale===interval)&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
+   if(more&&snap.data[0].t>=target.minutes.data[0].t){
+     target.minutes.expanded=true
+     $('#loadingBars').textContent='已到可用历史起点'
+     return
+   }
+   if(chinaMarket)(target.cnBars??={})[interval]=snap
+   const oldLength=rows.length
    target.minutes=snap
    globalThis.deskTools?.checkAlerts(target)
    mode=interval
    $('#loadingBars').textContent=''
    chartSync(keep)
+   if(more&&drag)drag.end+=rows.length-oldLength
  }catch(e){
    if(id!==requestId||stock!==target)return
-   if(minuteMode())target.minutes.stale=true
+   if(more){$('#loadingBars').textContent='更早行情暂不可用';return}
+   if(minuteMode()&&mode===interval)target.minutes.stale=true
    $('#loadingBars').textContent='分钟行情加载失败 · '+e.message
    quoteStatus()
  }finally{if(id===requestId){wanted=0;quoteStatus()}}
@@ -224,7 +246,7 @@ function details(){
  const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'}).slice(0,16)
  if(chinaMarket){
    $('#source').textContent=minuteMode()?'新浪 · 分钟线':'东方财富 · 日线'
-   $('#note').textContent=(minuteMode()?'新浪分钟线按交易时段合并，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · 不复权 · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
+   $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · 不复权 · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
    return
  }
