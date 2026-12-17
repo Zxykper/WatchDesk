@@ -771,7 +771,7 @@
      row.append(node('span',r.time),node('b',r.title+' · '+r.name),tag,action('对比',()=>peers(r.name,r.title)),chartButton(r))
      return row
    }))
-   if(!rows.length)box.append(node('p',watchOnly?'暂无匹配记录。首笔快照只建立基准。':'暂无匹配的市场异动'))
+   if(!rows.length)box.append(node('p',refreshing&&!watchOnly?'正在载入市场异动…':watchOnly?'暂无匹配记录。首笔快照只建立基准。':'暂无匹配的市场异动'))
    box.scrollTop=scroll
  }
  async function refreshPulse(force=false){

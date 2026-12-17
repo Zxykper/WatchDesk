@@ -457,18 +457,50 @@ function highlight(){
  ctx.restore()
 }
 
+function closePenMenus(){
+ document.querySelectorAll('.penGroup.open').forEach(g=>{
+   g.classList.remove('open')
+   g.querySelector('.penTrigger')?.setAttribute('aria-expanded','false')
+ })
+}
+function syncPenGroups(){
+ document.querySelectorAll('.penGroup').forEach(g=>{
+   const active=g.querySelector('[data-tool].on')
+   const trigger=g.querySelector('.penTrigger')
+   if(!trigger)return
+   trigger.classList.toggle('on',!!active)
+   if(active){
+     const icon=active.querySelector('svg'),old=trigger.querySelector('svg')
+     if(icon&&old)old.replaceWith(icon.cloneNode(true))
+   }
+ })
+}
 function selectTool(next){
  selectShape(null)
+ closePenMenus()
  tool=next;first=null;second=null
  $('#cursorTool').classList.toggle('on',!next)
  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool))
+ syncPenGroups()
  $('#drawHelp').textContent=tool?(tool==='channel'?'依次点击起点、终点和通道边界':tool==='text'?'点击主图添加文字':tool==='flat'?'点击主图选择价格':'在主图依次点击起点和终点')+' · Esc 取消':''
 }
+document.querySelectorAll('.penTrigger').forEach(trigger=>trigger.onclick=e=>{
+ e.stopPropagation()
+ const group=trigger.closest('.penGroup')
+ const willOpen=!group.classList.contains('open')
+ closePenMenus()
+ if(willOpen){group.classList.add('open');trigger.setAttribute('aria-expanded','true')}
+})
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.penGroup'))closePenMenus()})
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
  selectTool(tool===b.dataset.tool?'':b.dataset.tool);draw()
 })
 ink.onchange=saveLayout
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool){selectTool('');draw()}})
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||document.querySelector('dialog[open]'))return
+ if(document.querySelector('.penGroup.open')){closePenMenus();return}
+ if(tool){selectTool('');draw()}
+})
 function undoDrawing(redo){
  if(moving)return
  if(first){selectTool('');draw();return}
@@ -515,7 +547,7 @@ function objects(){
    list.append(row)
  }
 }
-$('#objects').onclick=$('#objectOpen').onclick=()=>{
+$('#objects').onclick=()=>{
  pauseReplay();selectTool('');draw();objects();manager.showModal()
 }
 $('#objectClose').onclick=()=>manager.close()
@@ -729,7 +761,8 @@ function dismiss(){quick.hidden=true}
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape')return
  if(!quick.hidden){dismiss();return}
- if(!document.querySelector('dialog[open]')&&!document.fullscreenElement)focusCharts(false)
+ if(document.querySelector('dialog[open]'))return // Native Escape respects the modal stack and cancel handlers.
+ if(!document.fullscreenElement)focusCharts(false)
 })
 document.addEventListener('pointerdown',e=>{if(!quick.contains(e.target))dismiss()})
 window.addEventListener('blur',dismiss)
@@ -1312,12 +1345,28 @@ function ruleState(r,item){
  return '监测中'
 }
 
+function alarmView(id){
+ for(const button of document.querySelectorAll('#alarmTabs button')){
+   const selected=button.dataset.alarm===id
+   button.setAttribute('aria-pressed',String(selected))
+   $('#'+button.dataset.alarm).hidden=!selected
+ }
+ panel.scrollTop=0
+}
+for(const button of document.querySelectorAll('#alarmTabs button'))button.onclick=()=>alarmView(button.dataset.alarm)
 function renderAlarms(){
+ $('#alarmTotal').textContent=rules.length
+
  $('#ruleList').replaceChildren(...rules.map(r=>{
    const row=document.createElement('div'),txt=document.createElement('span'),toggle=document.createElement('button'),del=document.createElement('button')
    row.className='rule'
    const item=stocks.find(s=>s.remote&&s.name===r.name)
-   txt.textContent=(cn&&item?item.title+' ':'')+description(r)+' · '+ruleState(r,item)
+   const name=document.createElement('strong'),state=document.createElement('small'),condition=document.createElement('p')
+   name.textContent=(cn&&item?item.title+'  ':'')+r.name
+   state.textContent=ruleState(r,item)
+   state.className=!r.active?'paused':state.textContent.startsWith('监测中')?'live':'waiting'
+   condition.textContent=description(r).slice(r.name.length).replace(/^ · /,'').trim()
+   txt.append(name,state,condition)
    txt.title=r.source||''
    toggle.textContent=r.active?'暂停':'启用';del.textContent='删除'
    toggle.onclick=()=>{
@@ -1325,14 +1374,27 @@ function renderAlarms(){
      if(r.active&&item)checkAlerts(item,ticks.get(item.name))
      saveRules();renderAlarms();syncMonitoring()
    }
-   del.onclick=()=>{rules.splice(rules.indexOf(r),1);saveRules();renderAlarms()}
+   del.onclick=()=>{if(confirm('删除预警「'+description(r)+'」？')){rules.splice(rules.indexOf(r),1);saveRules();renderAlarms()}}
    row.append(txt,toggle,del);return row
  }))
- if(!rules.length)$('#ruleList').textContent='暂无预警'
- $('#historyList').replaceChildren(...historyLog.slice(0,6).map(text=>{const el=document.createElement('div');el.textContent=text;return el}))
- if(!historyLog.length)$('#historyList').textContent='暂无记录'
+ if(!rules.length){
+   const create=document.createElement('button')
+   create.textContent='＋ 新建预警'
+   create.onclick=()=>alarmView('alarmCreate')
+   $('#ruleList').append('还没有预警规则',create)
+ }
+ $('#historyList').replaceChildren(...historyLog.slice(0,30).map(text=>{
+   const el=document.createElement('article'),stamp=document.createElement('time'),body=document.createElement('strong')
+   const parts=text.split(' · ')
+   if(parts.length>1)stamp.textContent=parts.shift()
+   body.textContent=parts.join(' · ')
+   el.append(stamp,body)
+   return el
+ }))
+ if(!historyLog.length)$('#historyList').textContent='暂无触发记录 · 触发后会在这里保留最近 30 条提醒'
 }
 $('#alarmBtn').onclick=()=>{
+ alarmView('alarmCreate')
  if(cn){
    resetTargets()
    $('#alarmTargets').hidden=$('#alarmCount').hidden=false
@@ -1402,7 +1464,7 @@ $('#addAlarm').onclick=()=>{
        return next
      })
      const {added,skipped}=cnBatch(rules,targets,templates,ticks,Date.now())
-     if(!added.length)throw Error('这些预警已存在，已跳过 '+skipped+' 条。暂停的规则请在下方启用。')
+     if(!added.length)throw Error('这些预警已存在，已跳过 '+skipped+' 条。暂停的规则请在「我的预警」中启用。')
      try{localStorage.setItem('wd5.rules',JSON.stringify([...added,...rules]))}
      catch{throw Error('本地存储空间不足，本次未添加')}
      rules.unshift(...added)
@@ -1993,4 +2055,33 @@ if(cn){
  },10000)
 }
 if(!online)deskTools.restore()
+
+// Require both ends of a backdrop click outside the same dialog.
+{
+ let outside=null
+ function backdrop(e){
+   const d=e.target
+   if(!(d instanceof HTMLDialogElement)||!d.open)return null
+   const r=d.getBoundingClientRect()
+   return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom?d:null
+ }
+ document.addEventListener('pointerdown',e=>{outside=e.button===0?backdrop(e):null},true)
+ document.addEventListener('click',e=>{
+   const d=outside
+   outside=null
+   if(!d||backdrop(e)!==d)return
+   if(d.requestClose)d.requestClose()
+   else if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close()
+ },true)
+ for(const d of document.querySelectorAll('#editor,#signalConfig,#markDialog,#shapeEditor')){
+   let changed=false
+   d.addEventListener('input',()=>{changed=true})
+   d.addEventListener('click',e=>{if(e.target.closest('[data-cross],#defaultMarks'))changed=true})
+   d.addEventListener('close',()=>{changed=false})
+   d.addEventListener('cancel',e=>{
+     if(changed&&!confirm('放弃未保存的修改并关闭？'))e.preventDefault()
+   })
+ }
+}
+
 })()
