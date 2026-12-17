@@ -1,4 +1,15 @@
 (() => {
+function comparePools(earlier,later){
+ const prior=new Map(earlier.map(r=>[r.name,r])),current=new Map(later.map(r=>[r.name,r]))
+ const groups={both:[],added:[],absent:[]}
+ for(const name of new Set([...current.keys(),...prior.keys()])){
+   const before=prior.get(name),after=current.get(name)
+   const key=before&&after?'both':after?'added':'absent'
+   groups[key].push({name,before,after})
+ }
+ for(const list of Object.values(groups))list.sort((a,b)=>(b.after||b.before).streak-(a.after||a.before).streak)
+ return groups
+}
 function evaluateRule(rule,price,bars){
  if(rule.kind==='above'||rule.kind==='below'){
    if(!Number.isFinite(price))return false
@@ -193,7 +204,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1438,6 +1449,37 @@ if(cn){
  const tabs=[...$('#rvTabs').children],actions=$('#rvActions'),stats=$('#rvStats')
  const notes=read('reviewNotes',{}),selected=new Set()
  let tab=0,revision=0,payload=null
+ const compare=$('#rvCompare'),prior=$('#rvPrior')
+ let comparing=false,comparison=null
+ function setPrior(){
+   if(!day.value)return
+   const d=new Date(day.value)
+   d.setUTCDate(d.getUTCDate()-1)
+   prior.max=d.toISOString().slice(0,10)
+   while(d.getUTCDay()%6===0)d.setUTCDate(d.getUTCDate()-1)
+   prior.value=d.toISOString().slice(0,10)
+ }
+ function comparisonView(){
+   const titles={both:'两日均上榜',added:'本期新增',absent:'本期未上榜'}
+   stat('基准 → 本期涨停',(comparison.both.length+comparison.absent.length)+' → '+(comparison.both.length+comparison.added.length))
+   for(const key of Object.keys(titles))stat(titles[key],comparison[key].length)
+   const stamp=r=>r?r.streak+' 板 · '+fmt(r.price)+' 元':'—'
+   for(const [key,items] of Object.entries(comparison)){
+     if(filter.value&&filter.value!==key)continue
+     const shown=items.filter(({name,before,after})=>match(name,before?.title,after?.title,before?.industry,after?.industry))
+     if(!shown.length)continue
+     body.append(node('h4',titles[key]+' · '+shown.length+' 只'))
+     const grid=node('div','','rvCompareGrid')
+     grid.append(node('small','股票 / 行业'),node('small',prior.value+' 基准'),node('small',day.value+' 本期'),node('small','操作'))
+     for(const {name,before,after} of shown){
+       const r=after||before
+       const title=node('div',r.title+' · '+name)
+       title.append(node('small',r.industry))
+       grid.append(title,node('span',stamp(before)),node('span',stamp(after),after?'rvUp':''),button(local(name)?'查看图表':'加自选并查看',()=>open(name)))
+     }
+     body.append(grid)
+   }
+ }
  const node=(tag,text='',cls='')=>{
    const el=document.createElement(tag)
    el.className=cls;el.textContent=text;return el
@@ -1590,7 +1632,7 @@ if(cn){
  function paint(){
    body.replaceChildren();stats.replaceChildren();actions.replaceChildren()
    if(tab<2&&!payload)return
-   if(tab===0)ladder(payload.rows)
+   if(tab===0){if(comparison)comparisonView();else ladder(payload.rows)}
    if(tab===1)heat(payload.rows)
    if(tab===2)watch()
    if(tab===3)monitor()
@@ -1598,16 +1640,28 @@ if(cn){
  }
  async function update(force=false){
    const id=++revision
-   payload=null;paint()
+   payload=null;comparison=null;paint()
    if(tab>=2){
      hint.textContent=tab===2?'星标优先显示，备注保存在本机。跨筛选保留勾选，批量预警默认填入日线 MA 5/20 金叉，确认后创建。':'接近目标价仅检查 90 秒内的快照穿越预警。待检查包括等待数据、缺少自选或计算异常。'
      return
    }
    if(!tab&&(!day.value||!day.validity.valid)){hint.textContent='请选择有效日期';return}
+   if(comparing&&(!prior.value||!prior.validity.valid||prior.value>=day.value)){hint.textContent='基准日应早于本期日期';return}
    hint.textContent='正在获取东方财富数据…'
    try{
-     const data=await api('review?q='+(tab?'sectors':day.value.replaceAll('-',''))+(force?'&refresh=1':''))
+     const fetchPool=q=>api('review?q='+q.replaceAll('-','')+(force?'&refresh=1':''))
+     const [data,earlier]=await Promise.all([fetchPool(tab?'sectors':day.value),comparing?fetchPool(prior.value):null])
      if(id!==revision)return
+     if(earlier){
+       const empty=!earlier.rows.length?prior.value:!data.rows.length?day.value:null
+       if(empty){hint.textContent=empty+' 没有可用涨停池，请另选交易日。';return}
+       const partial=[data,earlier].some(d=>d.total!==d.rows.length)
+       comparison=comparePools(earlier.rows,data.rows)
+       payload=data
+       hint.textContent=(data.stale||earlier.stale?'更新失败，使用旧缓存 · ':'')+(partial?'样本不完整 · ':'')+
+         '东方财富 · 基准日 '+prior.value+' → 本期 '+day.value+' · 仅比较两日涨停池，未上榜不代表下跌。盘中结果可能变化。'
+       paint();return
+     }
      payload=data
      const time=tab&&data.rows[0]?.time?etStamp(data.rows[0].time*1000):etStamp(data.fetched)
      hint.textContent=(data.stale?'更新失败，显示旧缓存 · ':'')+(data.source==='sina'?'备用源新浪行业 · '+time+' 北京时间获取 · 点击查看领涨股':'东方财富 · '+(tab?'最新行业成交额前 100 · '+time+' 北京时间 · 点击板块查看领涨股':'涨停池 '+data.rows.length+' / '+data.total+' 只 · '+time+' 北京时间获取 · 盘中数据会变化'))
@@ -1615,7 +1669,8 @@ if(cn){
    }catch(e){if(id===revision)hint.textContent='加载失败，可点击刷新重试 · '+e.message}
  }
  function select(i){
-   tab=i;query.value='';day.hidden=i!==0
+   tab=i;query.value='';$('#rvDayLabel').hidden=i!==0
+   comparing=false;$('#rvPriorLabel').hidden=true;compare.hidden=i!==0;compare.setAttribute('aria-pressed','false')
    query.placeholder=['搜索股票、代码或行业','搜索板块或领涨股','搜索股票、代码或备注','搜索股票、条件或状态'][i]
    tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
    options([
@@ -1628,7 +1683,15 @@ if(cn){
  }
  tabs.forEach((b,i)=>b.onclick=()=>select(i))
  query.oninput=filter.onchange=()=>{body.scrollTop=0;paint()}
- day.onchange=()=>update()
+ compare.onclick=()=>{
+   if(comparing){select(0);return}
+   comparing=true;$('#rvPriorLabel').hidden=false;setPrior()
+   compare.setAttribute('aria-pressed','true')
+   options([['','全部变化'],['both','两日均上榜'],['added','本期新增'],['absent','本期未上榜']])
+   body.scrollTop=0;update()
+ }
+ prior.onchange=()=>update()
+ day.onchange=()=>{if(comparing)setPrior();update()}
  $('#rvRefresh').onclick=()=>update(true)
  $('#rvClose').onclick=()=>desk.close()
  desk.onclose=()=>{revision++}
