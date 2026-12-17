@@ -210,6 +210,18 @@ function quotes(names,body){
 }
 const cache=new Map(),pending=new Map()
 async function api(route,q,force,scale=1,more=false){
+ if(route==='universe'){
+   const entries=await getDirectory()
+   const saved=new Map(require('./cnstore').store().list().map(r=>[r.name,r]))
+   if(entries===directory)throw Error('完整股票目录暂不可用，请联网更新目录')
+   return entries.filter(([name])=>!indexNames.has(name)).map(([name,title])=>({name,title,...saved.get(name)}))
+ }
+ if(route==='local'){
+   const names=q.split(',')
+   if(names.length>24||names.some(n=>!n||code(n)!==n))throw Error('无效本地查询')
+   const db=require('./cnstore').store()
+   return names.map(n=>db.get(n)).filter(Boolean)
+ }
  if(route==='search'){
    if(['指数','大盘'].includes(normalize(q)))return search(q)
    const entries=await getDirectory(!code(normalize(q)))
@@ -222,25 +234,39 @@ async function api(route,q,force,scale=1,more=false){
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
    return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
  }
- if(!q||code(q)!==q||!['history','adjusted','minutes','trend','spark'].includes(route))throw Error('无效的 A 股请求')
- const isDay=route==='history'||route==='adjusted'||route==='spark'
+ if(!q||code(q)!==q||!['history','adjusted','minutes','trend','spark','sync'].includes(route))throw Error('无效的 A 股请求')
+ const isDay=route==='history'||route==='adjusted'||route==='spark'||route==='sync'
+ if(route==='sync'&&indexNames.has(q))throw Error('仅支持个股')
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
+   let db,stored
+   if((route==='history'||route==='sync')&&!indexNames.has(q)){
+     try{db=require('./cnstore').store();stored=db.get(q)}
+     catch{if(route==='sync')throw Error('本地库不可用，请使用 Node.js 22.13 或更高版本并检查写入权限')}
+   }
+   const recent=route==='sync'&&stored&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
+   const url=route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))
-     const item=route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+     let item=route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+     if(db){
+       if(stored)item=require('./cnstore').merge(stored,item)
+       try{db.put(item)}catch{if(route==='sync')throw Error('本地库写入失败')}
+       if(route==='sync')cache.delete('history'+q)
+     }
      if(route==='minutes')item.expanded=more
      if(cache.size>=120)cache.delete(cache.keys().next().value)
      cache.set(key,item)
      return item
    }catch(e){
+     if(route==='history'&&stored&&(!old||stored.fetched>old.fetched))return {...stored,status:'联网失败 · 本地日线',stale:true}
+     if(route==='sync')throw e
      if(old)return {...old,status:'更新失败 · 旧缓存',stale:true}
      throw e
    }

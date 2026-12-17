@@ -245,3 +245,40 @@ test('Tencent turnover fields preserve zero and omit missing or invalid values',
  assert.equal(read().amountWan,undefined)
  assert.equal(read().turnoverPct,undefined)
 })
+
+test('local daily store survives restart and rejects stale or regressing snapshots',t=>{
+ const fs=require('node:fs'),path=require('node:path')
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'wd-sql-'))
+ const {open,merge}=require('./cnstore'),file=path.join(dir,'db')
+ let db=open(file)
+ t.after(()=>{db.close();fs.rmSync(dir,{recursive:true,force:true})})
+ const a={name:'600000.SH',fetched:1,data:[{date:'2026-01-01',c:4},{date:'2026-01-02',c:5}]}
+ const b={...a,fetched:2,data:[{date:'2026-01-02',c:6},{date:'2026-01-05',c:7}]}
+ db.put(a);db.put(merge(a,b));db.put({...a,fetched:3})
+ db.put({...b,fetched:4,stale:true})
+ db.close();db=open(file)
+ assert.deepEqual(db.get(a.name).data.map(x=>x.c),[4,6,7])
+ assert.equal(db.list()[0].fetched,2)
+ assert.throws(()=>merge(b,a),/早于/)
+ assert.equal(db.get('000001.SH'),null)
+})
+test('bulk sync uses short updates and fallback history without live access',async t=>{
+ const orig=global.fetch,limits=[]
+ t.after(()=>{global.fetch=orig})
+ const dates=[2,1,0].map(i=>new Date(Date.now()-i*86400000).toISOString().slice(0,10))
+ global.fetch=async url=>{
+   limits.push(new URL(url).searchParams.get('lmt'))
+   const days=limits.length===1?dates.slice(0,2):dates.slice(1)
+   return Response.json({data:{code:'601919',name:'测试',market:1,klines:days.map(d=>d+',9,10,11,8,10')}})
+ }
+ const name='601919.SH'
+ await cn.api('sync',name,true)
+ await cn.api('sync',name,true)
+ assert.deepEqual(limits,['1250','20'])
+ assert.equal((await cn.api('local',name))[0].data.length,3)
+ global.fetch=async()=>{throw Error('offline')}
+ assert.equal((await cn.api('history',name,true)).stale,true)
+ await assert.rejects(cn.api('sync',name,true))
+ await assert.rejects(cn.api('sync','000001.SH'))
+ await assert.rejects(cn.api('local','AAPL'))
+})

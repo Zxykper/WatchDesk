@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.17.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.18.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -215,6 +215,12 @@
 <div id="labControls">
 <label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label>
 <div id="screenOptions">
+<section id="cnScope" hidden>
+<div class="labRow"><label>选股范围<select id="cnRange"><option value="watch">当前自选分组</option><option value="all">全部 A 股</option><option value="sh">沪市主板</option><option value="sz">深市主板</option><option value="growth">创业板</option><option value="star">科创板</option><option value="bj">北交所</option></select></label>
+<button id="cnHistory">扫描记录</button></div>
+<div id="cnFilters" hidden>
+<div class="labRow"><label>日线库<select id="cnFetch"><option value="local">仅扫本地</option><option value="missing">仅补缺失 · 续建库</option><option value="sync">联网补齐和更新</option></select></label><label><input type="checkbox" id="cnNoST" checked>排除 ST</label><label><input type="checkbox" id="cnLong">至少 60 根日线</label><label>最低收盘价<input id="cnFloor" type="number" min="0" step="0.01" value="0"></label></div>
+<div class="labRow"><label>日线不早于<input type="date" id="cnSince"></label><label><input type="checkbox" id="cnVolume">排除末日零成交</label></div><p id="cnCoverage"></p></div></section>
 <section id="highVolume" hidden>
 <div class="labRow">
 <label>周期<select id="hvPeriod"><option value="M">月线</option><option value="W">周线</option><option value="D">日线</option></select></label>
@@ -245,6 +251,7 @@
 <p id="labHelp">使用当前分组已加载的日线。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
 <button class="on" id="labRun">扫描自选</button>
 </div>
+<div id="cnProgress" hidden><progress></progress><button id="cnPause">暂停</button><button id="cnStop">取消</button></div>
 <p role="status" id="labStatus"></p><div id="labResults"></div>
 </dialog>
 <dialog id="panelManager"><h3>管理副图</h3><div id="panelList"></div><p>拖动分隔线调整高度，拖动副图标题排序。双击副图放大或还原。关闭后可在此重新打开，公式保留。</p><button id="resetPanels">恢复默认布局</button> <button class="on" id="finishPanels">完成</button></dialog>
