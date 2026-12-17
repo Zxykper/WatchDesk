@@ -1146,3 +1146,20 @@ body aside>h3 #columns{font-size:12px;white-space:nowrap}
 #ticker #barGuide{font-size:11px;padding:2px 6px;white-space:nowrap}
 #ticker #barGuide[aria-pressed=true]{color:var(--accent);background:#16b8a51c;border-color:#16b8a566}
 #ticker #barGuide[hidden],body.trendMode #barGuide{display:none}
+
+#ticker #qualityBtn{padding:2px 7px;white-space:nowrap;font-size:11px;color:var(--accent-ui);border-color:var(--edge-ui);background:var(--wash-ui)}
+#qualityBtn:before,#qualityState:before{content:'●';margin-right:5px;font-size:9px}
+#ticker #qualityBtn[data-warn=true],#qualityPanel #qualityState[data-warn=true]{color:#e9ab46}
+body[data-theme=light] #ticker #qualityBtn[data-warn=true],body[data-theme=light] #qualityPanel #qualityState[data-warn=true]{color:#945707}
+#qualityPanel{width:min(430px,94vw);padding:21px;background:var(--panel-ui)}
+#qualityPanel .qualityLine{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#qualityPanel button{flex:none}
+#qualityPanel .qualityHero{padding:13px 0;border-bottom:1px solid var(--edge-ui);margin-top:6px}
+#qualityState,#qualityRate{color:var(--accent-ui);font-weight:600}
+#qualityPanel dl{display:grid;grid-template-columns:auto 1fr;gap:11px 6px;font-size:13px;margin:17px 0}
+#qualityPanel dd{text-align:right;margin:0}
+#qualityPanel dt,#qualityCount,#qualityNote,#qualityResult{color:var(--subtle-ui);font-size:12px}
+#qualityCoverage{background:var(--hover-ui);border-radius:8px;padding:13px;font-size:13px}
+#qualityCoverage progress{display:block;width:100%;height:8px;accent-color:var(--accent-ui);margin:9px 0}
+#qualityNote{line-height:1.7;margin:14px 0 18px}
+#ticker #qualityBtn[hidden],body.replaying #qualityBtn{display:none}

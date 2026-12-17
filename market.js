@@ -101,6 +101,7 @@ function minuteLink(a,b,scale){
 // Project sparse sessions onto a regular time axis without changing study inputs.
 function minuteDisplay(rows,scale){
  const bars=[],slots=[],source=[]
+ let missing=0
  for(let start=0;start<rows.length;){
    let stop=start+1,absent=0
    while(stop<rows.length){
@@ -109,6 +110,7 @@ function minuteDisplay(rows,scale){
      absent+=gap
      stop++
    }
+   missing+=absent
    const sparse=absent>0&&absent*10>=stop-start+absent
    for(let i=start;i<stop;i++){
      if(sparse&&i>start){
@@ -124,7 +126,8 @@ function minuteDisplay(rows,scale){
    }
    start=stop
  }
- return {bars,slots,source}
+ const total=rows.length+missing
+ return {bars,slots,source,coverage:{total,missing,filled:bars.length-rows.length,rate:total?rows.length/total*100:null}}
 }
 // Pick the nearest real-bar window whose projected time stays under the cursor.
 function zoomEnd(slots,end,oldCount,count,ratio){
@@ -138,5 +141,18 @@ function zoomEnd(slots,end,oldCount,count,ratio){
  }
  return lo>count&&Math.abs(anchor(lo-1,count)-target)<Math.abs(anchor(lo,count)-target)?lo-1:lo
 }
-root.market={zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+function quoteHealth(now,china,age,offline,retrying,stale){
+ const hm=now.slice(11,16)
+ const regular=new Date(now.slice(0,10)).getUTCDay()%6!==0&&hm>='09:30'&&
+   (china?hm<'11:30'||hm>='13:00'&&hm<'15:00':hm<'16:00')
+ let issue=''
+ if(offline)issue='网络离线'
+ else if(retrying)issue='重连中'
+ else if(stale)issue='旧数据'
+ else if(age!==null&&age< -60)issue='检查时钟'
+ else if(regular&&age===null)issue='等待报价'
+ else if(regular&&age>90)issue='报价较早'
+ return {regular,issue}
+}
+root.market={quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

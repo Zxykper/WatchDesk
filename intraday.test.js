@@ -103,3 +103,27 @@ test('zoom anchors stay on the projected timeline across sparse gaps',()=>{
  assert.equal(market.zoomEnd(slots,9,7,4,.5),8)
  assert.equal(market.zoomEnd(slots,9,7,12,.5),12)
 })
+
+test('coverage counts only internal gaps, separately from display fills',()=>{
+ const at=i=>({t:Date.parse('2026-12-15T09:30:00+08:00')/1000+i*60,date:'2026-12-15 '+(i>=210?'13':'09')+':30',c:10})
+ const bars=[at(0),at(2),...Array.from({length:12},(_,i)=>at(210+i)).filter((_,i)=>i!==3)]
+ const {coverage}=market.minuteDisplay(bars,1)
+ assert.equal(coverage.total,15)
+ assert.equal(coverage.missing,2)
+ assert.equal(coverage.filled,1)
+ assert.equal(coverage.rate,13/15*100)
+})
+test('quote freshness uses exchange clock and distinguishes offline, stale and quiet periods',()=>{
+ const check=(time,age,cn=true)=>market.quoteHealth('2026-12-15 '+time,cn,age).issue
+ assert.equal(check('09:31',91),'报价较早')
+ assert.equal(check('09:31',90),'')
+ assert.equal(check('12:15',900),'')
+ assert.equal(check('12:15',900,false),'报价较早')
+ assert.equal(check('16:00',900,false),'')
+ assert.equal(check('14:00',null),'等待报价')
+ assert.equal(check('14:00',-180),'检查时钟')
+ assert.equal(market.quoteHealth('2026-12-19 10:00',true,999).issue,'')
+ assert.equal(market.quoteHealth('2026-12-15 10:00',true,0,true,true,true).issue,'网络离线')
+ assert.equal(market.quoteHealth('2026-12-15 10:00',true,0,false,true,true).issue,'重连中')
+ assert.equal(market.quoteHealth('2026-12-15 10:00',true,0,false,false,true).issue,'旧数据')
+})
