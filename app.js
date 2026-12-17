@@ -112,12 +112,19 @@ function mainLayers(f){
 function writeLayers(f){
  if(!validLayers(f))throw Error('请检查名称、颜色、不透明度和公式数量（最多 8 个叠加层）')
  localStorage.setItem('watchdesk.formulas.v3',JSON.stringify(f))
+ const changed=formulas.main!==f.main
  formulas=f
+ if(changed&&$('#editor').open){
+   delete drafts.main
+   if(editing==='main')showPane('main')
+ }
  refresh()
 }
 function updateLayer(index,item){
  const f=structuredClone(formulas)
  if(index===-1){
+   const pending=editing==='main'?draft.value:drafts.main
+   if($('#editor').open&&pending!=null&&pending!==formulas.main&&(item?.code||'')!==formulas.main&&!confirm('将替换编辑器中尚未应用的主图草稿，继续吗？'))throw Error('已保留编辑器草稿')
    f.main=item?.code||''
    if(item){const {code,...settings}=item;f.primary=settings}
    else delete f.primary
@@ -187,7 +194,10 @@ $('#manageLayers').onclick=showLayers
 $('#layerAdd').onclick=()=>editLayer(formulas.layers?.length||0)
 $('#layerCancel').onclick=()=>$('#layerEdit').close()
 $('#layerClose').onclick=()=>$('#layers').close()
-$('#layerTemplates').onclick=()=>{$('#layers').close();$('#quickCombos').click()}
+$('#layerTemplates').onclick=()=>{
+ if($('#editor').open&&draft.value!==(formulas[editing]||'')&&!confirm('进入指标组合会关闭编辑器，放弃未应用的草稿？'))return
+ $('#layers').close();$('#editor').close();$('#quickCombos').click()
+}
 $('#layerAppend').onclick=()=>editLayer(formulas.layers?.length||0,{code:draft.value,name:entryName.value.trim().slice(0,30)},true)
 let formulas={main:'',sub:'',sub2:'',sub3:''}
 try{
@@ -237,7 +247,7 @@ function recalculate(){
        layer:index>=0?name:undefined,opacity:(opacity??100)/100}))
    }catch(e){warnings.push(name+' · '+e.message)}
  }
- $('#manageLayers').textContent='叠加'+(overlays.length?' '+overlays.filter(x=>!x.hidden).length:'')
+ $('#manageLayers').textContent='叠加管理'+(overlays.length?' '+overlays.filter(x=>!x.hidden).length:'')
  if(globalThis.signals?.active()){
    lines=lines.filter(l=>!crossLabel(l))
    try{lines.push(...signals.markers(signals.snapshot(),rows,mode,studyCache))}

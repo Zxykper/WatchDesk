@@ -124,8 +124,7 @@ function testRule(x,bars,condition){
  }
  return unknown?null:!!x.exclude
 }
-function evaluate(plan,rows,condition){
- const cache=new Map()
+function evaluate(plan,rows,condition,cache=new Map()){
  const groups=plan.groups.map(g=>combine(g.rules.map(x=>{
    if(!cache.has(x.period)){
      const bars=market.aggregate(rows,x.period)

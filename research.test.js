@@ -194,3 +194,27 @@ test('volume entries warm up on earlier bars before the selected window',async()
  const rows=bars.map((r,i)=>({...r,v:i+1}))
  assert.deepEqual(await entrySeries({hv},rows,2),[null,null,null,1,0])
 })
+
+test('scan compiles marker dependencies separately and blocks repainting branches',()=>{
+ const lines=tdx("A:=CONST(C);F:=MA(C,2);DRAWICON(CROSS(C,F),L,23);DRAWICON(C>A,L,9);DRAWTEXT(C>1,A,'提示');",bars,{collectSignals:true})
+ assert.equal(scan(bars,lines[0].scanSource,5),'D3')
+ assert.throws(()=>condition(lines[1].scanSource,bars),/CONST/)
+ assert.throws(()=>condition(lines[2].scanSource,bars),/CONST/)
+})
+test('batch scan counts each signal independently and uses only the available prefix',async()=>{
+ const {multiResult}=require('./research')
+ const src={period:'D',window:3,times:2,join:'any',batch:[{name:'强',code:'C>15'},{name:'弱',code:'C<11'}]}
+ assert.deepEqual(multiResult(bars,src),{date:'D4',detail:'强 × 2'})
+ assert.deepEqual(await entrySeries(src,bars,0),[0,0,0,0,1])
+ assert.equal(scan(bars,{...src,join:'all'},1),'')
+})
+test('exits require a successful observation and CSV safely quotes user supplied names',()=>{
+ const {compareHits,scanCSV}=require('./research')
+ const row=name=>({name})
+ const previous={hits:['A','B','C'].map(row),evaluated:['A','B','C','D']}
+ const result=compareHits(['A','D','E'].map(row),previous,['A','C','D','E'])
+ assert.deepEqual(result.hits.map(x=>x.change),['持续','新增','未对比'])
+ assert.deepEqual(result.exits,[row('C')])
+ assert.ok(scanCSV([{name:'=SUM(1)',title:'x,"y'}]).includes("'=SUM(1)"))
+ assert.ok(scanCSV([{title:'x,"y'}]).includes('x,""y'))
+})

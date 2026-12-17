@@ -287,10 +287,25 @@ globalThis.tdx=function(src,rows,notes){
   function expressionText(start){
     return tokens.slice(start,i).map(t=>['AND','OR'].includes(t.word)?' '+t.word+' ':t.word).join('')
   }
+  // Slice only the definitions needed by each marker, preserving declaration order.
+  const definitions=new Map()
+  function markerSource(start,end,conditionEnd){
+    const dependencies=new Set(tokens.slice(start,end).map(t=>t.word))
+    const prelude=[]
+    for(const [name,definition] of [...definitions].reverse()){
+      if(!dependencies.has(name))continue
+      prelude.unshift(name+':='+definition.map(t=>t.word).join(' ')+';')
+      for(const t of definition)dependencies.add(t.word)
+    }
+    const test=tokens.slice(start,conditionEnd).map(t=>t.word).join(' ')
+    const price=tokens.slice(conditionEnd+1,end).map(t=>t.word).join(' ')
+    return prelude.join('\n')+'\nWD命中:IF('+test+',('+price+')=('+price+'),0);'
+  }
   function drawing(name,binding){
     take('(')
-    const start=i,when=expr(),trigger=expressionText(start);take(',')
+    const start=i,when=expr(),trigger=expressionText(start),conditionEnd=i;take(',')
     const values=expr().map((v,j)=>when[j]?v:null)
+    const priceEnd=i
     take(',')
     let obj={values,kind:'signal',label:name}
     if(name==='DRAWTEXT'){
@@ -315,7 +330,9 @@ globalThis.tdx=function(src,rows,notes){
       try{obj.hollow=constant(hollow,0,1)}catch{throw Error('STICKLINE 最后一项请填 0（实心）或 1（空心）')}
     }
     take(')')
+    if(notes?.collectSignals&&obj.kind==='signal')obj.scanSource=markerSource(start,priceEnd,conditionEnd)
     if(binding){
+      if(notes?.collectSignals)definitions.set(binding,tokens.slice(start,conditionEnd))
       vars.set(binding,when.map(v=>Number(Boolean(v))))
       notes?.bindings?.push(binding)
     }
@@ -354,6 +371,7 @@ globalThis.tdx=function(src,rows,notes){
           else style(draw)
         }else{
           const start=i,values=expr()
+          if(notes?.collectSignals)definitions.set(name,tokens.slice(start,i))
           const mean=/^(E?MA)\((?:C|CLOSE),(\d+)\)$/.exec(expressionText(start))
           if(mean)aliases.set(name,mean[1]+mean[2])
           vars.set(name,values)
