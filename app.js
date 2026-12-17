@@ -697,7 +697,8 @@ function draw(){
  const n=data.length
  const axis=Math.max(58,fmt(data.at(-1).h).length*7+12)
  const rise=contrast(up),fall=contrast(down)
- width=Math.max(1,W-axis);step=width/n
+ const funds=globalThis.capitalView?.layout(W,H)??{lane:0,extra:0}
+ width=Math.max(1,W-axis-funds.lane);step=width/n
  const x=i=>(i+.5)*step
  const rawX=i=>x(view?(view.slots[start+i]??(i<0?-1:view.bars.length))-offset:i)
  const slotAt=px=>Math.max(0,Math.min(n-1,Math.floor(px/step)))
@@ -707,7 +708,7 @@ function draw(){
  $('#range').textContent=data[0].date+' — '+data.at(-1).date+(n>end-start?' · 灰线补位 '+(n-end+start)+' 根':'')
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29
- const panes=globalThis.dashboard?.arrange(bottom,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
+ const panes=globalThis.dashboard?.arrange(bottom-funds.extra,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
  const {A,slots}=panes
  let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end)
  let maxV=1
@@ -720,7 +721,7 @@ function draw(){
  const y=v=>topPad+(hi-v)/span*plotSpan
  let target=ctx
  function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}
- function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);if(a>width)target.fillText(t,a,b,Math.max(1,W-a-4));else target.fillText(t,a,b)}
+ function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);if(a>width)target.fillText(t,a,b,Math.max(1,W-funds.lane-a-4));else target.fillText(t,a,b)}
  slots.forEach(({panel,top})=>{
    const legend=$('#legend-'+panel)
    legend.hidden=false
@@ -738,7 +739,7 @@ function draw(){
  const guide=showGuide&&guidePreference[guideMarket()]
  if(barGuide.hidden===showGuide)barGuide.hidden=!showGuide
  if(barGuide.ariaPressed!==String(guide))barGuide.ariaPressed=String(guide)
- const signature=canCache&&JSON.stringify([guide,start,end,W,H,d,width,A,slots,themeName,rise,fall,marks])
+ const signature=canCache&&JSON.stringify([guide,start,end,W,H,d,width,funds.extra,A,slots,themeName,rise,fall,marks])
  const reuse=canCache&&chartLayer?.lines===lines&&chartLayer.rows===rows&&chartLayer.signature===signature
  if(!reuse){
    const prior=chartLayer?.canvas
@@ -840,6 +841,7 @@ function draw(){
    ctx.restore()
  }
  highlightMinuteGap(view,offset,n,A)
+ globalThis.capitalView?.paint(ctx,{W,A,y,start,end,i:start+idx,x,step,width,bottom,...funds})
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-topPad)*span/plotSpan})

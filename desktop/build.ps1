@@ -27,7 +27,7 @@ Copy-Item "$SdkCache\LICENSE.txt" "$Output\WebView2-LICENSE.txt"
 Copy-Item "$SdkCache\NOTICE.txt" "$Output\WebView2-NOTICE.txt"
 Copy-Item "$SdkCache\build\native\x64\WebView2Loader.dll" $Output
 foreach ($part in @('Core','WinForms')) { Copy-Item "$SdkCache\lib\net462\Microsoft.Web.WebView2.$part.dll" $Output }
-foreach ($name in @('app.js','dashboard.js','editor.js','index.html','welcome.html','china.js','cnview.js','intraday.js','market.js','indicators.js','quotes.js','cnstore.js','strategy.js','plans.js','research.js','server.js','signals.js','style.css','tdx.js','workspace.js')) {
+foreach ($name in @('app.js','funds.js','dashboard.js','editor.js','index.html','welcome.html','china.js','cnview.js','intraday.js','market.js','indicators.js','quotes.js','cnstore.js','strategy.js','plans.js','research.js','server.js','signals.js','style.css','tdx.js','workspace.js')) {
     Copy-Item -LiteralPath (Join-Path $project $name) -Destination $runtime
 }
 Copy-Item "$PSScriptRoot\host.js" "$runtime\desktop"

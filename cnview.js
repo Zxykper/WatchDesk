@@ -65,7 +65,7 @@
      period.onchange()
    })
    fill(flow,()=>api('flow?q='+name+extra),result=>{
-     const rows=result.rows,max=Math.max(1,...rows.map(r=>Math.abs(r.net)))
+     const rows=result.rows.slice(-5),max=Math.max(1,...rows.map(r=>Math.abs(r.net)))
      const total=rows.reduce((v,r)=>v+r.net,0)
      flow.replaceChildren(node('small',(result.stale?'旧缓存 · ':'')+'近 '+rows.length+' 条合计 '+money(total)+'元'))
      for(const r of rows){
