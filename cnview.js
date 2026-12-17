@@ -10,10 +10,108 @@
    el.textContent=text
    return el
  }
+ const profileDialog=$('#stockProfile'),period=$('#profilePeriod')
+ let profileId=0
+ const value=(v,unit='')=>Number.isFinite(v)?v.toFixed(2)+unit:'—'
+ const money=v=>!Number.isFinite(v)?'—':Math.abs(v)>=1e8?value(v/1e8,' 亿'):value(v/1e4,' 万')
+ function facts(el,entries){
+   el.replaceChildren(...entries.map(([label,text,change])=>{
+     const cell=node('div',''),amount=node('b',text)
+     if(Number.isFinite(change)&&change!==0)amount.style.color=color(change)
+     cell.append(node('small',label),amount)
+     return cell
+   }))
+ }
+ function profile(name,title,force=false){
+   const id=++profileId,extra=force?'&refresh=1':''
+   const quote=$('#profileQuote'),finance=$('#profileFinance'),flow=$('#profileFlow'),limits=$('#profileLimits')
+   const meta=$('#profileMeta'),notice=$('#profileNotice')
+   $('#profileTitle').textContent=title+' · '+name
+   $('#profileRefresh').onclick=()=>profile(name,title,true)
+   period.hidden=true;period.replaceChildren();period.onchange=null
+   meta.textContent='正在获取行业信息…'
+   notice.textContent='';$('#profileFacts').replaceChildren()
+   if(!profileDialog.open){profileDialog.showModal();profileDialog.scrollTop=0}
+   async function fill(el,task,render){
+     el.textContent='加载中…'
+     try{
+       const result=await task()
+       if(id===profileId)render(result)
+     }catch{
+       if(id!==profileId)return
+       el.textContent=el===limits?'交易日数据不足，请刷新重试':'暂无可用数据，可刷新重试'
+       if(el===finance)meta.textContent='暂无行业分类'
+     }
+   }
+   fill(quote,()=>api('snapshot?q='+name),list=>{
+     const t=list.find(x=>x.name===name)
+     if(!t)throw Error()
+     const move=t.price/t.prev-1,price=node('strong',fmt(t.price)+'   '+pct(move))
+     price.style.color=color(move)
+     quote.replaceChildren(price,node('small',etStamp(t.time)+' 北京时间 · 元'))
+     facts($('#profileFacts'),[['总市值',value(t.capYi,' 亿')],['流通市值',value(t.floatCapYi,' 亿')],['市盈率',value(t.pe)],['市净率',value(t.pb)],['换手率',value(t.turnoverPct,'%')],['成交额',money(t.amountWan*10000)]])
+   })
+   fill(finance,()=>api('reports?q='+name+extra),result=>{
+     const rows=result.rows
+     period.replaceChildren(...rows.map((r,i)=>new Option(r.date,String(i))))
+     period.hidden=false
+     period.onchange=()=>{
+       const r=rows[period.selectedIndex]
+       meta.textContent=(r.venue||name.slice(-2))+'   /   所属行业 '+(r.industry||'—')
+       facts(finance,[['营业收入',money(r.revenue)],['营收同比',value(r.salesGrowth,'%'),r.salesGrowth],['归母净利润',money(r.profit)],['净利润同比',value(r.profitGrowth,'%'),r.profitGrowth],['加权 ROE',value(r.roe,'%')],['毛利率',value(r.margin,'%')],['每股收益',value(r.eps,' 元')],['每股净资产',value(r.bps,' 元')],['每股经营现金流',value(r.cash,' 元')]])
+       notice.textContent=(result.stale?'旧缓存 · ':'')+'公告日 '+(r.notice||'—')+' · 营收和利润为年初至报告期末累计值'
+     }
+     period.onchange()
+   })
+   fill(flow,()=>api('flow?q='+name+extra),result=>{
+     const rows=result.rows,max=Math.max(1,...rows.map(r=>Math.abs(r.net)))
+     const total=rows.reduce((v,r)=>v+r.net,0)
+     flow.replaceChildren(node('small',(result.stale?'旧缓存 · ':'')+'近 '+rows.length+' 条合计 '+money(total)+'元'))
+     for(const r of rows){
+       const line=node('div',''),track=node('span',''),bar=node('i',''),amount=node('span',money(r.net))
+       const size=Math.abs(r.net)/max*50
+       bar.style.width=size+'%';bar.style.left=(r.net<0?50-size:50)+'%'
+       bar.style.background=amount.style.color=color(r.net)
+       track.append(bar);line.append(node('span',r.date.slice(5)),track,amount)
+       line.title=r.date+' · '+value(r.net,' 元')
+       flow.append(line)
+     }
+   })
+   fill(limits,async()=>{
+     const index=await api('spark?q=000001.SH'+extra).catch(()=>api('history?q=000001.SH'+extra))
+     const days=index.data.slice(-5).reverse().map(r=>r.date)
+     if(!days.length)throw Error()
+     const results=[]
+     for(let i=0;i<days.length;i+=2){
+       if(id!==profileId)return
+       const batch=days.slice(i,i+2).map(async date=>{
+         const pool=await api('review?q='+date.replaceAll('-','')+extra).catch(()=>null)
+         const hit=pool?.rows.find(r=>r.name===name)
+         const complete=pool&&pool.total>0&&pool.rows.length===pool.total&&new Set(pool.rows.map(r=>r.name)).size===pool.total
+         return {date,hit,complete,stale:pool?.stale||index.stale}
+       })
+       results.push(...await Promise.all(batch))
+     }
+     return results
+   },items=>{
+     limits.replaceChildren(node('small','按上证指数交易日 · 涨停池记录'))
+     for(const {date,hit,complete,stale} of items){
+       const line=node('div','')
+       const text=hit?hit.streak+' 板 · 首封 '+hit.first:complete?'未上榜':'数据不足'
+       const tag=node('span',(stale?'缓存 · ':'')+text)
+       if(hit)tag.style.color=color(1)
+       line.append(node('span',date),tag);limits.append(line)
+     }
+   })
+ }
+ profileDialog.onclose=()=>{if(!profileDialog.open)profileId++}
+ $('#profileClose').onclick=()=>profileDialog.close()
+ $('#profileOpen').onclick=()=>profile(stock.name,stock.title)
  let lastBook,lastColors
  function book(){
    const tick=getTick(stock.name),box=$('#cnBook')
    box.hidden=!stock.remote||!!stock.index||!!replay
+   $('#profileOpen').hidden=box.hidden
    if(box.hidden)return
    const colors=[up,down,themeName].join('/')
    if(lastBook===tick&&lastColors===colors)return
@@ -350,5 +448,5 @@
  $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
  $('#marketClose').onclick=()=>panel.close()
  $('#marketRefresh').onclick=center
- globalThis.cnView={book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketRefresh').disabled)center()}}
+ globalThis.cnView={profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketRefresh').disabled)center()}}
 })()

@@ -316,3 +316,37 @@ test('broken limit pool accepts missing streaks and rejects an absent feed',()=>
  assert.equal(cn.parseReview('20261216',{rc:0,data},true)[0].name,'002641.SZ')
  assert.throws(()=>cn.parseReview('20261216',{rc:0,data:null},true),/炸板/)
 })
+
+test('profile financials preserve unavailable figures and match exchange identity',async()=>{
+ const item={SECUCODE:'600519.SH',REPORTDATE:'2026-09-30 00:00:00',PARENT_NETPROFIT:0,XSMLL:null}
+ const raw={result:{data:[item]}}
+ const [r]=cn.parseProfile(item.SECUCODE,'reports',raw)
+ assert.equal(r.date,'2026-09-30')
+ assert.equal(r.profit,0)
+ assert.equal(r.margin,null)
+ assert.throws(()=>cn.parseProfile('600520.SH','reports',raw))
+ await assert.rejects(cn.api('reports','000001.SH'),/仅支持/)
+ await assert.rejects(cn.api('flow','AAPL'),/仅支持/)
+})
+test('flow values must match the symbol and have valid ordered numbers',()=>{
+ const data={market:0,code:'000001',klines:['2026-12-16,-250','2026-12-17,0']}
+ const parse=()=>cn.parseProfile('000001.SZ','flow',{data})
+ assert.deepEqual(parse().map(r=>r.net),[-250,0])
+ data.klines.reverse()
+ assert.throws(parse)
+ data.klines=['2026-12-16,-']
+ assert.throws(parse)
+ data.klines=['2026-12-16,123']
+ data.market=1
+ assert.throws(parse)
+})
+
+test('snapshot valuation fields preserve units and exclude nonnumeric placeholders',()=>{
+ const fields=Array(50).fill('')
+ Object.assign(fields,{2:'600519',3:'1512',4:'1514.02',30:'20261217161455',39:'23.01',44:'18901.23',45:'18901.23',46:'-'})
+ const [t]=cn.quotes(['600519.SH'],'v_sh600519="'+fields.join('~')+'";')
+ assert.equal(t.pe,23.01)
+ assert.equal(t.capYi,18901.23)
+ assert.equal(t.floatCapYi,18901.23)
+ assert.equal(t.pb,undefined)
+})

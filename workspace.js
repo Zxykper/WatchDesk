@@ -1509,7 +1509,7 @@ if(cn){
        const title=node('div',r.title+' · '+name)
        title.prepend(pickBox(r))
        title.append(node('small',r.industry))
-       grid.append(title,node('span',stamp(before)),node('span',stamp(after),after?'rvUp':''),button(local(name)?'查看图表':'加自选并查看',()=>open(name)))
+       grid.append(title,node('span',stamp(before)),node('span',stamp(after),after?'rvUp':''),stockActions(r))
      }
      body.append(grid)
    }
@@ -1665,6 +1665,11 @@ if(cn){
      busy=false;pickClose.textContent='关闭';startPick.disabled=pickClose.disabled=false
    }
  }
+ function stockActions(r){
+   const controls=node('div','','rvStockActions')
+   controls.append(button('详情',()=>globalThis.cnView.profile(r.name,r.title)),button(local(r.name)?'看图':'加自选看图',()=>open(r.name)))
+   return controls
+ }
  function ladder(rows){
    const max=Math.max(0,...rows.map(x=>x.streak)),first=rows.filter(x=>x.streak===1).length
    stat('涨停池',rows.length);stat('首板',first);stat('连板',rows.length-first);stat('最高连板',max?max+' 板':'—')
@@ -1681,7 +1686,7 @@ if(cn){
        label.prepend(pickBox(r))
        head.append(label,node('b',pct(r.change),'rvUp'))
        card.append(head,node('small',r.name+' · '+r.industry+' · '+fmt(r.price)),node('span','首封 '+r.first+' · 炸板 '+r.breaks+' 次'),node('span','封单 '+amount(r.fund)))
-       card.append(button(local(r.name)?'查看自选图表':'加入自选并查看',()=>open(r.name)))
+       card.append(stockActions(r))
        grid.append(card)
      }
      body.append(grid)
@@ -1750,7 +1755,9 @@ if(cn){
      note.setAttribute('aria-label',item.title+' 备注')
      note.oninput=()=>{info.text=note.value;store('reviewNotes',notes)}
      const groups=lists.groups.filter(g=>g.names.includes(name)).map(g=>g.name)
-     row.append(box,star,button(item.title+' · '+name,()=>open(name)),node('small',groups.join(' / ')||'未分组'),note)
+     row.append(box,star,button(item.title+' · '+name,()=>open(name)))
+     if(!item.index)row.append(button('详情',()=>globalThis.cnView.profile(name,item.title)))
+     row.append(node('small',groups.join(' / ')||'未分组'),note)
      body.append(row)
    }
  }

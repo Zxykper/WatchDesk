@@ -201,6 +201,10 @@ function quotes(names,body){
        const raw=fields[i]?.trim()
        if(raw&&Number.isFinite(+raw)&&+raw>=0)tick[key]=+raw
      }
+     for(const [key,i] of [['pe',39],['floatCapYi',44],['capYi',45],['pb',46]]){
+       const raw=fields[i]?.trim()
+       if(raw&&Number.isFinite(+raw)&&(!key.endsWith('Yi')||+raw>0))tick[key]=+raw
+     }
      const bids=depth(fields,9),asks=depth(fields,19)
      if(bids.some(Boolean)||asks.some(Boolean))tick.book={bids,asks}
    }
@@ -280,7 +284,52 @@ async function review(q,force,broken=false){
    throw e
  }
 }
+function profileDate(date){
+ if(!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(date))return false
+ const ms=Date.parse(date)
+ return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===date
+}
+function parseProfile(name,route,raw){
+ if(route==='reports'){
+   const list=raw?.result?.data
+   if(!Array.isArray(list)||!list.length||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的财报')
+   return list.map(r=>({
+     date:r.REPORTDATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),industry:r.PUBLISHNAME||r.BOARD_NAME,venue:r.TRADE_MARKET,
+     revenue:r.TOTAL_OPERATE_INCOME,profit:r.PARENT_NETPROFIT,salesGrowth:r.YSTZ,profitGrowth:r.SJLTZ,
+     eps:r.BASIC_EPS,bps:r.BPS,roe:r.WEIGHTAVG_ROE,margin:r.XSMLL,cash:r.MGJYXJJE
+   })).filter(r=>profileDate(r.date))
+ }
+ const data=raw?.data
+ if(data?.code!==name.slice(0,6)||Number(data.market)!==Number(name.endsWith('.SH'))||!Array.isArray(data.klines))throw Error('暂无匹配的资金流数据')
+ const rows=data.klines.map(line=>{
+   const [date,net]=line.split(',')
+   return {date,net:net?.trim()?Number(net):null}
+ })
+ if(!rows.length||rows.some((r,i)=>!profileDate(r.date)||!Number.isFinite(r.net)||(i&&rows[i-1].date>=r.date)))throw Error('资金流数据不完整')
+ return rows
+}
+async function profile(name,route,force){
+ if(!name||code(name)!==name||indexNames.has(name))throw Error('仅支持 A 股个股')
+ const key=route+name,old=cache.get(key)
+ if(!force&&old&&Date.now()-old.fetched<(route==='reports'?3600000:60000))return old
+ if(pending.has(key))return pending.get(key)
+ const id=name.slice(0,6)
+ const url=route==='reports'?
+ 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=4&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
+ 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=5&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
+ const task=request(url).then(text=>{
+   const rows=parseProfile(name,route,JSON.parse(text))
+   if(!rows.length)throw Error('暂无有效记录')
+   const item={name,rows,fetched:Date.now()}
+   if(cache.size>=120)cache.delete(cache.keys().next().value)
+   cache.set(key,item)
+   return item
+ }).catch(e=>{if(old)return {...old,stale:true};throw e}).finally(()=>pending.delete(key))
+ pending.set(key,task)
+ return task
+}
 async function api(route,q,force,scale=1,more=false){
+ if(route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'||route==='broken')return review(q,force,route==='broken')
  if(route==='universe'){
    const entries=await getDirectory()
@@ -346,4 +395,4 @@ async function api(route,q,force,scale=1,more=false){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
