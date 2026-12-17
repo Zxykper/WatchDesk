@@ -235,7 +235,7 @@ function parseReview(q,raw,broken=false){
  if(q==='sectors'){
    if(!data?.diff)throw Error('行业数据暂不可用')
    const rows=Object.values(data.diff).filter(r=>r.f14&&Number.isFinite(r.f3)&&Number.isFinite(r.f6)).map(r=>({
-     title:r.f14,change:r.f3,amount:r.f6,rising:r.f104,falling:r.f105,leader:r.f128,name:code(String(r.f140)),time:r.f124
+     board:r.f12,title:r.f14,change:r.f3,amount:r.f6,rising:r.f104,falling:r.f105,leader:r.f128,name:code(String(r.f140)),time:r.f124
    }))
    if(!rows.length)throw Error('没有有效行业数据')
    return rows
@@ -310,7 +310,7 @@ function parseProfile(name,route,raw){
    const list=raw?.result?.data
    if(!Array.isArray(list)||!list.length||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的财报')
    return list.map(r=>({
-     date:r.REPORTDATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),industry:r.PUBLISHNAME||r.BOARD_NAME,venue:r.TRADE_MARKET,
+     date:r.REPORTDATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),board:/^BK[0-9]{4,6}$/.test(r.BOARD_CODE)?r.BOARD_CODE:null,industry:r.PUBLISHNAME||r.BOARD_NAME,venue:r.TRADE_MARKET,
      revenue:r.TOTAL_OPERATE_INCOME,profit:r.PARENT_NETPROFIT,salesGrowth:r.YSTZ,profitGrowth:r.SJLTZ,
      eps:r.BASIC_EPS,bps:r.BPS,roe:r.WEIGHTAVG_ROE,margin:r.XSMLL,cash:r.MGJYXJJE
    })).filter(r=>profileDate(r.date))
@@ -344,7 +344,62 @@ async function profile(name,route,force){
  pending.set(key,task)
  return task
 }
+const changeTypes={
+ 8201:'火箭发射',8202:'快速反弹',8193:'大笔买入',4:'封涨停板',32:'打开跌停板',64:'有大买盘',
+ 8207:'竞价上涨',8209:'高开5日线',8211:'向上缺口',8213:'60日新高',8215:'60日大幅上涨',
+ 8204:'加速下跌',8203:'高台跳水',8194:'大笔卖出',8:'封跌停板',16:'打开涨停板',128:'有大卖盘',
+ 8208:'竞价下跌',8210:'低开5日线',8212:'向下缺口',8214:'60日新低',8216:'60日大幅下跌'
+}
+function parsePulse(route,q,raw){
+ const data=raw?.data
+ if(route==='events'){
+   if(!Array.isArray(data?.allstock))throw Error('异动数据暂不可用')
+   const rows=[],seen=new Set()
+   for(const r of data.allstock){
+     const name=code(String(r.c)),tm=String(r.tm).padStart(6,'0')
+     if(!name||indexNames.has(name)||!r.n||!Object.hasOwn(changeTypes,r.t)||!/^([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]$/.test(tm))continue
+     const id=[name,tm,r.t,r.i].join('|')
+     if(seen.has(id))continue
+     seen.add(id)
+     rows.push({name,title:r.n,time:tm.slice(0,2)+':'+tm.slice(2,4)+':'+tm.slice(4),type:changeTypes[r.t],
+       positive:[8201,8202,8193,4,32,64,8207,8209,8211,8213,8215].includes(+r.t)})
+   }
+   return {rows}
+ }
+ if(route==='members'){
+   const rows=parseReview('sectors',raw).map(({board,title,change,amount})=>({name:code(String(board)),title,change,amount})).filter(r=>r.name&&!indexNames.has(r.name))
+   if(!rows.length)throw Error('暂无可用成分股')
+   return {rows,total:data.total}
+ }
+ if(data?.code!==q||data.market!==90||!Array.isArray(data.klines))throw Error('行业指数不匹配')
+ const rows=data.klines.map(line=>{
+   const [date,,close]=line.split(',')
+   return {date,c:Number(close)}
+ })
+ if(rows.length<2||rows.some((r,i)=>!profileDate(r.date)||!Number.isFinite(r.c)||r.c<=0||i&&r.date<=rows[i-1].date))throw Error('行业指数数据异常')
+ return {rows,title:data.name}
+}
+async function pulse(route,q,force){
+ const events=route==='events'
+ if(events?q!=='latest':!/^BK[0-9]{4,6}$/.test(q))throw Error('无效的板块或雷达请求')
+ const key=route+q,old=cache.get(key)
+ if(old&&!force&&Date.now()-old.fetched<(events?12000:60000))return old
+ if(pending.has(key))return pending.get(key)
+ const url=events?
+ 'https://push2ex.eastmoney.com/getAllStockChanges?type='+Object.keys(changeTypes).join(',')+'&pageindex=0&pagesize=100&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges':
+ route==='members'?'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&fs=b:'+q+'&fields=f12,f14,f3,f6&fltt=2':
+ 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=90.'+q+'&klt=101&end=20500101&lmt=65&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt=0'
+ const task=request(url).then(text=>{
+   const item={...parsePulse(route,q,JSON.parse(text)),fetched:Date.now()}
+   if(cache.size>=120)cache.delete(cache.keys().next().value)
+   cache.set(key,item)
+   return item
+ }).catch(e=>{if(old)return {...old,stale:true};throw e}).finally(()=>pending.delete(key))
+ pending.set(key,task)
+ return task
+}
 async function api(route,q,force,scale=1,more=false){
+ if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'||route==='broken')return review(q,force,route==='broken')
  if(route==='universe'){
@@ -411,4 +466,4 @@ async function api(route,q,force,scale=1,more=false){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

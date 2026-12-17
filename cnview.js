@@ -27,6 +27,7 @@
    const quote=$('#profileQuote'),finance=$('#profileFinance'),flow=$('#profileFlow'),limits=$('#profileLimits')
    const meta=$('#profileMeta'),notice=$('#profileNotice')
    $('#profileTitle').textContent=title+' · '+name
+   $('#peerOpen').onclick=()=>peers(name,title)
    $('#profileRefresh').onclick=()=>profile(name,title,true)
    period.hidden=true;period.replaceChildren();period.onchange=null
    meta.textContent='正在获取行业信息…'
@@ -573,5 +574,207 @@
  $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
  $('#marketClose').onclick=()=>panel.close()
  $('#marketRefresh').onclick=center
- globalThis.cnView={profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketRefresh').disabled)center()}}
+ const peer=$('#peerPanel'),symbolBox=$('#peerSymbol'),chart=$('#peerChart')
+ let peerId=0,lineId=0,peerData=null,memberRows=[]
+ function action(label,run){
+   const b=node('button',label);b.onclick=run;return b
+ }
+ function seeStock(r){
+   for(const dialog of [peer,profileDialog,$('#pulsePanel'),$('#reviewDesk'),panel])if(dialog.open)dialog.close()
+   const found=stocks.find(s=>s.name===r.name)
+   if(found)choose(found);else openName(r.name)
+ }
+ function chartButton(r){
+   return action(stocks.some(s=>s.name===r.name)?'看图':'加自选看图',()=>seeStock(r))
+ }
+ function drawStrength(){
+   if(!peerData?.prices)return
+   const {prices,industry,benchmark}=peerData
+   const rows=market.strengthSeries(prices.data,industry.rows,benchmark.data,Number($('#peerRange').value))
+   chart.replaceChildren()
+   if(!rows.length){$('#peerHint').textContent='共同交易日不足';return}
+   const last=rows.at(-1),delta=last.stock-last.board
+   $('#peerLead').textContent='相对行业 '+(delta>0?'+':'')+fmt(delta)+' 个百分点'
+   $('#peerLead').style.color=color(delta)
+   $('#peerHint').textContent=([prices,industry,benchmark].some(r=>r.stale)?'旧缓存 · ':'')+rows[0].date+' 至 '+last.date+' · '+(rows.length-1)+' 个共同交易日区间 · 按首日不复权收盘价归零'
+   const legend=node('div',''),plot=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   plot.setAttribute('viewBox','0 0 780 186')
+   plot.setAttribute('aria-label','个股、行业与上证指数区间涨跌幅')
+   const tracks=[['stock',symbolBox.selectedOptions[0].text,contrast('#46d6c2')],['board',industry.title,contrast('#ffbb57')],['index','上证指数',contrast('#819fff')]]
+   const values=rows.flatMap(r=>tracks.map(([k])=>r[k]))
+   const low=Math.min(-.1,...values),high=Math.max(.1,...values)
+   const x=i=>62+678*i/(rows.length-1),y=v=>12+(high-v)*140/(high-low)
+   function add(tag,attrs,text){
+     const el=document.createElementNS(plot.namespaceURI,tag)
+     for(const [key,v] of Object.entries(attrs))el.setAttribute(key,v)
+     if(text)el.textContent=text
+     plot.append(el);return el
+   }
+   for(let i=0;i<=4;i++){
+     const v=high-(high-low)*i/4
+     add('line',{x1:62,x2:740,y1:y(v),y2:y(v),stroke:'var(--edge-ui)'})
+     add('text',{x:56,y:y(v)+4,'text-anchor':'end'},fmt(v)+'%')
+     const j=Math.round((rows.length-1)*i/4)
+     if(rows.length>=5||i===0||i===4)add('text',{x:x(j),y:176,'text-anchor':'middle'},rows[j].date.slice(5))
+   }
+   add('line',{x1:62,x2:740,y1:y(0),y2:y(0),stroke:'var(--subtle-ui)','stroke-dasharray':'4 4'})
+   const cursor=add('line',{y1:10,y2:155,stroke:'var(--subtle-ui)'})
+   const date=node('span','');legend.append(date)
+   for(const [key,label,ink] of tracks){
+     const text=node('b','');text.style.color=ink;legend.append(text)
+     add('polyline',{points:rows.map((r,i)=>x(i)+','+y(r[key])).join(' '),stroke:ink,fill:'none','stroke-width':2})
+   }
+   function inspect(i){
+     date.textContent=rows[i].date
+     cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i))
+     tracks.forEach(([key,label],j)=>legend.children[j+1].textContent=label+' '+pct(rows[i][key]/100))
+   }
+   plot.onpointermove=e=>{
+     const a=plot.getBoundingClientRect()
+     inspect(Math.max(0,Math.min(rows.length-1,Math.round(((e.clientX-a.left)/a.width*780-62)/678*(rows.length-1)))))
+   }
+   plot.onpointerleave=()=>inspect(rows.length-1)
+   inspect(rows.length-1);chart.append(legend,plot)
+ }
+ async function compareLine(force=false){
+   const token=++lineId,ctx=peerData,name=symbolBox.value
+   if(!ctx)return
+   ctx.prices=null;chart.replaceChildren();$('#peerLead').textContent=''
+   $('#peerHint').textContent='正在对齐交易日…'
+   try{
+     const prices=await api('history?q='+name+(force?'&refresh=1':''))
+     if(token!==lineId||ctx!==peerData)return
+     const [industry,benchmark]=await ctx.base
+     if(token!==lineId||ctx!==peerData)return
+     if(!industry||!benchmark)throw Error('行业指数或上证指数暂不可用')
+     Object.assign(ctx,{prices,industry,benchmark});drawStrength()
+   }catch(e){if(token===lineId)$('#peerHint').textContent='对比失败 · '+e.message}
+ }
+ function renderMembers(){
+   const key=$('#peerSearch').value.trim().toUpperCase(),order=$('#peerOrder').value
+   const rows=memberRows.filter(r=>(r.title+r.name).toUpperCase().includes(key))
+   rows.sort((a,b)=>order==='cash'?b.amount-a.amount:order==='up'?b.change-a.change:a.change-b.change)
+   $('#peerList').replaceChildren(...rows.map(r=>{
+     const row=node('div',''),change=node('b',pct(r.change/100))
+     change.style.color=color(r.change)
+     row.append(node('b',r.title+' · '+r.name),change,node('span','成交 '+money(r.amount)),action('对比',()=>{symbolBox.value=r.name;compareLine()}),chartButton(r))
+     return row
+   }))
+   if(!rows.length)$('#peerList').textContent='没有匹配的成分股'
+ }
+ async function peers(name,title,board,industry,force=false){
+   const id=++peerId,suffix=force?'&refresh=1':''
+   lineId++;peerData=null;memberRows=[]
+   $('#peerRefresh').onclick=()=>peers(symbolBox.value,symbolBox.selectedOptions[0].text.split(' · ')[0],board,industry,true)
+   $('#peerGroup').textContent='行业成分股'
+   $('#peerHint').textContent='正在匹配行业…'
+   $('#peerSearch').value='';$('#peerLead').textContent='';$('#peerStatus').textContent=''
+   $('#peerList').replaceChildren();chart.replaceChildren()
+   symbolBox.replaceChildren(new Option(title+' · '+name,name))
+   if(!peer.open)peer.showModal()
+   try{
+     if(!board){
+       const r=(await api('reports?q='+name+suffix)).rows[0]
+       if(id!==peerId)return
+       board=r.board;industry=r.industry
+     }
+     if(!board)throw Error('未找到行业指数代码')
+     $('#peerGroup').textContent=industry+' · '+board
+     $('#peerStatus').textContent='正在获取成分股…'
+     peerData={base:Promise.all(['industry?q='+board,'history?q=000001.SH'].map(path=>api(path+suffix).catch(()=>null)))}
+     compareLine(force)
+     const data=await api('members?q='+board+suffix)
+     if(id!==peerId)return
+     memberRows=data.rows
+     for(const r of memberRows)if(r.name!==name)symbolBox.add(new Option(r.title+' · '+r.name,r.name))
+     $('#peerStatus').textContent=(data.stale?'旧缓存 · ':'')+'东方财富延迟行情 · '+data.rows.length+' / '+data.total+' 只 · '+etStamp(data.fetched).slice(5)+' 获取'
+     renderMembers()
+   }catch(e){if(id===peerId)$(peerData?'#peerStatus':'#peerHint').textContent='数据暂不可用 · '+e.message}
+ }
+ peer.onclose=()=>{peerId++;lineId++}
+ $('#peerClose').onclick=()=>peer.close()
+ $('#peerRange').onchange=drawStrength
+ symbolBox.onchange=()=>compareLine()
+ $('#peerOrder').onchange=$('#peerSearch').oninput=()=>{if(memberRows.length)renderMembers()}
+ const pulse=$('#pulsePanel'),log=[],samples=new Map()
+ let events=[],watchOnly=false,paused=false,threshold=1,feedHint='',refreshing=false,unread=0
+ try{
+   const v=JSON.parse(localStorage.getItem('cn.pulse.v1'))
+   if([.5,1,2,3,5].includes(v?.threshold))threshold=v.threshold
+   paused=v?.paused===true
+ }catch{}
+ function radarSettings(){
+   $('#moveLimit').value=String(threshold)
+   $('#pauseWatch').textContent=paused?'恢复盯盘':'暂停盯盘'
+   samples.clear()
+   try{localStorage.setItem('cn.pulse.v1',JSON.stringify({paused,threshold}))}catch{}
+ }
+ radarSettings()
+ function scan(list){
+   if(paused||replay||document.hidden)return
+   const tracked=new Map([stock,...stocks].filter(s=>s.remote).map(s=>[s.name,s]))
+   const watchedNow=new Map([...tracked].slice(0,30).filter(([,s])=>!s.index).map(([name,s])=>[name,s.title]))
+   for(const key of samples.keys())if(!watchedNow.has(key))samples.delete(key)
+   for(const t of list){
+     if(!watchedNow.has(t.name)||Math.abs(Date.now()-t.time)>90000)continue
+     if(!samples.has(t.name))samples.set(t.name,[])
+     for(const event of market.watchMove(samples.get(t.name),t,threshold)){
+       log.unshift({...event,title:watchedNow.get(t.name),name:t.name,time:etStamp(t.time).slice(5)})
+       if(!pulse.open||!watchOnly)unread++
+     }
+   }
+   if(log.length>100)log.length=100
+   $('#pulseOpen').dataset.count=unread?String(unread):''
+   if(pulse.open&&watchOnly&&!$('#pulseList').contains(document.activeElement))paintPulse()
+ }
+ function paintPulse(){
+   const q=$('#pulseSearch').value.trim().toUpperCase(),type=$('#pulseType').value
+   const rows=(watchOnly?log:events).filter(r=>(r.name+r.title+r.type).toUpperCase().includes(q)&&
+    (!type||(type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
+   const box=$('#pulseList'),scroll=box.scrollTop
+   const fresh=[...samples.values()].filter(s=>Math.abs(Date.now()-s.at(-1).time)<=90000).length
+   $('#pulseHint').textContent=watchOnly?(paused?'已暂停':'近 90 秒采样 '+fresh+' 只')+' · 页面可见时使用腾讯快照，优先当前股及自选前 30 个品种。仅记录本次会话最近 100 条，轮询可能漏报。':feedHint
+   box.replaceChildren(...rows.map(r=>{
+     const row=node('div',''),tag=node('b',r.type)
+     tag.style.color=color(r.positive?1:-1)
+     row.append(node('span',r.time),node('b',r.title+' · '+r.name),tag,action('对比',()=>peers(r.name,r.title)),chartButton(r))
+     return row
+   }))
+   if(!rows.length)box.append(node('p',watchOnly?'暂无匹配记录。首笔快照只建立基准。':'暂无匹配的市场异动'))
+   box.scrollTop=scroll
+ }
+ async function refreshPulse(force=false){
+   if(watchOnly){if(force)queueSnapshot();paintPulse();return}
+   if(refreshing)return
+   refreshing=true
+   if(!events.length)feedHint='正在载入市场异动…'
+   paintPulse()
+   try{
+     const data=await api('events?q=latest'+(force?'&refresh=1':''))
+     events=data.rows
+     feedHint=(data.stale?'旧缓存 · ':'')+'东方财富最近 '+events.length+' 条 · '+etStamp(data.fetched)+' 北京时间获取 · 交易时段约 15 秒更新，事件时间由来源提供'
+   }catch{feedHint='市场异动获取失败，点击刷新重试'+(events.length?' · 保留旧记录':'')}
+   finally{refreshing=false;if(pulse.open&&!watchOnly)paintPulse()}
+ }
+ function pulseTab(local){
+   watchOnly=local
+   if(local){unread=0;$('#pulseOpen').dataset.count=''}
+   $('#pulseWatch').setAttribute('aria-pressed',String(local))
+   $('#pulseMarket').setAttribute('aria-pressed',String(!local))
+   $('#watchPrefs').hidden=!local
+   $('#pulseSearch').value='';$('#pulseType').value=''
+   $('#pulseList').scrollTop=0
+   refreshPulse()
+ }
+ $('#pulseOpen').hidden=false
+ $('#pulseOpen').onclick=()=>{if(!replay){pulse.showModal();pulseTab(unread>0)}}
+ $('#pulseMarket').onclick=()=>pulseTab(false)
+ $('#pulseWatch').onclick=()=>pulseTab(true)
+ $('#pulseUpdate').onclick=()=>refreshPulse(true)
+ $('#pulseClose').onclick=()=>pulse.close()
+ $('#moveLimit').onchange=()=>{threshold=Number($('#moveLimit').value);radarSettings();paintPulse()}
+ $('#pauseWatch').onclick=()=>{paused=!paused;radarSettings();paintPulse()}
+ $('#pulseSearch').oninput=$('#pulseType').onchange=paintPulse
+ setInterval(()=>{if(pulse.open&&!watchOnly&&!document.hidden&&cnTradingWindow())refreshPulse()},15000)
+ globalThis.cnView={scan,peers,profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketRefresh').disabled)center()}}
 })()

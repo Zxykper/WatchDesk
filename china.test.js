@@ -379,3 +379,33 @@ test('quote strip reads ratio, prices, amplitude and inner and outer volumes wit
  assert.equal(read().ratio,undefined)
  assert.equal(read().inner,undefined)
 })
+
+test('industry comparison uses common dates and a shared interval',()=>{
+ const series=values=>values.map((c,date)=>({date,c}))
+ const r=market.strengthSeries(series([10,11,12,13]),series([20,21,22,23]).filter(r=>r.date!==1),series([100,100,100,100]),5)
+ assert.deepEqual(r.map(p=>p.date),[0,2,3])
+ assert.ok(Math.abs(r.at(-1).stock-30)<1e-8)
+ assert.ok(Math.abs(r.at(-1).board-15)<1e-8)
+ assert.equal(market.strengthSeries(series([10]),series([10]),series([10]),5).length,0)
+})
+test('radar ignores duplicate snapshots, resets after gaps and reports limit transitions',()=>{
+ const samples=[]
+ const run=(time,price)=>market.watchMove(samples,{time,price,upper:110,lower:90},1)
+ assert.equal(run(1000,100).length,0)
+ assert.equal(run(1000,110).length,0)
+ assert.equal(run(6000,101).length,1)
+ assert.equal(run(50000,109.9).length,0)
+ assert.equal(run(55000,110)[0].type,'触及涨停')
+ assert.equal(run(60000,110).length,0)
+ assert.equal(run(65000,108)[0].positive,false)
+})
+test('radar parses recognized signals once and rejects invalid times and board ids',async()=>{
+ const e={tm:93504,c:'600519',n:'贵州茅台',t:4}
+ const data={allstock:[e,e,{...e,tm:156000},{...e,t:99999},{...e,t:16}]}
+ const {rows}=cn.parsePulse('events','latest',{data})
+ assert.equal(rows.length,2)
+ assert.equal(rows[0].time,'09:35:04')
+ assert.equal(rows[1].positive,false)
+ assert.throws(()=>cn.parsePulse('industry','BK1234',{data:{market:90,code:'BK5678'}}))
+ await assert.rejects(cn.api('industry','BK1234&foo=1'),/无效/)
+})
