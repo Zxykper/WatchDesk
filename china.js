@@ -221,7 +221,8 @@ function parseReview(q,raw){
    return rows
  }
  if(!data)return []
- if(String(data.qdate)!==q||!Array.isArray(data.pool))throw Error('涨停池日期或格式不匹配')
+ // Historical pools carry the latest market date in qdate, not the selected session.
+ if(!/^[0-9]{8}$/.test(String(data.qdate))||String(data.qdate)<q||!Array.isArray(data.pool))throw Error('涨停池日期或格式不匹配')
  return data.pool.map(r=>({
    name:code(String(r.c)),title:r.n,change:r.zdp,price:r.p/1000,industry:r.hybk,streak:r.lbc,
    first:String(r.fbt).padStart(6,'0').replace(/(..)(..)(..)/,'$1:$2:$3'),breaks:r.zbc,fund:r.fund
@@ -239,6 +240,11 @@ function sinaHeat(text){
 const reviewCache=new Map()
 async function review(q,force){
  if(q!=='sectors'&&!/^20[0-9]{6}$/.test(q))throw Error('无效的复盘日期')
+ if(q!=='sectors'){
+   const iso=q.slice(0,4)+'-'+q.slice(4,6)+'-'+q.slice(6)
+   const date=new Date(iso)
+   if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==iso)throw Error('无效的复盘日期')
+ }
  const old=reviewCache.get(q)
  if(!force&&old&&Date.now()-old.fetched<60000)return old
  const url=q==='sectors'?

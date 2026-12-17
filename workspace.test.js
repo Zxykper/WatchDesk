@@ -326,3 +326,14 @@ test('batch checks capacity after deduplication without partial writes',()=>{
  assert.throws(()=>cnBatch([],names.concat('X'),templates,new Map(),0),/未添加/)
  assert.equal(added.length,180)
 })
+
+test('two-session review joins by exchange symbol and separates missing listings',()=>{
+ const {comparePools}=require('./workspace')
+ const old=[{name:'000001.SZ',streak:1},{name:'600376.SH',streak:3}]
+ const latest=[{name:'600376.SH',streak:4},{name:'000001.SH',streak:1}]
+ const groups=comparePools(old,latest)
+ assert.deepEqual(groups.both,[{name:'600376.SH',before:old[1],after:latest[0]}])
+ assert.equal(groups.added[0].name,'000001.SH')
+ assert.equal(groups.absent[0].name,'000001.SZ')
+ assert.deepEqual(comparePools([],[]),{both:[],added:[],absent:[]})
+})

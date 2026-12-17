@@ -1224,3 +1224,18 @@ body[data-theme=light] .rvHeat{background:#253146}
  .rvCompact .rvCard .rvLine{flex-wrap:wrap}
 }
 @media(max-width:1000px){.rvCompact .rvCard{font-size:12px;gap:8px}}
+
+#rvCompare[aria-pressed=true]{background:var(--wash-ui);color:var(--accent-ui);border-color:currentColor}
+.rvCompareGrid{display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:1px 10px;align-items:center;margin-bottom:16px;font-size:13px}
+.rvCompareGrid>div{padding:9px 0}
+.rvCompareGrid small{display:block;margin:3px 0}
+.rvCompareGrid>small{background:var(--hover-ui);padding:7px}
+@media(max-width:650px){
+ .rvCompareGrid{font-size:11px;gap:4px}
+ .rvCompareGrid>small{padding:4px 1px}
+ #rvBody .rvCompareGrid button{max-width:56px;font-size:11px;padding:6px}
+}
+
+.rvControls label{font-size:12px;padding:0;gap:6px;color:var(--subtle-ui)}
+.rvControls [hidden]{display:none}
+@media(max-width:650px){.rvControls label{flex:1;white-space:nowrap}.rvControls input[type=date]{width:118px}}

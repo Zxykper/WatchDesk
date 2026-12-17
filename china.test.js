@@ -292,7 +292,8 @@ test('review normalizes limit prices, leading zero symbols and dates',()=>{
  assert.equal(result[0].first,'09:25:00')
  assert.equal(result[0].streak,2)
  assert.equal(result[0].name,'000586.SZ')
- assert.throws(()=>cn.parseReview('20261216',raw),/日期/)
+ assert.equal(cn.parseReview('20261216',raw).length,1)
+ assert.throws(()=>cn.parseReview('20261218',raw),/日期/)
  assert.deepEqual(cn.parseReview('20261217',{rc:0,data:null}),[])
 })
 test('industry heat rejects invalid quotes and keeps fallback fields separate',()=>{
@@ -307,4 +308,5 @@ test('industry heat rejects invalid quotes and keeps fallback fields separate',(
 })
 test('review rejects invalid route keys before fetch',async()=>{
  await assert.rejects(cn.api('review','20261217&foo=1'),/无效/)
+ await assert.rejects(cn.api('review','20260230'),/无效/)
 })
