@@ -127,3 +127,43 @@ test('universe restricts boards, ST labels and excludes stale intraday refresh a
  assert.ok(!reusable({fetched},fetched+180000))
  assert.ok(!reusable({fetched},fetched+86400000))
 })
+
+const kit=require('./strategy')
+const combo=(rules,join='AND')=>({join:'AND',groups:[{join,rules}]})
+test('strategy library templates are unique, validated and executable',()=>{
+ const series=market.demo(53,80)
+ assert.ok(kit.templates.length>=20)
+ assert.equal(new Set(kit.templates.map(t=>t.name)).size,kit.templates.length)
+ for(const t of kit.templates){
+   kit.validate(t)
+   assert.equal(typeof scan(series,t,1),'string')
+   assert.ok(kit.describe(t).length>8)
+ }
+})
+test('mixed timeframes aggregate separately and can exclude each final bar',()=>{
+ const plan=combo([kit.rule('peak','M',2),kit.rule('price','D',15)])
+ assert.equal(scan(sample,plan,1),'')
+ plan.confirmed=true
+ assert.equal(scan(sample,plan,1),sample.at(-1).date)
+ plan.groups.push({join:'AND',rules:[kit.rule('price','W',1)]})
+ assert.equal(scan(sample,plan,1),'')
+ plan.join='OR'
+ assert.equal(scan(sample,plan,1),sample.at(-1).date)
+})
+test('negate the whole recent window; do not match exclusions with missing history',()=>{
+ const exclusion={...kit.rule('price','D',20,undefined,2),exclude:true}
+ const data=[{c:10,date:'A'},{c:21,date:'B'},{c:22,date:'C'}]
+ assert.equal(scan(data.slice(0,2),combo([exclusion]),1),'')
+ assert.equal(scan(data,combo([exclusion]),1),'C')
+ const absent={...kit.rule('dead'),exclude:true}
+ assert.throws(()=>scan(data,combo([absent]),1),/历史不足/)
+ assert.equal(scan(data,combo([absent,exclusion],'OR'),1),'C')
+})
+test('custom formulas use period bars and reject invalid parameters',()=>{
+ const custom={...kit.rule('custom','M'),source:'V>150'}
+ assert.equal(scan(sample,combo([custom]),1),sample.at(-1).date)
+ assert.throws(()=>kit.validate(combo([kit.rule('cross','W',60,30)])),/慢线/)
+ assert.throws(()=>kit.validate(combo([kit.rule('above','M',0)])),/参数/)
+ assert.throws(()=>kit.validate(combo([kit.rule('custom')])),/单输出/)
+ assert.throws(()=>kit.validate(combo([])),/条件/)
+})

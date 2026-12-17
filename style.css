@@ -1017,3 +1017,31 @@ body.trendMode #chartNav [data-mode]:hover{background:var(--hover-ui)}
 #labResults .labRow small{color:var(--subtle-ui)}
 
 #editor #cleanEscapes{margin-left:8px;font-size:12px;padding:2px 6px;color:var(--accent-ui)}
+
+#mixPanel:not([hidden]){display:grid;gap:10px;padding-block:10px}
+#mixPanel .mixRow{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px}
+#mixPanel .mixCard{border:1px solid var(--edge-ui);border-radius:8px;background:var(--hover-ui);padding:12px;display:grid;gap:9px}
+#mixPanel .mixCard .mixRow:first-child{padding-bottom:8px;border-bottom:1px solid var(--edge-ui)}
+#mixPanel .mixCard .mixRow:first-child button:first-of-type{margin-left:auto}
+#mixPanel .mixCard strong{color:var(--accent-ui)}
+#mixPanel label{gap:4px}
+#mixPanel select,#mixPanel input,#mixPanel button{font-size:12px;padding:5px 7px;max-width:100%}
+#mixPanel input[type=number]{width:58px}
+#mixPanel input[type=text]{width:210px}
+#mixPanel textarea{width:100%;min-height:62px}
+#mixPanel small{color:var(--subtle-ui);line-height:1.6}
+#mixPanel .mixCard,#mixPanel .mixRow{min-width:0}
+#planActions[hidden],#openMix[hidden]{display:none}
+
+#lab section{height:auto;min-height:0;overflow:visible}
+#lab [hidden]{display:none!important}
+#mixPanel .mixCard{display:grid;min-width:0}
+#mixPanel .mixRow strong{font-size:14px;margin:0}
+#mixPanel input[type=text]{width:260px}
+#mixPanel small{overflow-wrap:anywhere}
+#mixPanel .mixRow:first-child select{min-width:0}
+@media(max-width:540px){
+ #mixPanel .mixCard{padding:8px}
+ #mixPanel .mixCard .mixRow+.mixRow{border-top:1px solid var(--edge-ui);padding-top:8px}
+ #mixPanel input[type=text]{width:180px}
+}
