@@ -13,6 +13,8 @@
  const profileDialog=$('#stockProfile'),period=$('#profilePeriod')
  let profileId=0
  const value=(v,unit='')=>Number.isFinite(v)?v.toFixed(2)+unit:'—'
+ const signed=(v,unit='')=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(2)+unit:'—'
+ const cap=v=>!Number.isFinite(v)?'—':v>=10000?value(v/10000,' 万亿'):value(v,' 亿')
  const money=v=>!Number.isFinite(v)?'—':Math.abs(v)>=1e8?value(v/1e8,' 亿'):value(v/1e4,' 万')
  function facts(el,entries){
    el.replaceChildren(...entries.map(([label,text,change])=>{
@@ -50,7 +52,7 @@
      const move=t.price/t.prev-1,price=node('strong',fmt(t.price)+'   '+pct(move))
      price.style.color=color(move)
      quote.replaceChildren(price,node('small',etStamp(t.time)+' 北京时间 · 元'))
-     facts($('#profileFacts'),[['总市值',value(t.capYi,' 亿')],['流通市值',value(t.floatCapYi,' 亿')],['市盈率',value(t.pe)],['市净率',value(t.pb)],['换手率',value(t.turnoverPct,'%')],['成交额',money(t.amountWan*10000)]])
+     facts($('#profileFacts'),[['总市值',cap(t.capYi)],['流通市值',cap(t.floatCapYi)],['市盈率',value(t.pe)],['市净率',value(t.pb)],['换手率',value(t.turnoverPct,'%')],['成交额',money(t.amountWan*10000)]])
    })
    fill(finance,()=>api('reports?q='+name+extra),result=>{
      const rows=result.rows
@@ -59,21 +61,21 @@
      period.onchange=()=>{
        const r=rows[period.selectedIndex]
        meta.textContent=(r.venue||name.slice(-2))+'   /   所属行业 '+(r.industry||'—')
-       facts(finance,[['营业收入',money(r.revenue)],['营收同比',value(r.salesGrowth,'%'),r.salesGrowth],['归母净利润',money(r.profit)],['净利润同比',value(r.profitGrowth,'%'),r.profitGrowth],['加权 ROE',value(r.roe,'%')],['毛利率',value(r.margin,'%')],['每股收益',value(r.eps,' 元')],['每股净资产',value(r.bps,' 元')],['每股经营现金流',value(r.cash,' 元')]])
+       facts(finance,[['营业收入',money(r.revenue)],['营收同比',signed(r.salesGrowth,'%'),r.salesGrowth],['归母净利润',money(r.profit)],['净利润同比',signed(r.profitGrowth,'%'),r.profitGrowth],['加权 ROE',value(r.roe,'%')],['毛利率',value(r.margin,'%')],['每股收益',value(r.eps,' 元')],['每股净资产',value(r.bps,' 元')],['每股经营现金流',value(r.cash,' 元')]])
        notice.textContent=(result.stale?'旧缓存 · ':'')+'公告日 '+(r.notice||'—')+' · 营收和利润为年初至报告期末累计值'
      }
      period.onchange()
    })
    fill(flow,()=>api('flow?q='+name+extra),result=>{
-     const rows=result.rows.slice(-5),max=Math.max(1,...rows.map(r=>Math.abs(r.net)))
+     const rows=result.rows.slice(-5).reverse(),max=Math.max(1,...rows.map(r=>Math.abs(r.net)))
      const total=rows.reduce((v,r)=>v+r.net,0)
-     flow.replaceChildren(node('small',(result.stale?'旧缓存 · ':'')+'近 '+rows.length+' 条合计 '+money(total)+'元'))
+     flow.replaceChildren(node('small',(result.stale?'旧缓存 · ':'')+'近 '+rows.length+' 日合计 '+money(total)+'元'))
      for(const r of rows){
        const line=node('div',''),track=node('span',''),bar=node('i',''),amount=node('span',money(r.net))
        const size=Math.abs(r.net)/max*50
        bar.style.width=size+'%';bar.style.left=(r.net<0?50-size:50)+'%'
        bar.style.background=amount.style.color=color(r.net)
-       track.append(bar);line.append(node('span',r.date.slice(5)),track,amount)
+       track.append(bar);line.append(node('span',r.date),track,amount)
        line.title=r.date+' · '+value(r.net,' 元')
        flow.append(line)
      }
@@ -141,7 +143,7 @@
      let text=value(v)
      if(k==='amplitude'||k==='turnoverPct')text=value(v,'%')
      if(k==='amountWan')text=money(v*10000)
-     if(k==='capYi'||k==='floatCapYi')text=v>=10000?value(v/10000,' 万亿'):value(v,' 亿')
+     if(k==='capYi'||k==='floatCapYi')text=cap(v)
      const b=node('b',text)
      if(['open','high','low'].includes(k)&&v>0&&v!==tick.prev)b.style.color=color(v-tick.prev)
      cell.append(b);return cell
@@ -771,14 +773,14 @@
      row.append(node('span',r.time),node('b',r.title+' · '+r.name),tag,action('对比',()=>peers(r.name,r.title)),chartButton(r))
      return row
    }))
-   if(!rows.length)box.append(node('p',refreshing&&!watchOnly?'正在载入市场异动…':watchOnly?'暂无匹配记录。首笔快照只建立基准。':'暂无匹配的市场异动'))
+   if(!rows.length)box.append(node('p',refreshing&&!watchOnly?'正在获取最新市场异动数据…':watchOnly?'暂无匹配记录。首笔快照只建立基准。':'暂无匹配的市场异动'))
    box.scrollTop=scroll
  }
  async function refreshPulse(force=false){
    if(watchOnly){if(force)queueSnapshot();paintPulse();return}
    if(refreshing)return
    refreshing=true
-   if(!events.length)feedHint='正在载入市场异动…'
+   if(!events.length)feedHint='东方财富 · 实时同步中'
    paintPulse()
    try{
      const data=await api('events?q=latest'+(force?'&refresh=1':''))

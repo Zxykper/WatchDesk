@@ -465,13 +465,13 @@ function render(){
  cats.replaceChildren()
  for(const name of ['全部指标','我的收藏','最近使用','已添加',...groups]){
    const count=name==='已添加'?active.length:name==='我的收藏'?stars.length:name==='最近使用'?recent.length:name==='全部指标'?catalog.length:10
-   const b=button(name,()=>chooseCategory(name))
+   const b=button(name,()=>chooseCategory(name),name==='已添加'?'通过指标中心添加的扩展指标；默认 MA / EMA / RSI 请在「基础指标设置」中调整':'')
    b.append(el('small',count));b.classList.toggle('on',category===name);cats.append(b)
  }
  list.replaceChildren()
  const items=results()
  $('#hubDetail').hidden=!items.length
- if(!items.length)list.append(el('p',category==='已添加'?'还没有通过指标中心添加指标。':'暂无匹配指标'))
+ if(!items.length)list.append(el('p',category==='已添加'?'还没有通过指标中心添加扩展指标。图表默认自带的基础指标（MA / EMA / RSI / VOL 等）可在右上角「基础指标设置」中调整。':'暂无匹配指标'))
  for(const {d,index} of items){
    const x=active[index],row=el('div','','hubItem')
    row.classList.toggle('chosen',selected===d&&index===edit)

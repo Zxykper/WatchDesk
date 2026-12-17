@@ -388,6 +388,8 @@ $('#markButton').onclick=()=>{
 }
 $('#defaultMarks').onclick=()=>{pendingMarks={...defaultMarks,styles:{}};renderLooks();previewMarks()}
 $('#cancelMarks').onclick=()=>$('#markDialog').close()
+const closeMarks=$('#closeMarks')
+if(closeMarks)closeMarks.onclick=()=>$('#markDialog').close()
 $('#applyMarks').onclick=()=>{
  marks={...pendingMarks}
  try{localStorage.setItem(markKey,JSON.stringify(marks))}

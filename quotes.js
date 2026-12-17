@@ -401,7 +401,7 @@ if(online){
 function getTick(name){return ticks.get(name)}
 function showUSProfile(){
  const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
- $('#usTitle').textContent=stock.name+' · '+stock.title
+ $('#usTitle').textContent=stock.title&&stock.title!==stock.name?stock.title+' · '+stock.name:stock.name
  $('#usMeta').textContent=stock.venue+' / USD · '+last.date+' 日线'
  stats.replaceChildren()
  for(const [key,value] of [['开盘',last.o],['最高',last.h],['最低',last.l],['收盘',last.c],['前收',bars.at(-2)?.c],['成交量',last.v]]){
@@ -427,6 +427,11 @@ function showUSProfile(){
 if(!chinaMarket){
  $('#profileOpen').onclick=showUSProfile
  $('#closeUS').onclick=()=>$('#usProfile').close()
+ const usRefresh=$('#usRefresh')
+ if(usRefresh)usRefresh.onclick=async()=>{
+   usRefresh.disabled=true
+   try{await load(stock.name,true);if($('#usProfile').open)showUSProfile()}finally{usRefresh.disabled=false}
+ }
 }
 function details(){
  globalThis.cnView?.sync()
@@ -435,8 +440,9 @@ function details(){
  basis.disabled=!remote||forwardRequests.has(stock.data)
  $('#reload').disabled=!remote
  $('#remove').disabled=!remote
- $('#company').textContent=remote?stock.title+'   ·   '+stock.venue+(stock.index?'   /   指数':chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
- $('#company').title=$('#name').title=$('#company').textContent
+ const fullInfo=remote?stock.title+'   ·   '+stock.venue+(stock.index?'   /   指数':chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
+ $('#company').textContent=remote&&!chinaMarket&&stock.title&&stock.title!==stock.name?stock.venue+' · USD':fullInfo
+ $('#company').title=$('#name').title=fullInfo
  if(chinaMarket&&remote){
    const id=document.createElement('small')
    id.textContent=stock.name
