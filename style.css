@@ -28,7 +28,10 @@ section{min-width:0}
 #markDialog{width:min(480px,96vw);padding:22px}
 #markDialog svg{display:block;width:100%;background:#0c111b;border-radius:8px;margin:18px 0;border:1px solid #28374a}
 .markRow,.markActions{display:flex;gap:10px;align-items:center;margin-top:12px}
-.markRow{color:#36cf9b}.markRow+.markRow{color:#ff627b}
+.markRow{color:#ffda55}.markRow+.markRow{color:#74c5ff}
+body[data-theme=light] .markRow{color:#875800}body[data-theme=light] .markRow+.markRow{color:#1268ac}
+#signalLooks .lookSize{display:flex;align-items:center;gap:5px;margin-left:auto}
+#signalLooks b{min-height:34px;display:flex;align-items:center}
 .markRow>div{display:grid;grid-template-columns:repeat(5,1fr) 1.35fr 1.35fr;gap:5px;flex:1}
 .markRow button{padding:0;height:37px;font:bold 16px "Segoe UI Symbol",sans-serif}
 .markRow button:nth-last-child(-n+2){font:13px "Microsoft YaHei",sans-serif}

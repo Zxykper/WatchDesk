@@ -75,7 +75,7 @@ function markers(c,bars,period,cache){
  const names=evaluate(c,bars,period,cache)
  return (c.type==='MACD'&&c.split?zones:['金叉','死叉']).map(text=>{
    const direction=text.slice(-2),up=direction==='金叉'
-   return {kind:'signal',panel:'main',custom:true,direction,text,source:title(c),color:up?'#36cf9b':'#ff627b',
+   return {kind:'signal',panel:'main',custom:true,direction,text,source:title(c),color:up?'#ffda55':'#74c5ff',
     values:bars.map((r,i)=>names[i]===text?(up?r.l:r.h):null)}
  })
 }
