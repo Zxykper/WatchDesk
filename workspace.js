@@ -17,6 +17,30 @@ function evaluateRule(rule,price,bars){
 }
 // A-share alerts use their own snapshots, never the chart's selected period.
 const cnPeriods=[15,30,60,'D','W','M']
+const cnRuleMax=180,cnSymbolMax=30
+function cnBatch(existing,targets,templates,ticks,now){
+ const key=r=>JSON.stringify([r.name,r.period,r.kind,r.level,r.source,!!r.confirm,r.direction,r.config])
+ const seen=new Set(existing.map(key)),added=[]
+ let skipped=0
+ for(const name of new Set(targets)){
+   for(const template of templates){
+     const next={...template,name}
+     delete next.previous
+     const id=key(next)
+     if(seen.has(id)){skipped++;continue}
+     seen.add(id)
+     if(!next.period){
+       const tick=ticks.get(name)
+       if(tick&&now-tick.time<=90000)next.previous=tick.price
+     }
+     added.push(next)
+   }
+ }
+ const total=existing.length+added.length
+ const symbols=new Set([...existing,...added].map(r=>r.name))
+ if(symbols.size>cnSymbolMax||total>cnRuleMax)throw Error('本次未添加。含暂停规则最多保存 '+cnSymbolMax+' 个品种、'+cnRuleMax+' 条预警，请减少选择或删除旧规则。')
+ return {added,skipped}
+}
 function cnTasks(rules,names){
  const groups=new Map()
  for(const r of rules){
@@ -169,7 +193,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1017,6 +1041,56 @@ if(cn){
  kind.value='gold'
  $('#level').placeholder='目标价 CNY'
 }
+const scopeSelect=$('#alarmScope'),picker=$('#alarmPicker'),searchAlarm=$('#alarmSearch')
+let candidates=[],scopeGroup=[],origin=null
+function resetTargets(){
+ origin=stock
+ candidates=stocks.filter(s=>s.remote)
+ scopeGroup=listItems().filter(s=>s.remote)
+ scopeSelect.options[0].text=stock.title+' · '+stock.name
+ scopeSelect.options[1].text='当前分组 · '+(currentGroup()?.name||'全部自选')+'（'+scopeGroup.length+'）'
+ scopeSelect.options[2].text='全部自选（'+candidates.length+'）'
+ scopeSelect.value='one'
+ searchAlarm.value=''
+ picker.replaceChildren(...candidates.map(s=>{
+   const label=document.createElement('label'),input=document.createElement('input')
+   input.type='checkbox';input.value=s.name;input.checked=s===stock
+   const text=document.createElement('span')
+   text.textContent=s.title+' · '+s.name
+   label.append(input,text)
+   return label
+ }))
+}
+function targetNames(){
+ switch(scopeSelect.value){
+   case 'manual':return [...picker.querySelectorAll(':checked')].map(box=>box.value)
+   case 'group':return scopeGroup.map(s=>s.name)
+   case 'all':return candidates.map(s=>s.name)
+   default:return origin?.remote?[origin.name]:[]
+ }
+}
+function targetSummary(){
+ if(!cn||!origin)return
+ const names=targetNames(),price=priceRule({kind:kind.value})
+ const live=price&&snapshotChoice.value==='tick'
+ const n=live?1:checks.filter(box=>box.checked).length
+ $('#alarmManual').hidden=scopeSelect.value!=='manual'
+ $('#alarmContext').textContent=scopeSelect.value==='one'?origin.title+' · '+origin.name+' · 北京时间':'仅包含打开时已加载的自选 · 不随分组变动'
+ $('#alarmCount').textContent=names.length+' 个品种 × '+n+(live?' 个快照条件':' 个周期')+' · 最多新增 '+names.length*n+' 条'+(price&&names.length>1?' · 共用同一目标价':'')
+ if(names.length>cnSymbolMax)$('#alarmCount').textContent+=' · 最多 30 个品种，请改为手动多选'
+ $('#addAlarm').disabled=!names.length||!n||names.length>cnSymbolMax
+}
+searchAlarm.oninput=()=>{
+ const q=searchAlarm.value.toUpperCase().replace(/\s/g,'')
+ for(const label of picker.children)label.hidden=!label.textContent.toUpperCase().replace(/\s/g,'').includes(q)
+}
+function markTargets(checked){
+ for(const label of picker.children)if(!label.hidden)label.querySelector('input').checked=checked
+ targetSummary()
+}
+$('#alarmAll').onclick=()=>markTargets(true)
+$('#alarmNone').onclick=()=>markTargets(false)
+scopeSelect.onchange=picker.onchange=periodBox.onchange=targetSummary
 const runtime=new WeakMap()
 const pendingCN=new Set()
 let generationCN=0
@@ -1045,7 +1119,7 @@ function cnTick(tick){
  }
 }
 async function monitorCN(force=false){
- if(!cn||replay||!online)return
+ if(!cn||replay||!online||pendingCN.size)return
  const trading=cnTradingWindow()
  const now=Date.now(),names=new Set(stocks.filter(i=>i.remote).map(i=>i.name))
  const tasks=cnTasks(rules,names).filter(t=>!pendingCN.has(t.key)&&t.rules.some(r=>{
@@ -1098,6 +1172,7 @@ function alarmForm(){
  $('#alertPeriods').hidden=price||type==='formula'||type==='engine'||linked
  $('#condition').hidden=type!=='formula'
  if(cn){
+   targetSummary()
    const tick=price&&snapshotChoice.value==='tick'
    $('#cnAlarmOptions').hidden=false
    $('#cnPriceChoice').hidden=!price
@@ -1110,9 +1185,9 @@ function alarmForm(){
  '按当前周期和时段计算，条件从假变真时提醒。使用未额外复权的行情，未收盘信号可能变化。'
 }
 kind.onchange=snapshotChoice.onchange=alarmForm
-function saveRules(){
- store('rules',rules)
- $('#alarmBtn').textContent='＋ 预警'+(rules.some(r=>r.active)?' · '+rules.filter(r=>r.active).length:'')
+function saveRules(saved=false){
+ if(!saved)store('rules',rules)
+ $('#alarmLabel').textContent='预警'+(rules.some(r=>r.active)?' · '+rules.filter(r=>r.active).length:'')
 }
 const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:false}),v=>store('notifications',v),s=>{
  const btn=$('#desktopToggle')
@@ -1192,7 +1267,7 @@ function renderAlarms(){
    const row=document.createElement('div'),txt=document.createElement('span'),toggle=document.createElement('button'),del=document.createElement('button')
    row.className='rule'
    const item=stocks.find(s=>s.remote&&s.name===r.name)
-   txt.textContent=description(r)+' · '+ruleState(r,item)
+   txt.textContent=(cn&&item?item.title+' ':'')+description(r)+' · '+ruleState(r,item)
    txt.title=r.source||''
    toggle.textContent=r.active?'暂停':'启用';del.textContent='删除'
    toggle.onclick=()=>{
@@ -1209,6 +1284,8 @@ function renderAlarms(){
 }
 $('#alarmBtn').onclick=()=>{
  if(cn){
+   resetTargets()
+   $('#alarmTargets').hidden=$('#alarmCount').hidden=false
    const preferred=cnPeriods.includes(mode)?mode:15
    checks.forEach((box,i)=>box.checked=cnPeriods[i]===preferred)
  }
@@ -1256,16 +1333,16 @@ $('#addAlarm').onclick=()=>{
      if(!cn&&r.kind!=='engine')evaluateRule(r,null,series(stock,mode,r.extended,false))
    }
    if(cn){
-     if(replay||!stock.remote)throw Error('请先退出回放并选择联网股票')
+     const targets=targetNames()
+     if(replay||!targets.length)throw Error('请退出回放并选择联网股票')
      const live=priceRule(r)&&snapshotChoice.value==='tick'
      const periods=live?[null]:cnPeriods.filter((p,i)=>checks[i].checked)
      if(!periods.length)throw Error('请至少选择一个监测周期')
-     if(rules.length+periods.length>30)throw Error('最多保存 30 条预警，请减少所选周期')
      if(type==='formula'){
        const out=tdx(r.source,stock.data)
        if(out.length!==1||out[0].kind!=='line')throw Error('请只输出一条数值条件，例如 信号:C>100;')
      }
-     const added=periods.map(period=>{
+     const templates=periods.map(period=>{
        const next={...r,period,extended:false,adjust:false}
        if(!live)delete next.previous
        if(!live&&r.kind!=='engine'){
@@ -1274,9 +1351,13 @@ $('#addAlarm').onclick=()=>{
        }
        return next
      })
+     const {added,skipped}=cnBatch(rules,targets,templates,ticks,Date.now())
+     if(!added.length)throw Error('这些预警已存在，已跳过 '+skipped+' 条。暂停的规则请在下方启用。')
+     try{localStorage.setItem('wd5.rules',JSON.stringify([...added,...rules]))}
+     catch{throw Error('本地存储空间不足，本次未添加')}
      rules.unshift(...added)
-     saveRules();renderAlarms()
-     $('#alarmError').textContent='已添加 '+added.length+' 条 · '+(live?'最新快照':periods.map(tag).join('、'))
+     saveRules(true);renderAlarms()
+     $('#alarmError').textContent='已添加 '+added.length+' 条 · '+(live?'最新快照':periods.map(tag).join('、'))+(skipped?' · 跳过重复 '+skipped+' 条':'')
      if(live)queueSnapshot()
      else monitorCN()
      return
