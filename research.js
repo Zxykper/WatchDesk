@@ -378,14 +378,11 @@ $('#planRemove').onclick=()=>{
  imported.splice(Number(pick.value),1);listPlans();displayPlan()
  if(persist())note.textContent='已移除'
 }
-$('#editorPlans').onclick=()=>{
+$('#planImport').onclick=()=>{
  if(replay){alert('请先退出回放');return}
- $('#editor').close()
- $('#labOpen').click()
- select('screen')
+ if(!modal.open)openLab('screen')
  $('#planFiles').click()
 }
-$('#planImport').onclick=()=>$('#planFiles').click()
 $('#planFiles').onchange=async e=>{
  const files=Array.from(e.target.files)
  e.target.value=''

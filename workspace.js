@@ -163,10 +163,44 @@ function difference(a,b){
 }
 
 // Only a user's explicit toggle can ask the browser for permission.
+function matrixSignals(bars,period,configs,windowSize,confirmed,evaluate){
+ const hits=[],latest=[],short=[]
+ const cutoff=bars.length-1-Number(confirmed)
+ if(cutoff<0)throw Error('样本不足')
+ for(const {name,config} of configs){
+   const last=bars.length-1-Number(!!(confirmed||config.confirm))
+   const min=({MACD:config.long+config.smooth,KDJ:config.n+1,MA:config.slow+1,EMA:config.slow+1})[config.type]||2
+   if(last+1<min){short.push(name);continue}
+   const values=evaluate(config,bars,period)
+   for(let i=last;i>=0&&i>last-windowSize;i--){
+     if(!values[i])continue
+     const hit={name,signal:values[i],date:bars[i].date}
+     hits.push(hit)
+     if(i===last)latest.push(hit)
+     break
+   }
+ }
+ return {hits,latest,short:short.join('、'),stamp:bars[cutoff].date}
+}
+function matrixChanges(seen,key,latest){
+ const previous=seen.get(key)
+ const ids=previous||new Set()
+ const added=[]
+ for(const hit of latest){
+   const id=JSON.stringify(hit)
+   if(previous&&!ids.has(id))added.push(hit)
+   ids.add(id)
+ }
+ seen.set(key,new Set([...ids].slice(-64)))
+ return added
+}
 function desktopAlerts(host,settings,save,render){
  let busy=false,failed=false,dismissed=false
+ const native=host.watchDeskNativeNotifications&&host.chrome?.webview
+ if(native)native.addEventListener('message',e=>{if(e.data==='watchdesk-alert-failed'){failed=true;sync()}})
  function permission(){
    try{
+     if(native)return 'granted'
      if(!host.isSecureContext||typeof host.Notification!=='function'||typeof host.Notification.requestPermission!=='function')return 'unsupported'
      return host.Notification.permission
    }catch{return 'unsupported'}
@@ -177,7 +211,7 @@ function desktopAlerts(host,settings,save,render){
    const hint=busy?'等待浏览器授权…':p==='unsupported'?'当前浏览器不支持桌面通知，请使用本机浏览器打开。':
      p==='denied'?'通知被阻止。可在浏览器的网站权限中允许通知。':
      failed?'系统通知不可用，已保留页面提醒。':dismissed?'未获得通知权限，仍使用页面提醒。':
-     active?'页面运行时同步发送系统通知。':'仅在页面内提醒。开启后可使用「测试提醒」验证。'
+     active?(native?'已启用 Windows 托盘通知，点击通知返回观澜。':'页面运行时同步发送系统通知。'):'仅在页面内提醒。开启后可使用「测试提醒」验证。'
    render({active,busy,disabled:busy||(!settings.enabled&&['unsupported','denied'].includes(p)),hint,...settings})
  }
  async function toggle(){
@@ -196,6 +230,12 @@ function desktopAlerts(host,settings,save,render){
  function notify(title,body){
    if(!settings.enabled||permission()!=='granted'){sync();return}
    try{
+     if(native){
+       const caption=settings.details?title.replace(/[\r\n]/g,' ').slice(0,60):'观澜 · WatchDesk'
+       const message=settings.details?body.slice(0,220):'收到一条提醒，点击返回看盘页查看。'
+       native.postMessage('watchdesk-alert:'+caption+'\n'+message)
+       failed=false;sync();return
+     }
      const note=new host.Notification(settings.details?title:'观澜 · WatchDesk',{
        body:settings.details?body:'收到一条提醒，点击返回看盘页查看。'
      })
@@ -237,7 +277,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1223,7 +1263,7 @@ async function monitorCN(force=false){
      try{
        if(!current.some(([r,s])=>valid(r,s)))continue
        for(const [,s] of current){s.attempt=Date.now();s.trading=trading}
-       const snap=await api(t.scale?'minutes?q='+t.name+'&scale='+t.scale:'history?q='+t.name+'&refresh=1')
+       const snap=await matrixRequest({name:t.name},t.scale,false)
        if(snap.name!==t.name)throw Error('行情代码不匹配')
        for(const [r,s] of current){
          if(!valid(r,s))continue
@@ -1278,6 +1318,7 @@ const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:f
  btn.textContent=s.busy?'授权中…':s.active?'关闭通知':s.enabled?'停用通知':'开启通知'
  btn.setAttribute('aria-pressed',String(s.active))
  $('#desktopHint').textContent=s.hint
+ if(!s.active&&!s.busy)$('#mxNotify').checked=false
  $('#desktopDetails').checked=s.details
  $('#desktopOptions').hidden=!s.active
 })
@@ -1345,6 +1386,159 @@ function ruleState(r,item){
  return '监测中'
 }
 
+const matrix=$('#matrix'),mxTypes=$('#mxTypes'),mxBody=$('#mxGrid tbody')
+let mxEpoch=0,mxPage=0,mxTimer,mxBusy=false
+const mxSeen=new Map(),mxPending=new Map(),mxCache=new Map()
+const mxPrefs=read('matrix',{})
+for(const type of ['MA','EMA','MACD','KDJ','当前设置']){
+ const label=document.createElement('label'),input=document.createElement('input')
+ input.type='checkbox';input.value=type
+ input.checked=(mxPrefs.types||['MA','MACD','KDJ']).includes(type)
+ label.append(input,type+(type==='MA'||type==='EMA'?' 5/20':''));mxTypes.append(label)
+}
+$('#mxScope').value=mxPrefs.scope||'group'
+$('#mxWindow').value=mxPrefs.window||'3'
+$('#mxConfirmed').checked=!!mxPrefs.confirmed
+function stopMatrix(){
+ clearTimeout(mxTimer);mxEpoch++;mxBusy=false;mxSeen.clear();mxCache.clear()
+ $('#mxRefresh').disabled=false
+}
+function resetMatrix(){
+ stopMatrix()
+ if(panel.open&&!matrix.hidden)runMatrix()
+}
+function mxItems(){
+ return ($('#mxScope').value==='all'?stocks:listItems()).filter(s=>s.remote||s.local)
+}
+function matrixRequest(item,scale,force){
+ const key=item.name+'/'+scale
+ if(mxPending.has(key))return mxPending.get(key)
+ const request=api(scale?minuteURL(item,scale,force):'history?q='+encodeURIComponent(item.name)+'&refresh=1')
+   .then(s=>{
+     if(s.name!==item.name||cn&&scale&&s.scale!==scale)throw Error('行情不匹配')
+     return s
+   }).finally(()=>mxPending.delete(key))
+ mxPending.set(key,request)
+ return request
+}
+function mxJump(item,p){
+ if(replay)return
+ panel.close()
+ if(typeof p==='number')requestMinutes(p,false,false,item)
+ else{setPeriod(p);choose(item)}
+}
+async function runMatrix(force=false){
+ if(mxBusy||!panel.open||matrix.hidden||replay)return
+ const epoch=++mxEpoch,valid=()=>epoch===mxEpoch&&panel.open&&!matrix.hidden&&!replay
+ const types=[...mxTypes.querySelectorAll(':checked')].map(b=>b.value)
+ const confirmed=$('#mxConfirmed').checked,windowSize=Number($('#mxWindow').value)
+ store('matrix',{types,confirmed,scope:$('#mxScope').value,window:String(windowSize)})
+ const items=mxItems(),pages=Math.max(1,Math.ceil(items.length/10))
+ mxPage=Math.min(pages-1,Math.max(0,mxPage))
+ const visible=items.slice(mxPage*10,mxPage*10+10)
+ $('#mxPrev').disabled=!mxPage;$('#mxNext').disabled=mxPage===pages-1
+ $('#mxPage').textContent=(mxPage+1)+' / '+pages
+ const status=$('#mxStatus')
+ mxBody.replaceChildren()
+ if(!visible.length||!types.length){status.textContent=!visible.length?'请先添加自选股':'至少选择一种指标';return}
+ mxBusy=true;$('#mxRefresh').disabled=true
+ const tasks=[],fresh=[],configs=types.map(type=>({name:type,config:type==='当前设置'?signals.snapshot():{...signals.defaults(),type}}))
+ let done=0,hits=0,unavailable=0
+ const cell=(row,text)=>{
+   const b=document.createElement('button')
+   b.textContent=text;b.disabled=true
+   row.insertCell().append(b)
+   return b
+ }
+ for(const item of visible){
+   const row=mxBody.insertRow(),title=row.insertCell()
+   title.textContent=item.title||item.name
+   if(item.title){const code=document.createElement('small');code.textContent=item.name;title.append(code)}
+   const groups=new Map()
+   for(const p of cnPeriods){
+     const scale=typeof p==='number'?(cn?p:1):0
+     if(!groups.has(scale))groups.set(scale,[])
+     groups.get(scale).push([p,cell(row,'…')])
+   }
+   for(const [scale,cells] of groups)tasks.push(async()=>{
+     let snap,issue=''
+     try{
+       if(scale&&!item.remote)throw Error('无分钟线')
+       snap=scale?snapshotFor(item,scale):item
+       const cacheKey=item.name+'/'+scale,prior=mxCache.get(cacheKey)
+       if(prior&&(!snap||prior.fetched>snap.fetched))snap=prior
+       if(item.remote&&(force||!snap?.fetched||snap.stale||Date.now()-snap.fetched>=55000)){
+         if(!online)throw Error('离线')
+         snap=await matrixRequest(item,scale,force)
+       }
+       if(snap?.stale||snap?.status?.includes('失败')||item.remote&&(!snap?.fetched||Date.now()-snap.fetched>120000))throw Error('数据过期')
+       if(!snap?.data?.length)throw Error('暂无行情')
+       if(valid()&&item.remote)mxCache.set(cacheKey,snap)
+     }catch(e){issue=e.message}
+     if(!valid())return
+     for(const [p,b] of cells){
+       try{
+         if(issue)throw Error(issue)
+         const bars=typeof p==='number'?market.intraday(snap,p,false):market.aggregate(snap.data,p)
+         const result=matrixSignals(bars,p,configs,windowSize,confirmed,signals.evaluate)
+         const key=item.name+'/'+p
+         const added=matrixChanges(mxSeen,key,result.latest)
+         const stamp=result.stamp
+         b.textContent='';b.disabled=false;b.onclick=()=>mxJump(item,p)
+         b.title=item.name+' · '+tag(p)+' · 截至 '+stamp+(typeof p==='number'?(cn?' 北京时间':' 美东时间'):'')+' · 点击看图'
+         if(!result.hits.length)b.textContent=result.short?'样本不足':'—'
+         else{
+           hits++;row.dataset.hit='1'
+           for(const h of result.hits){
+             const line=document.createElement('span')
+             line.className=h.signal.endsWith('金叉')?'mxUp':'mxDown'
+             line.textContent=h.name+' '+(line.className==='mxUp'?'↑':'↓')+' '+(typeof p==='number'?h.date.slice(11):h.date.slice(5))
+             line.title=h.name+' · '+h.signal+' · '+h.date
+             b.append(line)
+           }
+         }
+         if(result.short){b.title+=' · 样本不足：'+result.short;unavailable++;if(result.hits.length)b.append(' *')}
+         if(added.length){
+           b.classList.add('mxNew')
+           fresh.push(item.name+' '+tag(p)+' '+added.map(h=>h.name+h.signal).join('、'))
+         }
+       }catch(e){
+         unavailable++;b.textContent=e.message.length>10?'行情异常':e.message;b.title=e.message
+       }
+     }
+     done++
+     status.textContent='更新 '+done+' / '+tasks.length+' · '+hits+' 格命中'
+   })
+ }
+ let cursor=0
+ async function worker(){while(valid()&&cursor<tasks.length)await tasks[cursor++]()}
+ await Promise.all([worker(),worker(),worker()])
+ if(!valid())return
+ filterMatrix()
+ status.textContent='检查于 '+new Date().toLocaleTimeString()+' · '+visible.length+' 只 · '+hits+' 格命中 · 新增 '+fresh.length+' · 缺数据或样本不足 '+unavailable
+ if(fresh.length&&$('#mxNotify').checked)desktop.notify('观澜 · '+fresh.length+' 个新信号',fresh.slice(0,4).join('；')+(fresh.length>4?' 等':''))
+ mxBusy=false;$('#mxRefresh').disabled=false
+ clearTimeout(mxTimer);mxTimer=setTimeout(()=>runMatrix(),60000)
+}
+function filterMatrix(){
+ for(const row of mxBody.rows)row.hidden=$('#mxHits').checked&&!row.dataset.hit
+}
+$('#mxHits').onchange=filterMatrix
+$('#mxNotify').onchange=async()=>{
+ if($('#mxNotify').checked&&$('#desktopToggle').getAttribute('aria-pressed')!=='true'){
+   if(!$('#desktopToggle').disabled)await desktop.toggle()
+   if($('#desktopToggle').getAttribute('aria-pressed')!=='true'){
+     $('#mxNotify').checked=false
+     $('#mxStatus').textContent=$('#desktopHint').textContent
+   }
+ }
+}
+$('#mxRefresh').onclick=()=>runMatrix(true)
+$('#mxNext').onclick=()=>{mxPage++;resetMatrix()}
+$('#mxPrev').onclick=()=>{mxPage--;resetMatrix()}
+$('#mxScope').onchange=()=>{mxPage=0;resetMatrix()}
+mxTypes.onchange=$('#mxConfirmed').onchange=$('#mxWindow').onchange=resetMatrix
+panel.addEventListener('close',()=>{stopMatrix();$('#mxNotify').checked=false})
 function alarmView(id){
  for(const button of document.querySelectorAll('#alarmTabs button')){
    const selected=button.dataset.alarm===id
@@ -1352,6 +1546,8 @@ function alarmView(id){
    $('#'+button.dataset.alarm).hidden=!selected
  }
  panel.scrollTop=0
+ panel.classList.toggle('wideMatrix',id==='matrix')
+ resetMatrix()
 }
 for(const button of document.querySelectorAll('#alarmTabs button'))button.onclick=()=>alarmView(button.dataset.alarm)
 function renderAlarms(){

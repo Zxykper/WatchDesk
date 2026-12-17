@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("0.32.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.33.0.0")]
 
 sealed class Desk : Form {
     [DllImport("dwmapi.dll")]
@@ -60,6 +60,7 @@ sealed class Desk : Form {
         Controls.Add(view);Controls.Add(status);status.BringToFront();
         tray.Text=title;tray.Icon=Icon;
         tray.DoubleClick+=(s,e)=>RestoreDesk();
+        tray.BalloonTipClicked+=(s,e)=>RestoreDesk();
         var menu=new ContextMenuStrip();
         menu.Items.Add("打开观澜",null,(s,e)=>RestoreDesk());
         menu.Items.Add("隐藏到托盘",null,(s,e)=>Hide());
@@ -119,8 +120,19 @@ sealed class Desk : Form {
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
             web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report("加载失败，请退出后重新启动观澜。");};
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;");
+            if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
-                if(started||a.Source!=origin||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
+                if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
+                if(!smoke && a.WebMessageAsJson.StartsWith("\"watchdesk-alert:",StringComparison.Ordinal)){
+                    var parts=a.TryGetWebMessageAsString().Substring("watchdesk-alert:".Length).Split(new[]{'\n'},2);
+                    if(parts.Length==2 && parts[0].Length<=60 && parts[1].Length<=220 && parts[1].Length>0){
+                        try{tray.ShowBalloonTip(6000,parts[0],parts[1],ToolTipIcon.Info);}
+                        catch(System.ComponentModel.Win32Exception){web.PostWebMessageAsString("watchdesk-alert-failed");}
+                    }
+                    return;
+                }
+                if(started||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
                 started=true;status.Visible=false;view.Focus();
                 if(smoke){
                     Fullscreen(true);
