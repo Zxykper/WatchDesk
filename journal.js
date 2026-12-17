@@ -32,10 +32,36 @@ function summary(events){
  const profit=sum('pnl'),basis=sum('basis')
  return {profit,fees:sum('fee'),rate:basis?profit/basis:null,wins:sales.length?sales.filter(t=>t.pnl>epsilon).length/sales.length:null,sales:sales.length}
 }
+// Group already costed events so earlier purchases still affect this month.
+function calendar(events,ym){
+ const first=new Date(ym+'-01T00:00:00Z')
+ const end=new Date(first)
+ end.setUTCMonth(end.getUTCMonth()+1,0)
+ const days=Array.from({length:end.getUTCDate()},(_,i)=>({
+   date:ym+'-'+String(i+1).padStart(2,'0'),events:[],sales:0,profit:0
+ }))
+ for(const t of events){
+   if(!t.time.startsWith(ym+'-'))continue
+   const day=days[Number(t.time.slice(8,10))-1]
+   day.events.push(t)
+   if(t.side==='sell'){day.sales++;day.profit+=t.pnl}
+ }
+ let gains=0,losses=0,flat=0,total=0,peak=0,drawdown=0
+ for(const d of days){
+   if(!d.sales)continue
+   if(d.profit>epsilon)gains++
+   else if(d.profit< -epsilon)losses++
+   else flat++
+   total+=d.profit
+   peak=Math.max(peak,total)
+   drawdown=Math.max(drawdown,peak-total)
+ }
+ return {days,offset:(first.getUTCDay()+6)%7,gains,losses,flat,drawdown}
+}
 function mark(p,bar){
  return bar&&bar.date>=p.date&&Number.isFinite(bar.c)?bar.c*p.qty-p.cost:null
 }
-if(typeof module!=='undefined'){module.exports={account,summary,mark};return}
+if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar};return}
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
 const val=id=>$('#j'+id).value.trim()
@@ -80,12 +106,65 @@ function trend(events){
  line(path.map((v,i)=>i*760/sales.length+','+y(v)).join(' '),'var(--accent-ui)')
  graph.append(svg,node('small',sales[0].time.slice(0,10)+' — '+sales.at(-1).time.slice(0,10)+'　最低 '+num(low)+'　最高 '+num(high)))
 }
+let selectedDay=''
+const cal=$('#jCalendar')
+function paintMonth(events){
+ const report=calendar(events,month.value)
+ const grid=$('#jDays')
+ grid.replaceChildren()
+ $('#jPeriod').textContent=month.value.replace('-',' 年 ')+' 月'
+ $('#jDayStats').textContent='盈利 '+report.gains+' 天　亏损 '+report.losses+' 天　持平 '+report.flat+' 天　最大回撤 '+num(report.drawdown)+' '+unit
+ for(const label of '一二三四五六日')grid.append(node('small',label))
+ for(let i=0;i<report.offset;i++)grid.append(node('span',''))
+ for(const d of report.days){
+   const count=d.events.length
+   const cell=node(count?'button':'div','')
+   cell.className='jDay'
+   const day=node('span',String(Number(d.date.slice(-2))))
+   cell.append(day)
+   if(count){
+     const amount=d.sales?(d.profit>epsilon?'+':'')+num(Math.abs(d.profit)<epsilon?0:d.profit):'仅买入'
+     const color=d.profit>epsilon?up:d.profit< -epsilon?down:null
+     if(color)cell.style.setProperty('--result',color)
+     cell.title=d.date+' · '+count+' 笔 · '+amount
+     cell.setAttribute('aria-label',cell.title)
+     cell.setAttribute('aria-pressed',String(selectedDay===d.date))
+     cell.append(node('strong',amount),node('small',count+' 笔'))
+     cell.onclick=()=>{
+       selectedDay=selectedDay===d.date?'':d.date
+       render()
+       grid.querySelectorAll('.jDay')[Number(d.date.slice(-2))-1].focus({preventScroll:true})
+       if(selectedDay)$('#jDrill').scrollIntoView({block:'nearest'})
+     }
+   }
+   grid.append(cell)
+ }
+ const picked=report.days.find(d=>d.date===selectedDay&&d.events.length)
+ $('#jDrill').textContent=picked?picked.date+' · '+picked.events.length+' 笔成交 · '+(picked.sales?'已实现 '+num(picked.profit)+' '+unit:'仅买入')+'　再次点击日期查看整月':'本月成交明细 · 点击有成交的日期查看当日记录'
+ return picked?.events??events
+}
+function shiftMonth(step){
+ const d=new Date(month.value+'-01T00:00:00Z')
+ d.setUTCMonth(d.getUTCMonth()+step)
+ if(d.getUTCFullYear()<1||d.getUTCFullYear()>9999)return
+ month.value=d.toISOString().slice(0,7)
+ selectedDay=''
+ render()
+}
+$('#jPrev').onclick=()=>shiftMonth(-1)
+$('#jNext').onclick=()=>shiftMonth(1)
 function render(){
  const last=filter.value
  filter.replaceChildren(new Option('全部股票',''))
  for(const name of [...new Set(entries.map(t=>t.name))].sort())filter.add(new Option(name,name,false,name===last))
  const match=t=>!filter.value||t.name===filter.value
- const events=book.events.filter(t=>match(t)&&t.time.startsWith(month.value))
+ const scoped=book.events.filter(match)
+ const isCalendar=tab==='calendar'
+ if(isCalendar&&!month.value)month.value=scoped.at(-1)?.time.slice(0,7)||now().slice(0,7)
+ const events=scoped.filter(t=>t.time.startsWith(month.value))
+ cal.hidden=!isCalendar
+ $('#jTrend').hidden=isCalendar
+ const detail=isCalendar?paintMonth(events):events
  const stat=summary(events)
  $('#jCount').textContent=events.length+' 笔成交 · '+stat.sales+' 笔卖出'
  const metrics=$('#jMetrics')
@@ -107,9 +186,9 @@ function render(){
  }
  for(const btn of $('#jTabs').children)btn.classList.toggle('on',btn.dataset.tab===tab)
  let hint=''
- if(tab==='history'){
+ if(tab==='history'||isCalendar){
    row(['时间','代码','方向','数量','成交价','税费','已实现','策略 / 笔记','操作'],true)
-   for(const t of events.slice().reverse()){
+   for(const t of detail.slice().reverse()){
      const tools=node('div','')
      const edit=node('button','编辑'),remove=node('button','删除')
      edit.onclick=()=>editor(t.index)
@@ -176,9 +255,9 @@ form.onsubmit=e=>{
 }
 $('#jCancel').onclick=()=>{form.hidden=true;error.textContent=''}
 $('#jNew').onclick=()=>editor(-1)
-$('#jAll').onclick=()=>{month.value='';render()}
-$('#jTabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;render()}}
-filter.onchange=month.onchange=render
+$('#jAll').onclick=()=>{month.value='';selectedDay='';if(tab==='calendar')tab='history';render()}
+$('#jTabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;selectedDay='';render()}}
+filter.onchange=month.onchange=()=>{if(!month.validity.valid)month.value='';selectedDay='';render()}
 $('#jClose').onclick=()=>dlg.close()
 $('#jMarket').textContent=cn?'A 股 · 人民币 · 北京时间':'美股 · 美元 · 美东时间'
 $('#jCode').placeholder=cn?'600519.SH':'AAPL'

@@ -1,6 +1,6 @@
 {
   "name": "watchdesk",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "private": true,
   "engines": {"node": "^22.13.0 || >=23.4.0"},
   "scripts": {"desktop":"powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File desktop/build.ps1","start":"node server.js","test":"node test.js && node --test china.test.js history.test.js formula.test.js intraday.test.js workspace.test.js research.test.js signals.test.js desktop.test.js indicators.test.js funds.test.js journal.test.js"}
