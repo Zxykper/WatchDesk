@@ -33,8 +33,10 @@ function condition(src,bars){
  if(out.length!==1||['signal','stick'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
  return out[0].values
 }
+const kit=typeof module!=='undefined'?require('./strategy'):globalThis.strategyKit
 const planEngine=typeof module!=='undefined'?require('./plans'):globalThis.selectionPlans
 function scan(bars,src,window){
+ if(src?.groups)return kit.evaluate(src,bars,condition)
  const values=src?.parts?planEngine.combine(src,bars,condition):typeof src==='object'?globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side)):condition(src,bars)
  const start=Math.max(0,bars.length-window)
  for(let i=bars.length-1;i>=start;i--)if(values[i])return bars[i].date
@@ -125,6 +127,15 @@ const group=node('optgroup')
 group.label='选股策略'
 group.append(new Option('月线站在高量上','highVolume'))
 for(const [key,[title]] of Object.entries(screenPresets))group.append(new Option(title,key))
+group.append(new Option('可视化组合选股','mix'))
+function checkMix(plan){
+ for(const g of plan.groups)for(const x of g.rules)if(x.key==='custom')condition(x.source,target.data)
+}
+const readMix=kit.mount($('#mixPanel'),clear,checkMix)
+$('#openMix').onclick=()=>{
+ pick.value='';displayPlan()
+ $('#strategy').value='mix';fill()
+}
 $('#strategy').prepend(group)
 $('#strategy').value='ma'
 const hvFields=['hvPeriod','hvWindow','hvLevel','hvHold','hvEnd'].map(id=>$('#'+id))
@@ -167,16 +178,20 @@ function planMode(){
  $('#planEditor').hidden=!active
  const key=templates.screen,volume=!active&&key==='highVolume'
  const preset=!active&&screenPresets[key]
+ const mix=!active&&key==='mix'
+ $('#mixPanel').hidden=!mix
+ $('#planActions').hidden=mix
+ $('#openMix').hidden=mix||tab!=='screen'
  group.hidden=tab!=='screen'
  group.disabled=group.hidden
  $('#highVolume').hidden=!volume
  $('#presetNote').hidden=!volume&&!preset
  if(volume)describeVolume()
  else if(preset)$('#presetNote').textContent=preset[1]
- $('#labHelp').hidden=volume&&tab==='screen'
- $('#screenRule').parentElement.hidden=active||volume
- $('#direction').parentElement.hidden=active||volume||!!preset
- $('#lookback').parentElement.hidden=volume
+ $('#labHelp').hidden=(volume||mix)&&tab==='screen'
+ $('#screenRule').parentElement.hidden=active||volume||mix
+ $('#direction').parentElement.hidden=active||volume||mix||!!preset
+ $('#lookback').parentElement.hidden=volume||mix
  $('#strategy').parentElement.hidden=active&&tab==='screen'
 }
 function displayPlan(){
@@ -335,18 +350,26 @@ $('#cnHistory').onclick=()=>{
    const line=node('div',null,'labRow');line.append(b);results.append(line)
  }
 }
+function screenSource(){
+ if(templates.screen==='mix'){
+   const plan=readMix()
+   checkMix(plan)
+   return plan
+ }
+ return templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value
+}
 async function runMarket(){
  const id=ticket,task=job={paused:false,cancel:false}
  const method=$('#cnFetch').value,local=method==='local',floor=$('#cnFloor').valueAsNumber,long=$('#cnLong').checked
  const since=$('#cnSince').value,needVolume=$('#cnVolume').checked
  if(!Number.isFinite(floor)||floor<0)throw Error('最低收盘价必须为非负数')
  const hv=!pick.value&&templates.screen==='highVolume'?hvSettings():null
- const src=imported[pick.value]??(templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value)
+ const src=imported[pick.value]??screenSource()
  const days=Number($('#lookback').value)
  const example=target.data
  if(!hv&&src?.parts)planEngine.combine(src,example,condition)
  else if(!hv&&typeof src==='string')condition(src,example)
- const label=new Date().toLocaleString('zh-CN')+' · '+range.selectedOptions[0].text+' · '+(src?.filename||$('#strategy').selectedOptions[0].text)+' · '+$('#cnFetch').selectedOptions[0].text
+ const label=new Date().toLocaleString('zh-CN')+' · '+range.selectedOptions[0].text+' · '+(src?.filename||src?.name||$('#strategy').selectedOptions[0].text)+' · '+$('#cnFetch').selectedOptions[0].text
  $('#labRun').disabled=true
  $('#cnProgress').hidden=false
  meter.removeAttribute('value')
@@ -408,7 +431,7 @@ async function runMarket(){
  coverage()
  hits.sort((a,b)=>b.hit.localeCompare(a.hit)||a.name.localeCompare(b.name))
  const summary=(task.cancel?'已取消 · ':streak>=5?'已中止 · ':'')+'命中 '+hits.length+' / 实算 '+(done-failed-invalid-excluded)+' · 范围 '+all.length+' · 未扫描 '+(all.length-done)+' · 过滤 '+excluded+' · 获取失败 '+failed+' · 无法计算 '+invalid+(reason?' · '+reason:'')
- const record={label,summary,hits,rule:hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value}
+ const record={label,summary,hits,rule:src?.groups?kit.describe(src):hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value}
  report(record)
  if(!done)return
  const history=[record,...logs()].slice(0,5)
@@ -479,7 +502,7 @@ $('#strategy').onchange=()=>{clear();fill()}
 $('#direction').onchange=()=>{syncEngine();const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
 $('#labControls').oninput=e=>{
  clear()
- if(e.target.tagName==='TEXTAREA'&&!e.target.closest('#planParts')){
+ if(e.target.tagName==='TEXTAREA'&&!e.target.closest('#planParts,#mixPanel')){
    $('#strategy').value=templates[tab]='custom'
    if(tab==='screen')$('#direction').disabled=true
    planMode()
@@ -501,7 +524,7 @@ function screen(){
  const items=deskTools.listItems()
  if(!items.length)throw Error('分组为空，请先添加自选股')
  if(!pick.value&&templates.screen==='highVolume')return volumeScreen(items)
- const src=imported[pick.value]??(templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value),days=Number($('#lookback').value)
+ const src=imported[pick.value]??screenSource(),days=Number($('#lookback').value)
  if(src?.parts)planEngine.combine(src,items[0].data,condition)
  if(typeof src==='string')condition(src,items[0].data)
  const list=items.map(item=>{
@@ -509,7 +532,7 @@ function screen(){
    catch(e){return {item,error:e.message}}
  }).sort((a,b)=>(b.hit||'').localeCompare(a.hit||''))
  status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 点击代码切换图表'
- table(['代码','最近命中','最新收盘','数据截至','来源'],list.map(({item,hit,error})=>{
+ table(['代码',src?.groups?'命中 · 截至':'最近命中','最新收盘','数据截至','来源'],list.map(({item,hit,error})=>{
    const link=node('button',item.name)
    link.onclick=()=>{modal.close();choose(item)}
    const bar=item.data.at(-1)

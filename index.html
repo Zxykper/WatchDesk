@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.18.1</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.19.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -213,7 +213,7 @@
 <dialog id="lab" aria-label="选股与回测">
 <div class="labRow"><button id="screenTab">条件选股</button><button id="testTab">策略回测</button><small id="labScope"></small><button id="labClose">关闭</button></div>
 <div id="labControls">
-<label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label>
+<div class="labRow"><label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label><button id="openMix">组合选股 · 策略库</button></div>
 <div id="screenOptions">
 <section id="cnScope" hidden>
 <div class="labRow"><label>选股范围<select id="cnRange"><option value="watch">当前自选分组</option><option value="all">全部 A 股</option><option value="sh">沪市主板</option><option value="sz">深市主板</option><option value="growth">创业板</option><option value="star">科创板</option><option value="bj">北交所</option></select></label>
@@ -221,6 +221,7 @@
 <div id="cnFilters" hidden>
 <div class="labRow"><label>日线库<select id="cnFetch"><option value="local">仅扫本地</option><option value="missing">仅补缺失 · 续建库</option><option value="sync">联网补齐和更新</option></select></label><label><input type="checkbox" id="cnNoST" checked>排除 ST</label><label><input type="checkbox" id="cnLong">至少 60 根日线</label><label>最低收盘价<input id="cnFloor" type="number" min="0" step="0.01" value="0"></label></div>
 <div class="labRow"><label>日线不早于<input type="date" id="cnSince"></label><label><input type="checkbox" id="cnVolume">排除末日零成交</label></div><p id="cnCoverage"></p></div></section>
+<section id="mixPanel" hidden></section>
 <section id="highVolume" hidden>
 <div class="labRow">
 <label>周期<select id="hvPeriod"><option value="M">月线</option><option value="W">周线</option><option value="D">日线</option></select></label>
@@ -232,7 +233,7 @@
 <label>截止<select id="hvEnd"><option value="latest">含最新一根</option><option value="confirmed">排除末根</option></select></label>
 </div></section>
 <p id="presetNote" hidden></p>
-<div class="labRow"><button id="planImport">导入 CZS / COS</button><input type="file" id="planFiles" multiple hidden accept=".czs,.cos"><select id="planPick" aria-label="通达信选股方案"><option value="">选择已导入方案</option></select></div>
+<div class="labRow" id="planActions"><button id="planImport">导入 CZS / COS</button><input type="file" id="planFiles" multiple hidden accept=".czs,.cos"><select id="planPick" aria-label="通达信选股方案"><option value="">选择已导入方案</option></select></div>
 <div role="status" id="planNotice"></div>
 <section id="planEditor" hidden>
 <div class="labRow"><label>组合方式<select id="planJoin"><option value="AND">全部满足</option><option value="OR">任一满足</option></select></label><button id="planSave">保存全部方案</button><button id="planRemove">移除方案</button></div>
@@ -317,7 +318,7 @@ if(chinaMarket){
  document.querySelector('aside h3').firstChild.textContent='A 股自选 '
 }
 </script>
-<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="plans.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script><script src="cnview.js"></script>
+<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="plans.js"></script><script src="strategy.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script><script src="cnview.js"></script>
 <script>
 if(window.chrome?.webview)window.addEventListener('DOMContentLoaded',()=>{
  if(globalThis.indicatorHub&&globalThis.formulaUI&&globalThis.dashboard&&globalThis.deskTools&&globalThis.signals&&document.querySelector('#labOpen').onclick)
