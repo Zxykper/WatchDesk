@@ -1864,3 +1864,8 @@ body[data-theme=light] #jDays .jDay strong{color:color-mix(in srgb,var(--result)
  #jDays .jDay small{display:none}
  #jDayStats{margin:0}
 }
+
+#jTradeTip{position:absolute;z-index:7;pointer-events:none;padding:8px 12px;border:1px solid var(--edge-ui);border-radius:8px;background:var(--panel-ui);box-shadow:0 4px 16px #0003;font:12px/1.8 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+#jTradeTip strong{font-size:12px;color:var(--accent-ui)}
+#jMarkerOption{white-space:nowrap;font-size:12px;color:var(--subtle-ui)}
+#jTable td:last-child button{padding-inline:4px}
