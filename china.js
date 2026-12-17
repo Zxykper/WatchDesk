@@ -176,6 +176,22 @@ function trend(name,raw){
  if(!points.length)throw Error('暂无可用分时数据')
  return {name,day:day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6),prev,points,fetched:Date.now()}
 }
+function fiveTrend(name,raw){
+ const key=ticker(name),record=raw?.data?.[key],days=record?.data
+ if(!Array.isArray(days)||!days.length||days.length>5||record.qt?.[key]?.[2]!==name.slice(0,6))throw Error('暂无五日分时数据')
+ const points=[],dates=[]
+ let prev
+ for(const day of [...days].sort((a,b)=>Number(a.date)-Number(b.date))){
+   const quote=record.qt[key].slice()
+   quote[4]=day.prec
+   const part=trend(name,{data:{[key]:{data:day,qt:{[key]:quote}}}})
+   if(dates.includes(part.day))throw Error('分时日期重复')
+   prev??=part.prev
+   for(const p of part.points)points.push({...p,x:p.x+241*dates.length,time:part.day.slice(5)+' '+p.time,day:part.day,prior:part.prev})
+   dates.push(part.day)
+ }
+ return {name,day:dates.at(-1),dates,points,prev,fetched:Date.now()}
+}
 function depth(fields,start){
  return Array.from({length:5},(_,i)=>{
    const price=Number(fields[start+i*2]),lots=Number(fields[start+i*2+1])
@@ -197,7 +213,7 @@ function quotes(names,body){
    }
    if(!indexNames.has(name)){
      // Tencent stock snapshots report turnover value in ten-thousand yuan.
-     for(const [key,i] of [['amountWan',37],['turnoverPct',38]]){
+     for(const [key,i] of [['amountWan',37],['turnoverPct',38],['ratio',49],['amplitude',43],['outer',7],['inner',8],['open',5],['high',33],['low',34]]){
        const raw=fields[i]?.trim()
        if(raw&&Number.isFinite(+raw)&&+raw>=0)tick[key]=+raw
      }
@@ -355,13 +371,13 @@ async function api(route,q,force,scale=1,more=false){
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
    return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
  }
- if(!q||code(q)!==q||!['history','adjusted','minutes','trend','spark','sync'].includes(route))throw Error('无效的 A 股请求')
+ if(!q||code(q)!==q||!['history','adjusted','minutes','trend','five','spark','sync'].includes(route))throw Error('无效的 A 股请求')
  const isDay=route==='history'||route==='adjusted'||route==='spark'||route==='sync'
  if(route==='sync'&&indexNames.has(q))throw Error('仅支持个股')
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
- if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'?9000:14000))return {...old,status:'缓存'}
+ if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    let db,stored
@@ -371,11 +387,11 @@ async function api(route,q,force,scale=1,more=false){
    }
    const recent=route==='sync'&&stored&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
+   const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))
-     let item=route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+     let item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
      if(db){
        if(stored)item=require('./cnstore').merge(stored,item)
        try{db.put(item)}catch{if(route==='sync')throw Error('本地库写入失败')}
@@ -395,4 +411,4 @@ async function api(route,q,force,scale=1,more=false){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

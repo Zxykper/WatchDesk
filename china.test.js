@@ -350,3 +350,32 @@ test('snapshot valuation fields preserve units and exclude nonnumeric placeholde
  assert.equal(t.floatCapYi,18901.23)
  assert.equal(t.pb,undefined)
 })
+
+test('multi-day trend orders sessions and resets volume and VWAP each morning',()=>{
+ const q=['','','000001']
+ const rows=[{date:'20261217',prec:'11',data:['0930 12 3 3600','0931 13 5 6200']},
+   {date:'20261216',prec:'10',data:['0930 11 4','1500 11 200']}]
+ const raw={data:{sz000001:{qt:{sz000001:q},data:rows}}}
+ const data=cn.fiveTrend('000001.SZ',raw)
+ assert.deepEqual(data.dates,['2026-12-16','2026-12-17'])
+ assert.equal(data.prev,10)
+ assert.deepEqual(data.points.map(r=>r.volume),[4,196,3,2])
+ assert.deepEqual(data.points.map(r=>r.x),[0,240,241,242])
+ assert.equal(data.points[0].avg,null)
+ assert.equal(data.points[2].avg,12)
+ assert.equal(data.points[3].avg,12.4)
+ assert.equal(data.points[2].prior,11)
+ assert.throws(()=>cn.fiveTrend('600519.SH',raw))
+ rows.push(rows[0])
+ assert.throws(()=>cn.fiveTrend('000001.SZ',raw),/重复/)
+})
+test('quote strip reads ratio, prices, amplitude and inner and outer volumes without fabricating missing values',()=>{
+ const f=Array(51).fill('')
+ Object.assign(f,{2:'600519',3:'1512',4:'1514.02',5:'1508',7:'12543',8:'11366',30:'20261217161455',33:'1524.1',34:'1506.06',43:'1.19',49:'0.7'})
+ const read=()=>cn.quotes(['600519.SH'],'v_sh600519="'+f.join('~')+'";')[0]
+ const {open,high,low,outer,inner,amplitude,ratio}=read()
+ assert.deepEqual([open,high,low,outer,inner,amplitude,ratio],[1508,1524.1,1506.06,12543,11366,1.19,.7])
+ f[49]='-';f[8]=''
+ assert.equal(read().ratio,undefined)
+ assert.equal(read().inner,undefined)
+})
