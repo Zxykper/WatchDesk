@@ -207,6 +207,7 @@
 </form></dialog>
 <dialog id="markDialog" aria-labelledby="marksHeading">
 <h3 id="marksHeading">信号样式</h3>
+<label class="ruleRow">指标图标大小<select id="iconPixels"><option value="15">标准 · 15 px</option><option value="19">中号 · 19 px</option><option value="23">大号 · 23 px</option><option value="28">特大 · 28 px</option></select></label>
 <svg viewBox="0 0 420 124" aria-label="金叉和死叉标记预览" role="img">
  <path stroke="#202c3e" d="M0 31H420M0 62H420M0 93H420M105 0V124M210 0V124M315 0V124"/>
  <path stroke="#85aaff" stroke-width="1.5" fill="none" d="M0 62Q105 88 210 61T420 68"/>
@@ -216,13 +217,13 @@
  <path stroke="#ff627b" d="M45 61V88M165 36V66M285 29V66M315 39V73M345 51V91"/>
  <path stroke="#ff627b" stroke-width="10" d="M45 68V81M165 43V58M285 36V57M315 46V66M345 60V83"/>
  <g text-anchor="middle" dominant-baseline="central" font-family="Segoe UI Symbol, Microsoft YaHei, sans-serif" font-weight="bold">
-  <text id="sampleUp" x="105" y="102" fill="#36cf9b"></text>
-  <text id="sampleDown" x="315" y="23" fill="#ff627b"></text>
+  <text id="sampleUp" x="105" y="102" fill="#ffda55"></text>
+  <text id="sampleDown" x="315" y="23" fill="#74c5ff"></text>
  </g>
 </svg>
 <div class="markRow"><b>金叉</b><div role="group" aria-label="金叉标记" id="goldChoices"></div></div>
 <div class="markRow"><b>死叉</b><div role="group" aria-label="死叉标记" id="deathChoices"></div></div>
-<h4>当前图表 · 独立标记</h4><p>按信号名称设置，优先于上方通用样式。支持通达信 DRAWTEXT，隐藏标记不影响预警。</p><div id="signalLooks"></div>
+<h4>当前图表 · 独立标记</h4><p>每行的「大小」只调整这一种标记。选择像素值可单独放大或缩小，选「跟随默认」恢复通用大小，颜色和符号不变。支持通达信 DRAWTEXT，隐藏标记不影响预警。</p><div id="signalLooks"></div>
 <div class="markActions"><button id="defaultMarks">恢复默认</button><button id="cancelMarks">取消</button><button class="on" id="applyMarks">应用样式</button></div>
 </dialog>
 <div id="alertPopup" hidden role="alert"><span></span><button aria-label="关闭提醒">×</button></div>

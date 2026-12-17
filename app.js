@@ -147,10 +147,11 @@ const markOptions={
  死叉:['▼','↓','●','◆','★','死叉','']
 }
 const markNames=['三角','箭头','圆点','菱形','星形','文字','隐藏']
-const defaultMarks={金叉:'▲',死叉:'▼'}
+const defaultMarks={金叉:'▲',死叉:'▼',iconPixels:15}
 let marks={...defaultMarks},pendingMarks
 try{
  const saved=JSON.parse(localStorage.getItem(markKey))
+ if([15,19,23,28].includes(saved?.iconPixels))marks.iconPixels=saved.iconPixels
  if(saved?.styles&&typeof saved.styles==='object')marks.styles=saved.styles
  for(const key of Object.keys(markOptions)){
    if(markOptions[key].includes(saved?.[key]))marks[key]=saved[key]
@@ -164,7 +165,9 @@ const shapes=['▲','▼','↑','↓','●','◆','★','⚑','⚡','✚','◎',
 function signalLook(l){
  const key=crossLabel(l),style=marks.styles?.[lookKey(l)]
  const base=key&&marks[key]!==key?marks[key]:l.text
- return {text:style?.text??base,color:style?.color||l.color,size:style?.size}
+ const text=style?.text??base
+ const icon=shapes.includes(text)||(l.icon&&text===l.text)
+ return {text,color:style?.color||l.color,size:style?.size||(icon?marks.iconPixels:undefined)}
 }
 function renderLooks(){
  const box=$('#signalLooks')
@@ -184,8 +187,8 @@ function renderLooks(){
    label.value=saved?.text||l.text
    color.type='color'
    color.value=saved?.color||(/^#[0-9a-f]{6}$/i.test(l.color)?l.color:'#ffc55c')
-   size.add(new Option('默认大小',''))
-   for(const n of [11,13,15,18,22])size.add(new Option(n+' px',n))
+   size.add(new Option('跟随默认',''))
+   for(const n of [11,13,15,18,19,22,23,26,28,32])size.add(new Option(n+' px',n))
    size.value=saved?.size||''
    shape.value=saved?.text==null?'auto':saved.text===''||shapes.includes(saved.text)?saved.text:'label'
    label.hidden=shape.value!=='label'
@@ -202,16 +205,31 @@ function renderLooks(){
        style.size=Number(size.value)||undefined
      }
    }
-   row.append(name,shape,label,color,size,reset)
+   const sizeLabel=document.createElement('label')
+   sizeLabel.className='lookSize'
+   sizeLabel.append('大小',size)
+   function previewOne(){
+     const symbol=shape.value==='auto'?(pendingMarks[crossLabel(l)]??l.text):shape.value==='label'?label.value:shape.value
+     name.textContent=[l.source,symbol!==l.text?l.text:null,symbol||'已隐藏'].filter(Boolean).join(' · ')
+     name.style.color=contrast(color.value)
+     name.style.fontSize=(Number(size.value)||(shapes.includes(symbol)||l.icon?pendingMarks.iconPixels:13))+'px'
+   }
+   row.addEventListener('input',previewOne)
+   row.updatePreview=previewOne
+   previewOne()
+   row.append(name,shape,label,color,sizeLabel,reset)
    box.append(row)
  }
 }
+$('#iconPixels').onchange=e=>{pendingMarks.iconPixels=Number(e.target.value);previewMarks()}
 function previewMarks(){
+ $('#iconPixels').value=pendingMarks.iconPixels
+ for(const row of document.querySelectorAll('#signalLooks>div'))row.updatePreview()
  for(const key of Object.keys(markOptions)){
    const selected=pendingMarks[key]
    const sample=$(key==='金叉'?'#sampleUp':'#sampleDown')
    sample.textContent=selected
-   sample.setAttribute('font-size',selected===key?'13':'16')
+   sample.setAttribute('font-size',selected===key?'13':String(pendingMarks.iconPixels))
    for(const b of document.querySelectorAll('[data-cross="'+key+'"]')){
      b.setAttribute('aria-pressed',String(selected===b.value))
    }
@@ -262,12 +280,14 @@ function drawSignal(ctx,l,j,px,py,project,top,bottom,look,placed){
  if(key){
    const bullish=key==='金叉'
    const anchor=l.panel?.startsWith('sub')?py:project(bullish?rows[j].l:rows[j].h)
-   py=Math.max(top+10,Math.min(bottom-10,anchor+(bullish?15:-15)))
+   py=Math.max(top+10,Math.min(bottom-10,anchor+(bullish?1:-1)*Math.max(15,6+(size||15)/2)))
  }else if(l.panel==='main'){
    py=Math.max(top+10,Math.min(bottom-10,mainLabelY(rows[j],py,project)))
  }
  // Newest first. Suppress only overlapping labels of this same series.
  const height=size||15
+ const margin=height/2+2
+ py=Math.max(top+margin,Math.min(bottom-margin,py))
  while(placed.length&&placed[0].left>=left+w+3)placed.shift()
  if(placed.some(p=>Math.abs(p.y-py)<height+2)){ctx.restore();return}
  placed.push({left,y:py})
@@ -531,7 +551,7 @@ function draw(){
  const offset=view?view.slots[start]:start
  const data=view?view.bars.slice(offset,view.slots[end-1]+1):rows.slice(start,end)
  const n=data.length
- const axis=W<520?Math.min(88,Math.max(64,Math.ceil(ctx.measureText(fmt(data.at(-1).h)).width)+14)):88
+ const axis=Math.max(58,fmt(data.at(-1).h).length*7+12)
  const rise=contrast(up),fall=contrast(down)
  width=Math.max(1,W-axis);step=width/n
  const x=i=>(i+.5)*step
@@ -556,7 +576,7 @@ function draw(){
  const y=v=>topPad+(hi-v)/span*plotSpan
  let target=ctx
  function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}
- function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);target.fillText(t,a,b)}
+ function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);if(a>width)target.fillText(t,a,b,Math.max(1,W-a-4));else target.fillText(t,a,b)}
  slots.forEach(({panel,top})=>{
    const legend=$('#legend-'+panel)
    legend.hidden=false

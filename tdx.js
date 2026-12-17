@@ -250,7 +250,7 @@ globalThis.tdx=function(src,rows,notes){
       obj.icon=constant(expr(),1,49)
       obj.text=({1:'▲',2:'▼',9:'★',23:'⚑',27:'◆',32:'↑',33:'↓'})[obj.icon]||'◉'+obj.icon
       if(obj.icon>2)warnings.add('图标使用近似符号')
-      obj.color=[1,9,27,32].includes(obj.icon)?palette.GREEN:palette.RED
+      obj.color=({1:'#ffda55',2:'#74c5ff',9:'#ffe15c',23:'#c9a0ff',27:'#82deff',32:'#ffba55',33:'#ed9cff'})[obj.icon]||'#ffda55'
     }else{
       obj.kind='stick';obj.base=expr().map((v,j)=>when[j]?v:null);take(',')
       obj.size=width(expr());take(',')
