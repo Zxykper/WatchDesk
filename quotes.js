@@ -233,23 +233,24 @@ function extendMinutes(){
  snap.moreAttempt=Date.now()
  requestMinutes(mode,true,true)
 }
-async function requestMinutes(interval,keep=false,more=false){
+async function requestMinutes(interval,keep=false,more=false,target=stock){
  if(replay)return
- const target=stock
+ const previous=stock,switching=target!==previous,ticket=selection
  if(!target.remote)return
  const id=++requestId
+ const obsolete=()=>id!==requestId||stock!==previous||(switching&&ticket!==selection)
  wanted=interval
  quoteStatus()
- $('#loadingBars').textContent=more?'加载更早行情…':keep?'同步中…':'正在载入 '+interval+' 分钟线…'
+ $('#loadingBars').textContent=switching?'正在载入 '+target.name+' · '+interval+' 分钟线…':more?'加载更早行情…':keep?'同步中…':'正在载入 '+interval+' 分钟线…'
  try{
    const snap=await api(minuteURL(target,interval,keep&&!more,more))
-   if(id!==requestId||stock!==target)return
+   if(obsolete())return
    if(replay){$('#loadingBars').textContent='';return}
    if(chinaMarket&&snap.scale!==interval)throw Error('返回周期不匹配')
    const tick=ticks.get(target.name)
    if(!chinaMarket&&tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
    if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
-   if(snap.stale&&target.minutes&&(!chinaMarket||target.minutes.scale===interval)&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
+   if(!switching&&snap.stale&&target.minutes&&(!chinaMarket||target.minutes.scale===interval)&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
    if(more&&snap.data[0].t>=target.minutes.data[0].t){
      target.minutes.expanded=true
      $('#loadingBars').textContent='已到可用历史起点'
@@ -261,15 +262,20 @@ async function requestMinutes(interval,keep=false,more=false){
    globalThis.deskTools?.checkAlerts(target)
    mode=interval
    $('#loadingBars').textContent=''
-   chartSync(keep)
+   if(switching)commitStock(target)
+   else chartSync(keep)
    if(more&&drag)drag.end+=rows.length-oldLength
  }catch(e){
-   if(id!==requestId||stock!==target)return
+   if(obsolete())return
+   if(switching){$('#loadingBars').textContent=target.name+' 分钟行情加载失败，保留原图 · '+e.message;return}
    if(more){$('#loadingBars').textContent='更早行情暂不可用';return}
    if(minuteMode()&&mode===interval)target.minutes.stale=true
    $('#loadingBars').textContent='分钟行情加载失败 · '+e.message
    quoteStatus()
- }finally{if(id===requestId){wanted=0;quoteStatus()}}
+ }finally{if(id===requestId){
+   if(switching&&ticket!==selection)$('#loadingBars').textContent=''
+   wanted=0;quoteStatus()
+ }}
 }
 extended.onclick=()=>{
  if(!minuteMode())return
@@ -335,8 +341,17 @@ function choose(item){
  const desired=wanted||(minuteMode()?mode:0)
  requestId++;wanted=0
  $('#loadingBars').textContent=''
- if(desired)mode='D'
  selection++
+ if(desired&&item.remote){
+   const cached=chinaMarket?item.cnBars?.[desired]:item.minutes
+   if(!cached||!market.intraday(cached,desired,withExtended).length)return requestMinutes(desired,false,false,item)
+   item.minutes=cached
+   mode=desired
+ }else if(desired)mode='D'
+ commitStock(item)
+ if(desired&&item.remote&&(item.minutes.stale||Date.now()-item.minutes.fetched>=20000))requestMinutes(desired,true)
+}
+function commitStock(item){
  stock=item
  if(chinaMarket&&item.remote&&!ticks.has(item.name))queueSnapshot()
  notice('')
@@ -346,7 +361,6 @@ function choose(item){
  }
  refresh()
  if(chinaMarket&&preferForward&&!item.forward)applyForward(item)
- if(desired&&item.remote)requestMinutes(desired)
 }
 async function load(name,force=false,background=false){
  const ticket=background?0:++selection
@@ -506,6 +520,8 @@ if(online){
    if(queue.includes(pref))queue.unshift(...queue.splice(queue.indexOf(pref),1))
    if(!queue.length){notice('自选为空，搜索股票代码即可添加');return}
    await load(queue.shift())
+   // Restore the period before slow background watchlist loads can overwrite user input.
+   if(stock.remote)globalThis.deskTools?.restore()
    for(const s of queue)await load(s,false,true)
  }
  if(chinaMarket){

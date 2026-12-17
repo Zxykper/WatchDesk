@@ -143,7 +143,7 @@ function preview(){
  if(!output.length)return
  const main=editing==='main',vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
-   if(l.kind==='hidden'||(crossLabel(l)&&(main||!marks[l.text])))continue
+   if(l.kind==='hidden'||(main&&l.kind==='signal')||(crossLabel(l)&&!marks[l.text]))continue
    if(['hist','bar'].includes(l.kind))vals.push(0)
    vals.push(...l.values.slice(start).filter(Number.isFinite),...(l.base||[]).slice(start).filter(Number.isFinite))
  }
@@ -175,7 +175,7 @@ function preview(){
      if(l.kind==='signal'){
        const key=crossLabel(l),text=key?marks[key]:l.text
        if(!text)return
-       const py=key&&main?(key==='金叉'?y(bars[i].l)+15:y(bars[i].h)-6):y(v)
+       const py=key&&main?(key==='金叉'?y(bars[i].l)+15:y(bars[i].h)-6):main?mainLabelY(bars[i],y(v),y):y(v)
        const size=c.measureText(text).width
        c.fillStyle=col;c.fillText(text,Math.max(0,Math.min(w-size,x(i)-size/2)),Math.max(11,Math.min(H-2,py)))
      }else if(['hist','bar','stick'].includes(l.kind)){
