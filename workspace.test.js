@@ -296,3 +296,33 @@ test('formula alerts only trigger on transition for all six market periods',()=>
    assert.equal(evaluateCN(rule,alertBars(snap(11),period)),undefined)
  }
 })
+
+const {cnBatch}=require('./workspace')
+test('batch creates independent period rules and skips paused or active duplicates',()=>{
+ const templates=[15,30,'D'].map(period=>({period,kind:'formula',source:'X:C>10;',active:true}))
+ const result=cnBatch([],['A','B','B'],templates,new Map(),0)
+ assert.equal(result.added.length,6)
+ result.added[0].active=false
+ result.added[0].previous=true
+ assert.equal(result.added[1].active,true)
+ const next=cnBatch(result.added,['A','B','C'],templates,new Map(),0)
+ assert.equal(next.skipped,6)
+ assert.deepEqual(next.added.map(r=>r.name),['C','C','C'])
+ assert.equal(result.added[0].active,false)
+})
+test('each price alert gets a fresh baseline only from its own symbol',()=>{
+ const ticks=new Map([['A',{time:99000,price:5}],['B',{time:95000,price:22}],['C',{time:1,price:12}]])
+ const {added}=cnBatch([],['A','B','C','D'],[{kind:'above',level:10,period:null,previous:500}],ticks,100000)
+ assert.deepEqual(added.map(r=>r.previous),[5,22,undefined,undefined])
+ assert.deepEqual(added.map(r=>evaluateRule(r,11)),[true,false,false,false])
+})
+test('batch checks capacity after deduplication without partial writes',()=>{
+ const names=Array.from({length:30},(_,i)=>String(i))
+ const templates=[15,30,60,'D','W','M'].map(period=>({period,kind:'gold',source:'x'}))
+ const {added}=cnBatch([],names,templates,new Map(),0)
+ assert.equal(added.length,180)
+ assert.equal(cnBatch(added,names,templates,new Map(),0).skipped,180)
+ assert.throws(()=>cnBatch(added,['0'],[{kind:'death'}],new Map(),0),/未添加/)
+ assert.throws(()=>cnBatch([],names.concat('X'),templates,new Map(),0),/未添加/)
+ assert.equal(added.length,180)
+})

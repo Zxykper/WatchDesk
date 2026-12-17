@@ -488,12 +488,20 @@ function fill(){
 fill()
 $('#buyRule').value=presets.ma[0]
 $('#sellRule').value=presets.ma[1]
-$('#labOpen').onclick=()=>{
+function openLab(page){
  if(replay)return
  target=stock
- select(tab)
+ select(page)
  modal.showModal()
+ modal.scrollTop=0
 }
+$('#labOpen').onclick=()=>openLab('screen')
+$('#strategiesOpen').onclick=()=>{
+ if(replay)return
+ openLab('screen')
+ $('#openMix').click()
+}
+$('#backtestOpen').onclick=()=>openLab('test')
 $('#labClose').onclick=()=>modal.close()
 modal.onclose=clear
 $('#screenTab').onclick=()=>select('screen')

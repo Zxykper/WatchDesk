@@ -166,7 +166,7 @@ function arrange(height,osc,panels,index){
  const minHeight=125+visible.reduce((n,k)=>n+(state[k]==='fold'?26:62),0)
  $('#studio').style.setProperty('--paneMin',minHeight+'px')
  slots=layout.slots
- updateLabel($('#paneMenu'),layout.compact?'副图 · 已收起':'副图')
+ updateLabel($('#paneMenu'),layout.compact?'副图 · 已收起':'副图管理')
  $('#paneMenu').title=layout.compact?'双击主图放大或增加窗口高度以显示副图':'管理副图'
  for(const k of keys){
    const s=slots.find(s=>s.panel===k),{bar,legend,grip,fold,zoom}=controls[k]
@@ -391,3 +391,89 @@ function restorePanes(panes){
 globalThis.dashboard={capturePanes:()=>structuredClone(state),withPanes:panes=>({...prefs,panes}),restorePanes,watch,paintTick,events,highlight,arrange,reopen,matchTime}
 renderList();events();draw()
 })()
+
+if(typeof document!=='undefined'){
+$('#dataImport').onclick=()=>$('#upload').click()
+$('#moreTools').addEventListener('toggle',e=>{
+ const menu=e.currentTarget
+ if(!menu.open)return
+ const box=menu.querySelector('div')
+ box.style.transform=''
+ const rect=box.getBoundingClientRect()
+ const move=Math.max(6-rect.left,Math.min(0,innerWidth-6-rect.right))
+ box.style.transform='translateX('+move+'px)'
+})
+// Shared entry points for the header and searchable feature directory.
+;(()=>{
+ const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
+ const groups=[
+  ['行情与研究',[
+    ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],
+    ['labOpen','条件选股','自选扫描'+(chinaMarket?'、全市场选股':'')],
+    ['editorPlans','导入选股方案','通达信 CZS / COS 文件'],
+    ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
+    ['backtestOpen','策略回测','买卖条件、收益与回撤'],
+    ['alarmBtn','行情预警','价格提醒、金叉死叉、桌面通知'+(chinaMarket?'、批量预警':'')]
+  ]],
+  ['指标与公式',[
+    ['settings','指标库','添加指标、参数、主图和副图'],
+    ['formula','通达信公式','编辑、导入 TXT / TDX、识别 TN6'],
+    ['rulesButton','信号设置','金叉死叉、MACD 零轴、收盘确认'],
+    ['markButton','信号样式','金叉死叉、箭头和文字标记'],
+    ['paneMenu','副图管理','显示、隐藏或调整副图'],
+    ['quickCombos','指标组合','保存和切换常用指标组合']
+  ]],
+  ['自选与数据',[
+    ['manageGroups','自选分组','新建分组、管理自选股'],
+    ['columns','自选列设置','调整列表字段和显示顺序'],
+    ['upload','导入日线 CSV','打开本地历史行情文件']
+  ]],
+  ['图表工具',[
+    ['replay','K 线回放','从历史日期逐根播放'],
+    ['objectOpen','画线管理','查看和编辑图表画线'],
+    ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
+    ['fullView','切换全屏','全屏查看或退出全屏'],
+    ['sideToggle','切换自选栏','展开或收起自选列表'],
+    ['resetSplit','重置比例','恢复图表分区比例']
+  ]]
+ ]
+ const normalize=s=>s.toLowerCase().replace(/\s/g,'')
+ function render(){
+   const term=normalize(query.value)
+   items.replaceChildren()
+   for(const [category,entries] of groups){
+     const group=document.createElement('div')
+     for(const [id,title,desc] of entries){
+       if(id==='cnMarket'&&!chinaMarket)continue
+       if(!normalize(category+title+desc).includes(term))continue
+       const btn=document.createElement('button'),label=document.createElement('strong'),hint=document.createElement('small')
+       label.textContent=title;hint.textContent=desc;btn.append(label,hint)
+       btn.dataset.target=id
+       btn.disabled=$('#'+id).disabled
+       btn.onclick=()=>{dialog.close();$('#'+id).click()}
+       group.append(btn)
+     }
+     if(group.childElementCount){
+       const heading=document.createElement('h4')
+       heading.textContent=category;items.append(heading,group)
+     }
+   }
+   if(!items.childElementCount)items.textContent='未找到功能，试试「选股」「预警」或「画线」'
+ }
+ function open(){
+   if(replay||document.querySelector('dialog[open]'))return
+   query.value='';render();dialog.showModal();dialog.scrollTop=0;query.focus()
+ }
+ $('#featuresBtn').onclick=$('#focusTools').onclick=open
+ $('#featuresClose').onclick=()=>dialog.close()
+ query.oninput=render
+ query.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();items.querySelector('button:enabled')?.click()}
+ }
+ document.addEventListener('keydown',e=>{
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.isComposing&&!replay&&!document.querySelector('dialog[open]')){
+     e.preventDefault();open()
+   }
+ })
+})()
+}

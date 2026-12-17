@@ -1065,3 +1065,80 @@ body.trendMode #chartNav [data-mode]:hover{background:var(--hover-ui)}
 .fileLine button{flex-shrink:0}
 .fileLine small,.fileLine strong{display:block;overflow-wrap:anywhere}
 #fileSource{height:90px}
+
+#alarmTargets{margin:10px 0 14px}
+#alarmTargets>label,#alarmManual>div:first-child{display:flex;align-items:center;gap:7px}
+#alarmScope,#alarmSearch{flex:1;min-width:0;margin:0}
+#alarmManual{margin-top:10px}
+#alarmPicker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:155px;overflow:auto;margin-top:8px}
+#alarmPicker label{padding:7px 6px;gap:6px;border-radius:5px;background:var(--hover-ui);cursor:pointer;font-size:12px}
+#alarmPicker label:has(:checked){background:var(--wash-ui);color:var(--accent-ui)}
+#alarmPicker input{width:auto;margin:0;accent-color:var(--accent-ui)}
+#alarmPicker span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#alarmCount{margin-top:10px;font-size:13px;color:var(--accent-ui)}
+@media(max-width:510px){#alarmPicker{grid-template-columns:1fr}}
+
+/* Primary destinations and command search */
+body header{gap:12px;padding-inline:14px}
+body header #finder{margin:0;width:auto;flex:1 1 220px;min-width:128px;max-width:430px}
+#appActions,#appActions button,#featuresBtn{display:flex;align-items:center;white-space:nowrap;gap:6px}
+#appActions{margin-left:auto;gap:3px}
+#appActions button,#featuresBtn{height:32px;padding:0 9px;font-weight:550;font-size:13px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit}
+#appActions svg,#featuresBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#appActions button svg{color:var(--subtle-ui)}
+#appActions #alarmBtn,#appActions #alarmBtn svg{color:var(--accent-ui)}
+#appActions #alarmBtn{background:var(--wash-ui);border-color:var(--edge-ui);margin-left:4px}
+#featuresBtn{border-color:var(--edge-ui);color:var(--subtle-ui)}
+#featuresBtn kbd{font:10px system-ui;border:1px solid var(--edge-ui);border-radius:4px;padding:1px 4px}
+#appActions button:hover,#featuresBtn:hover,#featureItems button:hover{background:var(--hover-ui);border-color:var(--edge-ui)}
+#feedSummary{display:grid;gap:1px;border-left:1px solid var(--edge-ui);padding-left:12px;max-width:150px}
+#feedSummary :is(#feedState,#source){margin:0;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:145px}
+#workbar #sideToggle{margin-left:auto}
+#workbar #replay,#workbar #quickCombos{margin-left:6px}
+#workbar #focusTools,body.replaying :is(#appActions,#featuresBtn,#feedSummary,#focusTools,#objectOpen,#quickCombos,#appearanceBtn){display:none}
+body.focusMode:not(.replaying) #workbar #focusTools{display:block}
+#features{width:min(720px,94vw);padding:18px 22px;max-height:88dvh;overflow:auto}
+#features h3{margin:0 auto 0 0}
+#featureQuery{width:100%;padding:10px 12px;margin:14px 0 6px}
+#featureItems h4{font-size:12px;color:var(--accent-ui);margin:14px 0 7px}
+#featureItems>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#featureItems button{display:grid;gap:4px;align-content:start;text-align:left;padding:10px 12px;white-space:normal;background:transparent;border-color:var(--edge-ui)}
+#featureItems button:hover{background:var(--hover-ui)}
+#featureItems strong{font-size:14px;color:inherit;margin:0}
+#featureItems small{font-size:12px;line-height:1.55;color:var(--muted)}
+@media(max-width:1260px){#featuresBtn kbd,body header b small{display:none}body header{gap:8px;padding-inline:9px}}
+@media(max-width:1080px){#feedSummary{display:none}#appActions button,#featuresBtn{padding-inline:6px}#appActions{gap:1px}}
+@media(max-width:900px){
+ body header #finder{order:0;flex:1 1 140px;max-width:none}
+ #appActions button svg,#featuresBtn svg{display:none}
+ #workbar #replay,#workbar #quickCombos{margin-left:0}
+}
+@media(max-width:760px){
+ body header{height:auto;flex-wrap:wrap;gap:6px;padding-block:7px}
+ body header #finder{order:4;flex:1 1 140px}
+ #appActions{order:5;margin:0;justify-content:space-between}
+ #featuresBtn{margin-left:auto}
+ #appActions button svg,#featuresBtn svg{display:block}
+ #appActions button,#featuresBtn{font-size:12px;gap:4px}
+ #featureItems>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body #workbar{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-start}
+ body #workbar #sideToggle{margin-left:0}
+}
+@media(max-width:670px){
+ body header #finder{order:0;min-width:105px;flex:1 1 105px}
+ #appActions{width:100%;justify-content:space-around}
+ #appActions button{padding-inline:3px}
+ body #appActions #cnMarket{margin:0;padding-inline:3px}
+ #featuresBtn{font-size:0;gap:0;padding:6px}
+ #featuresBtn svg{width:18px;height:18px}
+ #features{padding:12px}
+}
+@media(max-width:400px){#appActions button svg{display:none}#appActions button{padding-inline:5px}body header{gap:4px;padding-inline:6px}}
+
+#features{width:min(780px,94vw)}
+#featureItems button{padding:8px 10px}
+#featureItems h4{margin:10px 0 6px}
+#featureItems small{line-height:1.4}
+#featureItems button:focus-visible{outline-offset:0}
+body aside>h3 #columns{font-size:12px;white-space:nowrap}
+@media(max-width:540px){#workbar #moreTools>div{left:0;right:auto}}
