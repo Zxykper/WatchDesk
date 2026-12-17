@@ -82,3 +82,37 @@ test('conditions are evaluated independently and joined per bar',()=>{
  p.join='OR'
  assert.equal(scan(bars,p,1),'D4')
 })
+
+require('./market')
+const {volumeSignal,screenPresets}=require('./research')
+const high={period:'M',window:2,level:'h',hold:1,confirmed:false}
+const sample=[
+ ['01-01',9,10,9,7],['01-02',9,12,10,6],['02-01',11,11,10,12],
+ ['03-01',11,15,13,100],['04-01',13,16,14,200]
+].map(([date,o,h,c,v])=>({date:'2025-'+date,o,h,c,l:8,v}))
+test('monthly volume is summed, evaluation bars never enter reference window',()=>{
+ const r=volumeSignal(sample,{...high,hold:2})
+ assert.equal(r.hit,true)
+ assert.equal(r.ref.date,'2025-01-02')
+ assert.equal(r.price,12)
+ assert.equal(r.ref.v,13)
+ assert.equal(volumeSignal(sample,high).hit,false)
+ assert.equal(volumeSignal(sample,{...high,hold:0,confirmed:true}).hit,true)
+ assert.equal(volumeSignal(sample,{...high,level:'body'}).price,13)
+ assert.equal(volumeSignal(sample,{...high,level:'c',confirmed:true}).price,10)
+})
+test('latest equal volume wins, price equality fails, unavailable history is explicit',()=>{
+ const data=sample.map(b=>({...b,v:1}))
+ const cfg={...high,period:'D'}
+ assert.equal(volumeSignal(data,cfg).ref.date,data[3].date)
+ assert.equal(volumeSignal(data.slice(0,3),{...cfg,level:'c'}).hit,false)
+ assert.throws(()=>volumeSignal(data.slice(0,3),high),/历史不足/)
+ assert.throws(()=>volumeSignal(data.map(b=>({...b,v:0})),cfg),/成交量/)
+ assert.throws(()=>volumeSignal(data,{...cfg,hold:4}),/无效/)
+})
+test('daily screening presets compile and breakout ignores current high and volume',()=>{
+ const data=Array.from({length:65},(_,i)=>({o:10,h:11,l:9,c:10,v:100,date:String(i)}))
+ data.push({o:10,h:13,l:10,c:12,v:151,date:'65'})
+ for(const [,,rule] of Object.values(screenPresets))assert.equal(condition(rule,data).length,data.length)
+ assert.equal(scan(data,screenPresets.volumeBreak[2],1),'65')
+})

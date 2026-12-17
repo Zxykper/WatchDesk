@@ -4,6 +4,28 @@ const presets={
  macd:['CROSS(DIF,DEA)','CROSS(DEA,DIF)'].map(x=>'DIF:=EMA(C,12)-EMA(C,26);DEA:=EMA(DIF,9);条件:'+x+';'),
  breakout:['C>REF(HHV(H,20),1)','C<REF(LLV(L,10),1)']
 }
+const screenPresets={
+ volumeBreak:['放量突破前高','收盘突破此前 20 日最高价，成交量超过此前 5 日均量的 1.5 倍。','C>REF(HHV(H,20),1) AND V>REF(MA(V,5),1)*1.5'],
+ aligned:['均线多头排列','收盘站上 5 日线，5、10、20、60 日均线依次降低。','C>MA(C,5) AND MA(C,5)>MA(C,10) AND MA(C,10)>MA(C,20) AND MA(C,20)>MA(C,60)'],
+ pullback:['缩量回踩 20 日线','20 日线抬升，前收在均线上方，今日触及后收回，成交量低于此前 5 日均量的 80%。','线:=MA(C,20);选股:线>REF(线,1) AND REF(C,1)>REF(线,1) AND L<=线 AND C>线 AND V<REF(MA(V,5),1)*0.8;'],
+ waterCross:['MACD 水上金叉','DIF 上穿 DEA，且两线都在零轴上方。','DIF:=EMA(C,12)-EMA(C,26);DEA:=EMA(DIF,9);选股:CROSS(DIF,DEA) AND DIF>0 AND DEA>0;']
+}
+function volumeSignal(rows,{period,window,level,hold,confirmed}){
+ if(!['D','W','M'].includes(period)||!Number.isInteger(window)||window<2||window>120||
+    !['h','body','c'].includes(level)||![0,1,2,3].includes(hold))throw Error('高量策略参数无效')
+ const bars=globalThis.market.aggregate(rows,period)
+ const end=bars.length-(confirmed?1:0),start=end-Math.max(hold,1)
+ if(start<window)throw Error('历史不足')
+ const history=bars.slice(start-window,start)
+ if(history.some(b=>!Number.isFinite(b.v)||b.v<0))throw Error('成交量缺失')
+ const ref=history.reduce((a,b)=>a.v>b.v?a:b)
+ if(!ref.v)throw Error('无有效成交量')
+ const price=level==='body'?Math.max(ref.o,ref.c):ref[level]
+ if(!Number.isFinite(price)||price<=0)throw Error('基准价无效')
+ const hit=bars.slice(start,end).every(b=>b.c>price)&&(hold!==0||bars[start-1].c<=price)
+ const last=bars[end-1]
+ return {hit,ref,price,last,gap:last.c/price-1}
+}
 function condition(src,bars){
  const code=src.trim()
  if(!code)throw Error('请填写条件')
@@ -54,7 +76,7 @@ function benchmark(curve,bars){
  if(!first||!prices.get(curve.at(-1).date))throw Error('SPY 缺少区间首日或末日价格')
  return curve.map(r=>prices.has(r.date)?prices.get(r.date)/first-1:null)
 }
-if(typeof module!=='undefined'){module.exports={condition,scan,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={volumeSignal,screenPresets,condition,scan,simulate,benchmark,presets};return}
 const modal=$('#lab'),status=$('#labStatus'),results=$('#labResults')
 const pct=x=>x==null?'—':(x>0?'+':'')+(x*100).toFixed(2)+'%'
 let ticket=0,tab='screen',target
@@ -86,11 +108,62 @@ function persist(){
  try{localStorage.setItem(storage,JSON.stringify(imported));pendingPlans.clear();return true}
  catch{note.textContent='无法保存到本机，当前更改仅在本页有效';return false}
 }
+const group=node('optgroup')
+group.label='选股策略'
+group.append(new Option('月线站在高量上','highVolume'))
+for(const [key,[title]] of Object.entries(screenPresets))group.append(new Option(title,key))
+$('#strategy').prepend(group)
+$('#strategy').value='ma'
+const hvFields=['hvPeriod','hvWindow','hvLevel','hvHold','hvEnd'].map(id=>$('#'+id))
+try{
+ const saved=JSON.parse(localStorage.getItem('watchdesk.highVolume'))
+ for(const field of hvFields)if(Array.from(field.options).some(o=>o.value===saved?.[field.id]))field.value=saved[field.id]
+}catch{}
+function hvSettings(){
+ return {period:$('#hvPeriod').value,window:Number($('#hvWindow').value),level:$('#hvLevel').value,hold:Number($('#hvHold').value),confirmed:$('#hvEnd').value==='confirmed'}
+}
+function describeVolume(){
+ const {period,window,hold,confirmed}=hvSettings()
+ const unit={D:'日',W:'周',M:'月'}[period]
+ group.firstElementChild.textContent=unit+'线站在高量上'
+ const level=$('#hvLevel').selectedOptions[0].text
+ const test=hold===0?'前一根收盘不高于基准，本根收盘高于基准。':'最近 '+hold+' 根收盘均高于基准。'
+ $('#presetNote').textContent='取判定区间之前 '+window+' 根'+unit+'线中成交量最大的一根，以其'+level+'为基准，同量取最近。'+test+(confirmed?'已跳过最后一根。':'末根可能尚未收盘。')
+}
+describeVolume()
+for(const field of hvFields)field.onchange=()=>{
+ clear();describeVolume()
+ try{localStorage.setItem('watchdesk.highVolume',JSON.stringify(Object.fromEntries(hvFields.map(f=>[f.id,f.value]))))}catch{}
+}
+function volumeScreen(items){
+ const config=hvSettings()
+ const list=items.map(item=>{
+   try{return {item,...volumeSignal(item.data,config)}}
+   catch(e){return {item,error:e.message}}
+ }).sort((a,b)=>Number(!!b.hit)-Number(!!a.hit)||(b.gap??-Infinity)-(a.gap??-Infinity))
+ status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 日期为该周期最后一条日线'
+ table(['股票','结果','判定截至','收盘价','高量柱截至','基准价','距基准'],list.map(({item,hit,error,ref,price,last,gap})=>{
+   const link=node('button',item.title||item.name)
+   link.title=item.name
+   link.onclick=()=>{modal.close();choose(item)}
+   return [link,node('span',error||(hit?'命中':'未命中'),hit?'hit':''),last?.date||'—',last?fmt(last.c):'—',ref?.date||'—',ref?fmt(price):'—',last?pct(gap):'—']
+ }))
+}
 function planMode(){
  const active=pick.value!==''
  $('#planEditor').hidden=!active
- $('#screenRule').parentElement.hidden=active
- $('#direction').parentElement.hidden=active
+ const key=templates.screen,volume=!active&&key==='highVolume'
+ const preset=!active&&screenPresets[key]
+ group.hidden=tab!=='screen'
+ group.disabled=group.hidden
+ $('#highVolume').hidden=!volume
+ $('#presetNote').hidden=!volume&&!preset
+ if(volume)describeVolume()
+ else if(preset)$('#presetNote').textContent=preset[1]
+ $('#labHelp').hidden=volume&&tab==='screen'
+ $('#screenRule').parentElement.hidden=active||volume
+ $('#direction').parentElement.hidden=active||volume||!!preset
+ $('#lookback').parentElement.hidden=volume
  $('#strategy').parentElement.hidden=active&&tab==='screen'
 }
 function displayPlan(){
@@ -199,6 +272,8 @@ function fill(){
  const key=templates[tab]=$('#strategy').value
  const pair=presets[key]
  syncEngine()
+ planMode()
+ if(tab==='screen'&&screenPresets[key])$('#screenRule').value=screenPresets[key][2]
  if(!pair)return
  if(tab==='screen')$('#screenRule').value=pair[$('#direction').value]
  else{
@@ -219,13 +294,14 @@ $('#labClose').onclick=()=>modal.close()
 modal.onclose=clear
 $('#screenTab').onclick=()=>select('screen')
 $('#testTab').onclick=()=>select('test')
-$('#strategy').onchange=fill
+$('#strategy').onchange=()=>{clear();fill()}
 $('#direction').onchange=()=>{syncEngine();const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
 $('#labControls').oninput=e=>{
  clear()
  if(e.target.tagName==='TEXTAREA'&&!e.target.closest('#planParts')){
    $('#strategy').value=templates[tab]='custom'
    if(tab==='screen')$('#direction').disabled=true
+   planMode()
  }
 }
 function table(headers,body){
@@ -243,6 +319,7 @@ function table(headers,body){
 function screen(){
  const items=deskTools.listItems()
  if(!items.length)throw Error('分组为空，请先添加自选股')
+ if(!pick.value&&templates.screen==='highVolume')return volumeScreen(items)
  const src=imported[pick.value]??(templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value),days=Number($('#lookback').value)
  if(src?.parts)planEngine.combine(src,items[0].data,condition)
  if(typeof src==='string')condition(src,items[0].data)
