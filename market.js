@@ -100,7 +100,7 @@ function minuteLink(a,b,scale){
 }
 // Project sparse sessions onto a regular time axis without changing study inputs.
 function minuteDisplay(rows,scale){
- const bars=[],slots=[],source=[]
+ const bars=[],slots=[],source=[],gaps=[]
  let missing=0
  for(let start=0;start<rows.length;){
    let stop=start+1,absent=0
@@ -113,6 +113,12 @@ function minuteDisplay(rows,scale){
    missing+=absent
    const sparse=absent>0&&absent*10>=stop-start+absent
    for(let i=start;i<stop;i++){
+     if(i>start&&rows[i].t-rows[i-1].t>scale*60){
+       const prev=rows[i-1]
+       const first=prev.t+scale*60,last=rows[i].t-scale*60
+       gaps.push({before:prev.t,after:rows[i].t,index:i,count:(last-first)/(scale*60)+1,
+         first:beijing.format(first*1000),last:beijing.format(last*1000),filled:sparse})
+     }
      if(sparse&&i>start){
        const prev=rows[i-1],c=prev.c
        for(let t=prev.t+scale*60;t<rows[i].t;t+=scale*60){
@@ -127,7 +133,7 @@ function minuteDisplay(rows,scale){
    start=stop
  }
  const total=rows.length+missing
- return {bars,slots,source,coverage:{total,missing,filled:bars.length-rows.length,rate:total?rows.length/total*100:null}}
+ return {bars,slots,source,gaps,coverage:{total,missing,filled:bars.length-rows.length,rate:total?rows.length/total*100:null}}
 }
 // Pick the nearest real-bar window whose projected time stays under the cursor.
 function zoomEnd(slots,end,oldCount,count,ratio){

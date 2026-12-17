@@ -127,3 +127,16 @@ test('quote freshness uses exchange clock and distinguishes offline, stale and q
  assert.equal(market.quoteHealth('2026-12-15 10:00',true,0,false,true,true).issue,'重连中')
  assert.equal(market.quoteHealth('2026-12-15 10:00',true,0,false,false,true).issue,'旧数据')
 })
+
+test('minute gap browser lists missing starts, not bounding trades or lunch',()=>{
+ const sample=i=>({t:Date.parse('2026-12-15T09:30:00+08:00')/1000+i*60,date:i>=210?'2026-12-15 13:00':'2026-12-15 09:30',c:10})
+ const bars=[sample(0),sample(3),...Array.from({length:12},(_,i)=>sample(i+210)).filter((_,i)=>i!==3)]
+ const {gaps,coverage}=market.minuteDisplay(bars,1)
+ assert.deepEqual(gaps.map(g=>[g.first,g.last,g.count,g.filled,g.index]),[
+  ['2026-12-15 09:31','2026-12-15 09:32',2,true,1],
+  ['2026-12-15 13:03','2026-12-15 13:03',1,false,5]
+ ])
+ assert.equal(gaps.reduce((sum,g)=>sum+g.count,0),coverage.missing)
+ assert.equal(market.minuteDisplay([sample(0),sample(5)],5).gaps.length,0)
+ assert.equal(market.minuteDisplay([sample(0),sample(45)],15).gaps[0].last,'2026-12-15 10:00')
+})
