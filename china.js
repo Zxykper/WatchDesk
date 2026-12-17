@@ -209,7 +209,7 @@ function quotes(names,body){
  return result
 }
 const cache=new Map(),pending=new Map()
-function parseReview(q,raw){
+function parseReview(q,raw,broken=false){
  const data=raw?.data
  if(raw?.rc!==0)throw Error('复盘数据源暂不可用')
  if(q==='sectors'){
@@ -220,9 +220,10 @@ function parseReview(q,raw){
    if(!rows.length)throw Error('没有有效行业数据')
    return rows
  }
- if(!data)return []
+ if(!data){if(broken)throw Error('炸板池无记录');return []}
  // Historical pools carry the latest market date in qdate, not the selected session.
  if(!/^[0-9]{8}$/.test(String(data.qdate))||String(data.qdate)<q||!Array.isArray(data.pool))throw Error('涨停池日期或格式不匹配')
+ if(broken)return data.pool.map(r=>({name:code(String(r.c)),title:r.n,industry:r.hybk,breaks:r.zbc})).filter(r=>r.name&&r.title)
  return data.pool.map(r=>({
    name:code(String(r.c)),title:r.n,change:r.zdp,price:r.p/1000,industry:r.hybk,streak:r.lbc,
    first:String(r.fbt).padStart(6,'0').replace(/(..)(..)(..)/,'$1:$2:$3'),breaks:r.zbc,fund:r.fund
@@ -238,30 +239,41 @@ function sinaHeat(text){
  return rows
 }
 const reviewCache=new Map()
-async function review(q,force){
+async function review(q,force,broken=false){
+ if(broken&&q==='sectors')throw Error('无效的复盘日期')
  if(q!=='sectors'&&!/^20[0-9]{6}$/.test(q))throw Error('无效的复盘日期')
  if(q!=='sectors'){
    const iso=q.slice(0,4)+'-'+q.slice(4,6)+'-'+q.slice(6)
    const date=new Date(iso)
    if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==iso)throw Error('无效的复盘日期')
  }
- const old=reviewCache.get(q)
+ const key=(broken?'broken:':'')+q,old=reviewCache.get(key)
  if(!force&&old&&Date.now()-old.fetched<60000)return old
  const url=q==='sectors'?
  'https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&fs=m:90+t:2&fields=f12,f14,f3,f6,f104,f105,f128,f124&fltt=2&fid=f6&po=1&ut=bd1d9ddb04089700cf9c27f6f7426281':
- 'https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=500&sort=fbt:asc&date='+q
+ 'https://push2ex.eastmoney.com/'+(broken?'getTopicZBPool':'getTopicZTPool')+'?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=500&sort=fbt:asc&date='+q
  try{
    let result
    try{
-     const raw=JSON.parse(await request(url))
-     result={rows:parseReview(q,raw),total:raw.data?.tc??raw.data?.total??0,fetched:Date.now()}
+     const readPool=async endpoint=>{
+       const raw=JSON.parse(await request(endpoint))
+       return {rows:parseReview(q,raw,broken),total:raw.data?.tc??raw.data?.total??0,fetched:Date.now()}
+     }
+     result=await readPool(url)
+     if(q!=='sectors'&&(result.rows.length!==result.total||new Set(result.rows.map(r=>r.name)).size!==result.total)){
+       const retry=await readPool(url.replace('fbt:asc','fbt:desc')).catch(()=>null)
+       if(retry&&retry.total>0&&retry.rows.length===retry.total&&new Set(retry.rows.map(r=>r.name)).size===retry.total){
+         result=retry
+         result.rows.reverse()
+       }
+     }
    }catch(error){
      if(q!=='sectors')throw error
      const rows=sinaHeat(await request('https://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php','gb18030'))
      result={rows,source:'sina',total:rows.length,fetched:Date.now()}
    }
-   if(reviewCache.size>=20)reviewCache.delete(reviewCache.keys().next().value)
-   reviewCache.set(q,result)
+   if(reviewCache.size>=48)reviewCache.delete(reviewCache.keys().next().value)
+   reviewCache.set(key,result)
    return result
  }catch(e){
    if(old)return {...old,stale:true}
@@ -269,7 +281,7 @@ async function review(q,force){
  }
 }
 async function api(route,q,force,scale=1,more=false){
- if(route==='review')return review(q,force)
+ if(route==='review'||route==='broken')return review(q,force,route==='broken')
  if(route==='universe'){
    const entries=await getDirectory()
    const saved=new Map(require('./cnstore').store().list().map(r=>[r.name,r]))

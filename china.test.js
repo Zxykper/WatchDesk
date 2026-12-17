@@ -310,3 +310,9 @@ test('review rejects invalid route keys before fetch',async()=>{
  await assert.rejects(cn.api('review','20261217&foo=1'),/无效/)
  await assert.rejects(cn.api('review','20260230'),/无效/)
 })
+
+test('broken limit pool accepts missing streaks and rejects an absent feed',()=>{
+ const data={qdate:20261217,tc:1,pool:[{c:'002641',n:'公元股份',zbc:1}]}
+ assert.equal(cn.parseReview('20261216',{rc:0,data},true)[0].name,'002641.SZ')
+ assert.throws(()=>cn.parseReview('20261216',{rc:0,data:null},true),/炸板/)
+})
