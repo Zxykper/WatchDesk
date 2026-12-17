@@ -43,13 +43,36 @@ function scan(bars,src,window){
  if(!values.slice(start).some(Number.isFinite))throw Error('条件无有效值')
  return ''
 }
-// A close signal can only affect the next session. Equity is marked at each close.
-function simulate(bars,entry,exit,period,bps){
+async function entrySeries(src,bars,period,current=()=>true){
+ if(src.parts)return planEngine.combine(src,bars,condition)
+ if(src.config)return globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side))
+ // Aggregate only through this close, including partial weeks and months.
+ const flags=Array(bars.length).fill(null)
+ let last=performance.now()
+ for(let i=period?Math.max(0,bars.length-period):0;i<bars.length;i++){
+   if(performance.now()-last>24){
+     await new Promise(resolve=>setTimeout(resolve,0))
+     last=performance.now()
+   }
+   if(!current())throw Error('已取消')
+   const prefix=bars.slice(0,i+1)
+   try{
+     flags[i]=src.hv?+volumeSignal(prefix,src.hv).hit:+!!kit.evaluate(src,prefix,condition)
+   }catch(e){
+     if(!['历史不足','历史不足或条件无有效值'].includes(e.message))throw e
+   }
+ }
+ return flags
+}
+// A close signal only affects the next session. Mark equity at each close.
+function simulate(bars,entry,exit,period,bps,{slip=0,stop=0,take=0,hold=0}={}){
  if(bars.length<2||bars.some(r=>![r.o,r.c].every(p=>Number.isFinite(p)&&p>0)))throw Error('日线不足或存在无效价格')
  if(!Number.isFinite(bps)||bps<0||bps>1000)throw Error('单边费用应为 0 至 1000 基点')
+ if(![slip,stop,take,hold].every(x=>Number.isFinite(x)&&x>=0)||slip>1000||stop>100||!Number.isInteger(hold))throw Error('请检查滑点与退出参数')
+ const spread=slip/10000
  const fee=bps/10000,start=period?Math.max(0,bars.length-period):0
- const names=typeof entry==='object'?globalThis.signals.evaluate(entry,bars):null
- const buys=names?names.map(n=>+n.endsWith('金叉')):condition(entry,bars)
+ const names=typeof entry==='object'&&!Array.isArray(entry)?globalThis.signals.evaluate(entry,bars):null
+ const buys=Array.isArray(entry)?entry:names?names.map(n=>+n.endsWith('金叉')):condition(entry,bars)
  const sells=names?names.map(n=>+n.endsWith('死叉')):condition(exit,bars)
  if([buys,sells].some(a=>!a.slice(start).some(Number.isFinite)))throw Error('区间内条件无有效值，请检查周期')
  const trades=[],curve=[]
@@ -57,12 +80,19 @@ function simulate(bars,entry,exit,period,bps){
  for(let i=start;i<bars.length;i++){
    const {o,c,date}=bars[i]
    if(i>start){
-     if(position&&sells[i-1]){
-       const net=o*(1-fee)/(position.price*(1+fee))
-       capital*=net
-       trades.push({...position,end:date,sale:o,gain:net-1})
-       position=null
-     }else if(!position&&buys[i-1]&&!sells[i-1])position={date,price:o}
+     if(position){
+       const days=i-position.index,close=bars[i-1].c
+       const reason=sells[i-1]?'卖出信号':
+         stop&&close<=position.price*(100-stop)/100?'止损':
+         take&&close>=position.price*(100+take)/100?'止盈':
+         hold&&days>=hold?'持仓到期':''
+       if(reason){
+         const sale=o*(1-spread),net=sale*(1-fee)/(position.price*(1+fee))
+         capital*=net
+         trades.push({...position,end:date,sale,gain:net-1,days,reason})
+         position=null
+       }
+     }else if(buys[i-1]&&!sells[i-1])position={date,price:o*(1+spread),index:i}
    }
    const equity=position?capital*c/(position.price*(1+fee)):capital
    peak=Math.max(peak,equity)
@@ -75,7 +105,7 @@ function simulate(bars,entry,exit,period,bps){
 function benchmark(curve,bars){
  const prices=new Map(bars.map(r=>[r.date,r.c]))
  const first=prices.get(curve[0].date)
- if(!first||!prices.get(curve.at(-1).date))throw Error('SPY 缺少区间首日或末日价格')
+ if(!first||!prices.get(curve.at(-1).date))throw Error('基准缺少区间首日或末日价格')
  return curve.map(r=>prices.has(r.date)?prices.get(r.date)/first-1:null)
 }
 function cnUniverse(rows,range,exclude){
@@ -90,7 +120,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 const modal=$('#lab'),status=$('#labStatus'),results=$('#labResults')
 const pct=x=>x==null?'—':(x>0?'+':'')+(x*100).toFixed(2)+'%'
 let ticket=0,tab='screen',target
@@ -294,6 +324,7 @@ range.onchange=()=>{clear();updateRange()}
 $('#cnNoST').onchange=coverage
 function endJob(){
  job=null
+ $('#btCancel').hidden=true
  $('#cnProgress').hidden=true
  $('#labRun').disabled=false
  pauseBtn.textContent='暂停'
@@ -440,6 +471,7 @@ async function runMarket(){
  }
  status.textContent+=' · 扫描记录未保存'
 }
+const screenHelp=$('#labHelp').textContent
 const templates={screen:'ma',test:'ma'}
 function select(page){
  clear()
@@ -455,7 +487,9 @@ function select(page){
  $('#labScope').textContent=screening?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date
  if(globalThis.chinaMarket)$('#labScope').textContent+=screening?' · 不复权日线':(basis.value==='adj'?' · 前复权日线':' · 不复权日线')
  $('#labRun').textContent=screening?'扫描自选':'运行回测'
- if(screening)updateRange()
+ $('#strategy option[value=custom]').textContent=!screening&&carried?'选股快照':'自定义通达信条件'
+ $('#useScreen').hidden=!screening
+ if(screening){$('#labHelp').textContent=screenHelp;updateRange()}else updateScope()
 }
 function syncEngine(){
  const active=templates[tab]==='engine'
@@ -473,6 +507,7 @@ function syncEngine(){
  if(tab==='screen')$('#direction').disabled=templates[tab]==='custom'
 }
 function fill(){
+ if(tab==='test')setSource(null)
  const key=templates[tab]=$('#strategy').value
  const pair=presets[key]
  syncEngine()
@@ -547,11 +582,12 @@ function screen(){
    return [link,node('span',hit||error||'未命中',hit?'hit':''),fmt(bar.c),bar.date,item.status||(item.local?'CSV':'模拟')]
  }))
 }
+const refName=globalThis.chinaMarket?'上证指数':'SPY'
 function plot(result,spy){
  results.replaceChildren()
  const {gain,drawdown,win,trades,curve,position}=result
  const metrics=node('div',null,'metrics')
- for(const [key,value] of [['策略收益',pct(gain)],['最大回撤',(drawdown*100).toFixed(2)+'%'],['胜率',win==null?'—':(win*100).toFixed(1)+'%'],['已平仓',trades.length+' 笔'],...(globalThis.chinaMarket?[]:[['SPY 收益',pct(spy?.at(-1))]])]){
+ for(const [key,value] of [['策略收益',pct(gain)],['最大回撤',(drawdown*100).toFixed(2)+'%'],['胜率',win==null?'—':(win*100).toFixed(1)+'%'],['已平仓',trades.length+' 笔'],...(spy?[[refName,pct(spy.at(-1))],['超额收益',pct(gain-spy.at(-1))]]:[])]){
    const box=node('div');box.append(node('small',key),node('strong',value));metrics.append(box)
  }
  results.append(metrics)
@@ -563,7 +599,7 @@ function plot(result,spy){
    for(const [k,v] of Object.entries(attrs))elem.setAttribute(k,v)
    return elem
  }
- const chart=svg('svg',{viewBox:'0 0 740 200',role:'img','aria-label':globalThis.chinaMarket?'策略累计收益率':'累计收益率，实线为策略，虚线为 SPY'})
+ const chart=svg('svg',{viewBox:'0 0 740 200',role:'img','aria-label':spy?'累计收益率，实线为策略，虚线为 '+refName:'策略累计收益率'})
  const label=(a,b,t)=>{const el=svg('text',{x:a,y:b,fill:'currentColor','font-size':12});el.textContent=t;chart.append(el)}
  for(const v of [hi,0,lo]){
    chart.append(svg('line',{x1:78,x2:728,y1:y(v),y2:y(v),stroke:'currentColor',opacity:v?.13:.42}))
@@ -581,7 +617,7 @@ function plot(result,spy){
  const readout=node('div',null,'curveReadout')
  function inspect(i){
    guide.setAttribute('x1',x(i));guide.setAttribute('x2',x(i))
-   readout.textContent=curve[i].date+'　策略 '+pct(series[i])+(spy?'　SPY '+pct(spy[i]):'')
+   readout.textContent=curve[i].date+'　策略 '+pct(series[i])+(spy?'　'+refName+' '+pct(spy[i]):'')
  }
  chart.onpointermove=e=>{
    const px=(e.clientX-chart.getBoundingClientRect().left)*740/chart.getBoundingClientRect().width
@@ -590,25 +626,102 @@ function plot(result,spy){
  chart.onpointerleave=()=>inspect(curve.length-1)
  inspect(curve.length-1)
  results.append(readout,chart,node('p',position?'期末持仓 · '+position.date+' 开盘买入 '+fmt(position.price)+'，浮盈亏已计入收益':'期末空仓'))
- if(trades.length)table(['买入日期','买入价','卖出日期','卖出价','净收益'],trades.slice().reverse().map(t=>[t.date,fmt(t.price),t.end,fmt(t.sale),pct(t.gain)]))
+ if(trades.length)table(['买入日期','买入价','卖出日期','卖出价','持有天数','退出原因','净收益'],trades.slice().reverse().map(t=>[t.date,fmt(t.price),t.end,fmt(t.sale),t.days,t.reason,pct(t.gain)]))
  else results.append(node('p','区间内无已平仓交易，胜率暂不可用。'))
 }
-async function backtest(id){
- const bars=globalThis.chinaMarket?displayData(target):target.data
- if(!$('#fee').value)throw Error('请填写单边费用')
- const result=simulate(bars,templates.test==='engine'?signals.snapshot():$('#buyRule').value,$('#sellRule').value,+$('#testPeriod').value,+$('#fee').value)
- plot(result)
- const note=target.name+' · '+result.curve.length+' 个交易日 · '+(target.status||(target.local?'CSV':'模拟'))+' · 实线为策略'
- if(globalThis.chinaMarket){status.textContent=note+(basis.value==='adj'?' · 前复权日线':' · 不复权日线');return}
- status.textContent=note+' · 正在获取 SPY…'
- if(!online||!target.remote){status.textContent=note+' · 本地数据不加载基准';return}
+let carried=null
+function setSource(src,label){
+ carried=src
+ $('#strategy option[value=custom]').textContent=src?'选股快照':'自定义通达信条件'
+ $('#btSource').hidden=!src
+ $('#btSource p').textContent=label||''
+ $('#buyRule').parentElement.hidden=!!src
+}
+$('#detachRule').onclick=()=>{clear();setSource(null);$('#buyRule').focus()}
+$('#useScreen').onclick=()=>{
  try{
-   const ref=target.name==='SPY'?target:await api('history?q=SPY')
+   const src=imported[pick.value]??(templates.screen==='highVolume'?{hv:hvSettings()}:screenSource())
+   const label=src.groups?kit.describe(src):src.hv?$('#presetNote').textContent:src.filename||$('#screenRule').value
+   templates.test='custom'
+   select('test')
+   setSource(typeof src==='string'?null:structuredClone(src),label)
+   $('#buyRule').value=typeof src==='string'?src:''
+   $('#sellRule').value=presets.ma[1]
+   status.textContent='已将选股条件作为每日买入信号，忽略外层最近天数。默认 MA 5 下穿 MA 20 卖出，可修改。'
+   modal.scrollTop=0
+ }catch(e){status.textContent=e.message}
+}
+function updateScope(){
+ const batch=$('#testScope').value==='group'
+ $('#labScope').textContent=(batch?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date)+
+   (globalThis.chinaMarket&&basis.value==='adj'?' · 前复权日线':' · 原始日线')
+ $('#labHelp').textContent=batch?'逐只独立回测，不合并资金。实际区间取决于各股已加载的日线，点击股票查看交易。':'使用已加载日线。盘中末根可能变化。'
+}
+$('#testScope').onchange=updateScope
+$('#btCancel').onclick=()=>{clear();status.textContent='已取消回测'}
+function comparison(rows){
+ results.replaceChildren()
+ const good=rows.filter(r=>r.result).sort((a,b)=>b.result.gain-a.result.gain)
+ status.textContent='独立回测 · 完成 '+good.length+' / '+rows.length+' 只 · 按收益降序'
+ if(good.length)table(['股票','日线数','策略收益','超额收益','最大回撤','胜率','已平仓'],good.map(({name,result,ref,note})=>{
+   const {gain,drawdown,win,trades,curve}=result
+   const open=node('button',name)
+   open.onclick=()=>{
+     plot(result,ref)
+     status.textContent=note
+     const back=node('button','← 返回分组')
+     back.onclick=()=>comparison(rows)
+     results.prepend(back)
+     status.scrollIntoView({block:'nearest'})
+   }
+   return [open,curve.length,pct(gain),ref?pct(gain-ref.at(-1)):'—',(drawdown*100).toFixed(2)+'%',win==null?'—':(win*100).toFixed(1)+'%',trades.length]
+ }))
+ const errors=rows.filter(r=>r.error)
+ if(errors.length)table(['未完成','原因'],errors.map(r=>[r.name,r.error]))
+}
+async function backtest(id){
+ const batch=$('#testScope').value==='group',items=batch?deskTools.listItems().slice():[target]
+ if(!items.length)throw Error('当前分组没有已加载的股票')
+ const period=+$('#testPeriod').value,adjusted=globalThis.chinaMarket&&basis.value==='adj'
+ const engine=templates.test==='engine'
+ const src=carried||(engine?signals.snapshot():$('#buyRule').value),exit=$('#sellRule').value
+ for(const el of document.querySelectorAll('#testOptions input'))if(!el.value||!el.checkValidity())throw Error('请检查费用、滑点和退出参数')
+ const fee=+$('#fee').value,options={slip:+$('#slip').value,stop:+$('#stopPct').value,take:+$('#takePct').value,hold:+$('#holdBars').value}
+ $('#labRun').disabled=true
+ $('#btCancel').hidden=false
+ const rows=[],symbol=globalThis.chinaMarket?'000001.SH':'SPY'
+ let reference
+ for(const item of items){
+   const name=[item.title,item.name].filter(Boolean).join(' ')
+   status.textContent='回测 '+(rows.length+1)+' / '+items.length+' · '+name
+   await new Promise(resolve=>setTimeout(resolve,0))
    if(ticket!==id)return
-   const spy=benchmark(result.curve,ref.data)
-   plot(result,spy)
-   status.textContent=note+' · 虚线为标普 500 ETF（SPY，'+ref.status+'）'+(spy.includes(null)?' · 缺失日断线':'')
- }catch(e){if(ticket===id)status.textContent=note+' · 基准不可用，'+e.message}
+   try{
+     const bars=adjusted&&item.remote&&!item.index?await loadForward(item):item.data
+     if(ticket!==id)return
+     const entry=carried?await entrySeries(src,bars,period,()=>ticket===id):src
+     if(ticket!==id)return
+     const result=simulate(bars,entry,exit,period,fee,options)
+     let note=name+' · '+result.curve.length+' 个交易日 · '+(item.status||(item.local?'CSV':'模拟'))+' · 实线为策略'
+     let ref
+     if(online&&item.remote){
+       if(!batch){plot(result);status.textContent=note+' · 正在获取 '+refName}
+       try{
+         reference??=api('history?q='+symbol)
+         ref=benchmark(result.curve,(await reference).data)
+         note+=' · 虚线为'+refName+(ref.includes(null)?' · 缺失日断线':'')
+       }catch(e){note+=' · 基准不可用，'+e.message}
+     }
+     if(ticket!==id)return
+     rows.push({name,result,ref,note})
+     if(!batch){plot(result,ref);status.textContent=note}
+   }catch(e){
+     if(ticket!==id)return
+     if(!batch)throw e
+     rows.push({name,error:e.message})
+   }
+ }
+ if(batch)comparison(rows)
 }
 $('#labRun').onclick=async()=>{
  clear()

@@ -214,7 +214,38 @@
    el.title='委比按已返回的五档挂单手数计算。外盘、内盘分别作为主动买入、卖出参考，实际归类以行情源为准。'
  }
  let lastBook,lastColors,lastSymbol
+ const returns=$('#stockReturns'),quickPeer=$('#quickPeer')
+ quickPeer.onclick=()=>peers(stock.name,stock.title)
+ let returnData,returnTheme
+ function renderReturns(){
+   returns.hidden=!stock.remote||!!replay
+   quickPeer.hidden=returns.hidden||!!stock.index
+   const bars=stock.data,theme=[up,down,themeName].join('/')
+   if(returns.hidden||returnData===bars&&returnTheme===theme)return
+   returnData=bars;returnTheme=theme
+   const last=bars.at(-1)
+   returns.replaceChildren()
+   for(const n of [5,20,60]){
+     const start=bars.at(-1-n)
+     const move=start?.c?last.c/start.c-1:null
+     const item=node('span',n+'日'),v=node('b',move===null?'—':pct(move))
+     if(move)v.style.color=color(move)
+     item.title=start?start.date+' 至 '+last.date+' · 不复权收盘价涨跌幅':'日线记录不足'
+     item.append(v);returns.append(item)
+   }
+   const points=bars.slice(-21).map(r=>r.c)
+   if(points.length<21)return
+   const lo=Math.min(...points),hi=Math.max(...points)
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   svg.setAttribute('viewBox','0 0 88 26')
+   svg.setAttribute('aria-label','近 20 日收盘走势')
+   const path=document.createElementNS(svg.namespaceURI,'polyline')
+   path.setAttribute('points',points.map((v,i)=>(2+i*4.2)+','+(hi===lo?13:23-20*(v-lo)/(hi-lo))).join(' '))
+   svg.style.color=color(points.at(-1)-points[0])
+   svg.append(path);returns.prepend(svg)
+ }
  function book(){
+   renderReturns()
    const tick=getTick(stock.name),box=$('#cnBook')
    box.hidden=!stock.remote||!!stock.index||!!replay
    $('#profileOpen').hidden=$('#factToggle').hidden=box.hidden
