@@ -26,3 +26,25 @@ test('invalid quantities, dates, fees and cross-market symbols are rejected',()=
  assert.throws(()=>account([buy],false))
  assert.equal(summary([buy]).rate,null)
 })
+
+const {calendar}=require('./journal')
+test('calendar uses market dates, handles leap days and keeps purchases separate',()=>{
+ const b={...buy,time:'2024-02-01T09:30'}
+ const s={...sell,time:'2024-02-29T14:59'}
+ const r=calendar(account([b,s],true).events,'2024-02')
+ assert.equal(r.days.length,29)
+ assert.equal(r.offset,3)
+ assert.equal(r.days[0].sales,0)
+ assert.equal(r.days[28].profit,242.5)
+ assert.deepEqual([r.gains,r.losses,r.flat],[1,0,0])
+})
+test('calendar drawdown is based on daily totals with a zero starting peak',()=>{
+ const events=[['01',-8],['02',15],['03',-20],['03',12],['04',-4],['05',0]].map(([d,pnl])=>({time:'2026-02-'+d+'T11:00',side:'sell',pnl}))
+ const r=calendar(events,'2026-02')
+ assert.equal(r.offset,6)
+ assert.equal(r.days.length,28)
+ assert.equal(r.days[2].sales,2)
+ assert.deepEqual([r.gains,r.losses,r.flat,r.drawdown],[1,3,1,12])
+ assert.equal(calendar(events,'2026-03').drawdown,0)
+ assert.equal(calendar(events.slice(0,1),'2026-02').drawdown,8)
+})
