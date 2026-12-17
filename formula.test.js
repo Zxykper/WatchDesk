@@ -88,3 +88,44 @@ test('preview uses full history without changing input bars, reports correct lin
  assert.throws(()=>editor.compile('X:MA(C,99);',rows),/没有有效值/)
  assert.deepEqual(rows,before)
 })
+
+test('hidden drawing assignment retains only the trigger, visible overlay uses fractional width',()=>{
+ const source="DIFF:=EMA(CLOSE,12)-EMA(CLOSE,26);\\\nDEA:=EMA(DIFF,9),COLORWHITE;\\\nMACD:=(DIFF-DEA)\\*2;\\\nA:=STICKLINE(MACD>=0 AND MACD>=REF(MACD,1) AND REF(MACD,1)<0 \\\nAND MACD>=0.01,90,MACD,1,1) ,COLORRED;\\\nSTICKLINE(A,C,O,1.8,0),COLORFF66E0;\\\nDRAWTEXT(A=1,C\\*0.93,'↑飞'),COLORYELLOW;"
+ const data=[10,9,8,12,13].map(c=>({c,o:c-.2}))
+ const notes={bindings:[],escapes:[]}
+ const lines=editor.compile(source,data,notes)
+ assert.equal(lines.length,2)
+ assert.deepEqual(notes.bindings,['A'])
+ assert.equal(notes.escapes.length,8)
+ assert.equal(lines[0].size,1.8)
+ assert.equal(lines[0].color,'#E066FF')
+ assert.deepEqual(lines[0].values,[null,null,null,12,null])
+ assert.deepEqual(lines[0].base,[null,null,null,11.8,null])
+ assert.equal(lines[1].text,'↑飞')
+ assert.deepEqual(lines[1].values,[null,null,null,11.16,null])
+ assert.deepEqual(lines,tdx(source.replaceAll('\\',''),data))
+})
+test('only supported paste escapes are skipped and quoted content is untouched',()=>{
+ const notes={escapes:[]}
+ const output=tdx("{a\\*b}\r\nDRAWTEXT(C>0,C\\*2,'a\\*b');",rows,notes)
+ assert.equal(output[0].text,'a\\*b')
+ assert.equal(output[0].values[0],2)
+ assert.equal(notes.escapes.length,1)
+ assert.throws(()=>tdx('X:C\\Y;',rows),/反斜杠/)
+})
+test('drawing references serve as conditions, not price values',()=>{
+ const {scan}=require('./research')
+ for(const draw of ["DRAWTEXT(C>2,L,'a')","DRAWICON(C>2,L,1)","STICKLINE(C>2,H,L,1.8,0)"]){
+   const src='A:='+draw+',COLORRED;选股:A;'
+   assert.deepEqual(tdx(src,rows)[0].values,[0,0,0,1,0,0,1])
+   assert.equal(scan(rows.map((b,i)=>({...b,date:String(i)})),src,1),'6')
+ }
+ assert.throws(()=>tdx('A:=C,COLORFAKE;选股:A;',rows),/暂不支持样式/)
+})
+test('only the width accepts fractions, diagnostics identify offending source',()=>{
+ for(const bad of ['-1','10.1','C'])assert.throws(()=>tdx('STICKLINE(1,H,L,'+bad+',0);',rows),/宽度/)
+ assert.throws(()=>tdx('STICKLINE(1,H,L,1.8,0.5);',rows),/空心/)
+ assert.throws(()=>tdx('X:MA(C,1.8);',rows),/固定整数/)
+ const src='A:=C;\nX:BAD(C,2);'
+ assert.throws(()=>tdx(src,rows),e=>src.slice(e.position,e.position+e.length)==='BAD'&&/第 2 行 · 第 3 列/.test(e.message))
+})
