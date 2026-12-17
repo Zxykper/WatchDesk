@@ -1702,6 +1702,7 @@ if(cn){
      const summary='成交额 '+amount(r.amount)+(r.members?' · 成分股 '+r.members:' · 涨 '+r.rising+' / 跌 '+r.falling)
      const card=button('',()=>{
        actions.replaceChildren(node('span',r.title+' · '+summary))
+       if(r.name)actions.append(button(r.board?'板块联动':'领涨股行业对比',()=>globalThis.cnView.peers(r.name,r.leader,r.board,r.title)))
        if(r.name)actions.append(button((local(r.name)?'查看':'加自选并查看')+' · '+r.leader,()=>open(r.name)))
        for(const tile of grid.children)tile.setAttribute('aria-pressed',String(tile===card))
      })

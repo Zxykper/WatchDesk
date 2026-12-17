@@ -53,6 +53,7 @@ function queueSnapshot(){
      snapshotFailed=false
      ticks.clear()
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
+     globalThis.cnView?.scan(list)
      renderList()
    }catch{
      if(id!==snapshotId)return

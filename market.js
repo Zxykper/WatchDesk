@@ -160,5 +160,34 @@ function quoteHealth(now,china,age,offline,retrying,stale){
  else if(regular&&age>90)issue='报价较早'
  return {regular,issue}
 }
-root.market={quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+function strengthSeries(stock,industry,benchmark,span){
+ const byDate=rows=>new Map(rows.map(r=>[r.date,r.c]))
+ const board=byDate(industry),index=byDate(benchmark)
+ const common=stock.filter(r=>r.c>0&&board.get(r.date)>0&&index.get(r.date)>0).slice(-span-1)
+ if(common.length<2)return []
+ const base=common[0]
+ return common.map(r=>({date:r.date,stock:(r.c/base.c-1)*100,board:(board.get(r.date)/board.get(base.date)-1)*100,index:(index.get(r.date)/index.get(base.date)-1)*100}))
+}
+function watchMove(samples,tick,threshold){
+ const last=samples.at(-1)
+ if(last&&tick.time<=last.time)return []
+ while(samples.length&&tick.time-samples[0].time>60000)samples.shift()
+ const first=samples[0]
+ samples.push(tick)
+ if(!first||tick.time-last.time>20000){
+   samples.splice(0,samples.length-1)
+   return []
+ }
+ const events=[]
+ for(const key of ['upper','lower']){
+   if(tick.price===tick[key]&&last.price!==tick.price)events.push({type:key==='upper'?'触及涨停':'触及跌停',positive:key==='upper'})
+ }
+ const diff=(tick.price/first.price-1)*100
+ if(Math.abs(diff)+1e-9>=threshold){
+   events.push({type:(diff>0?'快速上涨':'快速下跌')+' '+Math.abs(diff).toFixed(2)+'%',positive:diff>0})
+   samples.splice(0,samples.length-1)
+ }
+ return events
+}
+root.market={strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)
