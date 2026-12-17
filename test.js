@@ -21,7 +21,7 @@ const el=()=>({style:{},clientWidth:980,clientHeight:650,firstChild:{},replaceCh
 global.document={addEventListener:noop,querySelector:s=>els[s]??=el(),querySelectorAll:()=>[],createElement:el}
 global.devicePixelRatio=1;global.ResizeObserver=class{observe(){}}
 require('./app')
-document.querySelector('textarea').value=fs.readFileSync('example.txt','utf8')
+document.querySelector('#sourceBox textarea').value=fs.readFileSync('example.txt','utf8')
 els['#apply'].onclick()
 assert.ok(els['#legend'].innerHTML.includes('短线'))
 els['#clear'].onclick()

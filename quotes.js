@@ -44,10 +44,12 @@ function queueSnapshot(){
    const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
    if(!names.length){snapshotBusy=false;return}
    try{
+     const extra=(globalThis.deskTools?.livePrices()||[]).filter(name=>!names.includes(name))
      const list=await api('snapshot?q='+names.join(','))
+     if(extra.length)list.push(...await api('snapshot?q='+extra.join(',')).catch(()=>[]))
      if(id!==snapshotId)return
      ticks.clear()
-     for(const tick of list)ticks.set(tick.name,tick)
+     for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      renderList()
    }catch{
      if(id!==snapshotId)return

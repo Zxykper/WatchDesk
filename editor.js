@@ -24,12 +24,36 @@ function completions(source,pos,manual){
  if(!prefix&&!manual)return []
  return Object.keys(functions).filter(k=>k.startsWith(prefix.toUpperCase())).map(k=>({key:k,start:pos-prefix.length}))
 }
+// Binary fingerprints identify observed layouts only. Names come from the filename.
+function inspectFormula(filename,bytes){
+ const name=filename.replace(/\.[^.]+$/,'')
+ const tn6=/\.tn6$/i.test(filename)
+ const hex=Array.from(bytes.slice(0,48),x=>x.toString(16).padStart(2,'0')).join('')
+ const families={'88515b5909f04dae':'A','3f8a19976da13614':'B','a097bc1eb60c00aa':'C'}
+ const family=families[hex.slice(0,16)]
+ const marker='00f736f388946906'
+ if(tn6&&family){
+   if(bytes.length<48||bytes.length%8||hex.slice(32,48)!==marker||hex.slice(64)!==marker.repeat(2))throw Error('文件不完整或变体不受支持')
+   return {name,family,size:bytes.length,source:null}
+ }
+ if(!bytes.length||bytes.length>48000)throw Error('文本为空或超过 48 KB')
+ let source
+ try{
+   if(bytes[0]===255&&bytes[1]===254)source=new TextDecoder('utf-16le',{fatal:true}).decode(bytes)
+   else if(bytes[0]===254&&bytes[1]===255)source=new TextDecoder('utf-16be',{fatal:true}).decode(bytes)
+   else try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+   catch{source=new TextDecoder('gb18030',{fatal:true}).decode(bytes)}
+ }catch{throw Error('不支持的二进制文件或文本编码')}
+ if(!source.trim()||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(source))throw Error('无法识别为公式文本')
+ if(tn6&&!/[:：]|(?:STICKLINE|DRAWICON|DRAWTEXT)\s*\(/i.test(source))throw Error('未知 TN6 格式')
+ return {name,source,size:bytes.length}
+}
 function compile(source,bars,notes){
  const output=tdx(source,bars,notes)
  if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite)))throw Error('没有有效值，请检查周期和数据长度')
  return output
 }
-if(typeof document==='undefined'){module.exports={lex,completions,compile};return}
+if(typeof document==='undefined'){module.exports={lex,completions,compile,inspectFormula};return}
 const modal=$('#editor'),paint=$('#paint'),gutter=$('#gutter'),popup=$('#suggest'),error=$('#error')
 const canvas=$('#edChart'),ctx9=canvas.getContext('2d')
 let debounce,output=[],chosen=0,options=[],snapshot=[],bad=0,composing=false
@@ -245,5 +269,64 @@ modal.addEventListener('pointerdown',e=>{if(!popup.contains(e.target))hideOption
 modal.addEventListener('close',()=>{clearTimeout(debounce);hideOptions()})
 const resize=new ResizeObserver(()=>{if(modal.open){scroll();preview()}})
 resize.observe(canvas);resize.observe(draft)
+const importDialog=$('#formulaFiles'),importRows=$('#formulaFileList')
+let readBatch=0
+$('#closeFiles').onclick=()=>importDialog.close()
+$('#txt').onchange=async event=>{
+ const files=[...event.target.files],batch=++readBatch,original=draft.value,pane=editing
+ event.target.value=''
+ if(!files.length)return
+ if(files.length>50){error.textContent='每次最多选择 50 个文件';return}
+ const entries=[]
+ for(const file of files){
+   try{
+     if(file.size>4*1024*1024)throw Error('文件超过 4 MB')
+     entries.push({...inspectFormula(file.name,new Uint8Array(await file.arrayBuffer())),file:file.name})
+   }catch(e){entries.push({file:file.name,error:e.message})}
+ }
+ if(batch!==readBatch||!modal.open||pane!==editing||original!==draft.value)return
+ function loadText(item,source){
+   draft.value=source
+   if(item.family)entryName.value=item.name
+   if(importDialog.open)importDialog.close()
+   sync()
+ }
+ if(entries.length===1&&entries[0].source&&!/\.tn6$/i.test(entries[0].file)){
+   loadText(entries[0],entries[0].source);return
+ }
+ importRows.replaceChildren()
+ for(const item of entries){
+   const line=el('div',null,'fileLine'),label=el('div')
+   label.append(el('strong',item.file))
+   line.append(label)
+   let source=item.source,info=item.error||'公式文本'
+   if(item.family){
+     const same=entries.filter(x=>x.source&&x.name===item.name)
+     const saved=library.filter(x=>x.name===item.name)
+     info='TN6 · 文件头 '+item.family+' · '+item.size+' 字节 · '
+     if(same.length===1){source=same[0].source;info+='同名文本 '+same[0].file}
+     else if(!same.length&&saved.length===1){source=saved[0].source;info+='同名本地指标'}
+     else info+='待补源码'
+   }
+   label.append(el('small',info))
+   if(!item.error){
+     const btn=el('button',source?'载入编辑器':'补充源码')
+     btn.onclick=()=>{
+       if(source)loadText(item,source)
+       else{
+         const area=$('#fileSource')
+         area.hidden=false;area.value='';area.placeholder='为 '+item.file+' 粘贴可读公式源码'
+         $('#useSource').hidden=false
+         $('#useSource').onclick=()=>{if(area.value.trim())loadText(item,area.value)}
+         area.focus()
+       }
+     }
+     line.append(btn)
+   }
+   importRows.append(line)
+ }
+ $('#fileSource').hidden=$('#useSource').hidden=true
+ importDialog.showModal()
+}
 globalThis.formulaUI={open,shelf,sync}
 })()

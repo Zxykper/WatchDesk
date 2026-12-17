@@ -268,3 +268,31 @@ test('drawing edits have deep snapshots, redo branching and bounded history',()=
  for(let i=0;i<50;i++)assert.deepEqual(h.step([],false),[54-i])
  assert.equal(h.can(false),false)
 })
+
+const {cnTasks,alertBars,evaluateCN}=require('./workspace')
+test('A-share alert groups share daily data and isolate each native minute scale',()=>{
+ const rules=[15,30,60,'D','W','M',15].map(period=>({period,name:'000002.SZ',active:true}))
+ const tasks=cnTasks([...rules,{...rules[0],active:false},{...rules[1],name:'600519.SH'}],new Set(['000002.SZ']))
+ assert.deepEqual(tasks.map(t=>[t.scale,t.rules.length]),[[15,2],[30,1],[60,1],[0,3]])
+ const snap={china:true,scale:15,data:[{t:1700000000,c:4}]}
+ assert.equal(alertBars(snap,15)[0].c,4)
+ assert.throws(()=>alertBars(snap,30),/周期/)
+ assert.throws(()=>alertBars({...snap,stale:true},15),/更新/)
+})
+test('confirmed price uses prior close and each A-share period keeps its own baseline',()=>{
+ const bars=[9,11,12].map((c,i)=>({date:'D'+i,c}))
+ const r={kind:'above',level:10,confirm:true},other={...r}
+ assert.equal(evaluateCN(r,bars.slice(0,2)),undefined)
+ assert.match(evaluateCN(r,bars),/D1.*已确认/)
+ assert.equal(evaluateCN(other,bars),undefined)
+ assert.equal(evaluateCN(r,bars),undefined)
+})
+test('formula alerts only trigger on transition for all six market periods',()=>{
+ for(const period of [15,30,60,'D','W','M']){
+   const rule={period,kind:'formula',source:'信号:C>10;'}
+   const snap=price=>({name:'600519.SH',scale:period,china:true,data:[{date:'2026-02-01',t:1769999999,c:price}]})
+   assert.equal(evaluateCN(rule,alertBars(snap(9),period)),undefined)
+   assert.match(evaluateCN(rule,alertBars(snap(11),period)),/11/)
+   assert.equal(evaluateCN(rule,alertBars(snap(11),period)),undefined)
+ }
+})
