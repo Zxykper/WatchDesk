@@ -38,3 +38,47 @@ test('benchmark uses the same trading dates and preserves missing days',()=>{
  assert.deepEqual(values,[0,null,null,null,.8])
  assert.throws(()=>benchmark(bars,bars.slice(1)),/首日/)
 })
+
+const {parsePlan,suggestion}=require('./plans')
+function examplePlan(...refs){
+ const n=Buffer.alloc(4)
+ n.writeUInt32LE(refs.length)
+ return Buffer.concat([n,...refs.flatMap(ref=>{
+   const header=Buffer.alloc(27)
+   header.writeUInt32LE(1);header.writeUInt32LE(12,4)
+   header.writeUInt32LE(0x1ffff,8);header.writeUInt32LE(0xffffffff,22)
+   header[26]=ref.length
+   return [header,Buffer.from(ref)]
+ }),Buffer.alloc(1)])
+}
+test('variable-length references keep label, parameter list and ID separate',()=>{
+ const p=parsePlan('example.CZS',examplePlan('01-01-01 C128 10 (5)','01-01-01 DTPL1 (2,3)'))
+ assert.deepEqual(p.parts[0].args,['5'])
+ assert.equal(p.parts[0].id,12)
+ assert.equal(suggestion(p.parts[0]),'COUNT(C>=REF(C,1)*1.099,5)>0')
+ assert.equal(suggestion(p.parts[1]),'CROSS(MA(C,2),MA(C,3))')
+ assert.equal(suggestion({name:'UNKNOWN',args:['10']}),'')
+ assert.throws(()=>scan(bars,p,1),/补全/)
+})
+test('GB encoded COS preserves names without guessing rules',()=>{
+ const b=Buffer.alloc(180)
+ b.writeUInt32LE(512);b.writeUInt32LE(2,4)
+ b.write('b2e2cad4',8,'hex');b.writeUInt32LE(4,90)
+ b.write('EXAMPLE',94);b.writeUInt32LE(4,176)
+ const plan=parsePlan('example.cos',b)
+ assert.deepEqual(plan.parts.map(p=>p.name),['测试','EXAMPLE'])
+ assert.throws(()=>parsePlan('bad.cos',b.subarray(0,179)))
+})
+test('invalid plan counts, format and partial records are rejected',()=>{
+ const buf=examplePlan('TEST (7)')
+ for(const bad of [buf.subarray(1),buf.subarray(0,-1),Buffer.alloc(32),Buffer.alloc(66000)])assert.throws(()=>parsePlan('bad.czs',bad))
+ assert.throws(()=>parsePlan('bad.cos',buf))
+ assert.throws(()=>parsePlan('bad.txt',buf))
+})
+test('conditions are evaluated independently and joined per bar',()=>{
+ const p={join:'AND',parts:[{source:'X:=C>14;A:X;'},{source:'X:=C<16;A:X;'}]}
+ assert.equal(scan(bars,p,5),'D1')
+ assert.equal(scan(bars,p,1),'')
+ p.join='OR'
+ assert.equal(scan(bars,p,1),'D4')
+})

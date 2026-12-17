@@ -991,3 +991,13 @@ body.trendMode #chartNav [data-mode]:hover{background:var(--hover-ui)}
  #marketStats strong{font-size:14px}
  #marketRows{margin-top:8px}
 }
+
+#lab label[hidden],#planEditor[hidden]{display:none}
+#planPick,#planParts select{max-width:100%;min-width:0}
+#planNotice,#planEditor p,.planCard small{font-size:12px;line-height:1.6;color:var(--subtle-ui);overflow-wrap:anywhere}
+#planNotice:not(:empty){margin:8px 0;color:var(--accent-ui)}
+#planEditor{margin:12px 0}
+.planCard{padding:10px 12px;border-radius:7px;background:var(--hover-ui);border:1px solid var(--edge-ui);margin:8px 0}
+.planCard strong{font-size:13px;overflow-wrap:anywhere}
+.planCard select{margin-left:auto}
+#lab .planCard textarea{display:block;width:100%;margin-top:8px}
