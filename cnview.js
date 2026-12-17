@@ -151,19 +151,99 @@
  $('#periods').addEventListener('click',e=>{if(active&&e.target.closest('[data-mode]'))toggle(false)},true)
  $('#trendRefresh').onclick=()=>{update(true);queueSnapshot()}
  let centerId=0,days=20,renderCenter=()=>{}
+ let filter=''
+ const columns={name:'股票',tech:'趋势 / 信号',range:'区间走势',amount:'成交额',turn:'换手率',price:'最新价',day:'日涨跌'}
+ const optional=['tech','range','amount','turn']
+ const hiddenCols=new Set(),analysis=new WeakMap()
  const order=$('#marketOrder'),periods=$('#sparkDays').querySelectorAll('button')
  try{
+   for(const [key,label] of Object.entries(columns)){
+     if(!['range','day'].includes(key))order.add(new Option(label+' ↓',key))
+     if(key!=='day')order.add(new Option(label+' ↑',key+'Asc'))
+   }
    const prefs=JSON.parse(localStorage.getItem('wd.cn.center'))
+   for(const key of optional)if(prefs?.hidden?.includes(key))hiddenCols.add(key)
    if([5,10,20].includes(prefs?.days))days=prefs.days
    if(Array.from(order.options).some(o=>o.value===prefs?.order))order.value=prefs.order
  }catch{}
  function applyOptions(){
    periods.forEach(b=>b.setAttribute('aria-pressed',parseInt(b.textContent)===days))
    renderCenter()
-   try{localStorage.setItem('wd.cn.center',JSON.stringify({days,order:order.value}))}catch{}
+   try{localStorage.setItem('wd.cn.center',JSON.stringify({days,order:order.value,hidden:[...hiddenCols]}))}catch{}
  }
  periods.forEach(b=>b.onclick=()=>{days=parseInt(b.textContent);applyOptions()})
  order.onchange=applyOptions
+ const choices=$('#columnChoices')
+ $('#editColumns').onclick=e=>{
+   choices.hidden=!choices.hidden
+   e.currentTarget.setAttribute('aria-expanded',!choices.hidden)
+ }
+ for(const key of optional){
+   const label=node('label',columns[key]),box=node('input','')
+   box.type='checkbox';box.checked=!hiddenCols.has(key)
+   box.onchange=()=>{
+     if(box.checked)hiddenCols.delete(key)
+     else hiddenCols.add(key)
+     applyOptions()
+   }
+   label.prepend(box);choices.append(label)
+ }
+ const filters=document.querySelectorAll('#marketStats button')
+ for(const btn of filters)btn.onclick=()=>{
+   filter=filter===btn.dataset.cross?'':btn.dataset.cross
+   renderCenter()
+ }
+ function renderWatch(items,byId,info){
+   const asc=order.value==='loss'||order.value.endsWith('Asc')
+   const key=order.value==='loss'?'day':order.value.replace(/Asc$/,'')
+   const visible=Object.keys(columns).filter(k=>!hiddenCols.has(k))
+   panel.style.setProperty('--watch-cols',visible.map(k=>k==='name'?'minmax(0,1.3fr)':k==='tech'?'1.25fr':'1fr').join(' '))
+   $('#marketColumns').replaceChildren(...visible.map(k=>{
+     const btn=node('button',columns[k]+(key===k?(asc?' ↑':' ↓'):''))
+     btn.className='col-'+k
+     btn.onclick=()=>{
+       order.value=key===k&&!asc?(k==='day'?'loss':k+'Asc'):k
+       applyOptions()
+     }
+     return btn
+   }))
+   for(const btn of filters){
+     const side=btn.dataset.cross
+     btn.setAttribute('aria-pressed',filter===side)
+     btn.querySelector('strong').textContent=items.filter(i=>info.get(i).signal.endsWith(side)).length+' 只'
+   }
+   const list=items.filter(i=>info.get(i).signal.endsWith(filter))
+   function score(i){
+     const t=byId.get(i.name),bars=i.data.slice(-days)
+     return {name:i.name,tech:info.get(i).date||null,range:bars.length>=2?bars.at(-1).c/bars[0].c:null,
+       amount:t?.amountWan,turn:t?.turnoverPct,price:t?.price,day:t?t.price/t.prev-1:null}[key]
+   }
+   if(key!=='saved')list.sort((a,b)=>{
+     const x=score(a),y=score(b)
+     if(x==null||y==null)return Number(x==null)-Number(y==null)
+     return (asc?1:-1)*(x<y?-1:x>y?1:0)
+   })
+   const rows=list.map(i=>{
+     const tick=byId.get(i.name),s=info.get(i),b=quoteButton(i,tick)
+     const [name,range,quote]=b.children,[price,day]=quote.children
+     const tech=node('span',s.trend),signal=node('small',s.signal||'暂无交叉')
+     if(s.signal){
+       signal.style.color=color(s.signal.endsWith('金叉')?1:-1)
+       signal.textContent+=' '+s.date.slice(5)
+     }
+     tech.append(signal)
+     tech.title='日线截至 '+i.data.at(-1)?.date+' · MA5 / 10 / 20'
+     const a=tick?.amountWan,t=tick?.turnoverPct
+     const cells={name,tech,range,price,day,amount:node('span',a==null?'—':a>=10000?fmt(a/10000)+'亿':fmt(a)+'万'),turn:node('span',t==null?'—':fmt(t)+'%')}
+     b.replaceChildren(...visible.map(k=>{
+       cells[k].classList.add('col-'+k)
+       return cells[k]
+     }))
+     return b
+   })
+   $('#marketRows').replaceChildren(...(rows.length?rows:[node('p',filter?'暂无近期'+filter+'，再次点击上方筛选可查看全部':'搜索股票并加入自选后查看')]))
+ }
+
  applyOptions()
  // Draw daily closes independently of the daily snapshot change at the right.
  function drawSpark(slot,bars){
@@ -239,20 +319,25 @@
      const [quotes,watch]=await Promise.all([indices,items].map(list=>list.length?api('snapshot?q='+list.map(s=>s.name).join(',')).catch(()=>[]):[]))
      if(id!==centerId||!panel.open)return
      const byId=new Map([...quotes,...watch].map(t=>[t.name,t]))
-     const change=item=>{
-       if(order.value==='range'){
-         const bars=item.data?.slice(-days)
-         return bars?.length>=2?bars.at(-1).c/bars[0].c-1:-Infinity
+     const config=signals.snapshot(),signature=JSON.stringify(config),info=new Map()
+     for(const i of items){
+       let cached=analysis.get(i.data)
+       if(cached?.signature!==signature){
+         try{cached={signature,...signals.dailySummary(config,i.data)};analysis.set(i.data,cached)}
+         catch{cached={trend:'计算失败',signal:'',date:''}}
        }
-       const t=byId.get(item.name)
-       return t?(t.price/t.prev-1)*(order.value==='loss'?-1:1):-Infinity
+       info.set(i,cached)
      }
+     $('#marketRule').textContent='不复权日线 · MA5/10/20 排列 · 近 5 根最新交叉 · '+signals.title(config)+(config.confirm?' · 收盘确认':' · 含未确认末根')
+     const mean=watch.reduce((sum,t)=>sum+t.price/t.prev-1,0)/watch.length
+     $('#meanMove').textContent=watch.length?pct(mean):'—'
+     $('#meanMove').style.color=watch.length?color(mean):''
      const gain=watch.filter(t=>t.price>t.prev).length,loss=watch.filter(t=>t.price<t.prev).length
+     $('#upShare').textContent=watch.length?Math.round(100*gain/watch.length)+'%':'—'
      const slots=new Map()
      renderCenter=()=>{
        $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name),slots)))
-       const sorted=order.value==='saved'?items:items.slice().sort((a,b)=>change(b)-change(a))
-       $('#marketRows').replaceChildren(...sorted.map(i=>quoteButton(i,byId.get(i.name))))
+       renderWatch(items,byId,info)
      }
      renderCenter()
      indexTrends(id,indices,slots)

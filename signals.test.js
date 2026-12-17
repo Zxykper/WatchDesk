@@ -122,3 +122,16 @@ test('BOLL lower band is unambiguous and rejects identical lines',()=>{
  assert.equal(s.title(rule),'收盘价 穿越 BOLL(20/2) 下轨')
  assert.throws(()=>s.evaluate(linked([rule.link[1],rule.link[1]]),bars))
 })
+
+test('market summary checks MA alignment, confirmation and last five bars',()=>{
+ const bars=values=>values.map((c,i)=>({date:String(i),c}))
+ const rule={...s.defaults(),type:'MA',fast:1,slow:2}
+ const sample=bars([2,1,3,1])
+ assert.deepEqual(s.dailySummary(rule,sample),{trend:'数据不足',signal:'死叉',date:'3'})
+ assert.equal(s.dailySummary({...rule,confirm:true},sample).signal,'金叉')
+ assert.equal(s.dailySummary(rule,bars([2,1,3,4,5,6,7,8])).signal,'')
+ const up=Array.from({length:20},(_,i)=>i+1)
+ assert.equal(s.dailySummary(rule,bars(up)).trend,'多头排列')
+ assert.equal(s.dailySummary(rule,bars(up.reverse())).trend,'空头排列')
+ assert.equal(s.dailySummary(rule,bars(up.fill(1))).trend,'均线交错')
+})

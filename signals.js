@@ -89,8 +89,20 @@ function alertHit(rule,bars){
  rule.previous.seen.push(name)
  if(before)return stamp+' · '+(c.type==='LINK'?(name==='金叉'?'上穿':'下穿'):name)+(c.confirm?' · 已确认':' · 待确认')
 }
+// Daily watchlist: count only the latest crossing per stock in five bars.
+function dailySummary(c,bars){
+ const mean=n=>bars.slice(-n).reduce((sum,b)=>sum+b.c,0)/n
+ let trend='数据不足'
+ if(bars.length>=20){
+   const a=mean(5),b=mean(10),d=mean(20)
+   trend=a>b&&b>d?'多头排列':a<b&&b<d?'空头排列':'均线交错'
+ }
+ const recent=evaluate(c,bars).slice(-5)
+ const i=recent.findLastIndex(Boolean)
+ return {trend,signal:recent[i]||'',date:i<0?'':bars.at(i-recent.length).date}
+}
 let current=load()
-const api={defaults,load,validate,title,classify,evaluate,markers,alertHit,active:()=>current.type!=='legacy',
+const api={dailySummary,defaults,load,validate,title,classify,evaluate,markers,alertHit,active:()=>current.type!=='legacy',
  snapshot:()=>current.type==='legacy'?{...defaults(),type:'MA'}:structuredClone(current)}
 if(typeof module!=='undefined'){module.exports=api;return}
 globalThis.signals=api
