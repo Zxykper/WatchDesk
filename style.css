@@ -1271,3 +1271,26 @@ body[data-theme=light] .rvHeat{background:#253146}
 #pickName{width:100%}
 #pickDialog button:disabled,#pickBar button:disabled{opacity:.55;cursor:default}
 @media(max-width:650px){#pickBar button{padding:5px;font-size:12px}#pickTotal{font-size:11px}}
+
+#chartNav #profileOpen{font-size:12px;color:var(--accent-ui);white-space:nowrap;padding:4px 7px;background:var(--wash-ui);border-color:var(--edge-ui)}
+#profileOpen[hidden],body.replaying #profileOpen{display:none!important}
+#rvBody .rvStockActions{display:flex;gap:5px}
+#rvBody .rvStockActions button{flex:auto;font-size:12px;white-space:nowrap;padding:6px 4px}
+#rvBody .rvStockActions button:first-child{color:var(--accent-ui)}
+#stockProfile{width:min(790px,95vw);max-height:93dvh;padding:20px;background:var(--panel-ui);overflow:auto}
+#stockProfile small,#profileMeta{font-size:12px;color:var(--subtle-ui);line-height:1.65}
+#profileMeta{margin:3px 0 12px}
+.profileBox{border:1px solid var(--edge-ui);border-radius:10px;background:var(--hover-ui);padding:14px 16px;margin-bottom:12px;font-size:13px}
+.profileGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.profileGrid b{font-size:15px}
+#profileQuote strong{font-size:20px}
+#profileNotice{display:block;margin-top:9px}
+.profileBottom{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.profileBottom .profileBox>b{margin-bottom:6px}
+#profileLimits>div,#profileFlow>div{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:27px}
+#profileFlow>div>span:nth-child(2){flex:1;height:8px;position:relative;background:linear-gradient(90deg,transparent 49.5%,var(--subtle-ui) 50%,transparent 50.5%)}
+#profileFlow i{position:absolute;height:100%;border-radius:2px}
+#profileFlow>div>span:last-child{width:85px;text-align:right}
+@media(max-width:620px){.profileBottom{display:block}.profileGrid{grid-template-columns:repeat(2,1fr)}#stockProfile{padding:12px}#profileQuote small{display:block}}
+
+@media(max-width:650px){#rvBody .rvCompareGrid .rvStockActions{flex-direction:column;gap:2px}}
