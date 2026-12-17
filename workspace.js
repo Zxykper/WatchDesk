@@ -310,7 +310,7 @@ function startMove(e){
 function moveShape(e){
  if(!moving)return false
  const {item,part,initial,startX,startY}=moving
- const dx=Math.round((e.offsetX-startX)/step),dy=frame.inverse(e.offsetY)-frame.inverse(startY)
+ const dx=frame.rawAt(e.offsetX)-frame.rawAt(startX),dy=frame.inverse(e.offsetY)-frame.inverse(startY)
  if(part==='offset'){
    const price=initial.b.price+initial.offset+dy
    const bar=rows[locate(rows,item.b.date)]
@@ -477,7 +477,7 @@ $('#objects').onclick=$('#objectOpen').onclick=()=>{
 $('#objectClose').onclick=()=>manager.close()
 function anchor(pt){
  if(!pt||!frame||pt.x<0||pt.y<0||pt.x>width||pt.y>frame.A)return null
- const i=Math.min(end-1,frame.start+Math.floor(pt.x/step))
+ const i=Math.min(end-1,frame.start+frame.rawAt(pt.x))
  const price=frame.inverse(pt.y)
  return {date:rows[i].date,price:magnetic&&tool?snapPrice(price,rows[i],frame.y):price}
 }
@@ -894,8 +894,8 @@ function build(){
      }
      sourceTile=t;t.cursor=ratio;t.cursorY=e.offsetY
      const local=t.visible?.[Math.floor(ratio*t.visible.length)]
-     const index=linked&&local&&frame?dashboard.matchTime(rows.slice(frame.start,end),mode,local.date):-1
-     hover=index>=0?{x:(index+.5)*step,y:-1}:null
+     const index=linked&&local&&frame?dashboard.matchTime(frame.data,mode,local.date):-1
+     hover=index>=0?{x:frame.slotX(index),y:-1}:null
      scheduleDraw()
    }
    t.canvas.onpointerleave=()=>{sourceTile=null;t.cursor=null;hover=null;draw()}
@@ -961,12 +961,13 @@ function renderTile(t,W,H){
  }
  const id=[period,withExtended,basis.value,item.fetched,snapshotFor(item,period)?.fetched].join('/')
  if(!t.cache||t.cache.id!==id){
-   const bars=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
+   const samples=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
+   const bars=globalThis.chinaMarket&&tileMinutes(t)?market.minuteDisplay(samples,period).bars:samples
    const byDate=new Map(),indices=new Map()
    bars.forEach((r,i)=>{byDate.set(r.date,r);indices.set(r,i)})
    t.cache={id,bars,byDate,indices}
  }
- const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):rows.slice(frame.start,end).map(r=>t.cache.byDate.get(r.date))
+ const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):frame.data.map(r=>t.cache.byDate.get(r.date))
  t.visible=data
  const valid=data.filter(Boolean)
  if(!valid.length){t.info.textContent=item.issue||(inFlight.has(flightKey(item,period))?'加载中…':item.cnFailure?.[period]?'分钟数据不可用':'此区间暂无数据');return}
@@ -974,12 +975,12 @@ function renderTile(t,W,H){
  for(const r of valid){hi=Math.max(hi,r.h);lo=Math.min(lo,r.l)}
  const w=W-56,step=w/data.length,x=i=>(i+.5)*step,y=v=>14+(hi-v)/(hi-lo||1)*(H-54)
  t.total=t.cache.bars.length;t.length=data.length;t.step=step
- const stamp=sourceTile?sourceTile.visible?.[Math.floor(sourceTile.cursor*sourceTile.visible.length)]?.date:hover?rows[frame.start+frame.idx]?.date:null
+ const stamp=sourceTile?sourceTile.visible?.[Math.floor(sourceTile.cursor*sourceTile.visible.length)]?.date:hover?frame.data[frame.cursor]?.date:null
  const cursor=sourceTile===t?Math.floor(t.cursor*data.length):linked?globalThis.dashboard?.matchTime(data,period,stamp)??-1:-1
  const point=cursor>=0?data[cursor]:valid.at(-1)
- const prev=point?t.cache.bars[t.cache.indices.get(point)-1]?.c:null
+ const prev=point&&!point.placeholder?t.cache.bars[t.cache.indices.get(point)-1]?.c:null
  const delta=prev?(point.c/prev-1)*100:null
- t.info.textContent=(point?fmt(point.c):'—')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(snapshotFor(item,period)?.stale||item.issue)?' · 旧数据':'')
+ t.info.textContent=(point?fmt(point.c):'—')+(point?.placeholder?' · 自动补位':'')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(snapshotFor(item,period)?.stale||item.issue)?' · 旧数据':'')
  t.info.title=item.name+' · '+tag(period)+' · 相对前一根收盘价 · '+t.info.textContent
  t.info.style.color=delta==null?'':contrast(delta>=0?up:down)
  g.font='11px Consolas, monospace'
@@ -1010,6 +1011,11 @@ function renderTile(t,W,H){
    data.forEach((r,i)=>{
      if(!r)return
      const col=r.c>=r.o?up:down,b=Math.max(1,step*.65)
+     if(r.placeholder){
+       surface.fillStyle=themeName==='light'?'#8498af':'#788da7'
+       surface.fillRect(x(i)-b/2,Math.round(y(r.c)),b,1)
+       return
+     }
      if(r.session&&r.session!=='regular'){surface.fillStyle=r.session==='pre'?'#617de61c':'#ac77ee20';surface.fillRect(i*step,0,step+.2,H-28)}
      line(x(i),y(r.h),x(i),y(r.l),col)
      surface.fillStyle=col;surface.fillRect(x(i)-b/2,Math.min(y(r.o),y(r.c)),b,Math.max(1,Math.abs(y(r.o)-y(r.c))))

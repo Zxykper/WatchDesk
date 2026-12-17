@@ -92,5 +92,51 @@ function addTick(snapshot,tick){
  return true
 }
 
-root.market={intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+// Visual guide only. Never bridge lunch or overnight, or synthesize bars.
+function minuteLink(a,b,scale){
+ if(!a||a.date.slice(0,10)!==b.date.slice(0,10)||a.date.slice(11,13)<'12'&&b.date.slice(11,13)>='12')return null
+ const steps=(b.t-a.t)/(60*scale)
+ return Number.isInteger(steps)&&steps>0?steps-1:null
+}
+// Project sparse sessions onto a regular time axis without changing study inputs.
+function minuteDisplay(rows,scale){
+ const bars=[],slots=[],source=[]
+ for(let start=0;start<rows.length;){
+   let stop=start+1,absent=0
+   while(stop<rows.length){
+     const gap=minuteLink(rows[stop-1],rows[stop],scale)
+     if(gap===null)break
+     absent+=gap
+     stop++
+   }
+   const sparse=absent>0&&absent*10>=stop-start+absent
+   for(let i=start;i<stop;i++){
+     if(sparse&&i>start){
+       const prev=rows[i-1],c=prev.c
+       for(let t=prev.t+scale*60;t<rows[i].t;t+=scale*60){
+         bars.push({t,date:beijing.format(t*1000),o:c,h:c,l:c,c,v:0,session:'regular',placeholder:true})
+         source.push(i-1)
+       }
+     }
+     slots.push(bars.length)
+     source.push(i)
+     bars.push(rows[i])
+   }
+   start=stop
+ }
+ return {bars,slots,source}
+}
+// Pick the nearest real-bar window whose projected time stays under the cursor.
+function zoomEnd(slots,end,oldCount,count,ratio){
+ const anchor=(last,size)=>slots[last-size]*(1-ratio)+(slots[last-1]+1)*ratio
+ const target=anchor(end,oldCount)
+ let lo=count,hi=slots.length
+ while(lo<hi){
+   const mid=Math.floor((lo+hi)/2)
+   if(anchor(mid,count)<target)lo=mid+1
+   else hi=mid
+ }
+ return lo>count&&Math.abs(anchor(lo-1,count)-target)<Math.abs(anchor(lo,count)-target)?lo-1:lo
+}
+root.market={zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

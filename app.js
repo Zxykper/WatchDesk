@@ -310,6 +310,11 @@ function indicatorReadings(group,index){
  }).join('')
 }
 function showReadings(r,index){
+ if(r.placeholder){
+   setReadings($('#ohlc'),'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
+   setReadings($('#legend'),'')
+   return
+ }
  const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
  const volume=r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')
  const fields=[['开',fmt(r.o)],['高',fmt(r.h)],['低',fmt(r.l)],['收',fmt(r.c)],['量',volume]]
@@ -319,6 +324,21 @@ function showReadings(r,index){
  setReadings($('#legend'),main?'<span class="paneTitle">主图</span>'+main:'')
 }
 // Place day boundaries between bars, with dates taking priority over time ticks.
+const barGuide=$('#barGuide')
+const guidePreference={bj:true,other:false}
+for(const key of Object.keys(guidePreference)){
+ try{
+   const saved=localStorage.getItem('watchdesk.barGuide.'+key)
+   if(saved!==null)guidePreference[key]=saved==='on'
+ }catch{}
+}
+function guideMarket(){return stock.name.endsWith('.BJ')?'bj':'other'}
+barGuide.onclick=()=>{
+ const key=guideMarket()
+ guidePreference[key]=!guidePreference[key]
+ try{localStorage.setItem('watchdesk.barGuide.'+key,guidePreference[key]?'on':'off')}catch{}
+ draw()
+}
 function drawSessionAxis(g,data,pitch,w,bottom,baseline){
  g.save()
  const days=[]
@@ -362,18 +382,31 @@ let paintFrame=null,chartLayer=null
 function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
 }
+let projected
 function draw(){
  if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
  if(!W||!H){globalThis.deskTools?.redrawTiles?.();return}
  cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='12px Consolas,monospace'
- const n=Math.min(count,rows.length),start=end-n,data=rows.slice(start,end),osc=lines.find(x=>x.sub)
+ const start=end-Math.min(count,rows.length),osc=lines.find(x=>x.sub)
+ const minutes=globalThis.chinaMarket&&Number.isInteger(mode)
+ if(minutes&&(projected?.rows!==rows||projected.mode!==mode)){
+   projected={rows,mode,...market.minuteDisplay(rows,mode)}
+ }
+ const view=minutes?projected:null
+ const offset=view?view.slots[start]:start
+ const data=view?view.bars.slice(offset,view.slots[end-1]+1):rows.slice(start,end)
+ const n=data.length
  const axis=W<520?Math.min(88,Math.max(64,Math.ceil(ctx.measureText(fmt(data.at(-1).h)).width)+14)):88
  const rise=contrast(up),fall=contrast(down)
  width=Math.max(1,W-axis);step=width/n
- const x=i=>(i+.5)*step,idx=hover?Math.max(0,Math.min(n-1,Math.floor(hover.x/step))):n-1,r=data[idx]
+ const x=i=>(i+.5)*step
+ const rawX=i=>x(view?(view.slots[start+i]??(i<0?-1:view.bars.length))-offset:i)
+ const slotAt=px=>Math.max(0,Math.min(n-1,Math.floor(px/step)))
+ const rawAt=px=>view?view.source[offset+slotAt(px)]-start:slotAt(px)
+ const cursor=hover?slotAt(hover.x):n-1,idx=hover?rawAt(hover.x):end-start-1,r=data[cursor]
  showReadings(r,start+idx)
- $('#range').textContent=data[0].date+' — '+data.at(-1).date
+ $('#range').textContent=data[0].date+' — '+data.at(-1).date+(n>end-start?' · 灰线补位 '+(n-end+start)+' 根':'')
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29
  const panes=globalThis.dashboard?.arrange(bottom,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
@@ -395,14 +428,18 @@ function draw(){
    legend.style.top=(top+1)+'px'
    const group=panel==='rsi'?[osc]:lines.filter(l=>l.panel===panel)
    const title=panel==='vol'?'VOL':panel==='rsi'?'强弱':paneName(panel)
-   const readings=panel==='vol'?(r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')):indicatorReadings(group,start+idx)
+   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')):indicatorReadings(group,start+idx)
    setReadings(legend,'<span class="paneTitle">'+title+'</span>'+readings)
  })
  const ticksY=A<150?3:5
  const closeY=y(data.at(-1).c)
  // Keep a single backing bitmap only while inspecting a stationary viewport.
  const canCache=hover&&!drag&&!replay&&typeof OffscreenCanvas==='function'&&cv.width*cv.height<=8000000
- const signature=canCache&&JSON.stringify([start,end,W,H,d,width,A,slots,themeName,rise,fall,marks])
+ const showGuide=!!globalThis.chinaMarket&&Number.isInteger(mode)
+ const guide=showGuide&&guidePreference[guideMarket()]
+ if(barGuide.hidden===showGuide)barGuide.hidden=!showGuide
+ if(barGuide.ariaPressed!==String(guide))barGuide.ariaPressed=String(guide)
+ const signature=canCache&&JSON.stringify([guide,start,end,W,H,d,width,A,slots,themeName,rise,fall,marks])
  const reuse=canCache&&chartLayer?.lines===lines&&chartLayer.rows===rows&&chartLayer.signature===signature
  if(!reuse){
    const prior=chartLayer?.canvas
@@ -422,8 +459,34 @@ function draw(){
    if(globalThis.chinaMarket&&r.session)drawSessionAxis(target,data,step,width,bottom,H-9)
    else for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
    line(0,bottom,W,bottom,'#334054')
+   if(A&&guide){
+     target.save()
+     target.strokeStyle=themeName==='light'?'#637b95':'#93a9c5'
+     target.globalAlpha=.68
+     for(let i=1;i<n;i++){
+       const prev=data[i-1],next=data[i],missing=market.minuteLink(prev,next,mode)
+       if(missing===null||(!missing&&prev.c===next.o))continue
+       target.setLineDash(missing||prev.placeholder?[2,2]:[])
+       target.beginPath()
+       target.moveTo(x(i-1),y(prev.c))
+       target.lineTo(x(i),y(next.o))
+       target.stroke()
+     }
+     target.restore()
+   }
    if(A)data.forEach((t,i)=>{
      const col=t.c>=t.o?rise:fall,w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
+     if(t.placeholder){
+       target.fillStyle=themeName==='light'?'#8498af':'#788da7'
+       target.fillRect(x(i)-w/2,Math.round(y(t.c)),w,1)
+       return
+     }
+     if(guide&&t.o===t.c){
+       line(x(i),y(t.l),x(i),y(t.h),col)
+       target.fillStyle=themeName==='light'?'#52667e':'#c1cddd'
+       target.fillRect(x(i)-w/2,Math.round(y(t.c))-1,w,2)
+       return
+     }
      line(x(i),y(t.l),x(i),y(t.h),col);target.fillStyle=col;target.fillRect(x(i)-w/2,Math.min(y(t.o),y(t.c)),w,Math.max(1,Math.abs(y(t.o)-y(t.c))))
 
    })
@@ -437,6 +500,7 @@ function draw(){
      if(panel==='vol'){
        data.forEach((t,i)=>{
          const w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
+         if(t.placeholder||!maxV)return
          target.fillStyle=(t.c>=t.o?rise:fall)+'99'
          target.fillRect(x(i)-w/2,base-2,w,-t.v/maxV*(panelHeight-26))
        })
@@ -445,7 +509,7 @@ function draw(){
      if(panel==='rsi'){
        const map=v=>base-4-v/100*(panelHeight-30)
        for(const v of [30,70]){line(0,map(v),width,map(v));label(v,width+7,map(v)+4)}
-       plotSeries(target,group,start,end,x,()=>map,A,top,base)
+       plotSeries(target,group,start,end,rawX,()=>map,A,top,base)
        return
      }
      let {low,high}=extent(group,start,end)
@@ -462,9 +526,9 @@ function draw(){
    })
    const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
    const ordered=[...lines].sort((a,b)=>order(a)-order(b))
-   if(A)plotSeries(target,ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,x,()=>y,A,0,A)
+   if(A)plotSeries(target,ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,rawX,()=>y,A,0,A)
    for(const [panel,{map,top,base}] of scales){
-     plotSeries(target,ordered.filter(l=>l.panel===panel),start,end,x,()=>map,A,top,base)
+     plotSeries(target,ordered.filter(l=>l.panel===panel),start,end,rawX,()=>map,A,top,base)
    }
 
    if(canCache&&target.canvas!==cv)chartLayer={canvas:target.canvas,lines,rows,signature}
@@ -478,20 +542,31 @@ function draw(){
  }
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
- globalThis.deskTools?.overlay({x,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
- globalThis.dashboard?.highlight(start,end,x,A,slots)
+ globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
+ globalThis.dashboard?.highlight(start,end,rawX,A,slots)
  if(A){
  let t=data.at(-1),tag=t.c>=t.o?rise:fall;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,axis,20);label(fmt(t.c),width+6,y(t.c)+4,priceInk(tag))
  if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-padding)*span/(A-2*padding),pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
  }
  ctx.setLineDash([4,4])
- if(hover){line(x(idx),0,x(idx),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(idx)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
+ if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
-cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/step)));if(drag)globalThis.extendMinutes?.();scheduleDraw()}
+cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/(width/Math.min(count,rows.length)))));if(drag)globalThis.extendMinutes?.();scheduleDraw()}
 cv.onlostpointercapture=()=>{drag=null;globalThis.deskTools?.finishShape()}
 cv.onpointerleave=()=>{hover=null;draw()}
-cv.onwheel=e=>{e.preventDefault();let old=Math.min(count,rows.length);count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))));end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-Math.min(e.offsetX/width,1)))));globalThis.extendMinutes?.();draw()}
+cv.onwheel=e=>{
+ e.preventDefault()
+ const old=Math.min(count,rows.length),ratio=Math.min(e.offsetX/width,1)
+ count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))))
+ if(projected?.rows===rows&&projected.mode===mode){
+   end=market.zoomEnd(projected.slots,end,old,count,ratio)
+ }else{
+   end=Math.min(rows.length,Math.max(count,end+Math.round((count-old)*(1-ratio))))
+ }
+ globalThis.extendMinutes?.()
+ draw()
+}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
 $('#reset').onclick=()=>{count=105;refresh()}
 $('#settings').onclick=studyOptions
