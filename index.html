@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.16.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.17.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -215,6 +215,17 @@
 <div id="labControls">
 <label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label>
 <div id="screenOptions">
+<section id="highVolume" hidden>
+<div class="labRow">
+<label>周期<select id="hvPeriod"><option value="M">月线</option><option value="W">周线</option><option value="D">日线</option></select></label>
+<label>回看<select id="hvWindow"><option>6</option><option selected>12</option><option>20</option><option>24</option><option>36</option><option>60</option></select>根</label>
+<label>高量柱基准<select id="hvLevel"><option value="h">最高价</option><option value="body">实体上沿</option><option value="c">收盘价</option></select></label>
+</div>
+<div class="labRow">
+<label>判定<select id="hvHold"><option value="1">收盘站上</option><option value="0">首次上穿</option><option value="2">连续站稳 2 根</option><option value="3">连续站稳 3 根</option></select></label>
+<label>截止<select id="hvEnd"><option value="latest">含最新一根</option><option value="confirmed">排除末根</option></select></label>
+</div></section>
+<p id="presetNote" hidden></p>
 <div class="labRow"><button id="planImport">导入 CZS / COS</button><input type="file" id="planFiles" multiple hidden accept=".czs,.cos"><select id="planPick" aria-label="通达信选股方案"><option value="">选择已导入方案</option></select></div>
 <div role="status" id="planNotice"></div>
 <section id="planEditor" hidden>
@@ -231,7 +242,7 @@
 <label>卖出条件<textarea id="sellRule" spellcheck="false"></textarea></label>
 <p>区间初始空仓，收盘判断，次日开盘全仓买卖，冲突时卖出优先。按收盘净值计算回撤，胜率只统计已平仓交易。1 基点为 0.01%。</p>
 </div>
-<p>使用当前分组已加载的日线。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
+<p id="labHelp">使用当前分组已加载的日线。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
 <button class="on" id="labRun">扫描自选</button>
 </div>
 <p role="status" id="labStatus"></p><div id="labResults"></div>

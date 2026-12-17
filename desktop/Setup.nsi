@@ -5,17 +5,17 @@ RequestExecutionLevel user
 !include "LogicLib.nsh"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-Name "WatchDesk 0.16.0"
+Name "WatchDesk 0.17.0"
 OutFile "${OUT}"
 Icon "${ICO}"
 UninstallIcon "${ICO}"
 InstallDir "$LOCALAPPDATA\Programs\WatchDesk"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 SetCompressor /SOLID lzma
-VIProductVersion "0.16.0.0"
+VIProductVersion "0.17.0.0"
 VIAddVersionKey "ProductName" "WatchDesk"
 VIAddVersionKey "FileDescription" "WatchDesk Setup"
-VIAddVersionKey "FileVersion" "0.16.0"
+VIAddVersionKey "FileVersion" "0.17.0"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
 !define MUI_LANGDLL_ALLLANGUAGES
@@ -153,7 +153,7 @@ install:
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKCU "${KEY}" "DisplayName" "WatchDesk"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.16.0"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.17.0"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\WatchDesk.exe"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

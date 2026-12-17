@@ -1001,3 +1001,8 @@ body.trendMode #chartNav [data-mode]:hover{background:var(--hover-ui)}
 .planCard strong{font-size:13px;overflow-wrap:anywhere}
 .planCard select{margin-left:auto}
 #lab .planCard textarea{display:block;width:100%;margin-top:8px}
+
+#highVolume:not([hidden]){display:grid;gap:12px;margin:14px 0 8px}
+#presetNote:not([hidden]){background:var(--wash-ui);border-left:3px solid var(--accent-ui);padding:10px 12px;line-height:1.65;color:var(--subtle-ui);font-size:13px}
+
+#labRun{margin-top:12px}
