@@ -1142,3 +1142,7 @@ body.focusMode:not(.replaying) #workbar #focusTools{display:block}
 #featureItems button:focus-visible{outline-offset:0}
 body aside>h3 #columns{font-size:12px;white-space:nowrap}
 @media(max-width:540px){#workbar #moreTools>div{left:0;right:auto}}
+
+#ticker #barGuide{font-size:11px;padding:2px 6px;white-space:nowrap}
+#ticker #barGuide[aria-pressed=true]{color:var(--accent);background:#16b8a51c;border-color:#16b8a566}
+#ticker #barGuide[hidden],body.trendMode #barGuide{display:none}

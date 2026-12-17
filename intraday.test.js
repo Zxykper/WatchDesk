@@ -71,3 +71,35 @@ test('cache fallback on outages and corrected snapshot after reconnect',async()=
  assert.equal(result.data[1].v,999)
  assert.ok(!result.stale)
 })
+
+test('minute guide distinguishes missing records and never links sessions',()=>{
+ const bar=(time,minutes,day='15')=>({date:'2026-12-'+day+' '+time,t:minutes*60})
+ const a=bar('10:01',601)
+ assert.equal(market.minuteLink(a,bar('10:02',602),1),0)
+ assert.equal(market.minuteLink(a,bar('10:03',603),1),1)
+ assert.equal(market.minuteLink(bar('10:00',600),bar('10:30',630),15),1)
+ assert.equal(market.minuteLink(bar('11:29',689),bar('13:00',780),1),null)
+ assert.equal(market.minuteLink(a,bar('10:01',2041,'16'),1),null)
+})
+
+test('sparse A-share periods project flat gaps at 10% without changing real samples',()=>{
+ const at=i=>({t:Date.parse('2026-12-15T09:30:00+08:00')/1000+i*60,date:'2026-12-15 09:'+String(30+i),c:9+i,v:100})
+ const rows=Array.from({length:10},(_,i)=>at(i)).filter((_,i)=>i!==2)
+ const view=market.minuteDisplay(rows,1)
+ assert.equal(view.bars.length,10)
+ assert.deepEqual(view.bars[2],{t:at(2).t,date:at(2).date,o:10,h:10,l:10,c:10,v:0,session:'regular',placeholder:true})
+ assert.equal(rows.length,9)
+ rows.forEach((bar,i)=>assert.equal(view.bars[view.slots[i]],bar))
+ assert.equal(view.source[2],1)
+ assert.equal(market.minuteDisplay([...rows,at(10)],1).bars.length,10)
+ assert.equal(market.minuteDisplay([at(0),at(15)],5).bars.length,4)
+ assert.equal(market.minuteDisplay([at(0),{...at(210),date:'2026-12-15 13:00'}],1).bars.length,2)
+})
+
+test('zoom anchors stay on the projected timeline across sparse gaps',()=>{
+ const slots=[0,1,2,3,4,10,11,12,13,14,15,16]
+ assert.equal(market.zoomEnd(slots,9,7,4,0),6)
+ assert.equal(market.zoomEnd(slots,9,7,4,1),9)
+ assert.equal(market.zoomEnd(slots,9,7,4,.5),8)
+ assert.equal(market.zoomEnd(slots,9,7,12,.5),12)
+})
