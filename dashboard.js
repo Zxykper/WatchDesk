@@ -275,7 +275,10 @@ $('#columnBtn').onclick=$('#columns').onclick=columnDialog
 $('#finishColumns').onclick=()=>$('#columnDialog').close()
 function side(){
  document.body.classList.toggle('sideOff',!!prefs.sideOff)
- $('#sideToggle').textContent=prefs.sideOff?'展开自选':'收起自选'
+ const toggle=$('#sideToggle')
+ toggle.title=prefs.sideOff?'展开自选':'收起自选'
+ toggle.setAttribute('aria-label',toggle.title)
+ toggle.setAttribute('aria-expanded',String(!prefs.sideOff))
 }
 $('#sideToggle').onclick=()=>{prefs.sideOff=!prefs.sideOff;save();side()}
 side()

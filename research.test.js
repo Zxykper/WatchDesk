@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 require('./tdx')
-const {scan,condition,simulate,benchmark,presets}=require('./research')
+const {scan,condition,entrySeries,simulate,benchmark,presets}=require('./research')
 const bars=[10,15,12,25,18].map((c,i)=>({o:[9,10,14,20,21][i],c,l:c-1,h:c+1,date:'D'+i}))
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-10)
 test('screen returns latest nonzero date and enforces a single expression',()=>{
@@ -166,4 +166,31 @@ test('custom formulas use period bars and reject invalid parameters',()=>{
  assert.throws(()=>kit.validate(combo([kit.rule('above','M',0)])),/参数/)
  assert.throws(()=>kit.validate(combo([kit.rule('custom')])),/单输出/)
  assert.throws(()=>kit.validate(combo([])),/条件/)
+})
+
+test('close exits fill at the next open, even on gaps',()=>{
+ const profit=simulate(bars,'C=10','0',0,0,{take:50}).trades[0]
+ assert.deepEqual([profit.reason,profit.sale,profit.days],['止盈',14,1])
+ const loss=simulate(bars,'C=15','0',0,0,{stop:10}).trades[0]
+ assert.deepEqual([loss.reason,loss.sale,loss.end],['止损',20,'D3'])
+ const timed=simulate(bars,'C=10','0',0,0,{hold:2}).trades[0]
+ assert.deepEqual([timed.reason,timed.days,timed.end],['持仓到期',2,'D3'])
+ assert.equal(simulate(bars,'C=25','0',0,0,{hold:1}).position.date,'D4')
+})
+test('fees and adverse slippage apply on each fill',()=>{
+ const t=simulate(bars,[1,0,0,0,0],'C=15',0,50,{slip:100,hold:1})
+ near(t.gain,14*.99*.995/(10*1.01*1.005)-1)
+ assert.equal(t.trades[0].reason,'卖出信号')
+ for(const options of [{stop:101},{take:-1},{hold:.5},{slip:NaN}])assert.throws(()=>simulate(bars,'1','0',0,0,options))
+})
+test('monthly entries cannot see later closes of the same month',async()=>{
+ const rows=bars.map((r,i)=>({...r,date:'2026-03-0'+(i+2)}))
+ const plan={join:'AND',groups:[{join:'AND',rules:[{key:'custom',source:'C>13',period:'M',within:1}]}]}
+ assert.deepEqual(await entrySeries(plan,rows,0),[0,1,0,1,1])
+ await assert.rejects(entrySeries(plan,rows,0,()=>false),/取消/)
+})
+test('volume entries warm up on earlier bars before the selected window',async()=>{
+ const hv={period:'D',window:2,level:'h',hold:1,confirmed:false}
+ const rows=bars.map((r,i)=>({...r,v:i+1}))
+ assert.deepEqual(await entrySeries({hv},rows,2),[null,null,null,1,0])
 })
