@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 0.30.0</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><div id="feedSummary"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 0.31.0</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><div id="feedSummary"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div>
 <div id="tickerHero">
 <div id="heroMain">
@@ -31,7 +31,7 @@
 <div id="studyTools" role="group" aria-label="指标工具">
 <button id="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18l6-7 4 3 8-10M3 21h18M16 4h5v5"/></svg>指标中心</button>
 <button id="formula" title="公式编辑器（支持通达信语法）"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h2c2 0 2-1 3-7l1-5c.5-2 1-3 3-3h2M5 10h9m0 3 6 7m0-7-6 7"/></svg>公式编辑器</button>
-<button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
+<button id="manageLayers" title="管理主图叠加公式">叠加</button><button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
 </div>
 <div id="workbar">
 <select id="layout" aria-label="图表布局"><option value="1">▣ 单图</option><option value="2">◫ 双图</option><option value="3">◧ 三图</option><option value="4">⊞ 四图</option></select>
@@ -172,7 +172,7 @@
 <canvas id="edChart" aria-label="公式草稿预览图"></canvas>
 <div id="edLegend"></div>
 </div></div>
-<div class="edBottom"><button id="clear">移除公式</button><span>Ctrl + 空格 补全　·　Ctrl + Enter 应用</span><button id="cancelEdit">取消</button><button class="on" id="apply">应用公式</button></div>
+<div class="edBottom"><button id="clear">移除公式</button><span>Ctrl + 空格 补全　·　Ctrl + Enter 应用</span><button id="cancelEdit">取消</button><button id="layerAppend">叠加到主图</button><button class="on" id="apply">应用公式</button></div>
 </dialog>
 <dialog id="signalConfig" aria-labelledby="configTitle">
 <form id="signalForm" novalidate>
@@ -223,7 +223,7 @@
 </svg>
 <div class="markRow"><b>金叉</b><div role="group" aria-label="金叉标记" id="goldChoices"></div></div>
 <div class="markRow"><b>死叉</b><div role="group" aria-label="死叉标记" id="deathChoices"></div></div>
-<h4>当前图表 · 独立标记</h4><p>每行的「大小」只调整这一种标记。选择像素值可单独放大或缩小，选「跟随默认」恢复通用大小，颜色和符号不变。支持通达信 DRAWTEXT，隐藏标记不影响预警。</p><div id="signalLooks"></div>
+<h4>当前图表 · 独立标记</h4><p>每行的「大小」只调整这一种标记。选择像素值可单独放大或缩小，选「跟随默认」恢复通用大小，颜色和符号不变。信号说明会显示在「近期信号」中，留空则按触发条件自动生成。隐藏图标不影响预警。</p><div id="signalLooks"></div>
 <div class="markActions"><button id="defaultMarks">恢复默认</button><button id="cancelMarks">取消</button><button class="on" id="applyMarks">应用样式</button></div>
 </dialog>
 <div id="alertPopup" hidden role="alert"><span></span><button aria-label="关闭提醒">×</button></div>
@@ -368,6 +368,19 @@
 </dialog>
 <dialog id="panelManager"><h3>管理副图</h3><div id="panelList"></div><p>拖动分隔线调整高度，拖动副图标题排序。双击副图放大或还原。关闭后可在此重新打开，公式保留。</p><button id="resetPanels">恢复默认布局</button> <button class="on" id="finishPanels">完成</button></dialog>
 <dialog id="columnDialog"><h3>自选列设置</h3><p>点击列名可切换排序，再次点击可恢复手动顺序。日涨跌按最近两根日线收盘计算。</p><div id="columnList"></div><button class="on" id="finishColumns">完成</button></dialog>
+<dialog id="layers" aria-labelledby="layersTitle">
+<div class="rvHead"><h3 id="layersTitle">主图公式叠加</h3><button id="layerClose" class="dlgClose" aria-label="关闭">×</button></div>
+<p>各层独立计算。编辑公式中的周期或参数，使用指标组合保存整个配置。</p>
+<div id="layerList"></div><p id="layerStatus" role="status"></p>
+<div class="ruleRow"><button id="layerAdd" class="on">＋ 新增公式</button><button id="layerTemplates">指标组合 · 保存与切换</button></div>
+</dialog>
+<dialog id="layerEdit" aria-label="编辑主图公式">
+<h3>编辑主图公式</h3>
+<label>名称 <input id="layerName" maxlength="30"></label>
+<textarea id="layerCode" aria-label="主图公式源码" spellcheck="false" placeholder="例如 均线:MA(C,20);"></textarea>
+<div class="ruleRow"><label><input type="checkbox" id="layerTint">统一线条与标记颜色</label><input type="color" id="layerColor" aria-label="公式颜色">
+<label>不透明度 % <input id="layerOpacity" type="number" min="10" max="100"></label></div>
+<p id="layerError" role="alert"></p><div class="ruleRow"><button id="layerCancel">取消</button><button id="layerSave" class="on">保存并应用</button></div></dialog>
 <dialog id="combos" aria-labelledby="comboHeading">
 <div class="hubBar"><h3 id="comboHeading">指标组合</h3><button id="undoCombo">恢复上次配置</button><button id="closeCombos" class="dlgClose" aria-label="关闭指标组合">×</button></div>
 <div class="comboBody">

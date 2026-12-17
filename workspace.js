@@ -2073,7 +2073,7 @@ if(!online)deskTools.restore()
    if(d.requestClose)d.requestClose()
    else if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close()
  },true)
- for(const d of document.querySelectorAll('#editor,#signalConfig,#markDialog,#shapeEditor')){
+ for(const d of document.querySelectorAll('#editor,#signalConfig,#markDialog,#shapeEditor,#layerEdit')){
    let changed=false
    d.addEventListener('input',()=>{changed=true})
    d.addEventListener('click',e=>{if(e.target.closest('[data-cross],#defaultMarks'))changed=true})

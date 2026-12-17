@@ -38,7 +38,7 @@ function recentSignals(bars,markers,filter=''){
  for(let i=bars.length-1;matches.length&&i>=0&&result.length<12;i--){
    for(const l of matches){
      if(l.values[i]==null)continue
-     result.push({index:i,stamp:bars[i].date,close:bars[i].c,text:l.text,...(l.source?{source:l.source}:{}),pane:l.panel,color:l.color})
+     result.push({index:i,stamp:bars[i].date,close:bars[i].c,text:l.text,...(l.info?{info:l.info}:{}),...(l.source?{source:l.source}:{}),pane:l.panel,color:l.color})
      if(result.length===12)break
    }
  }
@@ -322,7 +322,11 @@ function locateSignal(s){
 }
 function events(){
  const list=$('#events')
- const markers=lines.filter(l=>l.kind==='signal')
+ const markers=lines.filter(l=>l.kind==='signal').map(l=>{
+   const look=signalLook(l)
+   const meaning=savedLook(l,marks.styles)?.caption||l.meaning||l.text
+   return {...l,info:{meaning,trigger:l.trigger,layer:l.layer,glyph:l.icon||look.text!==l.text?look.text||l.text:'',color:look.color}}
+ })
  $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length
  const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
  $('#signalPeriod').textContent=period
@@ -338,7 +342,7 @@ function events(){
  let group=''
  for(const [index,s] of items.entries()){
    const first=index===0,day=s.stamp.slice(0,10),time=s.stamp.slice(11)
-   const source=s.source||sources.get(s.pane)
+   const source=s.info.layer||s.source||sources.get(s.pane)
    const key=time?day:day.slice(0,4)
    if(!first&&key!==group){
      group=key
@@ -350,7 +354,13 @@ function events(){
    const direction=s.text.endsWith('金叉')?'golden':s.text.endsWith('死叉')?'death':'custom'
    b.dataset.direction=direction
    const mark=node('span',null,'signalMark')
-   mark.append(signalIcon(s.text.slice(-2)),node('span',s.text))
+   const {glyph,meaning,trigger}=s.info
+   if(glyph&&glyph!==meaning){
+     const icon=node('b',glyph)
+     icon.style.color=contrast(s.info.color)
+     mark.append(icon)
+   }else mark.append(signalIcon(s.text.slice(-2)))
+   mark.append(node('span',meaning))
    const price=node('span',fmt(s.close),'signalClose')
    if(first){
      const meta=node('div',null,'signalMeta')
@@ -364,7 +374,7 @@ function events(){
      b.append(node('time',time||day.slice(5)),mark,price)
      if(sources.size>1)b.append(node('span',source,'signalSource'))
    }
-   b.title=s.stamp+' · '+source+' · '+s.text+' · 收盘 '+fmt(s.close)+' · 点击定位'
+   b.title=s.stamp+' · '+source+' · '+meaning+(trigger?' · '+trigger:'')+' · 收盘 '+fmt(s.close)+' · 点击定位'
    b.setAttribute('aria-label',b.title)
    if(focus&&focus.index===s.index&&focus.pane===s.pane&&focus.text===s.text)b.setAttribute('aria-current','true')
    b.onclick=()=>locateSignal(s)

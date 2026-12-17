@@ -48,6 +48,41 @@ function constant(a,low=0,high=10000){
 }
 function calc(fn,args){
   const [a,b,c]=args
+  if(['EVERY','EXIST','VALUEWHEN','LONGCROSS','BARSCOUNT','BARSLASTCOUNT','HHVBARS','LLVBARS'].includes(fn)){
+    const nArgs=['BARSCOUNT','BARSLASTCOUNT'].includes(fn)?1:fn==='LONGCROSS'?3:2
+    if(args.length!==nArgs)throw Error(fn+' 需要 '+nArgs+' 个参数')
+    if(fn==='VALUEWHEN'){
+      let value=null
+      return a.map((v,i)=>{if(v)value=b[i];return value})
+    }
+    if(fn==='LONGCROSS'){
+      const n=constant(c,1)
+      let below=0
+      return a.map((v,i)=>{
+        const valid=v!=null&&b[i]!=null
+        const hit=valid&&below>=n&&v>b[i]
+        below=valid&&v<b[i]?below+1:0
+        return +hit
+      })
+    }
+    if(nArgs===1){
+      let count=0
+      return a.map(v=>{
+        if(fn==='BARSCOUNT')return count||v!=null?++count:0
+        count=v?count+1:0
+        return count
+      })
+    }
+    const n=constant(b)
+    if(fn==='HHVBARS'||fn==='LLVBARS'){
+      const latest=new Map()
+      return rolling(fn.slice(0,3),a,n).map((v,i)=>{
+        latest.set(a[i],i)
+        return v==null?null:i-latest.get(v)
+      })
+    }
+    return rolling('COUNT',a,n).map((x,i)=>x==null?null:Number(fn==='EVERY'?x===(n||i+1):x>0))
+  }
   const arity=['ABS','NOT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB'].includes(fn)?3:fn==='DRAWLINE'?5:2
   if(args.length!==arity)throw Error(fn+' 需要 '+arity+' 个参数')
   if(fn==='IF')return a.map((v,i)=>v==null?null:v?b[i]:c[i])
@@ -160,6 +195,8 @@ globalThis.tdx=function(src,rows,notes){
   const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['CONST','BACKSET','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   if(risks.length&&notes?.analytical)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
   const warnings=new Set()
+  if(tokens.some(t=>t.word==='MACD')&&tokens.some(t=>t.word==='.'))warnings.add('MACD 跨指标引用采用 12、26、9')
+  if(tokens.some(t=>t.word==='DRAWLINE'))warnings.add('DRAWLINE 仅支持延长参数 0 或 1')
   if(risks.length)warnings.add('历史可能重绘：'+risks.join('、'))
   let i=0,at
   const vars=new Map(),out=[]
@@ -236,9 +273,23 @@ globalThis.tdx=function(src,rows,notes){
     const text=a.at(-1)?e.at(-1):null
     return {kind:'fixed',values:a,text,x:b.at(-1),y:c.at(-1),align:d.at(-1)}
   }
+  const aliases=new Map([['V','成交量'],['VOL','成交量'],['C','收盘价'],['CLOSE','收盘价']])
+  function describeTrigger(code){
+    const cross=/^CROSS\(([^(),]+),([^(),]+)\)(.*)$/.exec(code)
+    if(!cross)return code
+    const [,a,b,rest]=cross
+    const label=x=>aliases.get(x)||x
+    const action=Number.isFinite(Number(a))?label(b)+'跌破'+a:label(a)+'上穿'+label(b)
+    if(!rest)return action
+    if(rest.startsWith(' AND COUNT(CROSS('+a+','+b+'),')&&rest.endsWith(')=1'))return action+'（首次）'
+    return action+rest
+  }
+  function expressionText(start){
+    return tokens.slice(start,i).map(t=>['AND','OR'].includes(t.word)?' '+t.word+' ':t.word).join('')
+  }
   function drawing(name,binding){
     take('(')
-    const when=expr();take(',')
+    const start=i,when=expr(),trigger=expressionText(start);take(',')
     const values=expr().map((v,j)=>when[j]?v:null)
     take(',')
     let obj={values,kind:'signal',label:name}
@@ -246,7 +297,13 @@ globalThis.tdx=function(src,rows,notes){
       const txt=next()
       if(!/^'[^']{1,24}'$/.test(txt))throw Error('文字需用单引号包围，限 24 字符')
       obj.text=txt.slice(1,-1)
+      if(!/[\p{L}\p{N}]/u.test(obj.text)){
+        obj.trigger=trigger
+        obj.meaning=describeTrigger(trigger)
+      }
     }else if(name==='DRAWICON'){
+      obj.trigger=trigger
+      obj.meaning=describeTrigger(trigger)
       obj.icon=constant(expr(),1,49)
       obj.text=({1:'▲',2:'▼',9:'★',23:'⚑',27:'◆',32:'↑',33:'↓'})[obj.icon]||'◉'+obj.icon
       if(obj.icon>2)warnings.add('图标使用近似符号')
@@ -296,7 +353,9 @@ globalThis.tdx=function(src,rows,notes){
           if(show)obj=draw
           else style(draw)
         }else{
-          const values=expr()
+          const start=i,values=expr()
+          const mean=/^(E?MA)\((?:C|CLOSE),(\d+)\)$/.exec(expressionText(start))
+          if(mean)aliases.set(name,mean[1]+mean[2])
           vars.set(name,values)
           if(show)obj={label:name,values,kind:'line'}
           else style({})

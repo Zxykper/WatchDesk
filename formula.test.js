@@ -172,3 +172,20 @@ test('analysis rejects endpoint-dependent formulas but ignores brace comments',(
    assert.throws(()=>tdx('X:'+code+';',rows,{analytical:true}),/仅供图表/)
  assert.equal(tdx('{BACKSET}X:C;',rows,{analytical:true}).length,1)
 })
+
+test('window conditions, event values and run lengths',()=>{
+ assert.deepEqual(run('EVERY(C>1,2)'),[null,0,1,1,1,0,0])
+ assert.deepEqual(run('EXIST(C>3,2)'),[null,0,0,1,1,0,1])
+ assert.deepEqual(run('LONGCROSS(C,3,2)'),[0,0,0,1,0,0,1])
+ assert.deepEqual(run('VALUEWHEN(C>3,C)'),[null,null,null,4,4,4,5])
+ assert.deepEqual(run('BARSCOUNT(REF(C,2))'),[0,0,1,2,3,4,5])
+ assert.deepEqual(run('BARSLASTCOUNT(C>1)'),[0,1,2,3,4,0,1])
+ assert.deepEqual(run('HHVBARS(C,2)'),[null,0,0,0,1,1,0])
+ assert.deepEqual(run('LLVBARS(C,0)'),[0,1,2,3,4,0,1])
+})
+
+test('signal captions follow conditions, including reused icons and symbolic DRAWTEXT',()=>{
+ const signals=tdx("F:=EMA(C,3);S:=EMA(C,21);DRAWICON(CROSS(F,S),L,32);DRAWICON(CROSS(88,C),H,32);DRAWTEXT(C>O,L,'★');",rows)
+ assert.deepEqual(signals.map(l=>l.meaning),['EMA3上穿EMA21','收盘价跌破88','C>O'])
+ assert.notEqual(signals[0].trigger,signals[1].trigger)
+})
