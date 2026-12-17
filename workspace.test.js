@@ -356,3 +356,30 @@ test('mood counts actual streak advances and disjoint broken limits',()=>{
  const duplicate={rows:[{name:1},{name:1}],total:2}
  assert.match(moodPoint('d',pool(1),duplicate,broken).reason,/重复/)
 })
+
+test('review import deduplicates, skips existing symbols, limits concurrency and retries failures',async()=>{
+ const {importReview}=require('./workspace')
+ const active=new Set(['A']),calls=[],progress=[]
+ let running=0,peak=0
+ const failed=await importReview(['A','B','B','C','D','E'],s=>active.has(s),async s=>{
+   calls.push(s);peak=Math.max(peak,++running)
+   await Promise.resolve()
+   running--
+   if(s==='C')throw Error('offline')
+   active.add(s)
+ },(name,ok,n)=>progress.push(n))
+ assert.equal(peak,3)
+ assert.deepEqual(calls,['B','C','D','E'])
+ assert.deepEqual(progress,[1,2,3,4,5])
+ assert.deepEqual(failed,['C'])
+ assert.deepEqual(await importReview(failed,s=>active.has(s),s=>active.add(s),()=>{}),[])
+})
+
+test('stopping a review import finishes in-flight additions and retains unstarted symbols',async()=>{
+ const {importReview}=require('./workspace')
+ const saved=new Set()
+ let stop=false
+ const remaining=await importReview(['a','b','c','d','e','e'],s=>saved.has(s),async s=>saved.add(s),()=>{stop=true},()=>stop)
+ assert.deepEqual(remaining,['d','e'])
+ assert.equal(saved.size,3)
+})

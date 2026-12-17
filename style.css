@@ -1086,8 +1086,9 @@ body header #finder{margin:0;width:auto;flex:1 1 220px;min-width:128px;max-width
 #appActions button,#featuresBtn{height:32px;padding:0 9px;font-weight:550;font-size:13px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit}
 #appActions svg,#featuresBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 #appActions button svg{color:var(--subtle-ui)}
-#appActions #alarmBtn,#appActions #alarmBtn svg{color:var(--accent-ui)}
-#appActions #alarmBtn{background:var(--wash-ui);border-color:var(--edge-ui);margin-left:4px}
+#appActions :is(#cnMarket,#alarmBtn),#appActions :is(#cnMarket,#alarmBtn) svg{color:var(--accent-ui)}
+#appActions :is(#cnMarket,#alarmBtn){background:var(--wash-ui);border-color:var(--edge-ui)}
+#appActions #alarmBtn{margin-left:4px}
 #featuresBtn{border-color:var(--edge-ui);color:var(--subtle-ui)}
 #featuresBtn kbd{font:10px system-ui;border:1px solid var(--edge-ui);border-radius:4px;padding:1px 4px}
 #appActions button:hover,#featuresBtn:hover,#featureItems button:hover{background:var(--hover-ui);border-color:var(--edge-ui)}
@@ -1181,7 +1182,7 @@ body[data-theme=light] #ticker #qualityBtn[data-warn=true],body[data-theme=light
 @media(max-width:400px){#gapBrowser .qualityLine:first-of-type span{display:none}#gapBrowser select{max-width:54%}}
 
 #appActions #reviewOpen[hidden],body.replaying #reviewOpen{display:none}
-#appActions #reviewOpen{color:var(--accent-ui)}
+
 #reviewDesk{width:min(1020px,96vw);padding:20px;background:var(--panel-ui)}
 #reviewDesk[open]{display:flex;flex-direction:column;height:min(780px,92dvh);gap:12px}
 .rvHead,.rvLine,#rvTabs,.rvControls,#rvActions,.rvWatch{display:flex;align-items:center;gap:8px}
@@ -1251,3 +1252,22 @@ body[data-theme=light] .rvHeat{background:#253146}
 .rvMoodDetail{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:8px}
 #rvBody .rvMoodDetail button{padding:5px 8px;margin:0 4px 5px 0;font-size:12px}
 @media(max-width:620px){.rvMoodDetail{grid-template-columns:1fr}}
+
+#pickBar:not([hidden]){display:flex;gap:8px;align-items:center;border-top:1px solid var(--edge-ui);padding-top:11px;flex-wrap:wrap}
+#pickTotal{margin-left:auto;font-size:13px;color:var(--subtle-ui)}
+#pickBar button,#pickDialog button{font-size:13px}
+#reviewDesk .rvPick{margin:0 6px 0 0;vertical-align:middle;cursor:pointer;accent-color:var(--accent-ui)}
+.rvCard .rvLine label{gap:2px;font-weight:600;padding:0;cursor:pointer}
+.rvCard:has(:checked),.rvChip:has(:checked){background:var(--wash-ui);border-color:var(--accent-ui)}
+.rvChip{display:inline-flex;align-items:center;padding-left:5px;border-radius:6px;background:var(--hover-ui);margin:0 5px 5px 0}
+#rvBody .rvChip button{margin:0;background:transparent;border:none}
+#pickDialog{width:min(490px,94vw);max-height:90dvh;overflow:auto;background:var(--panel-ui)}
+#pickItems{overflow:auto;max-height:36dvh}
+#pickItems>div{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--edge-ui);font-size:13px}
+#pickItems span{margin-right:auto}
+#pickItems small{color:var(--subtle-ui)}
+#pickDialog label{padding:15px 0 5px}
+#pickGroup{flex:1;min-width:0}
+#pickName{width:100%}
+#pickDialog button:disabled,#pickBar button:disabled{opacity:.55;cursor:default}
+@media(max-width:650px){#pickBar button{padding:5px;font-size:12px}#pickTotal{font-size:11px}}
