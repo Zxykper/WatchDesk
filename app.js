@@ -848,6 +848,7 @@ function draw(){
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-topPad)*span/plotSpan})
  globalThis.dashboard?.highlight(start,end,rawX,A,slots)
+ globalThis.journalOverlay?.(ctx,{start,end,x:rawX,y,width,A,idx,empty:r.placeholder})
  if(A){
  let t=data.at(-1),tag=t.c>=t.o?rise:fall;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,axis,20);label(fmt(t.c),width+6,y(t.c)+4,priceInk(tag))
  if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}

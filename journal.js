@@ -58,10 +58,46 @@ function calendar(events,ym){
  }
  return {days,offset:(first.getUTCDay()+6)%7,gains,losses,flat,drawdown}
 }
+function tradeBars(events,name,bars,period,daily){
+ const groups=new Map()
+ const minutes=Number.isInteger(period)
+ const dates=new Set(daily.map(b=>b.date))
+ const key=date=>period==='W'?Math.floor((Date.parse(date)/86400000+3)/7):period==='M'?date.slice(0,7):date
+ const byDate=new Map()
+ if(!minutes)bars.forEach((b,i)=>{if(!b.placeholder)byDate.set(key(b.date),i)})
+ for(const t of events){
+   if(t.name!==name)continue
+   const day=t.time.slice(0,10)
+   if(!minutes&&!dates.has(day))continue
+   let index
+   if(minutes){
+     // Exchange-local wall time, independent of the viewer's timezone.
+     const stamp=t.time.replace('T',' ')
+     let a=0,b=bars.length
+     while(a<b){
+       const mid=(a+b)>>1
+       if(bars[mid].date<=stamp)a=mid+1
+       else b=mid
+     }
+     index=a-1
+     const bar=bars[index]
+     if(!bar||bar.placeholder||!bar.date.startsWith(day))continue
+     const min=s=>Number(s.slice(11,13))*60+Number(s.slice(14,16))
+     if(min(stamp)-min(bar.date)>=period)continue
+     const clock=stamp.slice(11)
+     if(name.includes('.')&&(clock<'09:30'||clock>='11:30'&&clock<'13:00'||clock>='15:00'))continue
+     if(bar.session==='regular'&&!name.includes('.')&&clock>='16:00')continue
+   }else index=byDate.get(key(day))
+   if(index==null)continue
+   if(!groups.has(index))groups.set(index,[])
+   groups.get(index).push(t)
+ }
+ return groups
+}
 function mark(p,bar){
  return bar&&bar.date>=p.date&&Number.isFinite(bar.c)?bar.c*p.qty-p.cost:null
 }
-if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar};return}
+if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars};return}
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
 const val=id=>$('#j'+id).value.trim()
@@ -196,7 +232,10 @@ function render(){
        if(!confirm('删除 '+t.name+' '+t.time.replace('T',' ')+' 这笔成交？'))return
        try{save(entries.filter((_,i)=>i!==t.index))}catch(e){error.textContent=e.message}
      }
-     tools.append(edit,remove)
+     const jump=node('button','定位')
+     jump.title='打开日线并启用成交标记'
+     jump.onclick=()=>locateTrade(t)
+     tools.append(edit,remove,jump)
      row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.tag,t.note].filter(Boolean).join(' · ')||'—',tools])
    }
  }else if(tab==='open'){
@@ -258,6 +297,107 @@ $('#jNew').onclick=()=>editor(-1)
 $('#jAll').onclick=()=>{month.value='';selectedDay='';if(tab==='calendar')tab='history';render()}
 $('#jTabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;selectedDay='';render()}}
 filter.onchange=month.onchange=()=>{if(!month.validity.valid)month.value='';selectedDay='';render()}
+const showTrades=$('#jMarkers'),tip=$('#jTradeTip'),pref='watchdesk.journal.markers'
+let cache,focusTrade=null
+function syncTrades(){
+ cache=null;focusTrade=null
+ if(showTrades.checked)load()
+ scheduleDraw()
+}
+showTrades.onchange=()=>{
+ try{
+   localStorage.setItem(pref,showTrades.checked?'1':'0')
+   syncTrades()
+ }catch{showTrades.checked=false;error.textContent='无法读取交易日志或保存显示偏好';scheduleDraw()}
+}
+try{
+ showTrades.checked=localStorage.getItem(pref)==='1'
+ if(showTrades.checked)syncTrades()
+}catch{showTrades.checked=false}
+window.addEventListener('storage',e=>{
+ const prefix=cn?'cn:':''
+ if(e.key!==null&&e.key!==prefix+pref&&e.key!==prefix+key)return
+ // Never replace the state of an open editor from another window.
+ if(dlg.open)return
+ try{showTrades.checked=localStorage.getItem(pref)==='1';syncTrades()}catch{showTrades.checked=false;scheduleDraw()}
+})
+dlg.addEventListener('close',()=>{
+ if(showTrades.checked){
+   try{if(localStorage.getItem(key)!==snapshot)syncTrades()}catch{showTrades.checked=false}
+ }
+ scheduleDraw()
+})
+function locateTrade(t){
+ if(replay){error.textContent='请先结束 K 线回放';return}
+ const item=stocks.find(s=>s.remote&&!s.index&&s.name===t.name)
+ if(!item){error.textContent='请先搜索并加载 '+t.name+' 的行情';return}
+ const day=t.time.slice(0,10)
+ if(!item.data.some(r=>r.date===day)){error.textContent=day+' 没有对应日线，无法定位';return}
+ showTrades.checked=true;showTrades.onchange()
+ if(!showTrades.checked)return
+ deskTools.zoomBoard(null)
+ $('#calendarPeriods [data-mode="D"]').click()
+ if(stock!==item)choose(item)
+ const index=rows.findIndex(b=>b.date===day)
+ if(index<0||stock!==item||mode!=='D'){error.textContent='当前图表无法定位该笔成交';return}
+ dlg.close()
+ end=Math.min(rows.length,Math.max(count,index+Math.ceil(count/2)))
+ hover=null
+ focusTrade={item,day,expires:Date.now()+5000}
+ draw()
+ setTimeout(scheduleDraw,5100)
+}
+globalThis.journalOverlay=(g,{start,end,x,y,width,A,idx,empty})=>{
+ tip.hidden=true
+ if(!showTrades.checked||!book||!stock.remote||stock.index||replay||A<84||globalThis.cnView?.active)return
+ if(!cache||cache.rows!==rows||cache.book!==book||cache.stock!==stock||cache.mode!==mode){
+   cache={rows,book,stock,mode,groups:tradeBars(book.events,stock.name,rows,mode,stock.data)}
+ }
+ const groups=cache.groups
+ if(!groups.size)return
+ if(hover||focusTrade?.item!==stock||mode!=='D'||Date.now()>focusTrade?.expires)focusTrade=null
+ g.save()
+ g.beginPath();g.rect(0,0,width,A);g.clip()
+ g.setLineDash([]);g.textAlign='center';g.textBaseline='middle';g.font='bold 11px Segoe UI'
+ const readings=$('#readings')
+ const top=Math.min(A-22,readings.offsetTop+readings.offsetHeight+9)
+ let detail=null,anchor=0
+ for(let j=start;j<end;j++){
+   const list=groups.get(j)
+   if(!list)continue
+   const bar=rows[j],px=x(j-start)
+   const active=hover?!empty&&hover.y<=A&&hover.x<width&&j===start+idx:focusTrade?.day===bar.date
+   if(active){
+     detail=list;anchor=px
+     if(!hover){
+       showReadings(bar,j)
+       g.fillStyle='rgba(95,165,240,.15)'
+       g.fillRect(px-step/2,0,step,A)
+     }
+   }
+   for(const buy of [true,false]){
+     if(!list.some(t=>(t.side==='buy')===buy))continue
+     const color=buy?'#ffd36b':'#75caff'
+     const py=Math.max(px<readings.offsetLeft+readings.offsetWidth+8?top:11,Math.min(A-11,y(buy?bar.l:bar.h)+(buy?29:-29)))
+     const size=step<8&&!active?Math.max(2,step*.38):8
+     g.fillStyle=color;g.strokeStyle='#101827';g.lineWidth=1.5
+     g.beginPath();g.arc(px,py,size,0,Math.PI*2);g.fill();g.stroke()
+     if(size===8){g.fillStyle='#101827';g.fillText(buy?'B':'S',px,py)}
+   }
+ }
+ g.restore()
+ if(!detail)return
+ tip.replaceChildren(node('strong','成交日志 · 原始成交价 · '+unit))
+ for(const t of detail.slice(0,Math.max(1,Math.min(5,Math.floor((A-58)/22))))){
+   tip.append(node('div',t.time.replace('T',' ')+'　'+(t.side==='buy'?'买入':'卖出')+' '+precise(t.qty)+' 股 × '+precise(t.price)+'　税费 '+num(t.fee)+(t.pnl==null?'':'　盈亏 '+num(t.pnl))))
+ }
+ if(detail.length>=tip.childElementCount)tip.append(node('small','共 '+detail.length+' 笔，完整明细请查看日志'))
+ tip.style.left=anchor>width/2?'8px':'auto'
+ tip.style.right=anchor>width/2?'auto':(cv.clientWidth-width+8)+'px'
+ tip.style.maxWidth=Math.max(1,width-16)+'px'
+ tip.style.top=Math.max(5,A-46-22*tip.childElementCount)+'px'
+ tip.hidden=false
+}
 $('#jClose').onclick=()=>dlg.close()
 $('#jMarket').textContent=cn?'A 股 · 人民币 · 北京时间':'美股 · 美元 · 美东时间'
 $('#jCode').placeholder=cn?'600519.SH':'AAPL'

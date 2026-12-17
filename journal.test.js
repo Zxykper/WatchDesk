@@ -48,3 +48,24 @@ test('calendar drawdown is based on daily totals with a zero starting peak',()=>
  assert.equal(calendar(events,'2026-03').drawdown,0)
  assert.equal(calendar(events.slice(0,1),'2026-02').drawdown,8)
 })
+
+const {tradeBars}=require('./journal')
+test('trade markers preserve same-bar entries, symbol isolation and missing days',()=>{
+ const daily=['2026-01-02','2026-01-05','2026-01-06'].map(date=>({date}))
+ const orders=daily.map(b=>({...buy,time:b.date+'T10:00'}))
+ orders.push(buy,{...orders[2],name:'000001.SZ'},{...orders[2],side:'sell'})
+ const day=tradeBars(orders,buy.name,daily,'D',daily)
+ assert.deepEqual([...day.values()].map(g=>g.length),[1,1,2])
+ const week=tradeBars(orders,buy.name,[daily[0],daily[2]],'W',daily)
+ assert.deepEqual([...week.values()].map(g=>g.length),[1,3])
+ assert.equal(tradeBars(orders,buy.name,[daily[2]],'M',daily).get(0).length,4)
+})
+test('intraday markers exclude lunch, placeholders and missing intervals',()=>{
+ const bars=['10:30','13:00','14:00'].map(t=>({date:'2026-01-03 '+t}))
+ bars[1].placeholder=true
+ const trades=['11:29','11:30','12:15','13:01','14:30','15:01'].map(t=>({...buy,time:'2026-01-03T'+t}))
+ const groups=tradeBars(trades,buy.name,bars,60,[])
+ assert.deepEqual([...groups.values()].flat(),[trades[0],trades[4]])
+ const us={...buy,name:'AAPL',time:'2026-01-03T10:45'}
+ assert.equal(tradeBars([us],'AAPL',bars,15,[]).size,0)
+})
