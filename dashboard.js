@@ -408,6 +408,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
  const groups=[
   ['行情与研究',[
+    ['reviewOpen','A 股复盘','涨停 连板 行业热力图 自选管理 智能预警'],
     ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],
     ['labOpen','条件选股','自选扫描'+(chinaMarket?'、全市场选股':'')],
     ['editorPlans','导入选股方案','通达信 CZS / COS 文件'],
@@ -444,7 +445,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    for(const [category,entries] of groups){
      const group=document.createElement('div')
      for(const [id,title,desc] of entries){
-       if(id==='cnMarket'&&!chinaMarket)continue
+       if((id==='cnMarket'||id==='reviewOpen')&&!chinaMarket)continue
        if(!normalize(category+title+desc).includes(term))continue
        const btn=document.createElement('button'),label=document.createElement('strong'),hint=document.createElement('small')
        label.textContent=title;hint.textContent=desc;btn.append(label,hint)
