@@ -1006,3 +1006,12 @@ body.trendMode #chartNav [data-mode]:hover{background:var(--hover-ui)}
 #presetNote:not([hidden]){background:var(--wash-ui);border-left:3px solid var(--accent-ui);padding:10px 12px;line-height:1.65;color:var(--subtle-ui);font-size:13px}
 
 #labRun{margin-top:12px}
+
+#cnScope:not([hidden]){display:grid;gap:10px;padding:12px;background:var(--hover-ui);border:1px solid var(--edge-ui);border-radius:7px;margin:10px 0}
+#cnScope input[type=checkbox]{width:auto;margin:0}
+#cnScope #cnFloor{width:80px}
+#cnScope #cnCoverage{margin:8px 0 0;color:var(--subtle-ui);font-size:12px}
+#cnProgress:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:10px}
+#cnProgress progress{flex:1;min-width:0;accent-color:var(--accent-ui)}
+#labResults .labRow{margin:8px 0}
+#labResults .labRow small{color:var(--subtle-ui)}

@@ -116,3 +116,14 @@ test('daily screening presets compile and breakout ignores current high and volu
  for(const [,,rule] of Object.values(screenPresets))assert.equal(condition(rule,data).length,data.length)
  assert.equal(scan(data,screenPresets.volumeBreak[2],1),'65')
 })
+
+test('universe restricts boards, ST labels and excludes stale intraday refresh after close',()=>{
+ const {cnUniverse,reusable}=require('./research')
+ const rows=['600001.SH','000001.SZ','688001.SH','300001.SZ','920001.BJ'].map((name,i)=>({name,title:i?'正常':'*ST 示例'}))
+ assert.equal(cnUniverse(rows,'all',true).length,4)
+ for(const [i,key] of ['sh','sz','star','growth','bj'].entries())assert.deepEqual(cnUniverse(rows,key,false),[rows[i]])
+ const fetched=Date.parse('2026-01-05T14:58:00+08:00')
+ assert.ok(reusable({fetched},fetched+60000))
+ assert.ok(!reusable({fetched},fetched+180000))
+ assert.ok(!reusable({fetched},fetched+86400000))
+})
