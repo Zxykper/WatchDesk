@@ -192,6 +192,10 @@ $('#applyMarks').onclick=()=>{
  $('#markDialog').close()
  draw()
 }
+// Price-relative labels can be many screen heights away on minute charts.
+function mainLabelY(bar,py,project){
+ return Math.max(project(bar.h)-30,Math.min(project(bar.l)+30,py))
+}
 function drawSignal(ctx,l,j,px,py,project,top,bottom){
  const key=crossLabel(l)
  const text=key&&marks[key]!==key?marks[key]:l.text
@@ -205,6 +209,8 @@ function drawSignal(ctx,l,j,px,py,project,top,bottom){
    const bullish=key==='金叉'
    const anchor=l.panel?.startsWith('sub')?py:project(bullish?rows[j].l:rows[j].h)
    py=Math.max(top+10,Math.min(bottom-10,anchor+(bullish?15:-15)))
+ }else if(l.panel==='main'){
+   py=Math.max(top+10,Math.min(bottom-10,mainLabelY(rows[j],py,project)))
  }
  ctx.textBaseline='middle'
  if(!symbol){
@@ -227,7 +233,7 @@ function extent(group,start,end){
    if(v>high)high=v
  }
  for(const l of group){
-   if(l.kind==='hidden'||(crossLabel(l)&&(l.panel==='main'||!marks[crossLabel(l)])))continue
+   if(l.kind==='hidden'||(l.panel==='main'&&l.kind==='signal')||(crossLabel(l)&&!marks[crossLabel(l)]))continue
    if(l.kind==='hist'||l.kind==='bar')include(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
@@ -378,7 +384,7 @@ function draw(){
    hi=Math.max(hi,bar.h);lo=Math.min(lo,bar.l);maxV=Math.max(maxV,bar.v)
  }
  const span=hi-lo||1
- const padding=Math.min(A*.2,lines.some(l=>l.panel==='main'&&crossLabel(l)&&marks[crossLabel(l)])?27:14)
+ const padding=Math.min(A*.2,lines.some(l=>l.panel==='main'&&l.kind==='signal'&&(!crossLabel(l)||marks[crossLabel(l)]))?40:14)
  const y=v=>padding+(hi-v)/span*(A-2*padding)
  let target=ctx
  function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}
