@@ -442,6 +442,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['labOpen','条件选股','自选扫描'+(chinaMarket?'、全市场选股':'')],
     ['planImport','导入选股方案','通达信 CZS / COS 文件'],
     ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
+    ['journalOpen','交易日志','记录成交、持仓、月度和策略收益分析'],
     ['backtestOpen','策略回测','买卖条件、收益与回撤'],
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
   ]],
