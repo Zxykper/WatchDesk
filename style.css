@@ -1584,3 +1584,18 @@ body[data-theme=light] .connected{color:#0b6e61}
 #events .signalMark span{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
 #events .signalLead .signalMark{font-size:14px}
 #events .signalClose{flex:none}
+
+#events time{font-variant-numeric:tabular-nums;white-space:nowrap}
+#events .timeExtra{display:none}
+@container (min-width:320px){
+ #events .signalRow{grid-template-columns:74px minmax(0,1fr) auto}
+ #events .timeExtra{display:inline}
+ #events .signalClock .timeExtra{display:block;font-size:11px;opacity:.85}
+}
+@container (min-width:390px){
+ #events .signalRow:has(.signalClock){grid-template-columns:88px minmax(0,1fr) auto}
+ #events .signalClock .timeExtra{display:inline;font-size:inherit;opacity:1}
+}
+@container (max-width:245px){
+ #events .signalMeta:has(time){flex-wrap:wrap}
+}
