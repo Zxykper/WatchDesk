@@ -126,11 +126,11 @@ function daily(name,raw){
  if(item?.code!==name.slice(0,6)||(item.market!=null&&item.market!==(name.endsWith('SH')?1:0))||!item.name||!Array.isArray(item.klines))throw Error('未查到该 A 股，请检查代码')
  let last=''
  const data=item.klines.map(line=>{
-   const [date,o,c,h,l,v]=line.split(',')
+   const [date,o,c,h,l,v,,,,,turn]=line.split(',')
    if(!/^\d{4}-\d\d-\d\d$/.test(date)||date<=last)throw Error('日线日期异常')
    if(!v)throw Error('缺少成交量')
    last=date
-   return {date,...bar(o,h,l,c,Number(v)*100)}
+   return {date,...bar(o,h,l,c,Number(v)*100),...(turn?.trim()&&Number.isFinite(+turn)&&+turn>=0?{turn:+turn}:{})}
  })
  if(data.length<2)throw Error('可用日线不足两根')
  return {name,index:indexNames.has(name),title:item.name,venue:venues[name.slice(-2)],data,fetched:Date.now(),status:'已更新'}
@@ -318,8 +318,9 @@ function parseProfile(name,route,raw){
  const data=raw?.data
  if(data?.code!==name.slice(0,6)||Number(data.market)!==Number(name.endsWith('.SH'))||!Array.isArray(data.klines))throw Error('暂无匹配的资金流数据')
  const rows=data.klines.map(line=>{
-   const [date,net]=line.split(',')
-   return {date,net:net?.trim()?Number(net):null}
+   const [date,net,small,medium,large,huge]=line.split(',')
+   const amount=v=>v?.trim()&&Number.isFinite(+v)?+v:null
+   return {date,net:amount(net),small:amount(small),medium:amount(medium),large:amount(large),huge:amount(huge)}
  })
  if(!rows.length||rows.some((r,i)=>!profileDate(r.date)||!Number.isFinite(r.net)||(i&&rows[i-1].date>=r.date)))throw Error('资金流数据不完整')
  return rows
@@ -332,7 +333,7 @@ async function profile(name,route,force){
  const id=name.slice(0,6)
  const url=route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=4&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
- 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=5&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
+ 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
  const task=request(url).then(text=>{
    const rows=parseProfile(name,route,JSON.parse(text))
    if(!rows.length)throw Error('暂无有效记录')
@@ -401,6 +402,18 @@ async function pulse(route,q,force){
 async function api(route,q,force,scale=1,more=false){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='reports'||route==='flow')return profile(q,route,force)
+ if(route==='review'&&q==='capital'){
+   const old=reviewCache.get(q)
+   if(!force&&old&&Date.now()-old.fetched<60000)return old
+   try{
+     const raw=JSON.parse(await request('https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&fltt=2&invt=2&fid=f62&fs=m:90+t:2&fields=f12,f14,f62,f3,f124&ut=bd1d9ddb04089700cf9c27f6f7426281'))
+     const rows=Object.values(raw.data?.diff||{}).filter(r=>r.f14&&Number.isFinite(r.f62)).map(r=>({title:r.f14,net:r.f62,time:r.f124})).sort((a,b)=>b.net-a.net)
+     if(!rows.length)throw Error('暂无行业资金数据')
+     const item={rows,fetched:Date.now()}
+     reviewCache.set(q,item)
+     return item
+   }catch(error){if(old)return {...old,stale:true};throw error}
+ }
  if(route==='review'||route==='broken')return review(q,force,route==='broken')
  if(route==='universe'){
    const entries=await getDirectory()
@@ -442,7 +455,7 @@ async function api(route,q,force,scale=1,more=false){
    }
    const recent=route==='sync'&&stored&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt='+(route==='adjusted'?1:0):
+   const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const raw=JSON.parse(await request(url))

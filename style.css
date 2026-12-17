@@ -1634,3 +1634,19 @@ body[data-theme=light] .mxUp{color:#905206}body[data-theme=light] .mxDown{color:
 
 #alarmDialog .mxBar select{margin:0}
 #alarmDialog.wideMatrix>p{display:none}
+
+body dialog.ledger{width:min(880px,95vw);max-height:90dvh;overflow:auto;background:var(--panel-ui);color:inherit;padding:18px 22px;border-radius:14px;font-size:13px}
+.ledger .rvHead{margin-bottom:14px}
+.ledger h3,.ledger h4{margin:0 auto 10px 0}
+.ledger .rvHead h3{margin-bottom:0;font-size:17px}
+.ledger small,.ledger p,#fundInfo{color:var(--subtle-ui);font-size:12px;line-height:1.6}
+.ledgerLine{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ledgerLine label{gap:5px}
+.ledgerGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin:16px 0}
+.ledgerGrid section{background:var(--hover-ui);border:1px solid var(--edge-ui);padding:14px;border-radius:10px}
+.ledgerGrid section>div>div{display:flex;gap:8px;justify-content:space-between;border-top:1px solid var(--edge-ui);padding:6px 0;font-variant-numeric:tabular-nums}
+.ledgerGrid strong{color:var(--accent-ui)}
+#fundInfo{padding:4px 12px;background:var(--panel-ui);border-bottom:1px solid var(--edge-ui)}
+#capitalOpen[hidden],#capitalLab[hidden],#fundInfo[hidden]{display:none!important}
+
+.ledgerGrid section strong{font-weight:600;font-size:13px;text-align:right;overflow-wrap:anywhere}
