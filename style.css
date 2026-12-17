@@ -1566,3 +1566,21 @@ body[data-theme=light] .connected{color:#0b6e61}
 #plot>#readings #legend:not(:empty){max-height:18px;overflow:hidden}
 #editor .edStatus{max-height:88px;overflow:auto}
 #editor #validation{overflow-wrap:anywhere;line-height:1.55}
+
+#layers,#layerEdit{width:min(620px,95vw);max-height:88vh;overflow:auto}
+#layerList{display:grid;gap:7px}
+#layerList>div{display:flex;align-items:center;gap:6px;padding:10px;flex-wrap:wrap;background:var(--wash-ui);border:1px solid var(--edge-ui);border-radius:8px}
+#layerList strong{flex:1;overflow-wrap:anywhere}
+#layerList small{margin-right:10px;color:var(--subtle-ui)}
+#layerList button{padding:5px 8px}
+#layerCode{margin:12px 0;min-height:180px}
+#layerOpacity{width:74px}
+#layerError{color:#e57564}
+#editor .edBottom{flex-wrap:wrap}
+@media(max-width:520px){#layerList strong{flex-basis:100%}#editor .edBottom span{display:none}}
+
+#signalLooks input.signalCaption{width:auto;flex:1 1 180px;min-width:0}
+#events .signalMark b{font:700 16px "Segoe UI Symbol",sans-serif;flex:none}
+#events .signalMark span{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+#events .signalLead .signalMark{font-size:14px}
+#events .signalClose{flex:none}

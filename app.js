@@ -97,9 +97,102 @@ K:SMA(RSV,3,1),COLORYELLOW;
 D:SMA(K,3,1),COLORCYAN;
 J:3*K-2*D,COLORMAGENTA;`]
 }
+// The original main slot stays addressable by the editor and older templates.
+function validLayers(f){
+ const valid=x=>x&&typeof x.name==='string'&&x.name.length<=30&&
+   (!x.color||/^#[0-9a-f]{6}$/i.test(x.color))&&Number.isInteger(x.opacity)&&x.opacity>=10&&x.opacity<=100
+ return (!f.primary||valid(f.primary))&&(!f.layers||Array.isArray(f.layers)&&f.layers.length<=8&&
+   f.layers.every(x=>valid(x)&&typeof x.code==='string'&&x.code.length<=12000))
+}
+function mainLayers(f){
+ const list=(f.layers||[]).map((item,index)=>({...item,index}))
+ if(f.main)list.unshift({name:'主图公式',opacity:100,...f.primary,index:-1,code:f.main})
+ return list
+}
+function writeLayers(f){
+ if(!validLayers(f))throw Error('请检查名称、颜色、不透明度和公式数量（最多 8 个叠加层）')
+ localStorage.setItem('watchdesk.formulas.v3',JSON.stringify(f))
+ formulas=f
+ refresh()
+}
+function updateLayer(index,item){
+ const f=structuredClone(formulas)
+ if(index===-1){
+   f.main=item?.code||''
+   if(item){const {code,...settings}=item;f.primary=settings}
+   else delete f.primary
+ }else{
+   f.layers??=[]
+   if(item)f.layers[index]=item
+   else f.layers.splice(index,1)
+ }
+ writeLayers(f)
+}
+function showLayers(){
+ const panel=$('#layers'),list=$('#layerList')
+ list.replaceChildren()
+ const items=mainLayers(formulas)
+ if(!items.length)list.textContent='尚未加载主图公式。可直接新增，也可以在公式编辑器导入后叠加。'
+ for(const item of items){
+   const row=document.createElement('div'),name=document.createElement('strong')
+   name.textContent=item.name
+   name.title=item.code
+   name.style.color=item.color?contrast(item.color):''
+   row.append(name)
+   const hint=document.createElement('small')
+   hint.textContent=(item.index<0?'主图':'叠加')+' · '+item.opacity+'%'
+   row.append(hint)
+   function button(text,run){
+     const b=document.createElement('button')
+     b.textContent=text
+     b.onclick=()=>{try{run()}catch(e){$('#layerStatus').textContent=e.message}}
+     row.append(b)
+   }
+   const {index,...settings}=item
+   button(item.hidden?'显示':'隐藏',()=>{updateLayer(index,{...settings,hidden:!item.hidden});showLayers()})
+   button('编辑',()=>editLayer(index,settings))
+   button('删除',()=>{if(confirm('删除「'+item.name+'」？')){updateLayer(index,null);showLayers()}})
+   list.append(row)
+ }
+ $('#layerAdd').disabled=(formulas.layers?.length||0)>=8
+ $('#layerStatus').textContent=items.filter(x=>!x.hidden).length+' 个可见 · 另可叠加 '+(8-(formulas.layers?.length||0))+' 个'
+ if(!panel.open)panel.showModal()
+}
+function editLayer(index,item={},fromEditor=false){
+ const d=$('#layerEdit'),error=$('#layerError')
+ error.textContent=''
+ $('#layerName').value=item.name||'叠加公式 '+(index+1)
+ $('#layerCode').value=item.code||''
+ if(item.code)try{const report={};tdx(item.code,rows,report);error.textContent=report.warnings.join(' · ')}catch(e){error.textContent=e.message}
+ $('#layerColor').value=item.color||'#ffda55'
+ $('#layerTint').checked=!!item.color
+ $('#layerOpacity').value=item.opacity||100
+ $('#layerColor').oninput=()=>$('#layerTint').checked=true
+ $('#layerSave').onclick=()=>{
+   try{
+     const name=$('#layerName').value.trim(),code=$('#layerCode').value.trim()
+     if(!name||mainLayers(formulas).some(x=>x.index!==index&&x.name===name))throw Error('请填写不重复的名称')
+     const report={}
+     tdx(code,rows,report)
+     updateLayer(index,{name,code,opacity:Number($('#layerOpacity').value),hidden:!!item.hidden,color:$('#layerTint').checked?$('#layerColor').value:''})
+     d.close()
+     if(fromEditor)$('#editor').close()
+     showLayers()
+     if(report.warnings.length)$('#layerStatus').textContent=report.warnings.join(' · ')
+   }catch(e){error.textContent=e.message}
+ }
+ d.showModal()
+}
+$('#manageLayers').onclick=showLayers
+$('#layerAdd').onclick=()=>editLayer(formulas.layers?.length||0)
+$('#layerCancel').onclick=()=>$('#layerEdit').close()
+$('#layerClose').onclick=()=>$('#layers').close()
+$('#layerTemplates').onclick=()=>{$('#layers').close();$('#quickCombos').click()}
+$('#layerAppend').onclick=()=>editLayer(formulas.layers?.length||0,{code:draft.value,name:entryName.value.trim().slice(0,30)},true)
 let formulas={main:'',sub:'',sub2:'',sub3:''}
 try{
  const saved=JSON.parse(localStorage.getItem('watchdesk.formulas.v3'))
+ if(saved&&validLayers(saved)){formulas.layers=saved.layers||[];formulas.primary=saved.primary}
  for(const k of paneKeys)if(typeof saved?.[k]==='string')formulas[k]=saved[k]
 }catch{}
 const paneName=k=>k==='main'?'主图':'副图 '+paneKeys.indexOf(k)
@@ -107,6 +200,10 @@ const panelColors=['#5ce1ef','#ff89b0','#bdd779','#e99b68','#ac93fc','#fff']
 const activePane=()=>paneKeys.includes($('#pane').value)?$('#pane').value:'main'
 function saveFormula(source){
  if(source)globalThis.dashboard?.reopen(activePane())
+ if(activePane()==='main'&&formulas.primary){
+   if(source)formulas.primary.hidden=false
+   else delete formulas.primary
+ }
  formulas[activePane()]=source
  let failed=false
  try{localStorage.setItem('watchdesk.formulas.v3',JSON.stringify(formulas))}catch{failed=true}
@@ -119,26 +216,35 @@ function recalculate(){
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  const warnings=[],studyCache=globalThis.indicatorHub?.beginPass?.(rows,mode)??new Map()
  if(globalThis.indicatorHub?.series)lines.push(...indicatorHub.series(rows,mode,studyCache))
- for(const pane of paneKeys){
-   if(!formulas[pane])continue
+ const overlays=mainLayers(formulas)
+ const studies=overlays.map(item=>({...item,pane:'main'}))
+ for(const pane of paneKeys.slice(1))if(formulas[pane])studies.push({pane,name:paneName(pane),code:formulas[pane]})
+ for(const {pane,name,code,hidden,index,color,opacity} of studies){
+   if(hidden)continue
    try{
-     const report={},output=tdx(formulas[pane],rows,report)
-     if(report.warnings?.length){
-       const risk=report.warnings.some(s=>s.startsWith('历史可能重绘'))
-       warnings.push(paneName(pane)+' · '+(risk?'历史可能重绘 · ':'')+'公式编辑器中有 '+report.warnings.length+' 项兼容提示')
+     const cacheKey='tdx:'+code
+     let compiled=studyCache.get(cacheKey)??(studyCache.unchanged?studyCache.previous?.get(cacheKey):null)
+     if(!compiled){
+       const report={}
+       compiled={output:tdx(code,rows,report),report}
      }
+     studyCache.set(cacheKey,compiled)
+     const {output,report}=compiled
+     if(report.warnings?.length)warnings.push(name+' · '+(report.warnings.some(w=>w.includes('重绘'))?'历史可能重绘 · ':'')+report.warnings.length+' 项提示')
      if(output.every(item=>item.kind!=='signal'&&item.kind!=='stick'&&!item.values.some(Number.isFinite)))
-       warnings.push(paneName(pane)+'暂时没有有效值，请检查周期')
-     output.forEach((item,i)=>lines.push({...item,custom:true,panel:pane,color:item.color||panelColors[i%6]}))
-   }catch(e){warnings.push(paneName(pane)+' · '+e.message)}
+       warnings.push(name+'暂时没有有效值，请检查周期')
+     output.forEach((item,i)=>lines.push({...item,custom:true,panel:pane,color:color||item.color||panelColors[i%6],
+       layer:index>=0?name:undefined,opacity:(opacity??100)/100}))
+   }catch(e){warnings.push(name+' · '+e.message)}
  }
+ $('#manageLayers').textContent='叠加'+(overlays.length?' '+overlays.filter(x=>!x.hidden).length:'')
  if(globalThis.signals?.active()){
    lines=lines.filter(l=>!crossLabel(l))
    try{lines.push(...signals.markers(signals.snapshot(),rows,mode,studyCache))}
    catch(err){warnings.push('信号 · '+err.message)}
  }
  $('#formulaStatus').textContent=warnings.join(' / ')
- $('#formula').classList.toggle('on',paneKeys.some(k=>!!formulas[k]))
+ $('#formula').classList.toggle('on',!!overlays.length||paneKeys.some(k=>!!formulas[k]))
  globalThis.dashboard?.events()
 }
 const markKey='watchdesk.crossStyle.v1'
@@ -160,13 +266,15 @@ try{
 function crossLabel(l){
  return l.direction||(l.kind==='signal'&&Object.hasOwn(markOptions,l.text)?l.text:null)
 }
-const lookKey=l=>JSON.stringify([l.source||'',l.text])
+const oldLookKey=l=>JSON.stringify([l.layer||l.source||'',l.text])
+const lookKey=l=>l.trigger?JSON.stringify([l.layer||l.source||'',l.text,l.trigger]):oldLookKey(l)
+function savedLook(l,styles){return styles?.[lookKey(l)]??styles?.[oldLookKey(l)]}
 const shapes=['▲','▼','↑','↓','●','◆','★','⚑','⚡','✚','◎','■']
 function signalLook(l){
- const key=crossLabel(l),style=marks.styles?.[lookKey(l)]
+ const key=crossLabel(l),style=savedLook(l,marks.styles)
  const base=key&&marks[key]!==key?marks[key]:l.text
  const text=style?.text??base
- const icon=shapes.includes(text)||(l.icon&&text===l.text)
+ const icon=shapes.includes(text)||(l.trigger&&text===l.text)
  return {text,color:style?.color||l.color,size:style?.size||(icon?marks.iconPixels:undefined)}
 }
 function renderLooks(){
@@ -175,9 +283,9 @@ function renderLooks(){
  const unique=new Map(lines.filter(l=>l.kind==='signal').map(l=>[lookKey(l),l]))
  if(!unique.size)box.textContent='当前图表没有文字信号，可先应用公式或启用信号设置。'
  for(const [id,l] of unique){
-   const saved=pendingMarks.styles[id]
+   const saved=savedLook(l,pendingMarks.styles)
    const row=document.createElement('div'),name=document.createElement('b'),shape=document.createElement('select')
-   name.textContent=[l.source,l.text].filter(Boolean).join(' · ')
+   name.textContent=[l.layer||l.source,l.text].filter(Boolean).join(' · ')
    shape.add(new Option('跟随默认','auto'))
    for(const s of shapes)shape.add(new Option(s,s))
    shape.add(new Option('自定义文字','label'))
@@ -194,12 +302,12 @@ function renderLooks(){
    label.hidden=shape.value!=='label'
    const reset=document.createElement('button')
    reset.textContent='重置'
-   reset.onclick=()=>{delete pendingMarks.styles[id];renderLooks();box.dispatchEvent(new Event('input',{bubbles:true}))}
+   reset.onclick=()=>{pendingMarks.styles[id]={};renderLooks();box.dispatchEvent(new Event('input',{bubbles:true}))}
    for(const [control,title] of [[shape,'符号'],[label,'文字'],[color,'颜色'],[size,'字号']]){
      control.setAttribute('aria-label',name.textContent+title)
      control.oninput=()=>{
        label.hidden=shape.value!=='label'
-       const style=pendingMarks.styles[id]??={}
+       const style=pendingMarks.styles[id]??={...saved}
        style.text=shape.value==='auto'?undefined:shape.value==='label'?label.value.trim()||l.text:shape.value
        if(control===color)style.color=color.value
        style.size=Number(size.value)||undefined
@@ -210,7 +318,7 @@ function renderLooks(){
    sizeLabel.append('大小',size)
    function previewOne(){
      const symbol=shape.value==='auto'?(pendingMarks[crossLabel(l)]??l.text):shape.value==='label'?label.value:shape.value
-     name.textContent=[l.source,symbol!==l.text?l.text:null,symbol||'已隐藏'].filter(Boolean).join(' · ')
+     name.textContent=[l.layer||l.source,symbol!==l.text?l.text:null,symbol||'已隐藏'].filter(Boolean).join(' · ')
      name.style.color=contrast(color.value)
      name.style.fontSize=(Number(size.value)||(shapes.includes(symbol)||l.icon?pendingMarks.iconPixels:13))+'px'
    }
@@ -218,6 +326,20 @@ function renderLooks(){
    row.updatePreview=previewOne
    previewOne()
    row.append(name,shape,label,color,sizeLabel,reset)
+   if(l.trigger){
+     const caption=document.createElement('input')
+     caption.className='signalCaption'
+     caption.placeholder=l.meaning
+     caption.value=saved?.caption||''
+     caption.maxLength=40
+     caption.title=l.trigger
+     caption.setAttribute('aria-label',l.text+' 信号说明')
+     caption.oninput=()=>{
+       const style=pendingMarks.styles[id]??={...saved}
+       style.caption=caption.value.trim()
+     }
+     row.append('信号说明',caption)
+   }
    box.append(row)
  }
 }
@@ -261,6 +383,7 @@ $('#applyMarks').onclick=()=>{
  try{localStorage.setItem(markKey,JSON.stringify(marks))}
  catch{$('#formulaStatus').textContent='信号样式仅在本次页面生效'}
  $('#markDialog').close()
+ globalThis.dashboard?.events()
  draw()
 }
 // Price-relative labels can be many screen heights away on minute charts.
@@ -284,13 +407,21 @@ function drawSignal(ctx,l,j,px,py,project,top,bottom,look,placed){
  }else if(l.panel==='main'){
    py=Math.max(top+10,Math.min(bottom-10,mainLabelY(rows[j],py,project)))
  }
- // Newest first. Suppress only overlapping labels of this same series.
+ // Share occupied horizontal bins across all signal series in this pane.
  const height=size||15
  const margin=height/2+2
  py=Math.max(top+margin,Math.min(bottom-margin,py))
- while(placed.length&&placed[0].left>=left+w+3)placed.shift()
- if(placed.some(p=>Math.abs(p.y-py)<height+2)){ctx.restore();return}
- placed.push({left,y:py})
+ const first=Math.floor(left/32),last=Math.floor((left+w+3)/32)
+ for(let k=first;k<=last;k++){
+   if(placed.get(k)?.some(p=>p.left<left+w+3&&p.right>left&&Math.abs(p.y-py)<(p.height+height)/2+2)){
+     ctx.restore();return
+   }
+ }
+ const rect={left,right:left+w+3,y:py,height}
+ for(let k=first;k<=last;k++){
+   if(!placed.has(k))placed.set(k,[])
+   placed.get(k).push(rect)
+ }
  ctx.textBaseline='middle'
  if(!symbol){
    ctx.fillStyle='#0c111be8'
@@ -347,7 +478,7 @@ function paintGraphic(ctx,l,start,end,x,y,w,top,bottom,pitch){
      if(l.kind==='band'){
        const color=value>=base?l.colors[j]:l.reverse[j]
        ctx.fillStyle=typeof color==='number'?'#'+(color&0xffffff).toString(16).padStart(6,'0'):color
-       ctx.globalAlpha=.32
+       ctx.globalAlpha=(l.opacity??1)*.32
        ctx.fillRect(px-pitch/2,y(value),pitch+.35,y(base)-y(value))
      }else{
        const o=l.open[j],c=l.close[j],body=Math.max(1,pitch*.65)
@@ -363,12 +494,14 @@ function paintGraphic(ctx,l,start,end,x,y,w,top,bottom,pitch){
 }
 function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
  const rise=contrast(up),fall=contrast(down)
+ const labels=new Map()
  for(const l of series){
    if(l.kind==='hidden')continue
+   ctx.globalAlpha=l.opacity??1
    const project=scale(l),strokeColor=contrast(l.color)
    if(paintGraphic(ctx,l,start,end,x,project,width,limit,bottom||A,step))continue
    if(l.kind==='signal'){
-     const look=signalLook(l),placed=[],sub=l.panel?.startsWith('sub')
+     const look=signalLook(l),placed=labels,sub=l.panel?.startsWith('sub')
      if(look.text)for(let j=end-1;j>=start;j--){
        if(Number.isFinite(l.values[j]))drawSignal(ctx,l,j,x(j-start),project(l.values[j]),project,sub?limit+15:0,sub?bottom:A,look,placed)
      }
@@ -396,6 +529,7 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
    if(l.dash)ctx.setLineDash([])
    ctx.lineWidth=1
  }
+ ctx.globalAlpha=1
 }
 
 let withExtended=false

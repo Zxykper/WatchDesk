@@ -657,7 +657,7 @@ function checked(s){
  return s&&typeof s.name==='string'&&Array.isArray(s.active)&&s.active.length<=24&&s.active.every(valid)&&
    Array.isArray(s.base)&&s.base.length===defs.length&&s.base.every(b=>Number.isInteger(b.n)&&b.n>=2&&b.n<=250&&
    typeof b.on==='boolean'&&/^#[0-9a-f]{6}$/i.test(b.color)&&[1,1.5,2,3,4].includes(b.width))&&
-   paneKeys.every(k=>typeof s.formulas?.[k]==='string')&&s.panes&&typeof s.panes==='object'
+   validLayers(s.formulas||{})&&paneKeys.every(k=>typeof s.formulas?.[k]==='string')&&s.panes&&typeof s.panes==='object'
 }
 try{
  const saved=JSON.parse(localStorage.getItem(templateKey))
@@ -673,7 +673,7 @@ function summary(s){
  const names=s.base.flatMap((b,i)=>b.on?[defs[i][0]+b.n]:[])
  for(const x of s.active)names.push(x.id+(x.p.length?' '+x.p.join('/'):'')+(x.hidden?'（隐藏）':''))
  if(!['hide','close'].includes(s.panes.vol))names.push('VOL')
- const count=Object.values(s.formulas).filter(Boolean).length
+ const count=paneKeys.filter(k=>s.formulas[k]).length+(s.formulas.layers?.length||0)
  if(count)names.push('通达信 × '+count)
  return names.join(' · ')||'仅 K 线'
 }
