@@ -2,9 +2,14 @@
 const functions={
  MA:['X,N','简单移动平均'],EMA:['X,N','指数移动平均'],SMA:['X,N,M','加权移动平均'],
  REF:['X,N','前 N 根的值'],HHV:['X,N','区间最高值'],LLV:['X,N','区间最低值'],SUM:['X,N','区间求和'],
+ CONST:['X','末值回填，可能重绘'],BACKSET:['条件,N','向前回填 N 根，可能重绘'],FILTER:['条件,N','过滤后续 N 根信号'],
+ SUMBARS:['X,A','向前累计达到 A 的周期数'],BARSSINCE:['条件','距首次成立的周期数'],
+ DRAWLINE:['条件1,价格1,条件2,价格2,延长','两点连线，可能重绘'],DRAWBAND:['A,颜色1,B,颜色2','绘制色带'],
+ DRAWNUMBER:['条件,位置,数值','数字标记'],DRAWKLINE:['H,O,L,C','绘制 K 线'],RGB:['R,G,B','色带颜色'],
+ DRAWTEXT_FIX:["条件,X,Y,对齐,'文字'",'相对坐标固定文字'],
  COUNT:['条件,N','条件成立次数'],BARSLAST:['条件','距上次成立的周期数'],CROSS:['A,B','A 上穿 B'],
  IF:['条件,A,B','条件选择'],ABS:['X','绝对值'],MIN:['A,B','较小值'],MAX:['A,B','较大值'],NOT:['条件','逻辑非'],
- DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','图标 1 或 2'],STICKLINE:['条件,A,B,宽度,空心','宽度 0–10（可用 1.8），0 实心 / 1 空心']
+ DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','编号 1–49，部分使用近似符号'],STICKLINE:['条件,A,B,宽度,空心','宽度 0–10（可用 1.8），0 实心 / 1 空心']
 }
 function lex(source){
  const items=[]
@@ -123,7 +128,7 @@ function validate(){
    const hints=['✓ 校验通过',output.length+' 项输出']
    if(escapes.length)hints.push('已忽略 '+escapes.length+' 处转义')
    if(notes.bindings.length)hints.push('绘图赋值按 1/0 判断')
-   $('#validation').textContent=hints.join(' · ')
+   $('#validation').textContent=hints.concat(notes.warnings||[]).join(' · ')
  }catch(e){
    output=[];issue=e
    $('#validation').textContent=''
@@ -143,7 +148,7 @@ function preview(){
  if(!output.length)return
  const main=editing==='main',vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
-   if(l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
+   if(l.kind==='fixed'||l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
    if(['hist','bar'].includes(l.kind))vals.push(0)
    vals.push(...l.values.slice(start).filter(Number.isFinite),...(l.base||[]).slice(start).filter(Number.isFinite))
  }
@@ -165,10 +170,12 @@ function preview(){
  })
  for(const [j,l] of output.entries()){
    if(l.kind==='hidden')continue
+   if(paintGraphic(c,l,start,start+bars.length,x,y,w,0,H,step))continue
    const col=contrast(l.color||panelColors[j%6])
    if(!['signal','stick'].includes(l.kind)){
      const item=el('span',l.label+' '+fmt(l.values.at(-1)));item.style.color=col;legend.append(item)
    }
+   c.setLineDash(l.dash||[])
    l.values.slice(start).forEach((v,i)=>{
      if(!Number.isFinite(v))return
      const k=i+start
@@ -187,8 +194,10 @@ function preview(){
        const width=Math.max(1,step*(l.size??7)/10)
        if(l.hollow){c.strokeStyle=col;c.lineWidth=1;c.strokeRect(x(i)-width/2,y(base),width,y(v)-y(base))}
        else stroke(x(i),y(v),x(i),y(base),l.kind==='hist'?(v>=0?up:down):col,width)
-     }else if(i&&Number.isFinite(l.values[k-1]))stroke(x(i-1),y(l.values[k-1]),x(i),y(v),col,l.thickness||1.5)
+     }else if(l.kind==='dots'){c.fillStyle=col;c.fillRect(x(i)-1,y(v)-1,2,2)}
+     else if(i&&Number.isFinite(l.values[k-1]))stroke(x(i-1),y(l.values[k-1]),x(i),y(v),col,l.thickness||1.5)
    })
+   c.setLineDash([])
  }
 }
 function hideOptions(){popup.hidden=true;options=[]}

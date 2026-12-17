@@ -1,6 +1,13 @@
-# 观澜 WatchDesk · v0.29.0
+# 观澜 WatchDesk · v0.30.0
 
 首次打开首页选择「美股」或「A 股」。同一浏览器和本地地址下，刷新或重启会直接进入上次使用的市场。点击顶栏另一市场标签即可切换。清除站点数据或禁用本地存储后需重新选择。切换或刷新会离开当前页面，先保存编辑内容和本地 CSV 原文件。两个市场分别保存自选股、指标、公式、主题、画线和布局，原美股设置沿用原存储位置。选择前不请求行情。
+
+## v0.30.0 通达信公式兼容性升级
+
+- 打开「公式编辑器」，选择主图并导入 TXT。校验区提示图标替代、缺少板块资料和历史重绘风险。提升至 6000 个词法单元和 80 项输出。
+- 增加高量峰值筛选、动态引用、末值回填和 MACD.DIF / DEA / MACD 引用（12、26、9）。SUMBARS 支持非负序列，不足时留空。DRAWLINE 支持向右延长参数 0 或 1。
+- 预览和图表支持色带、K 线、固定文字和数字。DRAWICON 使用本地符号，缺少对应符号时显示编号。行业、概念、地区、风格及自定义板块文本没有数据时省略。未与通达信逐根比对。
+- CONST、BACKSET、DRAWLINE、ISLASTBAR、CURRBARSCOUNT 可能回填历史或依赖末根，仅供图表使用。公式选股、策略回测、预警和自定义交叉条件拒绝这些函数。
 
 ## v0.29.0 界面与预警中心升级
 
@@ -408,7 +415,7 @@ server.js 仅监听本机地址，使用 Yahoo Finance 的搜索、图表和 Web
 
 打开「通达信公式」，选择「均线交叉」并应用，再打开编辑器，选择 MACD 或 KDJ 并应用。主图和三个副图可同时存在，每个位置独立保存一份已应用的源码。示例按钮只填入草稿，只有应用后才会替换对应位置的公式。可以在公式位置菜单中切换目标并单独移除。设置保存在当前浏览器、当前地址下，换浏览器或端口不会自动同步。
 
-支持粘贴、导入 UTF-8 或 GB18030 的 txt 明文。使用英文半角符号。每份公式最多 12000 字符、1500 个词法单元和 20 个输出。变量先定义后引用。语法错误会标出解析时所在行。以下示例在主图标出快线向上穿越慢线的位置。
+支持粘贴、导入 UTF-8 或 GB18030 的 txt 明文。使用英文半角符号。每份公式最多 12000 字符、6000 个词法单元和 80 个输出。变量先定义后引用。语法错误会标出解析时所在行。以下示例在主图标出快线向上穿越慢线的位置。
 
 ```text
 快线:MA(C,5),COLORYELLOW,LINETHICK2;
@@ -421,17 +428,17 @@ DRAWICON(上穿,L*0.99,1);
 | --- | --- |
 | 行情 | OPEN、HIGH、LOW、CLOSE、VOL、VOLUME 和 O、H、L、C、V |
 | 表达式 | := 赋值、冒号输出、花括号注释、括号、四则运算、比较、AND、OR、NOT、IF、DRAWNULL |
-| 数值 | ABS、MAX、MIN、MA、EMA、SMA(X,N,M)、REF、HHV、LLV、COUNT、SUM、BARSLAST、CROSS |
-| 绘图 | DRAWTEXT 单引号文字、DRAWICON 类型 1 和 2、STICKLINE 线宽 0–10（支持小数）及空心参数 0 或 1 |
-| 样式 | COLORSTICK、STICK、LINETHICK1–6、NODRAW、COLOR 加 BGR 六位色值或 RED、GREEN、BLUE、CYAN、YELLOW、WHITE、MAGENTA、GRAY、BLACK |
+| 数值 | ABS、MAX、MIN、MA、EMA、SMA(X,N,M)、REF、HHV、LLV、COUNT、SUM、BARSLAST、CROSS、CONST、FILTER、BACKSET、BARSSINCE、SUMBARS、CURRBARSCOUNT、ISLASTBAR |
+| 绘图 | DRAWTEXT 单引号文字、DRAWICON 编号 1–49、DRAWLINE、DRAWBAND、RGB、DRAWKLINE、DRAWNUMBER、DRAWTEXT_FIX、STICKLINE 线宽 0–10（支持小数）及空心参数 0 或 1 |
+| 样式 | DOTLINE、POINTDOT、CIRCLEDOT、COLORLIRED、COLORSTICK、STICK、LINETHICK1–6、NODRAW、COLOR 加 BGR 六位色值或 RED、GREEN、BLUE、CYAN、YELLOW、WHITE、MAGENTA、GRAY、BLACK |
 
 近期信号列表收集 DRAWTEXT 和 DRAWICON 触发的最近十二项，点击可定位。它只呈现历史条件结果，没有自动下单或推送功能。未完成 K 线的条件结果可能变化。
 
 ### 计算约定与限制
 
-- 周期使用固定整数。MA、HHV、LLV、COUNT、SUM 等待有效窗口完整后才输出。除 MA 外，上述窗口函数的周期 0 表示从头累计。无效值在相关窗口内传播，除零产生空值。
+- REF、FILTER、BACKSET 和 COUNT 支持动态非负整数周期，其余使用固定周期。动态 COUNT 只统计已载入的有效命中。MA、HHV、LLV、COUNT、SUM 等待有效窗口完整后才输出。除 MA 外，上述窗口函数的周期 0 表示从头累计。无效值在相关窗口内传播，除零产生空值。
 - EMA、SMA 从第一个有效值开始递推，遇到缺失值后重新开始。SMA 的当前值权重为 M/N。REF 不足时留空。BARSLAST 在首次触发前留空。CROSS 要求前一根小于或等于、当前根大于。
-- 不支持加密指标包、动态周期、跨品种取数和完整通达信绘图语法。颜色、图标及柱宽按本软件渲染。已用独立算法核对三个内置示例最近 100 根测试数据。尚未与通达信客户端逐根比对。
+- 不支持加密指标包、跨品种取数和完整通达信绘图语法。颜色、图标及柱宽按本软件渲染。已用独立算法核对三个内置示例最近 100 根测试数据。尚未与通达信客户端逐根比对。
 
 ## 开发计划
 

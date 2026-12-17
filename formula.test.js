@@ -143,3 +143,32 @@ test('binary TN6 layout detection cannot supply invented formula text',()=>{
  assert.throws(()=>editor.inspectFormula('example.txt',Buffer.alloc(32)))
  assert.equal(editor.inspectFormula('example.tdx',Buffer.from('输出:C;')).source,'输出:C;')
 })
+
+test('filtered peaks, backfill, cumulative distances and dynamic references',()=>{
+ assert.deepEqual(run('FILTER(C>1,2)'),[0,1,0,0,1,0,0])
+ assert.deepEqual(run('BACKSET(C>3,2)'),[0,0,1,1,0,1,1])
+ assert.deepEqual(run('SUMBARS(C>3,2)'),[null,null,null,null,null,null,4])
+ assert.deepEqual(run('BARSSINCE(C>3)'),[null,null,null,0,1,2,3])
+ assert.deepEqual(run('REF(C,BARSLAST(C>3))'),[null,null,null,4,4,4,5])
+ assert.deepEqual(run('COUNT(C>1,C)'),[0,1,2,3,2,0,4])
+ assert.deepEqual(run('CONST(REF(C,1))'),rows.map(()=>1))
+ assert.deepEqual(run('CURRBARSCOUNT'),[7,6,5,4,3,2,1])
+})
+test('chart annotations and compatibility warnings',()=>{
+ const notes={}
+ const out=tdx("A:=DRAWLINE(CURRBARSCOUNT=7,C,ISLASTBAR,C,0);线:A,DOTLINE;DRAWBAND(A,RGB(255,0,0),L,RGB(3,2,1));DRAWNUMBER(ISLASTBAR,H,C);DRAWTEXT_FIX(1,0,0,0,'测试')COLORLIRED;DRAWICON(C>1,L,27);DRAWKLINE(H,O,L,C);",rows,notes)
+ assert.deepEqual(out.map(l=>l.kind),['line','band','number','fixed','signal','candle'])
+ assert.equal(out[0].values[3],3)
+ assert.equal(out[1].colors[0],'#ff0000')
+ assert.equal(out[2].numbers.at(-1),5)
+ assert.equal(out[3].text,'测试')
+ assert.equal(out[4].text,'◆')
+ assert.match(notes.warnings.join(' '),/重绘/)
+ assert.deepEqual(run('MACD.DEA'),run('EMA(EMA(C,12)-EMA(C,26),9)'))
+ assert.throws(()=>run("'abc'"),/数值输出/)
+})
+test('analysis rejects endpoint-dependent formulas but ignores brace comments',()=>{
+ for(const code of ['CONST(C)','BACKSET(C,2)','ISLASTBAR','CURRBARSCOUNT','DRAWLINE(C,O,C,H,1)'])
+   assert.throws(()=>tdx('X:'+code+';',rows,{analytical:true}),/仅供图表/)
+ assert.equal(tdx('{BACKSET}X:C;',rows,{analytical:true}).length,1)
+})

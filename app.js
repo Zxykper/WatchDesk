@@ -122,7 +122,11 @@ function recalculate(){
  for(const pane of paneKeys){
    if(!formulas[pane])continue
    try{
-     const output=tdx(formulas[pane],rows)
+     const report={},output=tdx(formulas[pane],rows,report)
+     if(report.warnings?.length){
+       const risk=report.warnings.some(s=>s.startsWith('历史可能重绘'))
+       warnings.push(paneName(pane)+' · '+(risk?'历史可能重绘 · ':'')+'公式编辑器中有 '+report.warnings.length+' 项兼容提示')
+     }
      if(output.every(item=>item.kind!=='signal'&&item.kind!=='stick'&&!item.values.some(Number.isFinite)))
        warnings.push(paneName(pane)+'暂时没有有效值，请检查周期')
      output.forEach((item,i)=>lines.push({...item,custom:true,panel:pane,color:item.color||panelColors[i%6]}))
@@ -288,7 +292,7 @@ function extent(group,start,end){
    if(v>high)high=v
  }
  for(const l of group){
-   if(l.kind==='hidden'||(l.panel==='main'&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
+   if(l.kind==='fixed'||l.kind==='hidden'||(l.panel==='main'&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
    if(l.kind==='hist'||l.kind==='bar')include(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
@@ -298,11 +302,51 @@ function extent(group,start,end){
  }
  return {low,high}
 }
+// Shared by the chart and the editor preview; x is relative to the visible window.
+function paintGraphic(ctx,l,start,end,x,y,w,top,bottom,pitch){
+ if(!['fixed','band','number','candle'].includes(l.kind))return false
+ ctx.save()
+ ctx.beginPath();ctx.rect(0,top,w,bottom-top);ctx.clip()
+ ctx.font='12px "Microsoft YaHei",sans-serif'
+ ctx.fillStyle=l.color||'#ffc763'
+ if(l.kind==='fixed'){
+   ctx.textAlign=l.align?'right':'left'
+   ctx.textBaseline='top'
+   if(l.text!=null){
+     const inset=top?20:52
+     ctx.fillText(String(l.text),w*l.x,top+inset+l.y*Math.max(0,bottom-top-inset-14))
+   }
+ }else for(let j=start;j<end;j++){
+   const value=l.values[j],base=l.base?.[j],px=x(j-start)
+   if(!Number.isFinite(value))continue
+   if(l.kind==='number'){
+     if(!Number.isFinite(l.numbers[j]))continue
+     const text=fmt(l.numbers[j])
+     ctx.fillText(text,Math.max(0,Math.min(px,w-ctx.measureText(text).width)),y(value)-3)
+   }else if(Number.isFinite(base)){
+     if(l.kind==='band'){
+       const color=value>=base?l.colors[j]:l.reverse[j]
+       ctx.fillStyle=typeof color==='number'?'#'+(color&0xffffff).toString(16).padStart(6,'0'):color
+       ctx.globalAlpha=.32
+       ctx.fillRect(px-pitch/2,y(value),pitch+.35,y(base)-y(value))
+     }else{
+       const o=l.open[j],c=l.close[j],body=Math.max(1,pitch*.65)
+       if(!Number.isFinite(o)||!Number.isFinite(c))continue
+       ctx.fillStyle=contrast(c>=o?up:down)
+       ctx.fillRect(px-.5,y(value),1,y(base)-y(value))
+       ctx.fillRect(px-body/2,y(o),body,y(c)-y(o)||1)
+     }
+   }
+ }
+ ctx.restore()
+ return true
+}
 function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
  const rise=contrast(up),fall=contrast(down)
  for(const l of series){
    if(l.kind==='hidden')continue
    const project=scale(l),strokeColor=contrast(l.color)
+   if(paintGraphic(ctx,l,start,end,x,project,width,limit,bottom||A,step))continue
    if(l.kind==='signal'){
      const look=signalLook(l),placed=[],sub=l.panel?.startsWith('sub')
      if(look.text)for(let j=end-1;j>=start;j--){
@@ -364,7 +408,7 @@ function readingText(text){
  return String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 }
 function indicatorReadings(group,index){
- return group.filter(l=>!['signal','stick'].includes(l.kind)).map(l=>{
+ return group.filter(l=>!['signal','stick','number','fixed','band','candle'].includes(l.kind)).map(l=>{
    const color=contrast(l.color)
    return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong>'+fmt(l.values[index])+'</strong></span>'
  }).join('')
@@ -615,7 +659,7 @@ function draw(){
        label(fmt(v),width+7,map(v)+4)
      }
    })
-   const order=l=>l.kind==='signal'?2:['hist','stick','bar'].includes(l.kind)?0:1
+   const order=l=>l.kind==='band'?-2:l.kind==='candle'?-1:['signal','number','fixed'].includes(l.kind)?2:['hist','stick','bar'].includes(l.kind)?0:1
    const ordered=[...lines].sort((a,b)=>order(a)-order(b))
    if(A)plotSeries(target,ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,rawX,()=>y,A,0,A)
    for(const [panel,{map,top,base}] of scales){

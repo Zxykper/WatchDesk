@@ -44,7 +44,7 @@ function evaluate(c,bars,period='D',cache){
  if(c.type==='LINK'){
    lines=linked().linkPair(c.link,bars,period,cache).map(s=>s.values)
  }else if(c.type==='TDX'){
-   const out=tdx(c.code,bars)
+   const out=tdx(c.code,bars,{analytical:true})
    if(out.length!==2||out.some(l=>l.kind!=='line'))throw Error('请依次输出金叉和死叉两个条件，辅助变量用 :=')
    lines=out.map(l=>l.values)
  }else{
