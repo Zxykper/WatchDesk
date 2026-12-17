@@ -1310,7 +1310,10 @@ function alarmForm(){
 kind.onchange=snapshotChoice.onchange=alarmForm
 function saveRules(saved=false){
  if(!saved)store('rules',rules)
- $('#alarmLabel').textContent='预警'+(rules.some(r=>r.active)?' · '+rules.filter(r=>r.active).length:'')
+ const active=rules.filter(r=>r.active).length
+ $('#alarmLabel').textContent='预警'+(active?' · '+active:'')
+ $('#alarmBtn').classList.toggle('monitoring',active>0)
+ $('#alarmBtn').title=active?'已启用 '+active+' 条预警':'预警中心 · 暂无已启用规则'
 }
 const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:false}),v=>store('notifications',v),s=>{
  const btn=$('#desktopToggle')

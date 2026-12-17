@@ -314,6 +314,7 @@ function planMode(){
  const preset=!active&&screenPresets[key]
  const multi=!active&&key==='multi'
  $('#openScan').hidden=tab!=='screen'
+ const capBtn=$('#capitalLab');if(capBtn)capBtn.hidden=!globalThis.chinaMarket||tab!=='screen'
  $('#multiScan').hidden=!multi
  $('#useScreen').hidden=tab!=='screen'
  if(multi&&tab==='screen')populateScan()
@@ -838,7 +839,7 @@ $('#useScreen').onclick=()=>{
 function updateScope(){
  const batch=$('#testScope').value==='group'
  $('#labScope').textContent=(batch?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date)+
-   (globalThis.chinaMarket&&basis.value==='adj'?' · 前复权日线':' · 原始日线')
+   (globalThis.chinaMarket?(basis.value==='adj'?' · 前复权日线':' · 不复权日线'):' · 原始日线')
  $('#labHelp').textContent=batch?'逐只独立回测，不合并资金。实际区间取决于各股已加载的日线，点击股票查看交易。':'使用已加载日线。盘中末根可能变化。'
 }
 $('#testScope').onchange=updateScope

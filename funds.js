@@ -62,6 +62,7 @@ function layout(W,H){
  const active=stock.remote&&!stock.index&&mode==='D'&&!replay&&basis.value==='close'
  const on=chip.checked||flow.checked
  info.hidden=!on
+ info.classList.toggle('bothStudies',!!(active&&chip.checked&&flow.checked))
  $('#capitalOpen').classList.toggle('on',on)
  if(on&&!active)info.textContent='筹码与资金副图仅在 A 股个股不复权日线显示，回放时暂停'
  return {lane:active&&chip.checked&&W>=360?Math.min(138,Math.round(W*.16)):0,
@@ -116,7 +117,14 @@ function paint(g,{W,A,y,start,end,i,x,step,width,bottom,lane,extra,active}){
  }
  g.restore()
  const line=text.join('  |  ')
- if(info.textContent!==line)info.textContent=line
+ if(info.dataset.line!==line||!info.childElementCount){
+   info.dataset.line=line
+   info.replaceChildren(...text.map(group=>{
+     const block=node('span','')
+     for(const part of group.split(' · '))block.append(node('em',part))
+     return block
+   }))
+ }
 }
 globalThis.capitalView={layout,paint}
 function node(tag,t){const n=document.createElement(tag);n.textContent=t;return n}

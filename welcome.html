@@ -7,7 +7,7 @@ let restoring=false
 try{
  const saved=localStorage.getItem('watchdesk.lastMarket')
  if(saved==='us'||saved==='cn'){
-   location.replace('?market='+saved)
+   location.replace('/?market='+saved)
    restoring=true
    document.documentElement.hidden=true
  }
@@ -36,16 +36,16 @@ kbd{display:inline-block;margin-left:8px;padding:1px 6px;font:600 11px Consolas,
 <header><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>观澜 <span>WatchDesk</span></header>
 <h1>选择看盘市场</h1>
 <nav aria-label="选择市场">
-<a href="?market=us"><i aria-hidden="true">→</i><b>US · USD<kbd>1</kbd></b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
-<a href="?market=cn"><i aria-hidden="true">→</i><b>CN · CNY<kbd>2</kbd></b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
+<a href="/?market=us"><i aria-hidden="true">→</i><b>US · USD<kbd>1</kbd></b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
+<a href="/?market=cn"><i aria-hidden="true">→</i><b>CN · CNY<kbd>2</kbd></b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
 </nav>
 <small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 可快速进入。</small>
 </main>
 <script>
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return
- if(e.key==='1')location.href='?market=us'
- if(e.key==='2')location.href='?market=cn'
+ if(e.key==='1')location.href='/?market=us'
+ if(e.key==='2')location.href='/?market=cn'
 })
 if(!restoring)window.chrome?.webview?.postMessage('watchdesk-ready')
 </script>

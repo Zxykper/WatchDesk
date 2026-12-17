@@ -195,7 +195,7 @@ function score(s,k){
 function paintTick(cell,item,tick){
  if(!item||!tick)return
  const stale=Date.now()-tick.time>90000
- cell.style.color=stale?'#c48c37':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
+ cell.style.color=stale?'var(--warn-ui,#eabd73)':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
  cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收':' ET · 较最近日线收盘')
  if(prefs.sort==='live'&&cell.isConnected)resort()
 }
@@ -224,7 +224,7 @@ function watch(){
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
  header.replaceChildren();list.replaceChildren()
  $('#watchGrid').style.setProperty('--listMin',(73+55*(columns.length-1))+'px')
- $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(58px,1.15fr)':'minmax(54px,1fr)').join(' '))
+ $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(82px,1.55fr)':'minmax(48px,0.9fr)').join(' '))
  for(const k of columns){
    if(k==='spark'){header.append(node('span','20日'));continue}
    const text=fields[k]+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')

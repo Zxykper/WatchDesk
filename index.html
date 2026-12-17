@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 0.35.0</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button><button id="journalOpen" title="交易日志与收益分析"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h15v18H5zM9 3v18M12 9h5m-5 4h4"/></svg>日志</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><div id="feedSummary"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 0.36.0</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button><button id="journalOpen" title="交易日志与收益分析"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h15v18H5zM9 3v18M12 9h5m-5 4h4"/></svg>日志</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><div id="feedSummary"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div>
 <div id="tickerHero">
 <div id="heroMain">
@@ -31,7 +31,7 @@
 <div id="studyTools" role="group" aria-label="指标工具">
 <button id="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18l6-7 4 3 8-10M3 21h18M16 4h5v5"/></svg>指标中心</button>
 <button id="formula" title="公式编辑器（支持通达信语法）"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h2c2 0 2-1 3-7l1-5c.5-2 1-3 3-3h2M5 10h9m0 3 6 7m0-7-6 7"/></svg>公式编辑器</button>
-<button id="capitalOpen" hidden>筹码资金</button><button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
+<button id="capitalOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v16M4 7h10M4 11h16M4 15h12M4 19h7"/></svg>筹码资金</button><button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
 </div>
 <div id="workbar">
 <select id="layout" aria-label="图表布局"><option value="1">▣ 单图</option><option value="2">◫ 双图</option><option value="3">◧ 三图</option><option value="4">⊞ 四图</option></select>
@@ -131,7 +131,7 @@
 <p id="peerStatus"></p><div id="peerList"></div>
 </dialog>
 <dialog id="usProfile" aria-labelledby="usTitle">
-<div class="rvHead"><h3 id="usTitle"></h3><button class="dlgClose" id="closeUS" aria-label="关闭美股详情">×</button></div>
+<div class="rvHead"><h3 id="usTitle"></h3><button id="usRefresh">刷新</button><button class="dlgClose" id="closeUS" aria-label="关闭美股详情">×</button></div>
 <p id="usMeta"></p><div id="usStats"></div><h4>区间表现</h4><div id="usRanges"></div>
 <p>按已加载的原始日线计算。末根可能仍在交易中，拆股和分红可能影响区间表现。</p>
 </dialog>
@@ -201,7 +201,7 @@
 </dialog>
 <dialog id="signalConfig" aria-labelledby="configTitle">
 <form id="signalForm" novalidate>
-<div class="ruleRow"><h3 id="configTitle">信号设置</h3><button type="button" id="markButton">信号样式</button></div>
+<div class="ruleRow"><h3 id="configTitle">信号设置</h3><button type="button" id="markButton">信号样式</button><button type="button" id="signalClose" class="dlgClose" aria-label="关闭信号设置">×</button></div>
 <div class="ruleBody">
 <label>判定依据<select name="type">
 <option value="legacy">沿用图表公式</option><option>MA</option><option>EMA</option><option>MACD</option><option>KDJ</option><option value="LINK">指标联动 · 自定义交叉</option><option value="TDX">通达信自定义</option></select></label>
@@ -231,7 +231,7 @@
 <div class="ruleRow ruleActions"><button type="button" id="signalReset">恢复默认</button><button type="button" id="signalCancel">取消</button><button class="on" type="submit">保存设置</button></div>
 </form></dialog>
 <dialog id="markDialog" aria-labelledby="marksHeading">
-<h3 id="marksHeading">信号样式</h3>
+<div class="rvHead"><h3 id="marksHeading">信号样式</h3><button type="button" id="closeMarks" class="dlgClose" aria-label="关闭信号样式">×</button></div>
 <label class="ruleRow">指标图标大小<select id="iconPixels"><option value="15">标准 · 15 px</option><option value="19">中号 · 19 px</option><option value="23">大号 · 23 px</option><option value="28">特大 · 28 px</option></select></label>
 <svg viewBox="0 0 420 124" aria-label="金叉和死叉标记预览" role="img">
  <path stroke="#202c3e" d="M0 31H420M0 62H420M0 93H420M105 0V124M210 0V124M315 0V124"/>
@@ -270,6 +270,7 @@
 <div><input type="search" id="alarmSearch" placeholder="名称 / 代码" aria-label="搜索自选"><button id="alarmAll">全选可见</button><button id="alarmNone">清除可见</button></div>
 <div id="alarmPicker"></div></div></div>
 <div class="alarmInputs">
+<span class="fieldLabel">条件</span>
 <select id="kind" aria-label="预警条件">
 <option value="above">价格上穿</option><option value="below">价格下穿</option>
 <option value="gold">均线金叉</option><option value="death">均线死叉</option>
@@ -350,11 +351,12 @@
 <button id="reverseColors">互换涨跌色</button>
 <div class="markActions"><button id="resetTheme">恢复默认</button><button id="cancelTheme">取消</button><button class="on" id="applyTheme">应用外观</button></div>
 </dialog>
-<dialog id="lab" aria-label="选股与回测">
-<div class="labRow"><button id="screenTab">条件选股</button><button id="testTab">策略回测</button><small id="labScope"></small><button id="labClose" class="dlgClose" aria-label="关闭选股与回测">×</button></div>
+<dialog id="lab" aria-labelledby="labHeading">
+<div class="rvHead"><h3 id="labHeading">选股与回测</h3><small id="labScope"></small><button id="labClose" class="dlgClose" aria-label="关闭选股与回测">×</button></div>
+<div id="labTabs" class="modalTabs"><button id="screenTab">条件选股</button><button id="testTab">策略回测</button></div>
 <div id="labControls">
-<div class="labRow"><label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label><button id="openScan">图标与多策略</button><button id="openMix">组合选股 · 策略库</button><button id="useScreen">用此条件回测 →</button></div>
-<div id="screenOptions"><button id="capitalLab" hidden>筹码与资金选股</button>
+<div class="labRow labToolbar"><label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label><button id="openScan">图标与多策略</button><button id="openMix">组合选股 · 策略库</button><button id="capitalLab" hidden>筹码与资金选股</button><button id="useScreen">用此条件回测 →</button></div>
+<div id="screenOptions">
 <section id="cnScope" hidden>
 <div class="labRow"><label>选股范围<select id="cnRange"><option value="watch">当前自选分组</option><option value="all">全部 A 股</option><option value="sh">沪市主板</option><option value="sz">深市主板</option><option value="growth">创业板</option><option value="star">科创板</option><option value="bj">北交所</option></select></label>
 <button id="cnHistory">扫描记录</button></div>

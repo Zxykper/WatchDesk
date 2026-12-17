@@ -142,6 +142,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#rulesButton').onclick=()=>{fill(current);dlg.showModal()}
  $('#signalReset').onclick=()=>fill(defaults())
  $('#signalCancel').onclick=()=>dlg.close()
+ const signalClose=$('#signalClose')
+ if(signalClose)signalClose.onclick=()=>dlg.close()
  $('#signalFile').onchange=async e=>{
    const file=e.target.files[0]
    if(!file)return

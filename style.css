@@ -617,10 +617,10 @@ body[data-theme=light] #signalConfig{color-scheme:light}
 #signalForm .ruleBody{display:grid;gap:14px;overflow:auto;padding:0 var(--inset) 20px;min-height:0}
 #signalForm .ruleActions{border-top:1px solid var(--rule);padding-block:14px;gap:8px}
 #signalForm .ruleActions button{padding:9px 14px}
-#signalForm #signalReset:not(.on):not(.active){color:var(--muted);background:transparent;border-color:transparent;padding-inline:0}
-#signalForm #signalReset:hover{color:var(--hilite)}
-#signalForm .ruleActions button[type=submit]{background:var(--hilite);color:#092824;border-color:transparent;font-weight:600}
-body[data-theme=light] #signalForm .ruleActions button[type=submit]{color:white;background:#08766a}
+#signalForm #signalReset:not(.on):not(.active){color:var(--subtle-ui);background:transparent;border-color:var(--edge-ui);padding:8px 12px}
+#signalForm #signalReset:hover{color:inherit;background:var(--hover-ui)}
+#signalForm .ruleActions button[type=submit]{background:var(--primary-bg);color:var(--primary-text);border-color:var(--primary-border);font-weight:600}
+body[data-theme=light] #signalForm .ruleActions button[type=submit]{color:var(--primary-text);background:var(--primary-bg);border-color:var(--primary-border)}
 #signalForm .ruleActions button[type=submit]:hover{filter:brightness(1.08)}
 #signalForm #signalError{padding:0 var(--inset) 12px;overflow-wrap:anywhere}
 @media(max-width:390px){#signalForm .ruleActions button{padding:8px}}
@@ -747,9 +747,9 @@ body[data-theme=light] #signalForm :is(#zoneWarning,#signalError){color:#945000}
 #selectionBar #shapeName{max-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 
 /* Shared workspace surfaces and responsive density */
-body{--edge-ui:#8499b52f;--hover-ui:#8ba6cc17;--subtle-ui:#afc0d6;--accent-ui:#60dfca;--wash-ui:#2bb8a31c;--panel-ui:#121b29;color-scheme:dark}
-body[data-theme=carbon]{--edge-ui:#ffffff18;--hover-ui:#ffffff0c;--subtle-ui:#bec1ce;--panel-ui:#19191c;--legend-muted:#aeb3c0;--quiet:#bec1ce}
-body[data-theme=light]{--edge-ui:#374f711f;--hover-ui:#42658d0c;--subtle-ui:#465b75;--accent-ui:#08695e;--wash-ui:#0c978811;--panel-ui:#f3f6fa;color-scheme:light}
+body{--edge-ui:#8499b52f;--hover-ui:#8ba6cc17;--subtle-ui:#afc0d6;--accent-ui:#60dfca;--wash-ui:#2bb8a31c;--panel-ui:#121b29;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#164246;--primary-text:#6cf0da;--primary-border:#2d7d74;color-scheme:dark}
+body[data-theme=carbon]{--edge-ui:#ffffff18;--hover-ui:#ffffff0c;--subtle-ui:#bec1ce;--panel-ui:#19191c;--legend-muted:#aeb3c0;--quiet:#bec1ce;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#1b3b3a;--primary-text:#6cf0da;--primary-border:#2e766e}
+body[data-theme=light]{--edge-ui:#374f711f;--hover-ui:#42658d0c;--subtle-ui:#465b75;--accent-ui:#08695e;--wash-ui:#0c978814;--panel-ui:#f3f6fa;--warn-ui:#8a4b00;--danger-ui:#b5283f;--primary-bg:#0a6f64;--primary-text:#ffffff;--primary-border:#07584f;color-scheme:light}
 body :is(button,summary,select){cursor:pointer}
 body button:disabled{cursor:default}
 body :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--hilite);outline-offset:2px}
@@ -1077,9 +1077,9 @@ body header #finder{margin:0;width:auto;flex:1 1 220px;min-width:128px;max-width
 #appActions button,#featuresBtn{height:32px;padding:0 9px;font-weight:550;font-size:13px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit}
 #appActions svg,#featuresBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 #appActions button svg{color:var(--subtle-ui)}
-#appActions :is(#cnMarket,#alarmBtn),#appActions :is(#cnMarket,#alarmBtn) svg{color:var(--accent-ui)}
-#appActions :is(#cnMarket,#alarmBtn){background:var(--wash-ui);border-color:var(--edge-ui)}
-#appActions #alarmBtn{margin-left:4px}
+#appActions :is(#cnMarket,#alarmBtn){color:inherit;background:transparent;border-color:transparent}
+#appActions :is(#cnMarket,#alarmBtn) svg{color:var(--subtle-ui)}
+#appActions #alarmBtn{margin-left:2px}
 #featuresBtn{border-color:var(--edge-ui);color:var(--subtle-ui)}
 #featuresBtn kbd{font:10px system-ui;border:1px solid var(--edge-ui);border-radius:4px;padding:1px 4px}
 #appActions button:hover,#featuresBtn:hover,#featureItems button:hover{background:var(--hover-ui);border-color:var(--edge-ui)}
@@ -1530,9 +1530,10 @@ body[data-theme=light] .connected{color:#0b6e61}
 #usRanges>div{display:grid;grid-template-columns:repeat(4,1fr);text-align:right;font:13px/2.6 Consolas,monospace;border-bottom:1px solid var(--edge-ui)}
 #usRanges>div:first-child{color:var(--subtle-ui)}
 #usRanges span:first-child{text-align:left}
-#heroMain,#chartToolbar,#chartToolbar #workbar{flex-wrap:wrap;height:auto}
+#heroMain{flex-wrap:nowrap;height:auto}
+#chartToolbar,#chartToolbar #workbar{flex-wrap:nowrap;height:auto}
 #chartToolbar #workbar{flex-shrink:1;min-width:0}
-#chartToolbar #periods{flex-wrap:wrap}
+#chartToolbar #periods{flex-wrap:nowrap}
 @media(max-width:640px){
  #alarmDialog,#markDialog,#usProfile{padding:12px}
  #alarmDialog .rule{flex-wrap:wrap}
@@ -1676,3 +1677,170 @@ body dialog.ledger{width:min(880px,95vw);max-height:90dvh;overflow:auto;backgrou
 @media(max-width:1430px){#appActions button{padding-inline:5px}#appActions{gap:2px}}
 
 #journal .ledgerLine select{margin:0}#journal .ledgerLine input{margin:0}
+
+/* === UI Overhaul v0.36: Unified Design System, Theme Contrast, Responsive Workspace & Standardized Modals === */
+
+/* 1. Unified Primary CTA, Ghost Reset & Semantic Contrast across Dark / Carbon / Light */
+body button.on,body dialog button.on{background:var(--primary-bg);color:var(--primary-text);border-color:var(--primary-border);font-weight:600}
+body button.on:hover,body dialog button.on:hover{filter:brightness(1.08)}
+body #chartToolbar #periods button.on,body #switchMarket button[aria-pressed=true]{background:var(--wash-ui);color:var(--accent-ui);border-color:color-mix(in srgb,var(--accent-ui) 42%,transparent);font-weight:650}
+#defaultMarks,#resetTheme{margin-right:auto;background:transparent;color:var(--subtle-ui);border:1px solid var(--edge-ui)}
+#defaultMarks:hover,#resetTheme:hover{background:var(--hover-ui);color:inherit}
+.waiting,#loadingBars,.row .oldTick,#formulaStatus,#drawHelp{color:var(--warn-ui)}
+body[data-theme=light] #feedState.waiting,body[data-theme=light] .waiting,body[data-theme=light] #loadingBars,body[data-theme=light] .row .oldTick{color:var(--warn-ui);font-weight:500}
+body[data-theme=light] .rvWatch .rvStar{color:#b87006}
+body[data-theme=light] #studio #pens button:disabled{opacity:.64;color:#4a617a}
+body[data-theme=light] button:disabled,body[data-theme=light] select:disabled{opacity:.58}
+#editor button:disabled{opacity:.42;color:var(--subtle-ui);border-color:var(--edge-ui)}
+
+/* 2. Top Navigation Bar: Clear Hierarchy & Clean Source Status */
+#feedSummary{max-width:205px;padding-left:10px}
+#feedSummary :is(#feedState,#source){max-width:195px}
+@media(max-width:1360px){#feedSummary #source{display:none}#feedSummary{max-width:none;padding-left:8px}}
+@media(max-width:1180px){#feedSummary{display:none}}
+@media(max-width:1280px) and (min-width:851px){
+ body header{gap:6px;padding-inline:10px}
+ body header #finder{width:clamp(155px,18vw,230px);margin-left:4px}
+ body header #appActions{gap:1px}
+ body header #appActions button,body header #featuresBtn{padding:0 6px;font-size:12px;gap:4px}
+ body header #appActions button svg,body header #featuresBtn svg{width:15px;height:15px}
+}
+@media(max-width:1140px) and (min-width:851px){
+ body header #appActions button svg,body header #featuresBtn svg{display:none}
+ body header #featuresBtn kbd{display:none}
+ body header #finder{width:clamp(165px,21vw,240px)}
+}
+
+/* 3. Tier 2 Quote Hero: Single-Row Stability (Zero Orphan Wrapping of Basis Select) */
+#heroMain{flex-wrap:nowrap;min-height:40px;padding:3px 12px;gap:8px;overflow:hidden}
+#heroMain #tickTime{flex:0 1 180px;min-width:0;max-width:180px}
+#heroMain #info{flex:0 0 auto;padding:0;gap:6px;white-space:nowrap}
+#heroMain #info select{margin:0;padding:3px 6px;height:26px;font-size:12px}
+#heroMain #company{font-size:12px;color:var(--subtle-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+@media(max-width:1580px){#heroMain #tickTime{display:none}}
+@media(max-width:1380px){#heroMain #stockReturns svg{display:none}}
+@media(max-width:1240px){#heroMain #stockReturns span:last-child{display:none}}
+@media(max-width:1120px){#heroMain #cnLimits:not([hidden]){display:none}#heroMain #company{max-width:140px}}
+@media(max-width:960px){#heroMain{flex-wrap:wrap;padding-block:5px;gap:6px}#heroMain .heroSpacer{display:none}#heroMain #info{margin-left:auto}}
+
+/* 4. Tier 3 Chart Toolbar: Single-Row Compact Fit at 1100px & Clean Left-Aligned Wrap Below */
+#chartToolbar{flex-wrap:wrap;gap:4px 6px;padding:3px 10px;min-height:36px}
+#chartToolbar #studyTools button{display:inline-flex;align-items:center;line-height:1}
+#chartToolbar #workbar{margin-left:0;flex:0 0 max-content;max-width:100%;flex-wrap:wrap;gap:2px;align-items:center}
+#chartToolbar #workbar :is(button,select):not([hidden]){line-height:1}
+#chartToolbar #moreTools{display:inline-flex;align-items:center;height:27px}
+#chartToolbar #moreTools summary{height:27px;line-height:1;border:1px solid transparent;color:var(--subtle-ui);box-sizing:border-box}
+@media(max-width:1280px){
+ #chartToolbar{gap:4px;padding-inline:8px}
+ #chartToolbar #studyTools svg{display:none}
+ #chartToolbar #workbar #reset span{display:none}
+ #chartToolbar #periods button{padding:0 5px}
+ #chartToolbar #studyTools{padding-left:6px;margin-left:1px}
+ #chartToolbar #studyTools button{padding:0 5px}
+ #chartToolbar #workbar :is(button,select):not([hidden]),#chartToolbar #moreTools summary{padding:0 5px}
+}
+@media(max-width:1220px){
+ #chartToolbar{flex-wrap:wrap;row-gap:4px;padding-block:4px}
+ #chartToolbar #workbar{margin-left:0;flex-basis:100%;justify-content:flex-start;padding-top:4px;border-top:1px solid var(--edge-ui);flex-wrap:wrap}
+}
+
+/* 5. Right Sidebar: Balanced Vertical Allocation for Watchlist & Order Book */
+@media(min-width:851px){
+ aside#watchSidebar{display:flex;flex-direction:column;overflow:hidden}
+ aside#watchSidebar>h3{flex:none;margin:0;padding:10px 10px 8px;gap:4px;font-size:15px}
+ aside#watchSidebar #groupbar{flex:none;padding:0 10px 8px;gap:6px}
+ aside#watchSidebar #watchGrid{flex:0 1 auto;min-height:min(108px,20%);max-height:50%;overflow:auto}
+ aside#watchSidebar #cnBook{flex:0 1 auto;max-height:42%;overflow:auto;margin-top:0}
+ aside#watchSidebar #dataInfo{flex:none;padding:8px 12px;border-top:1px solid var(--edge-ui);font-size:12px}
+ aside#watchSidebar #eventBox{flex:1 1 30%;min-height:0;overflow:auto;border-top:1px solid var(--edge-ui)}
+}
+@media(max-width:1180px) and (min-width:851px){
+ body:not(.sideOff):not(.focusMode):not(.replaying) main{grid-template-columns:minmax(0,1fr) min(var(--side,310px),268px)}
+ body:not(.sideOff):not(.focusMode):not(.replaying) #sideGrip{right:calc(min(var(--side,310px),268px) - 4px)}
+ body:not(.sideOff):not(.focusMode):not(.replaying) main>#sideToggle{right:min(var(--side,310px),268px)}
+ #watchGrid #list .row{padding:9px 6px;font-size:12px}
+}
+
+/* 6. Unified Underline Tab System across All Modals (复盘 / 选股回测 / 预警 / 日志) */
+#rvTabs,#labTabs,#alarmTabs,#jTabs{display:flex;align-items:center;gap:18px;border:0;border-bottom:1px solid var(--edge-ui);border-radius:0;background:transparent;padding:0;margin:8px 0 12px;min-height:0;height:auto;overflow-x:auto;scrollbar-width:none;flex:none}
+#rvTabs{margin:0}
+:is(#rvTabs,#labTabs,#alarmTabs,#jTabs) button{flex:none;border:0;border-radius:6px 6px 0 0;border-bottom:2px solid transparent;background:transparent;padding:9px 4px;margin-bottom:-1px;font-size:13px;font-weight:500;color:var(--subtle-ui);white-space:nowrap}
+:is(#rvTabs,#labTabs,#alarmTabs,#jTabs) button:hover{color:inherit;background:var(--hover-ui);border-bottom-color:var(--edge-ui)}
+:is(#rvTabs,#labTabs,#alarmTabs,#jTabs) button:is([aria-pressed=true],.on){color:var(--accent-ui);background:transparent;border-color:transparent;border-bottom-color:var(--accent-ui);font-weight:650}
+
+/* 7. Standardized Business Modals Polish */
+/* 7a. A-Share Review Desk: Stable Height & Zero 4-Column Clipping */
+#reviewDesk[open]{height:min(760px,90dvh);min-height:min(640px,86dvh)}
+#rvBody{min-height:0;padding-right:4px}
+.rvGrid{grid-template-columns:repeat(auto-fill,minmax(min(218px,100%),1fr));gap:10px}
+.rvCard{min-width:0;overflow:hidden}
+.rvCard .rvLine{min-width:0}
+
+/* 7b. Screener & Backtest (#lab): Clean Header, Aligned Forms & Single-Row Strategy Bar */
+#lab{width:min(860px,96vw);padding:18px 22px;background:var(--panel-ui)}
+#lab .rvHead{margin-bottom:2px}
+#lab #labScope{color:var(--subtle-ui);font-size:12px;margin-right:8px}
+#labControls{margin-top:0;padding-block:4px 12px;border-top:0;border-bottom:1px solid var(--edge-ui)}
+#lab .labToolbar{gap:8px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--edge-ui)}
+#lab .labToolbar button{font-size:12px;padding:6px 10px}
+#lab #capitalLab{color:var(--accent-ui);border-color:color-mix(in srgb,var(--accent-ui) 35%,transparent);background:var(--wash-ui)}
+#lab #cnScope{background:var(--hover-ui);border:1px solid var(--edge-ui);border-radius:8px;padding:8px 12px;margin:8px 0}
+#lab #cnScope .labRow{gap:10px}
+#lab #testOptions .labRow{margin:8px 0;gap:8px 16px}
+#lab label{margin-block:5px;gap:8px}
+#lab textarea{height:68px;background:color-mix(in srgb,var(--panel-ui) 65%,transparent);border-color:var(--edge-ui)}
+#lab #labRun{margin-top:6px}
+#labStatus:empty,#labResults:empty{display:none}
+body[data-theme=light] .labTable th{background:#e7eef6;color:#2b415a}
+
+/* 7c. Alert Center (#alarmDialog): Non-Link Context Pill & Aligned Condition Row */
+#alarmContext{display:inline-flex;align-items:center;padding:5px 10px;margin:0 0 12px;border-radius:6px;background:var(--hover-ui);border:1px solid var(--edge-ui);color:var(--subtle-ui);font-size:12px;text-decoration:none}
+.alarmInputs{gap:8px;margin-bottom:10px}
+.alarmInputs .fieldLabel{font-size:13px;color:var(--subtle-ui);min-width:54px}
+#alarmDialog #alarmTargets label,#alarmDialog #cnPriceChoice,#alarmDialog #alarmSide{gap:8px}
+#alarmDialog :is(#ruleList,#historyList):not([hidden]){min-height:92px}
+
+/* 7d. Pulse Radar (#pulsePanel): Content-Fit Height (No Giant Empty Void) */
+#pulsePanel[open]{height:fit-content;min-height:0;max-height:min(740px,90dvh)}
+#pulseList{flex:0 1 auto;min-height:0;max-height:calc(min(740px,90dvh) - 180px)}
+#pulseList:has(>p:only-child){display:grid;place-items:center;min-height:116px;padding:20px 0}
+#pulseList>p{color:var(--subtle-ui);font-size:13px;text-align:center}
+
+/* 7e. Trading Journal (#journal): Right-Aligned Form Footer */
+#jForm .ledgerLine{grid-column:1 / -1;justify-content:flex-end;padding-top:10px;margin-top:2px;border-top:1px solid var(--edge-ui)}
+
+/* 7f. Stock Profile (#stockProfile): Aligned YYYY-MM-DD Date Columns */
+#profileFlow>div>span:first-child,#profileLimits>div>span:first-child{font-variant-numeric:tabular-nums;white-space:nowrap;min-width:82px;color:var(--subtle-ui)}
+
+/* 7g. Signal Config (#signalConfig): Consistent Modal Header with Close Button */
+#signalConfig{background:var(--panel-ui)}
+#signalForm>.ruleRow:first-child{border-bottom:1px solid var(--edge-ui);padding-block:14px;gap:8px}
+#signalForm>.ruleRow:first-child #markButton{font-size:12px;padding:5px 10px}
+#signalForm .ruleBody{padding-top:14px}
+
+/* Highlight the market shortcut and rules currently monitoring quotes. */
+body #appActions :is(#cnMarket,#alarmBtn.monitoring){
+ color:var(--accent-ui);background:var(--wash-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 36%,transparent)
+}
+body #appActions :is(#cnMarket,#alarmBtn.monitoring) svg{color:inherit}
+body #appActions :is(#cnMarket,#alarmBtn.monitoring):hover{border-color:var(--accent-ui)}
+#chartToolbar :is(#timeBar,#studyTools,#periods){max-width:100%;flex-wrap:wrap}
+#fundInfo:not([hidden]){display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
+#fundInfo span{border-left:1px solid var(--edge-ui);padding-left:10px}
+#fundInfo span:first-child{border:0;padding:0;color:var(--accent-ui);font-weight:600}
+#fundInfo span:not(:first-child){display:inline-flex;flex-wrap:wrap;gap:0 12px}
+#fundInfo em{font-style:normal}
+body dialog:is(#journal,#capital,#alarmDialog,#lab,#reviewDesk,#signalConfig,#pulsePanel) h3{font-size:16px;line-height:1.4}
+@media(min-width:851px){
+ aside#watchSidebar:has(#eventBox[hidden]) #watchGrid{max-height:none;flex-grow:1}
+ aside#watchSidebar #eventBox{margin:6px 10px 8px;padding-top:6px}
+}
+
+/* Keep the chart steady when hovering dates without flow coverage. */
+#fundInfo.bothStudies:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+#fundInfo.bothStudies span:first-child{grid-row:1 / 3}
+#fundInfo.bothStudies span:not(:first-child){grid-column:2}
+@media(max-width:640px){
+ #fundInfo.bothStudies:not([hidden]){display:flex}
+}
