@@ -1,4 +1,19 @@
 (() => {
+async function importReview(names,exists,add,progress,stop=()=>false){
+ const unique=[...new Set(names)],queue=unique.slice()
+ let done=0
+ async function worker(){
+   while(queue.length&&!stop()){
+     const name=queue.shift()
+     if(!exists(name)){
+       try{await add(name)}catch{}
+     }
+     progress(name,exists(name),++done)
+   }
+ }
+ await Promise.all([worker(),worker(),worker()])
+ return unique.filter(name=>!exists(name))
+}
 // Missing, truncated or duplicated pools cannot supply a reliable denominator.
 function moodPoint(date,previous,current,broken){
  function complete(pool){
@@ -222,7 +237,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1492,6 +1507,7 @@ if(cn){
      for(const {name,before,after} of shown){
        const r=after||before
        const title=node('div',r.title+' · '+name)
+       title.prepend(pickBox(r))
        title.append(node('small',r.industry))
        grid.append(title,node('span',stamp(before)),node('span',stamp(after),after?'rvUp':''),button(local(name)?'查看图表':'加自选并查看',()=>open(name)))
      }
@@ -1532,6 +1548,123 @@ if(cn){
    for(const [i,box] of checks.entries())box.checked=cnPeriods[i]==='D'
    alarmForm()
  }
+ const picks=new Map(),pickDialog=$('#pickDialog'),destination=$('#pickGroup'),newName=$('#pickName')
+ const startPick=$('#pickStart'),alarmPick=$('#pickAlarm'),pickStatus=$('#pickStatus')
+ let busy=false,stopping=false,finished=false,batch=[],pending=[],targetGroup=''
+ function pickBox(r){
+   const box=node('input','','rvPick')
+   box.type='checkbox';box.value=r.name;box.dataset.title=r.title
+   box.setAttribute('aria-label','勾选 '+r.title+' '+r.name)
+   box.checked=picks.has(r.name)
+   box.onchange=()=>{
+     if(box.checked)picks.set(r.name,r.title)
+     else picks.delete(r.name)
+     syncPicks()
+   }
+   return box
+ }
+ function syncPicks(){
+   const boxes=body.querySelectorAll('.rvPick')
+   $('#pickBar').hidden=![0,4].includes(tab)||(!boxes.length&&!picks.size)
+   for(const b of boxes)b.checked=picks.has(b.value)
+   $('#pickAll').disabled=![...boxes].some(b=>!b.checked)
+   $('#pickNone').disabled=$('#pickReview').disabled=!picks.size
+   $('#pickTotal').textContent='已选 '+picks.size+' 只'
+ }
+ $('#pickAll').onclick=()=>{
+   for(const b of body.querySelectorAll('.rvPick'))picks.set(b.value,b.dataset.title)
+   syncPicks()
+ }
+ $('#pickNone').onclick=()=>{picks.clear();syncPicks()}
+ function previewPicks(){
+   const existing=batch.filter(local).length
+   $('#pickSummary').textContent='已选 '+batch.length+' 只 · 已在自选 '+existing+' 只 · 待添加 '+(batch.length-existing)+' 只'
+   startPick.disabled=!batch.length
+   $('#pickItems').replaceChildren(...batch.map(name=>{
+     const row=node('div')
+     const remove=button('移除',()=>{
+       picks.delete(name);batch=batch.filter(n=>n!==name);syncPicks();previewPicks()
+     })
+     remove.title='从本次选择中移除'
+     row.append(node('span',picks.get(name)+' · '+name),node('small',local(name)?'已在自选':'待添加'),remove)
+     return row
+   }))
+ }
+ $('#pickReview').onclick=()=>{
+   batch=[...picks.keys()];finished=false
+   destination.replaceChildren(new Option('仅加入全部自选',''),new Option('＋ 新建分组','new'),...lists.groups.map((g,i)=>new Option(g.name,String(i))))
+   newName.hidden=true;newName.value=''
+   destination.disabled=newName.disabled=false
+   pickStatus.textContent='已有股票会直接复用。添加后可继续设置预警。'
+   startPick.hidden=false;alarmPick.hidden=true
+   startPick.textContent='确认加入'
+   previewPicks();pickDialog.showModal()
+ }
+ destination.onchange=()=>{newName.hidden=destination.value!=='new';if(!newName.hidden)newName.focus()}
+ pickDialog.oncancel=e=>{if(busy)e.preventDefault()}
+ const pickClose=$('#pickClose')
+ pickClose.onclick=()=>{
+   if(!busy)return pickDialog.close()
+   stopping=true;pickClose.disabled=true
+   pickStatus.textContent='正在停止，等待已发出的请求结束…'
+ }
+ pickDialog.onclose=()=>{
+   if(!finished)return
+   for(const name of batch)if(local(name))picks.delete(name)
+   const top=body.scrollTop
+   paint();body.scrollTop=top
+ }
+ alarmPick.onclick=()=>{
+   const ok=batch.filter(local)
+   pickDialog.close();alerts(ok)
+ }
+ startPick.onclick=async()=>{
+   if(busy)return
+   if(!finished){
+     if(destination.value==='new'){
+       targetGroup=newName.value.trim()
+       if(!targetGroup||targetGroup==='全部自选'||lists.groups.some(g=>g.name===targetGroup)){
+         pickStatus.textContent='请填写不重复的分组名称';newName.focus();return
+       }
+     }else targetGroup=destination.value?lists.groups[Number(destination.value)].name:''
+     pending=batch.slice()
+   }
+   busy=true;stopping=false
+   pickClose.textContent='停止添加'
+   pickStatus.textContent='正在处理 0 / '+pending.length
+   startPick.disabled=destination.disabled=newName.disabled=true
+   alarmPick.hidden=true
+   const labels=new Map()
+   $('#pickItems').replaceChildren(...batch.map(name=>{
+     const row=node('div'),state=node('small',local(name)?'已在自选':'等待加载')
+     labels.set(name,state);row.append(node('span',picks.get(name)+' · '+name),state)
+     return row
+   }))
+   const total=pending.length
+   try{
+     pending=await importReview(pending,local,name=>load(name,false,true),(name,ok,done)=>{
+       labels.get(name).textContent=ok?'已在自选':'加载失败'
+       if(!stopping)pickStatus.textContent='正在处理 '+done+' / '+total
+     },()=>stopping)
+     const success=batch.filter(local)
+     if(targetGroup&&success.length){
+       let group=lists.groups.find(g=>g.name===targetGroup)
+       if(!group){group={name:targetGroup,names:[]};lists.groups.push(group)}
+       group.names=[...new Set([...group.names,...success])]
+       store('lists',lists);showGroups();renderList()
+     }
+     finished=true
+     for(const name of pending)if(labels.get(name).textContent==='等待加载')labels.get(name).textContent='未添加'
+     const summary=success.length+' 只已在'+(targetGroup?'「'+targetGroup+'」':'全部自选')+' · 未完成 '+pending.length+' 只'
+     $('#pickSummary').textContent=summary
+     pickStatus.textContent=pending.length?'未完成项保留勾选，可单独重试。':'已完成，当前主图保持不变。'
+     startPick.hidden=!pending.length;startPick.textContent=stopping?'继续添加':'重试失败项'
+     alarmPick.hidden=!success.length
+     if(success.length>cnSymbolMax)pickStatus.textContent+=' 预警一次最多 30 只，请在表单中缩小范围。'
+   }finally{
+     busy=false;pickClose.textContent='关闭';startPick.disabled=pickClose.disabled=false
+   }
+ }
  function ladder(rows){
    const max=Math.max(0,...rows.map(x=>x.streak)),first=rows.filter(x=>x.streak===1).length
    stat('涨停池',rows.length);stat('首板',first);stat('连板',rows.length-first);stat('最高连板',max?max+' 板':'—')
@@ -1544,7 +1677,9 @@ if(cn){
      for(const r of group){
        const card=node('div','','rvCard')
        const head=node('div','','rvLine')
-       head.append(node('b',r.title),node('b',pct(r.change),'rvUp'))
+       const label=node('label',r.title)
+       label.prepend(pickBox(r))
+       head.append(label,node('b',pct(r.change),'rvUp'))
        card.append(head,node('small',r.name+' · '+r.industry+' · '+fmt(r.price)),node('span','首封 '+r.first+' · 炸板 '+r.breaks+' 次'),node('span','封单 '+amount(r.fund)))
        card.append(button(local(r.name)?'查看自选图表':'加入自选并查看',()=>open(r.name)))
        grid.append(card)
@@ -1717,7 +1852,8 @@ if(cn){
      for(const r of list||[]){
        const b=button(r.title+(r.streak?' '+r.streak+'板':''),()=>open(r.name))
        b.title=r.name+' · '+(r.industry||'')+(local(r.name)?' · 查看图表':' · 加入自选并查看')
-       box.append(b)
+       const chip=node('span','','rvChip')
+       chip.append(pickBox(r),b);box.append(chip)
      }
      detail.append(box)
    }
@@ -1762,9 +1898,10 @@ if(cn){
  }
  function paint(){
    body.replaceChildren();stats.replaceChildren();actions.replaceChildren()
-   if(tab===4){if(payload)moodView(payload);return}
+   if(tab===4){if(payload)moodView(payload);syncPicks();return}
+   syncPicks()
    if(tab<2&&!payload)return
-   if(tab===0){if(comparison)comparisonView();else ladder(payload.rows)}
+   if(tab===0){if(comparison)comparisonView();else ladder(payload.rows);syncPicks()}
    if(tab===1)heat(payload.rows)
    if(tab===2)watch()
    if(tab===3)monitor()
@@ -1839,7 +1976,7 @@ if(cn){
    const date=new Date(today)
    while(date.getUTCDay()%6===0)date.setUTCDate(date.getUTCDate()-1)
    day.value=date.toISOString().slice(0,10)
-   selected.clear();desk.showModal();select(0)
+   selected.clear();picks.clear();desk.showModal();select(0)
  }
  setInterval(()=>{
    if(!desk.open||tab!==3||document.hidden)return
