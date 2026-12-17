@@ -11,8 +11,9 @@ function condition(src,bars){
  if(out.length!==1||['signal','stick'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
  return out[0].values
 }
+const planEngine=typeof module!=='undefined'?require('./plans'):globalThis.selectionPlans
 function scan(bars,src,window){
- const values=typeof src==='object'?globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side)):condition(src,bars)
+ const values=src?.parts?planEngine.combine(src,bars,condition):typeof src==='object'?globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side)):condition(src,bars)
  const start=Math.max(0,bars.length-window)
  for(let i=bars.length-1;i>=start;i--)if(values[i])return bars[i].date
  if(!values.slice(start).some(Number.isFinite))throw Error('条件无有效值')
@@ -68,10 +69,106 @@ function clear(){
  status.textContent=''
  results.replaceChildren()
 }
+const plans=planEngine
+const storage='watchdesk.selection-plans.v1',pick=$('#planPick'),note=$('#planNotice')
+let imported=[]
+try{
+ const saved=JSON.parse(localStorage.getItem(storage))
+ if(Array.isArray(saved))imported=saved.filter(p=>typeof p?.filename==='string'&&['AND','OR'].includes(p.join)&&Array.isArray(p.parts)&&p.parts.length&&p.parts.length<=32&&p.parts.every(x=>typeof x?.name==='string'&&Array.isArray(x.args)))
+}catch{}
+function listPlans(idx=-1){
+ pick.replaceChildren(new Option('普通条件 · 选择已导入方案',''),...imported.map((p,i)=>new Option(p.filename,String(i))))
+ pick.value=idx<0?'':String(idx)
+}
+listPlans()
+const pendingPlans=new Set()
+function persist(){
+ try{localStorage.setItem(storage,JSON.stringify(imported));pendingPlans.clear();return true}
+ catch{note.textContent='无法保存到本机，当前更改仅在本页有效';return false}
+}
+function planMode(){
+ const active=pick.value!==''
+ $('#planEditor').hidden=!active
+ $('#screenRule').parentElement.hidden=active
+ $('#direction').parentElement.hidden=active
+ $('#strategy').parentElement.hidden=active&&tab==='screen'
+}
+function displayPlan(){
+ clear()
+ planMode()
+ const plan=imported[pick.value],box=$('#planParts')
+ box.replaceChildren()
+ if(!plan)return
+ $('#planJoin').value=plan.join
+ plan.parts.forEach((p,i)=>{
+   const card=node('div',null,'planCard'),head=node('div',null,'labRow')
+   head.append(node('strong',(i+1)+' · '+p.raw),node('small',p.id==null?'按名称引用':'编号 '+p.id))
+   const input=node('textarea')
+   input.setAttribute('aria-label','条件 '+p.name)
+   input.placeholder='粘贴通达信单输出选股条件，例如 C>MA(C,20)'
+   input.value=p.source||''
+   input.oninput=()=>{p.source=input.value;pendingPlans.add(plan);note.textContent='更改尚未保存'}
+   const choices=node('select')
+   choices.setAttribute('aria-label','匹配指标 '+p.name)
+   choices.add(new Option('从我的指标库载入',''))
+   const matches=library.map((entry,index)=>({entry,index,match:entry.name.toUpperCase()===p.name.toUpperCase()})).sort((a,b)=>Number(b.match)-Number(a.match))
+   for(const {entry,index,match} of matches)choices.add(new Option((match?'同名 · ':'')+entry.name,String(index)))
+   choices.disabled=!matches.length
+   function use(source){
+     if(input.value.trim()&&input.value!==source&&!confirm('覆盖此项已填写的条件？'))return
+     input.value=source
+     input.dispatchEvent(new Event('input',{bubbles:true}))
+   }
+   choices.onchange=()=>{if(choices.value!=='')use(library[choices.value].source);choices.value=''}
+   head.append(choices)
+   const example=plans.suggestion(p)
+   if(example){
+     const btn=node('button','填入参考条件')
+     btn.onclick=()=>use(example)
+     head.append(btn)
+   }
+   card.append(head,input);box.append(card)
+ })
+}
+pick.onchange=()=>{note.textContent=pendingPlans.has(imported[pick.value])?'更改尚未保存':'';displayPlan()}
+$('#planJoin').onchange=e=>{imported[pick.value].join=e.target.value;pendingPlans.add(imported[pick.value]);note.textContent='更改尚未保存';clear()}
+$('#planSave').onclick=()=>{if(persist())note.textContent='方案已保存到本机'}
+$('#planRemove').onclick=()=>{
+ if(!confirm('从本机移除此方案？原文件不受影响。'))return
+ imported.splice(Number(pick.value),1);listPlans();displayPlan()
+ if(persist())note.textContent='已移除'
+}
+$('#editorPlans').onclick=()=>{
+ if(replay){alert('请先退出回放');return}
+ $('#editor').close()
+ $('#labOpen').click()
+ select('screen')
+ $('#planFiles').click()
+}
+$('#planImport').onclick=()=>$('#planFiles').click()
+$('#planFiles').onchange=async e=>{
+ const files=Array.from(e.target.files)
+ e.target.value=''
+ if(!files.length)return
+ if(files.length>50){note.textContent='每批最多 50 个文件';return}
+ const errors=[],added=[]
+ for(const f of files){
+   try{
+     if(f.size>65536)throw Error('超过 64 KiB')
+     added.push(plans.parsePlan(f.name,new Uint8Array(await f.arrayBuffer())))
+   }catch(err){errors.push(f.name+' · '+err.message)}
+ }
+ note.textContent=['成功 '+added.length+' 个',...errors].join(' / ')
+ if(!added.length)return
+ const first=imported.length
+ imported.push(...added)
+ listPlans(first);displayPlan();persist()
+}
 const templates={screen:'ma',test:'ma'}
 function select(page){
  clear()
  tab=page
+ planMode()
  $('#strategy').value=templates[page]
  syncEngine()
  const screening=tab==='screen'
@@ -126,7 +223,7 @@ $('#strategy').onchange=fill
 $('#direction').onchange=()=>{syncEngine();const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
 $('#labControls').oninput=e=>{
  clear()
- if(e.target.tagName==='TEXTAREA'){
+ if(e.target.tagName==='TEXTAREA'&&!e.target.closest('#planParts')){
    $('#strategy').value=templates[tab]='custom'
    if(tab==='screen')$('#direction').disabled=true
  }
@@ -146,7 +243,8 @@ function table(headers,body){
 function screen(){
  const items=deskTools.listItems()
  if(!items.length)throw Error('分组为空，请先添加自选股')
- const src=templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value,days=Number($('#lookback').value)
+ const src=imported[pick.value]??(templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value),days=Number($('#lookback').value)
+ if(src?.parts)planEngine.combine(src,items[0].data,condition)
  if(typeof src==='string')condition(src,items[0].data)
  const list=items.map(item=>{
    try{return {item,hit:scan(item.data,src,days)}}

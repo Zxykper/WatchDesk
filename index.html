@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.15.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.16.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -63,7 +63,7 @@
 <div id="marketRows"></div>
 </dialog>
 <dialog id="editor" aria-labelledby="codeTitle">
-<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="importText">导入 TXT</button><input hidden type="file" id="txt" accept=".txt"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
+<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="editorPlans" title="前往条件选股导入通达信方案">CZS / COS 选股</button><button id="importText">导入 TXT</button><input hidden type="file" id="txt" accept=".txt"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
 <div class="edGrid">
 <div id="shelf">
 <div class="edLabel">内置示例</div>
@@ -215,6 +215,12 @@
 <div id="labControls">
 <label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label>
 <div id="screenOptions">
+<div class="labRow"><button id="planImport">导入 CZS / COS</button><input type="file" id="planFiles" multiple hidden accept=".czs,.cos"><select id="planPick" aria-label="通达信选股方案"><option value="">选择已导入方案</option></select></div>
+<div role="status" id="planNotice"></div>
+<section id="planEditor" hidden>
+<div class="labRow"><label>组合方式<select id="planJoin"><option value="AND">全部满足</option><option value="OR">任一满足</option></select></label><button id="planSave">保存全部方案</button><button id="planRemove">移除方案</button></div>
+<p>文件只包含引用。请核对组合方式和参数，逐项提供单输出条件。参考条件按样本含义编写，非原公式。涨停示例按涨幅 ≥ 9.9% 粗筛，未处理其他涨幅限制、价格取整或除权。</p>
+<div id="planParts"></div></section>
 <div class="labRow"><label>信号<select id="direction"><option value="0">买入 / 金叉</option><option value="1">卖出 / 死叉</option></select></label><label>最近<select id="lookback"><option value="1">1 个交易日</option><option value="5">5 个交易日</option><option value="20">20 个交易日</option></select></label></div>
 <label>选股条件<textarea id="screenRule" spellcheck="false"></textarea></label>
 </div>
@@ -225,7 +231,7 @@
 <label>卖出条件<textarea id="sellRule" spellcheck="false"></textarea></label>
 <p>区间初始空仓，收盘判断，次日开盘全仓买卖，冲突时卖出优先。按收盘净值计算回撤，胜率只统计已平仓交易。1 基点为 0.01%。</p>
 </div>
-<p>使用已加载的拆股调整日线，不计分红。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
+<p>使用当前分组已加载的日线。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
 <button class="on" id="labRun">扫描自选</button>
 </div>
 <p role="status" id="labStatus"></p><div id="labResults"></div>
@@ -293,7 +299,7 @@ if(chinaMarket){
  document.querySelector('aside h3').firstChild.textContent='A 股自选 '
 }
 </script>
-<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script><script src="cnview.js"></script>
+<script src="tdx.js"></script><script src="market.js"></script><script src="signals.js"></script><script src="app.js"></script><script src="quotes.js"></script><script src="workspace.js"></script><script src="plans.js"></script><script src="research.js"></script><script src="dashboard.js"></script><script src="editor.js"></script><script src="indicators.js"></script><script src="cnview.js"></script>
 <script>
 if(window.chrome?.webview)window.addEventListener('DOMContentLoaded',()=>{
  if(globalThis.indicatorHub&&globalThis.formulaUI&&globalThis.dashboard&&globalThis.deskTools&&globalThis.signals&&document.querySelector('#labOpen').onclick)
