@@ -1,4 +1,22 @@
 (() => {
+// Missing, truncated or duplicated pools cannot supply a reliable denominator.
+function moodPoint(date,previous,current,broken){
+ function complete(pool){
+   return pool&&pool.rows.length===pool.total&&new Set(pool.rows.map(r=>r.name)).size===pool.total
+ }
+ const valid=complete(current)&&current.total>0
+ const today=new Map((valid?current.rows:[]).map(r=>[r.name,r]))
+ const base=complete(previous)&&previous.total>0&&valid?previous.rows:null
+ const advanced=base?.filter(r=>today.get(r.name)?.streak===r.streak+1).map(r=>today.get(r.name))??null
+ const failed=valid&&complete(broken)&&!broken.rows.some(r=>today.has(r.name))?broken.rows:null
+ const reason=!valid?'本期涨停池缺失、截断或重复':!base?'前期涨停池缺失、截断或重复':!failed?'炸板池缺失、重复或与涨停池冲突':''
+ const promotion=base?100*advanced.length/base.length:null
+ const failure=failed?100*failed.length/(today.size+failed.length):null
+ return {date,advanced,failed,reason,base:base?.length,total:valid?today.size:null,
+   height:valid?Math.max(...current.rows.map(r=>r.streak)):null,
+   promotion,failure,score:promotion===null||failure===null?null:(promotion+100-failure)/2,
+   stale:!!(previous?.stale||current?.stale||broken?.stale)}
+}
 function comparePools(earlier,later){
  const prior=new Map(earlier.map(r=>[r.name,r])),current=new Map(later.map(r=>[r.name,r]))
  const groups={both:[],added:[],absent:[]}
@@ -204,7 +222,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1629,8 +1647,122 @@ if(cn){
      body.append(line)
    }
  }
+ let metric='score',focusDate=''
+ const metrics={score:'情绪分',promotion:'晋级率',failure:'炸板率',height:'最高连板'}
+ const showMetric=(v,key)=>v===null?'—':key==='height'?v+' 板':v.toFixed(1)+(key==='score'?' 分':'%')
+ function moodChart(points){
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   svg.setAttribute('viewBox','0 0 860 172')
+   svg.setAttribute('role','img')
+   svg.setAttribute('aria-label',metrics[metric]+'趋势，详细数值见下表')
+   const max=metric==='height'?Math.max(2,...points.map(p=>p.height||0)):100
+   const x=i=>54+766*i/Math.max(1,points.length-1),y=v=>132-104*v/max
+   function add(tag,attrs,label){
+     const el=document.createElementNS(svg.namespaceURI,tag)
+     for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+     if(label!=null)el.textContent=label
+     svg.append(el)
+   }
+   const color=metric==='failure'?'#ed9162':'var(--accent-ui)'
+   for(const v of [0,Math.ceil(max/2),max]){
+     add('line',{x1:38,x2:840,y1:y(v),y2:y(v),stroke:'var(--edge-ui)'})
+     add('text',{x:17,y:y(v)+4},v)
+   }
+   points.forEach((p,i)=>{
+     const v=p[metric],prev=points[i-1]?.[metric]
+     if(p.date===focusDate)add('rect',{x:x(i)-26,y:5,width:52,height:158,rx:6,fill:'var(--wash-ui)'})
+     add('text',{x:x(i),y:154},p.date.slice(5))
+     if(v===null){add('text',{x:x(i),y:84},'—');return}
+     if(prev!=null)add('line',{x1:x(i-1),x2:x(i),y1:y(prev),y2:y(v),stroke:color,'stroke-width':2.5})
+     add('circle',{cx:x(i),cy:y(v),r:4,fill:color})
+     add('text',{x:x(i),y:y(v)-10},metric==='height'?v:v.toFixed(1))
+   })
+   const wrap=node('div','','rvPlot')
+   wrap.append(svg);body.append(wrap)
+ }
+ function moodView(points){
+   const p=points.find(r=>r.date===focusDate)||points.at(-1)
+   focusDate=p.date
+   for(const [key,title] of Object.entries(metrics)){
+     stat(title,showMetric(p[key],key))
+     const b=button(title,()=>{metric=key;paint()})
+     b.setAttribute('aria-pressed',String(metric===key));actions.append(b)
+   }
+   actions.prepend(node('b',p.date+' · 趋势'))
+   moodChart(points)
+   body.append(node('small','情绪分 =（晋级率 + 封板率）÷ 2，按百分制展示 · 点击日期行查看明细'))
+   const table=node('div','','rvMoodTable')
+   const header=node('div','','rvMoodRow')
+   for(const label of ['交易日','涨停','晋级 / 前日涨停','晋级率','炸板 / 触板','炸板率','最高连板','情绪分'])header.append(node('span',label))
+   table.append(header)
+   for(const row of [...points].reverse()){
+     const b=button('',()=>{
+       const scroll=body.scrollTop
+       focusDate=row.date;paint();body.scrollTop=scroll
+       body.querySelector('.rvMoodRow[aria-pressed=true]').focus({preventScroll:true})
+     },'rvMoodRow')
+     b.title=row.reason||row.date
+     b.setAttribute('aria-pressed',String(row===p))
+     const advance=row.advanced?row.advanced.length+' / '+row.base:'—'
+     const broken=row.failed?row.failed.length+' / '+(row.total+row.failed.length):'—'
+     for(const val of [row.date.slice(5)+(row.stale?' 缓存':''),row.total??'—',advance,showMetric(row.promotion,'promotion'),broken,showMetric(row.failure,'failure'),showMetric(row.height,'height'),showMetric(row.score,'score')])b.append(node('span',val))
+     table.append(b)
+   }
+   body.append(table)
+   if(p.reason)body.append(node('p',p.date+' · '+p.reason))
+   const detail=node('div','','rvMoodDetail')
+   for(const [title,list] of [['晋级股',p.advanced],['炸板股',p.failed]]){
+     const box=node('div')
+     box.append(node('h4',p.date+' · '+title+' · '+(list?list.length+' 只':'数据不足')))
+     for(const r of list||[]){
+       const b=button(r.title+(r.streak?' '+r.streak+'板':''),()=>open(r.name))
+       b.title=r.name+' · '+(r.industry||'')+(local(r.name)?' · 查看图表':' · 加入自选并查看')
+       box.append(b)
+     }
+     detail.append(box)
+   }
+   body.append(node('small','点击股票将加入自选并查看图表。'),detail)
+   body.append(node('p','晋级率 = 前一交易日涨停股中连板数增加一板的比例。炸板率 = 炸板股数 ÷（涨停股数 + 炸板股数）。情绪分 = 晋级率与封板率的等权平均 × 100，封板率为 1 减炸板率。仅描述样本，缺失或冲突的指标显示为 —。'))
+ }
+ async function loadMood(id,force){
+   if(!day.value||!day.validity.valid){hint.textContent='请选择有效截止日期';return}
+   const size=Number(filter.value)
+   const suffix=force?'&refresh=1':''
+   hint.textContent='正在核对上证指数交易日…'
+   try{
+     const index=await api('history?q=000001.SH'+suffix)
+     if(id!==revision)return
+     const dates=index.data.map(r=>r.date).filter(d=>d<=day.value).slice(-size-1)
+     if(dates.length<2)throw Error('可用交易日不足，请选择较近的日期')
+     const pools={},failed={},jobs=[]
+     for(const d of [...dates].reverse()){
+       jobs.push([pools,'review',d])
+       if(d!==dates[0])jobs.push([failed,'broken',d])
+     }
+     const total=jobs.length
+     let done=0
+     async function worker(){
+       while(jobs.length&&id===revision){
+         const [dest,route,d]=jobs.shift()
+         const endpoint=route+'?q='+d.replaceAll('-','')+suffix
+         dest[d]=await api(endpoint).catch(()=>null)
+         if(!dest[d]&&id===revision)dest[d]=await api(endpoint).catch(()=>null)
+         if(id!==revision)return
+         hint.textContent='正在获取涨停池和炸板池 · '+(++done)+' / '+total
+       }
+     }
+     await Promise.all([worker(),worker(),worker()])
+     if(id!==revision)return
+     payload=dates.slice(1).map((d,i)=>moodPoint(d,pools[dates[i]],pools[d],failed[d]))
+     const incomplete=payload.filter(r=>r.score===null).length
+     hint.textContent='东方财富 · 按上证指数交易日，截至 '+dates.at(-1)+(index.stale?'（指数旧缓存）':'')+' · 盘中数据会变化'+(incomplete?' · '+incomplete+' 日数据不足，请尝试刷新':'')
+     focusDate=dates.at(-1)
+     paint()
+   }catch(e){if(id===revision)hint.textContent='无法载入市场情绪 · '+e.message}
+ }
  function paint(){
    body.replaceChildren();stats.replaceChildren();actions.replaceChildren()
+   if(tab===4){if(payload)moodView(payload);return}
    if(tab<2&&!payload)return
    if(tab===0){if(comparison)comparisonView();else ladder(payload.rows)}
    if(tab===1)heat(payload.rows)
@@ -1641,6 +1773,7 @@ if(cn){
  async function update(force=false){
    const id=++revision
    payload=null;comparison=null;paint()
+   if(tab===4)return loadMood(id,force)
    if(tab>=2){
      hint.textContent=tab===2?'星标优先显示，备注保存在本机。跨筛选保留勾选，批量预警默认填入日线 MA 5/20 金叉，确认后创建。':'接近目标价仅检查 90 秒内的快照穿越预警。待检查包括等待数据、缺少自选或计算异常。'
      return
@@ -1669,20 +1802,23 @@ if(cn){
    }catch(e){if(id===revision)hint.textContent='加载失败，可点击刷新重试 · '+e.message}
  }
  function select(i){
-   tab=i;query.value='';$('#rvDayLabel').hidden=i!==0
+   tab=i;query.value='';$('#rvDayLabel').hidden=i!==0&&i!==4
+   $('#rvDayLabel').firstChild.textContent=i===4?'截至':'本期'
+   query.hidden=i===4
    comparing=false;$('#rvPriorLabel').hidden=true;compare.hidden=i!==0;compare.setAttribute('aria-pressed','false')
-   query.placeholder=['搜索股票、代码或行业','搜索板块或领涨股','搜索股票、代码或备注','搜索股票、条件或状态'][i]
+   query.placeholder=['搜索股票、代码或行业','搜索板块或领涨股','搜索股票、代码或备注','搜索股票、条件或状态',''][i]
    tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
    options([
      [['','全部梯队'],['multi','仅连板'],['first','仅首板']],
      [['rise','涨幅优先'],['loss','跌幅优先'],['cash','成交额优先']],
      [['','全部自选'],['star','重点关注'],...lists.groups.map((g,j)=>[String(j),g.name])],
-     [['','全部规则'],['active','已启用'],['near','接近目标价'],['attention','待检查'],['paused','已暂停'],['log','触发历史']]
+     [['','全部规则'],['active','已启用'],['near','接近目标价'],['attention','待检查'],['paused','已暂停'],['log','触发历史']],
+     [['5','近 5 个交易日'],['10','近 10 个交易日']]
    ][i])
    body.scrollTop=0;update()
  }
  tabs.forEach((b,i)=>b.onclick=()=>select(i))
- query.oninput=filter.onchange=()=>{body.scrollTop=0;paint()}
+ query.oninput=filter.onchange=()=>{body.scrollTop=0;if(tab===4)update();else paint()}
  compare.onclick=()=>{
    if(comparing){select(0);return}
    comparing=true;$('#rvPriorLabel').hidden=false;setPrior()

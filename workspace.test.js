@@ -337,3 +337,22 @@ test('two-session review joins by exchange symbol and separates missing listings
  assert.equal(groups.absent[0].name,'000001.SZ')
  assert.deepEqual(comparePools([],[]),{both:[],added:[],absent:[]})
 })
+
+test('mood counts actual streak advances and disjoint broken limits',()=>{
+ const {moodPoint}=require('./workspace')
+ const pool=(...streaks)=>({rows:streaks.map((streak,name)=>({name,streak})),total:streaks.length})
+ const broken={rows:[{name:3}],total:1}
+ const p=moodPoint('d',pool(1,2),pool(2,1,3),broken)
+ assert.equal(p.promotion,50)
+ assert.equal(p.failure,25)
+ assert.equal(p.height,3)
+ assert.equal(p.score,62.5)
+ assert.equal(moodPoint('d',pool(1),pool(2),pool()).score,100)
+ assert.equal(moodPoint('d',pool(1),pool(2),pool(1)).failure,null)
+ assert.equal(moodPoint('d',null,pool(2),broken).score,null)
+ assert.equal(moodPoint('d',pool(1),{...pool(2),total:2},broken).height,null)
+ assert.equal(moodPoint('d',pool(1),pool(),broken).promotion,null)
+ assert.equal(moodPoint('d',pool(1),pool(2),null).promotion,100)
+ const duplicate={rows:[{name:1},{name:1}],total:2}
+ assert.match(moodPoint('d',pool(1),duplicate,broken).reason,/重复/)
+})

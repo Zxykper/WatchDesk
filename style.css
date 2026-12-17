@@ -1239,3 +1239,15 @@ body[data-theme=light] .rvHeat{background:#253146}
 .rvControls label{font-size:12px;padding:0;gap:6px;color:var(--subtle-ui)}
 .rvControls [hidden]{display:none}
 @media(max-width:650px){.rvControls label{flex:1;white-space:nowrap}.rvControls input[type=date]{width:118px}}
+
+.rvPlot,.rvMoodTable{overflow-x:auto;margin-bottom:12px}
+.rvPlot{background:var(--hover-ui);border-radius:8px}
+.rvPlot svg{display:block;width:100%;min-width:600px;max-height:185px}
+.rvPlot text{font-size:12px;text-anchor:middle;fill:var(--subtle-ui)}
+#rvActions [aria-pressed=true],#rvBody .rvMoodRow[aria-pressed=true]{background:var(--wash-ui);color:var(--accent-ui)}
+#rvBody .rvMoodRow{width:100%;display:grid;grid-template-columns:1fr .65fr 1.45fr 1fr 1.2fr 1fr 1fr 1fr;align-items:center;min-width:680px;padding:8px 0;text-align:center;border-radius:0;border:none;border-bottom:1px solid var(--edge-ui);font-variant-numeric:tabular-nums;background:transparent}
+#rvBody .rvMoodRow:first-child{font-size:12px;color:var(--subtle-ui)}
+#rvBody button.rvMoodRow:hover{background:var(--hover-ui)}
+.rvMoodDetail{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:8px}
+#rvBody .rvMoodDetail button{padding:5px 8px;margin:0 4px 5px 0;font-size:12px}
+@media(max-width:620px){.rvMoodDetail{grid-template-columns:1fr}}
