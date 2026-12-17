@@ -383,3 +383,33 @@ test('stopping a review import finishes in-flight additions and retains unstarte
  assert.deepEqual(remaining,['d','e'])
  assert.equal(saved.size,3)
 })
+
+test('matrix separates stale history from new signals and suppresses repeat triggers',()=>{
+ const {matrixSignals,matrixChanges}=require('./workspace'),seen=new Map()
+ const bars=[1,2,3,4].map(n=>({date:'d'+n}))
+ const configs=[{name:'A',config:{type:'TDX'}},{name:'B',config:{type:'MA',slow:20}}]
+ const run=confirmed=>matrixSignals(bars,'D',configs,3,confirmed,()=>['','','金叉','死叉'])
+ const r=run(false)
+ assert.equal(r.short,'B')
+ assert.equal(r.latest[0].signal,'死叉')
+ assert.equal(run(true).latest[0].date,'d3')
+ assert.deepEqual(matrixChanges(seen,'x',r.latest),[])
+ assert.deepEqual(matrixChanges(seen,'x',[]),[])
+ assert.deepEqual(matrixChanges(seen,'x',r.latest),[])
+ assert.equal(matrixChanges(seen,'x',run(true).latest).length,1)
+ assert.deepEqual(matrixChanges(seen,'y',r.latest),[])
+ assert.throws(()=>matrixSignals([],'D',configs,1,false,()=>[]),/不足/)
+})
+test('Windows tray bridge requires explicit opt-in and masks sensitive details',async()=>{
+ const calls=[],webview={postMessage:m=>calls.push(m),addEventListener:()=>{}}
+ const service=require('./workspace').desktopAlerts({watchDeskNativeNotifications:true,chrome:{webview}},{enabled:false,details:false},()=>{},()=>{})
+ service.notify('AAPL','123')
+ assert.equal(calls.length,0)
+ await service.toggle()
+ service.notify('AAPL','123')
+ assert.doesNotMatch(calls[0],/AAPL|123/)
+ service.details(true);service.notify('AAPL','123')
+ assert.equal(calls[1],'watchdesk-alert:AAPL\n123')
+ await service.toggle();service.notify('AAPL','124')
+ assert.equal(calls.length,2)
+})

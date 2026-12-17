@@ -1494,7 +1494,6 @@ button.dlgClose{width:30px;height:30px;padding:0;display:inline-grid;place-items
 button.dlgClose:hover{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--accent-ui)}
 #pulseList>div{grid-template-columns:76px minmax(150px,1.35fr) minmax(110px,1fr) 58px 104px;padding:8px 6px;border-radius:6px}
 #planActions .fieldLabel{font-size:13px;color:var(--subtle-ui);min-width:56px}
-#editor #editorPlans{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--edge-ui);font-weight:550}
 #editor input::placeholder{color:var(--subtle-ui);opacity:.78}
 body[data-theme=light] #bookLevels span:last-child{background:linear-gradient(to left,color-mix(in srgb,var(--side) 28%,transparent) var(--depth),transparent var(--depth))}
 body[data-theme=light] #studio #pens button:disabled{opacity:.52;color:#5b718a}
@@ -1612,3 +1611,26 @@ body[data-theme=light] .connected{color:#0b6e61}
 #labResults .labRow input{width:165px}
 
 #editor .edBar:has(#manageLayers){height:auto;min-height:36px;flex-wrap:wrap;padding-block:3px}
+
+#alarmDialog.wideMatrix{width:min(1150px,96vw)}
+#alarmTabs button{white-space:nowrap}
+.mxBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.mxBar label{display:flex;gap:5px;align-items:center;padding:5px 8px;border-radius:6px;font-size:12px;cursor:pointer}
+.mxBar label:has(:checked){background:var(--wash-ui);color:var(--accent-ui)}
+#mxRefresh{margin-left:auto}
+#mxGrid{max-height:48vh;overflow:auto;border:1px solid var(--edge-ui);border-radius:8px}
+#mxGrid table{width:100%;min-width:870px;border-spacing:0;font-size:12px;table-layout:fixed}
+#mxGrid td,#mxGrid th{text-align:center;border-bottom:1px solid var(--edge-ui);padding:3px}
+#mxGrid th{position:sticky;top:0;background:var(--panel-ui);padding-block:10px;z-index:1}
+#mxGrid tr>:first-child{position:sticky;left:0;background:var(--panel-ui);text-align:left;padding-left:10px;overflow-wrap:anywhere}
+#mxGrid th:first-child{z-index:2}
+#mxGrid small{display:block;color:var(--subtle-ui)}
+#mxGrid button{width:100%;min-height:36px;padding:4px;background:transparent;border:1px solid transparent;font-size:12px;color:var(--subtle-ui)}
+#mxGrid button:hover,#mxGrid .mxNew{border-color:var(--accent-ui);background:var(--wash-ui)}
+#mxGrid span{display:block;line-height:1.6;font-variant-numeric:tabular-nums}
+.mxUp{color:#ffda55}.mxDown{color:#74c5ff}
+body[data-theme=light] .mxUp{color:#905206}body[data-theme=light] .mxDown{color:#1268ac}
+@media(max-width:500px){#alarmTabs button{font-size:11px;padding-inline:0}#alarmTabs{gap:0}}
+
+#alarmDialog .mxBar select{margin:0}
+#alarmDialog.wideMatrix>p{display:none}

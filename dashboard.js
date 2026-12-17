@@ -440,7 +440,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
     ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],
     ['labOpen','条件选股','自选扫描'+(chinaMarket?'、全市场选股':'')],
-    ['editorPlans','导入选股方案','通达信 CZS / COS 文件'],
+    ['planImport','导入选股方案','通达信 CZS / COS 文件'],
     ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
     ['backtestOpen','策略回测','买卖条件、收益与回撤'],
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
