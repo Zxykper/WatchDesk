@@ -1559,3 +1559,7 @@ body[data-theme=light] .connected{color:#0b6e61}
  #plot>#readings #ohlc{display:flex;gap:2px 7px;justify-content:flex-start;font-size:11px}
  #plot>#readings #legend{display:none}
 }
+
+#plot>#readings #legend:not(:empty){max-height:18px;overflow:hidden}
+#editor .edStatus{max-height:88px;overflow:auto}
+#editor #validation{overflow-wrap:anywhere;line-height:1.55}

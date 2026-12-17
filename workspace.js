@@ -51,7 +51,7 @@ function evaluateRule(rule,price,bars){
    return Number.isFinite(before)&&(rule.kind==='above'?before<rule.level&&price>=rule.level:before>rule.level&&price<=rule.level)
  }
  if(!bars?.length)return false
- const result=tdx(rule.source,bars)
+ const result=tdx(rule.source,bars,{analytical:true})
  if(result.length!==1||result[0].kind!=='line')throw Error('请只输出一条条件，例如 信号:C>100;')
  const value=result[0].values.at(-1)
  if(value==null)throw Error('当前条件无有效值，请检查周期')
@@ -1451,7 +1451,7 @@ $('#addAlarm').onclick=()=>{
      const periods=live?[null]:cnPeriods.filter((p,i)=>checks[i].checked)
      if(!periods.length)throw Error('请至少选择一个监测周期')
      if(type==='formula'){
-       const out=tdx(r.source,stock.data)
+       const out=tdx(r.source,stock.data,{analytical:true})
        if(out.length!==1||out[0].kind!=='line')throw Error('请只输出一条数值条件，例如 信号:C>100;')
      }
      const templates=periods.map(period=>{

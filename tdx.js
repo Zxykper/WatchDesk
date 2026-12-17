@@ -1,5 +1,5 @@
 (() => {
-const palette = {RED:'#ff627b',GREEN:'#36cf9b',BLUE:'#629aff',CYAN:'#5ce1ef',
+const palette = {LIRED:'#ff8080',RED:'#ff627b',GREEN:'#36cf9b',BLUE:'#629aff',CYAN:'#5ce1ef',
   YELLOW:'#ffcc60',WHITE:'#edf3fc',MAGENTA:'#ed89eb',GRAY:'#97a3b4',BLACK:'#000000'}
 const rank = new Map(Object.entries({OR:1,'||':1,AND:2,'&&':2,'=':3,'==':3,'<>':3,'!=':3,
   '>':3,'<':3,'>=':3,'<=':3,'+':4,'-':4,'*':5,'/':5}))
@@ -48,7 +48,7 @@ function constant(a,low=0,high=10000){
 }
 function calc(fn,args){
   const [a,b,c]=args
-  const arity=['ABS','NOT','BARSLAST'].includes(fn)?1:['IF','SMA'].includes(fn)?3:2
+  const arity=['ABS','NOT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB'].includes(fn)?3:fn==='DRAWLINE'?5:2
   if(args.length!==arity)throw Error(fn+' 需要 '+arity+' 个参数')
   if(fn==='IF')return a.map((v,i)=>v==null?null:v?b[i]:c[i])
   if(fn==='ABS'||fn==='NOT')return a.map(v=>v==null?null:fn==='ABS'?Math.abs(v):Number(!v))
@@ -58,10 +58,70 @@ function calc(fn,args){
     let last=-1
     return a.map((v,i)=>{if(v)last=i;return last<0?null:i-last})
   }
-  if(fn==='REF'){
-    const n=constant(b)
-    return a.map((_,i)=>i<n?null:a[i-n])
+  if(fn==='CONST')return a.map(()=>a.at(-1))
+  if(fn==='BARSSINCE'){
+    const first=a.findIndex(Boolean)
+    return a.map((_,i)=>first<0||i<first?null:i-first)
   }
+  if(fn==='FILTER'||fn==='BACKSET'||fn==='REF'){
+    if(b.some(n=>n!=null&&(!Number.isInteger(n)||n<0)))throw Error(fn+' 周期必须为非负整数')
+    if(fn==='REF')return a.map((_,i)=>b[i]==null||i<b[i]?null:a[i-b[i]])
+    let until=-1
+    if(fn==='FILTER')return a.map((v,i)=>{
+      if(!v||i<=until||b[i]==null)return 0
+      until=i+b[i];return 1
+    })
+    const result=Array(a.length)
+    let left=a.length
+    for(let i=a.length-1;i>=0;i--){
+      if(a[i]&&b[i])left=Math.min(left,i-b[i]+1)
+      result[i]=Number(i>=left)
+    }
+    return result
+  }
+  if(fn==='SUMBARS'){
+    if(a.some(x=>x<0))throw Error('SUMBARS 暂仅支持非负序列')
+    const sums=[0]
+    return a.map((v,i)=>{
+      sums.push(sums[i]+(v??0))
+      const goal=sums[i+1]-b[i]
+      if(b[i]==null||goal<0)return null
+      let lo=0,hi=i
+      while(lo<hi){
+        const mid=Math.ceil((lo+hi)/2)
+        if(sums[mid]<=goal)lo=mid;else hi=mid-1
+      }
+      return i-lo+1
+    })
+  }
+  if(fn==='COUNT'&&!b.every(n=>n===b[0]&&n<=10000&&n!=null)){
+    const sums=[0]
+    return a.map((v,i)=>{
+      sums.push(sums[i]+Number(!!v))
+      const n=b[i]
+      if(n==null)return null
+      if(!Number.isInteger(n)||n<0)throw Error('COUNT 周期必须为非负整数')
+      return sums[i+1]-sums[n?Math.max(0,i+1-n):0]
+    })
+  }
+  if(fn==='STRCAT')return a.map((x,i)=>x==null||b[i]==null?null:(String(x)+String(b[i])).slice(0,256))
+  if(fn==='RGB')return a.map((_,i)=>'#'+args.map(xs=>Math.min(255,Math.max(0,Math.round(xs[i]))).toString(16).padStart(2,'0')).join(''))
+  if(fn==='DRAWLINE'){
+    const [,from,finish,to,extend]=args
+    const result=Array(a.length).fill(null)
+    let start=-1,last=-1,slope=0
+    for(let i=0;i<a.length;i++){
+      if(start>=0&&finish[i]&&Number.isFinite(to[i])){
+        slope=(to[i]-from[start])/(i-start)
+        for(let j=start;j<=i;j++)result[j]=from[start]+(j-start)*slope
+        last=i;start=-1
+      }
+      if(a[i]&&Number.isFinite(from[i]))start=i
+    }
+    if(last>=0&&constant(extend,0,1))for(let i=last+1;i<a.length;i++)result[i]=result[last]+(i-last)*slope
+    return result
+  }
+
   if(fn==='EMA'||fn==='SMA'){
     const n=constant(b,1),alpha=fn==='SMA'?constant(c,1,n)/n:2/(n+1)
     let prev=null
@@ -96,7 +156,11 @@ globalThis.tdx=function(src,rows,notes){
       tokens.push({word:word.startsWith("'")?word:word.toUpperCase(),line,pos:m.index})
     line+=word.split('\n').length-1
   }
-  if(tokens.length>1500)throw Error('公式过长，请拆分使用')
+  if(tokens.length>6000)throw Error('公式过长，请拆分使用')
+  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['CONST','BACKSET','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  if(risks.length&&notes?.analytical)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
+  const warnings=new Set()
+  if(risks.length)warnings.add('历史可能重绘：'+risks.join('、'))
   let i=0,at
   const vars=new Map(),out=[]
   for(const [name,key] of Object.entries({CLOSE:'c',OPEN:'o',HIGH:'h',LOW:'l',VOL:'v'})){
@@ -105,6 +169,8 @@ globalThis.tdx=function(src,rows,notes){
   }
   vars.set('VOLUME',vars.get('V'))
   vars.set('DRAWNULL',rows.map(()=>null))
+  if(tokens.some(t=>t.word==='CURRBARSCOUNT'))vars.set('CURRBARSCOUNT',rows.map((_,i)=>rows.length-i))
+  if(tokens.some(t=>t.word==='ISLASTBAR'))vars.set('ISLASTBAR',rows.map((_,i)=>+(i===rows.length-1)))
   const peek=()=>tokens[i]?.word
   function next(){
     if(!tokens[i])throw Error('表达式不完整')
@@ -117,6 +183,21 @@ globalThis.tdx=function(src,rows,notes){
   }
   function atom(){
     const s=next(),fnToken=at
+    if(s.startsWith("'"))return rows.map(()=>s.slice(1,-1))
+    if(['HYBLOCK','GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(s)){
+      warnings.add('板块资料缺失，相关文字省略')
+      return rows.map(()=>null)
+    }
+    if(s==='MACD'&&peek()==='.'){
+      next()
+      const field=next(),close=vars.get('C')
+      const ema=(v,n)=>calc('EMA',[v,rows.map(()=>n)])
+      const dif=combine('-',ema(close,12),ema(close,26)),dea=ema(dif,9)
+      if(field==='DIF'||field==='DIFF')return dif
+      if(field==='DEA')return dea
+      if(field==='MACD')return dif.map((v,j)=>2*(v-dea[j]))
+      throw Error('未知 MACD 输出 '+field)
+    }
     if(s==='('){const a=expr();take(')');return a}
     if(s==='-')return atom().map(x=>x==null?null:-x)
     if(s==='+')return atom()
@@ -131,6 +212,7 @@ globalThis.tdx=function(src,rows,notes){
     take(')')
     at=fnToken
     if(drawings.has(s))throw Error('绘图函数请单独使用，或用 A:='+s+'(...) 保存条件')
+    if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
     return calc(s,args)
   }
   function expr(p=1){
@@ -140,6 +222,19 @@ globalThis.tdx=function(src,rows,notes){
       a=combine(op,a,expr(rank.get(op)+1))
     }
     return a
+  }
+  function graphic(name){
+    take('(')
+    const args=[expr()]
+    while(peek()===','){next();args.push(expr())}
+    take(')')
+    const [a,b,c,d,e]=args
+    if(args.length!==({DRAWBAND:4,DRAWKLINE:4,DRAWNUMBER:3,DRAWTEXT_FIX:5})[name])throw Error(name+' 参数数量错误')
+    if(name==='DRAWBAND')return {kind:'band',values:a,base:c,colors:b,reverse:d}
+    if(name==='DRAWKLINE')return {kind:'candle',values:a,base:c,open:b,close:d}
+    if(name==='DRAWNUMBER')return {kind:'number',values:b.map((v,j)=>a[j]?v:null),numbers:c}
+    const text=a.at(-1)?e.at(-1):null
+    return {kind:'fixed',values:a,text,x:b.at(-1),y:c.at(-1),align:d.at(-1)}
   }
   function drawing(name,binding){
     take('(')
@@ -152,9 +247,10 @@ globalThis.tdx=function(src,rows,notes){
       if(!/^'[^']{1,24}'$/.test(txt))throw Error('文字需用单引号包围，限 24 字符')
       obj.text=txt.slice(1,-1)
     }else if(name==='DRAWICON'){
-      obj.icon=constant(expr(),1,2)
-      obj.text=obj.icon===1?'▲':'▼'
-      obj.color=obj.icon===1?palette.GREEN:palette.RED
+      obj.icon=constant(expr(),1,49)
+      obj.text=({1:'▲',2:'▼',9:'★',23:'⚑',27:'◆',32:'↑',33:'↓'})[obj.icon]||'◉'+obj.icon
+      if(obj.icon>2)warnings.add('图标使用近似符号')
+      obj.color=[1,9,27,32].includes(obj.icon)?palette.GREEN:palette.RED
     }else{
       obj.kind='stick';obj.base=expr().map((v,j)=>when[j]?v:null);take(',')
       obj.size=width(expr());take(',')
@@ -169,13 +265,16 @@ globalThis.tdx=function(src,rows,notes){
     return obj
   }
   function style(obj){
-    while(peek()===','){
-      next()
+    while(peek()===','||peek()?.startsWith('COLOR')){
+      if(peek()===',')next()
       const s=next()
       if(/^COLOR[0-9A-F]{6}$/.test(s))obj.color='#'+s.slice(9)+s.slice(7,9)+s.slice(5,7)
       else if(s.startsWith('COLOR')&&Object.hasOwn(palette,s.slice(5)))obj.color=palette[s.slice(5)]
       else if(/^LINETHICK[1-6]$/.test(s))obj.thickness=Number(s.at(-1))
       else if(s==='COLORSTICK'||s==='STICK')obj.kind=s==='STICK'?'bar':'hist'
+      else if(s==='DOTLINE')obj.dash=[4,3]
+      else if(s==='POINTDOT')obj.dash=[1,4]
+      else if(s==='CIRCLEDOT')obj.kind='dots'
       else if(s==='NODRAW')obj.kind='hidden'
       else throw Error('暂不支持样式 '+s)
     }
@@ -185,7 +284,9 @@ globalThis.tdx=function(src,rows,notes){
       const name=next()
       if(name===';')continue
       let obj
-      if(drawings.has(name)&&peek()==='(')obj=drawing(name)
+      if(['DRAWBAND','DRAWKLINE','DRAWNUMBER','DRAWTEXT_FIX'].includes(name)&&peek()==='(')obj=graphic(name)
+      else if(name==='IF'&&peek()==='('){i--;obj={kind:'line',label:'条件线',values:expr()}}
+      else if(drawings.has(name)&&peek()==='(')obj=drawing(name)
       else{
         if(!/^[A-Z_\u4e00-\u9fff]/.test(name)||vars.has(name))throw Error('名称无效或重复 '+name)
         const show=peek()!==':='
@@ -198,14 +299,20 @@ globalThis.tdx=function(src,rows,notes){
           const values=expr()
           vars.set(name,values)
           if(show)obj={label:name,values,kind:'line'}
-          else if(peek()===',')style({})
+          else style({})
         }
       }
       if(obj){style(obj);out.push(obj)}
-      if(out.length>20||vars.size>100)throw Error('输出或变量过多')
+      if(out.length>80||vars.size>180)throw Error('输出或变量过多')
       if(peek())take(';')
     }
     if(!out.length)throw Error('请用冒号输出数值，或添加绘图指令')
+    for(const [index,item] of out.entries()){
+      const nextItem=out[index+1]
+      if(item.kind==='fixed'&&/[:：]$/.test(item.text)&&nextItem?.kind==='fixed'&&item.y===nextItem.y&&nextItem.text==null)item.text=null
+      if(item.values.some(v=>v!=null&&!Number.isFinite(v)))throw Error('数值输出不能使用文字或颜色')
+    }
+    if(notes)notes.warnings=[...warnings]
     return out
   }catch(e){
     const token=at||{line:1,pos:0,word:''}

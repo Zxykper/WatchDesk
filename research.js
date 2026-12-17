@@ -29,8 +29,8 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
 function condition(src,bars){
  const code=src.trim()
  if(!code)throw Error('请填写条件')
- const out=tdx(code.includes(':')?code:'条件:'+code,bars)
- if(out.length!==1||['signal','stick'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
+ const out=tdx(code.includes(':')?code:'条件:'+code,bars,{analytical:true})
+ if(out.length!==1||['signal','stick','fixed','number','band','candle'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
  return out[0].values
 }
 const kit=typeof module!=='undefined'?require('./strategy'):globalThis.strategyKit
