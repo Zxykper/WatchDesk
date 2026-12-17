@@ -282,3 +282,29 @@ test('bulk sync uses short updates and fallback history without live access',asy
  await assert.rejects(cn.api('sync','000001.SH'))
  await assert.rejects(cn.api('local','AAPL'))
 })
+
+test('review normalizes limit prices, leading zero symbols and dates',()=>{
+ const row={c:'000586',n:'汇源通信',p:11260,zdp:9.96,lbc:2,fbt:92500,hybk:'通信设备'}
+ const raw={rc:0,data:{qdate:20261217,pool:[row,{...row,c:'invalid'}]}}
+ const result=cn.parseReview('20261217',raw)
+ assert.equal(result.length,1)
+ assert.equal(result[0].price,11.26)
+ assert.equal(result[0].first,'09:25:00')
+ assert.equal(result[0].streak,2)
+ assert.equal(result[0].name,'000586.SZ')
+ assert.throws(()=>cn.parseReview('20261216',raw),/日期/)
+ assert.deepEqual(cn.parseReview('20261217',{rc:0,data:null}),[])
+})
+test('industry heat rejects invalid quotes and keeps fallback fields separate',()=>{
+ const rows=cn.parseReview('sectors',{rc:0,data:{diff:{0:{f14:'电子',f3:-1.2,f6:500,f140:'002045'},1:{f14:'无行情',f3:'-',f6:500}}}})
+ assert.equal(rows.length,1)
+ assert.equal(rows[0].name,'002045.SZ')
+ const backup=cn.sinaHeat('var data = {"a":"new_a,行业,10,0,0,-0.2,1,300,sh600519,1,1,1,贵州茅台"};')
+ assert.equal(backup[0].name,'600519.SH')
+ assert.equal(backup[0].members,10)
+ assert.equal(backup[0].change,-0.2)
+ assert.throws(()=>cn.sinaHeat('not JSON'))
+})
+test('review rejects invalid route keys before fetch',async()=>{
+ await assert.rejects(cn.api('review','20261217&foo=1'),/无效/)
+})
