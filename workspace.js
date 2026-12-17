@@ -1125,7 +1125,7 @@ if(cn){
  $('#level').placeholder='目标价 CNY'
 }
 const scopeSelect=$('#alarmScope'),picker=$('#alarmPicker'),searchAlarm=$('#alarmSearch')
-let candidates=[],scopeGroup=[],origin=null
+let candidates=[],scopeGroup=[],origin=null,usBatch=null
 function resetTargets(){
  origin=stock
  candidates=stocks.filter(s=>s.remote)
@@ -1411,11 +1411,37 @@ $('#tryAlarm').onclick=()=>{
  $('#alarmTest').textContent='页面提醒正常 · 未创建预警'
  desktop.notify('观澜 · 测试提醒',stock.name+' · 桌面通知测试，未创建预警')
 }
-panel.addEventListener('close',()=>{$('#alarmTest').textContent=''})
+panel.addEventListener('close',()=>{
+ $('#alarmTest').textContent=''
+ if(usBatch){
+   kind.value=usBatch.kind;$('#condition').value=usBatch.source
+   usBatch=null;kind.disabled=false;$('#alarmTargets').hidden=true
+   $('#alarmScope').parentElement.hidden=false
+ }
+})
 $('#closeAlarm').onclick=()=>panel.close()
 $('#addAlarm').onclick=()=>{
  try{
    const type=kind.value
+   if(usBatch){
+     const names=targetNames(),source=$('#condition').value.trim()
+     if(!names.length)throw Error('请选择至少一只联网自选股')
+     const added=[]
+     for(const name of names){
+       if(rules.some(x=>x.name===name&&x.period==='D'&&x.source===source))continue
+       const item=stocks.find(s=>s.remote&&s.name===name)
+       if(!item)throw Error(name+' 已不在自选中')
+       const rule={name,kind:'formula',source,title:'日线条件 · '+source.slice(0,40),period:'D',active:true,extended:false}
+       evaluateRule(rule,null,item.data)
+       added.push(rule)
+     }
+     if(!added.length)throw Error('所选预警均已存在')
+     if(added.length+rules.length>30)throw Error('最多保存 30 条预警，请减少选择')
+     localStorage.setItem('wd5.rules',JSON.stringify([...added,...rules]))
+     rules.unshift(...added);saveRules(true);renderAlarms();syncMonitoring()
+     $('#alarmError').textContent='已添加 '+added.length+' 条日线预警 · 跳过重复 '+(names.length-added.length)+' 条'
+     return
+   }
    const r={kind:type,name:stock.name,active:true}
    if(priceRule(r)){
      r.level=Number($('#level').value)
@@ -1525,6 +1551,27 @@ setInterval(()=>{if(panel.open)renderAlarms()},10000)
 if(!cn)setInterval(reloadDaily,300000)
 globalThis.deskTools={zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
+  usScanAlerts(items,rule){
+    $('#alarmBtn').click()
+    usBatch={kind:kind.value,source:$('#condition').value};resetTargets()
+    kind.value='formula';kind.disabled=true
+    $('#condition').value=rule||'信号:CROSS(MA(C,5),MA(C,20));'
+    scopeSelect.value='manual';scopeSelect.parentElement.hidden=true
+    $('#alarmManual').hidden=$('#alarmTargets').hidden=false
+    const names=new Set(items.map(h=>h.name))
+    for(const b of picker.querySelectorAll('input'))b.checked=names.has(b.value)
+    alarmForm()
+    $('#alarmContext').textContent='批量预警 · 美股日线 · 仅限已加载的联网自选'
+    $('#ruleHint').textContent='首次建立基准，随后条件从假变真时提醒。保存前可修改条件和勾选范围。'
+    $('#addAlarm').disabled=false
+  },
+  addToGroup(name,names){
+    const group=lists.groups.find(g=>g.name===name)
+    const merged=[...new Set([...(group?.names||[]),...names])]
+    const groups=group?lists.groups.map(g=>g===group?{name,names:merged}:g):[...lists.groups,{name,names:merged}]
+    localStorage.setItem('wd5.lists',JSON.stringify({...lists,groups}))
+    lists.groups=groups;showGroups();renderList()
+  },
   restore(){
     if(ready)return
     ready=true;withExtended=!!prefs.extended
@@ -1600,15 +1647,24 @@ if(cn){
  function options(list){
    filter.replaceChildren(...list.map(([value,text])=>new Option(text,value)))
  }
- function alerts(names){
+ function alerts(names,rule){
    desk.close()
    $('#alarmBtn').click()
    if(!names.length)return
    scopeSelect.value='manual'
    for(const box of picker.querySelectorAll('input'))box.checked=names.includes(box.value)
-   kind.value='gold';$('#fastN').value=5;$('#slowN').value=20
+   kind.value=rule?'formula':'gold';$('#fastN').value=5;$('#slowN').value=20
+   if(rule)$('#condition').value=rule
    for(const [i,box] of checks.entries())box.checked=cnPeriods[i]==='D'
    alarmForm()
+ }
+ let scanAlerts=null
+ deskTools.scanPicks=(items,rule,alarm)=>{
+   if(alarm&&items.every(r=>local(r.name)))return alerts(items.map(r=>r.name),rule)
+   picks.clear()
+   for(const r of items)picks.set(r.name,r.title||r.name)
+   $('#pickReview').click()
+   scanAlerts=rule
  }
  const picks=new Map(),pickDialog=$('#pickDialog'),destination=$('#pickGroup'),newName=$('#pickName')
  const startPick=$('#pickStart'),alarmPick=$('#pickAlarm'),pickStatus=$('#pickStatus')
@@ -1653,6 +1709,7 @@ if(cn){
    }))
  }
  $('#pickReview').onclick=()=>{
+   scanAlerts=null
    batch=[...picks.keys()];finished=false
    destination.replaceChildren(new Option('仅加入全部自选',''),new Option('＋ 新建分组','new'),...lists.groups.map((g,i)=>new Option(g.name,String(i))))
    newName.hidden=true;newName.value=''
@@ -1673,12 +1730,13 @@ if(cn){
  pickDialog.onclose=()=>{
    if(!finished)return
    for(const name of batch)if(local(name))picks.delete(name)
+   if(!desk.open)return
    const top=body.scrollTop
    paint();body.scrollTop=top
  }
  alarmPick.onclick=()=>{
    const ok=batch.filter(local)
-   pickDialog.close();alerts(ok)
+   pickDialog.close();alerts(ok,scanAlerts)
  }
  startPick.onclick=async()=>{
    if(busy)return

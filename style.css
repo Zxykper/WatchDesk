@@ -1599,3 +1599,16 @@ body[data-theme=light] .connected{color:#0b6e61}
 @container (max-width:245px){
  #events .signalMeta:has(time){flex-wrap:wrap}
 }
+
+#multiScan{padding:12px;background:var(--wash-ui);border:1px solid var(--edge-ui);border-radius:9px}
+#scanOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:6px;max-height:270px;overflow:auto;scrollbar-width:thin}
+#scanOptions strong,#scanOptions small{grid-column:1/-1;margin:7px 0}
+#lab #scanOptions label{margin:0;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:8px;background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
+#lab #scanOptions input{flex:none;width:15px}
+#lab #scanOptions label:has(:checked){border-color:var(--accent-ui);color:var(--accent-ui)}
+#lab #scanOptions label:has(:disabled){cursor:default;color:var(--subtle-ui);font-size:11px}
+#lab #multiScan input[type=number]{width:55px}
+#labResults td{overflow-wrap:anywhere}
+#labResults .labRow input{width:165px}
+
+#editor .edBar:has(#manageLayers){height:auto;min-height:36px;flex-wrap:wrap;padding-block:3px}

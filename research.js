@@ -35,7 +35,47 @@ function condition(src,bars){
 }
 const kit=typeof module!=='undefined'?require('./strategy'):globalThis.strategyKit
 const planEngine=typeof module!=='undefined'?require('./plans'):globalThis.selectionPlans
+function multiResult(data,src){
+ const bars=market.aggregate(data,src.period),matched=[],invalid=[],cache=new Map()
+ const grouped=[new Map([[src.period,bars]]),new Map()]
+ for(const item of src.batch){
+   try{
+     if(item.plan){
+       const date=kit.evaluate(item.plan,data,condition,grouped[item.plan.confirmed?1:0])
+       if(date)matched.push({date,label:item.name})
+     }else{
+       if(!cache.has(item.code))cache.set(item.code,condition(item.code,bars))
+       const values=cache.get(item.code)
+       if(!values.slice(-src.window).some(Number.isFinite))throw Error('历史不足或条件无有效值')
+       let count=0,date=''
+       for(let i=Math.max(0,bars.length-src.window);i<bars.length;i++){
+         if(values[i]){count++;date=bars[i].date}
+       }
+       if(count>=src.times)matched.push({date,label:item.name+' × '+count})
+     }
+   }catch(e){invalid.push(item.name+' · '+e.message)}
+ }
+ const pass=src.join==='all'?matched.length===src.batch.length:matched.length>0
+ if(!pass&&invalid.length)throw Error(invalid[0])
+ return {date:pass?matched.map(m=>m.date).sort().at(-1):'',detail:matched.map(m=>m.label).join('；')+(invalid.length?'（部分无法计算）':'')}
+}
+function compareHits(hits,previous,evaluated){
+ const current=new Set(hits.map(h=>h.name)),before=new Set(previous?.hits.map(h=>h.name))
+ const known=new Set(previous?.evaluated),done=new Set(evaluated)
+ return {
+   hits:hits.map(h=>({...h,change:!previous?'基线':before.has(h.name)?'持续':known.has(h.name)?'新增':'未对比'})),
+   exits:(previous?.hits||[]).filter(h=>!current.has(h.name)&&done.has(h.name))
+ }
+}
+function scanCSV(hits){
+ const quote=v=>{
+   const s=String(v??'')
+   return '"'+(/^[\s]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
+ }
+ return '\uFEFF'+[['代码','名称','命中日期','日线截至','收盘','状态','说明'],...hits.map(h=>[h.name,h.title,h.hit,h.last,h.close,h.change,h.ref])].map(row=>row.map(quote).join(',')).join('\r\n')
+}
 function scan(bars,src,window){
+ if(src?.batch)return multiResult(bars,src).date
  if(src?.groups)return kit.evaluate(src,bars,condition)
  const values=src?.parts?planEngine.combine(src,bars,condition):typeof src==='object'?globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side)):condition(src,bars)
  const start=Math.max(0,bars.length-window)
@@ -44,6 +84,20 @@ function scan(bars,src,window){
  return ''
 }
 async function entrySeries(src,bars,period,current=()=>true){
+ if(src.batch&&src.period==='D'&&src.batch.every(x=>x.code)){
+   // Restricted daily expressions can be evaluated once, then counted over rolling windows.
+   const counts=Array(bars.length).fill(0)
+   for(const item of src.batch){
+     const values=condition(item.code,bars)
+     let total=0
+     for(let i=0;i<bars.length;i++){
+       if(values[i])total++
+       if(i>=src.window&&values[i-src.window])total--
+       if(total>=src.times)counts[i]++
+     }
+   }
+   return counts.map(n=>+(n>=(src.join==='all'?src.batch.length:1)))
+ }
  if(src.parts)return planEngine.combine(src,bars,condition)
  if(src.config)return globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side))
  // Aggregate only through this close, including partial weeks and months.
@@ -57,7 +111,7 @@ async function entrySeries(src,bars,period,current=()=>true){
    if(!current())throw Error('已取消')
    const prefix=bars.slice(0,i+1)
    try{
-     flags[i]=src.hv?+volumeSignal(prefix,src.hv).hit:+!!kit.evaluate(src,prefix,condition)
+     flags[i]=src.batch?+!!multiResult(prefix,src).date:src.hv?+volumeSignal(prefix,src.hv).hit:+!!kit.evaluate(src,prefix,condition)
    }catch(e){
      if(!['历史不足','历史不足或条件无有效值'].includes(e.message))throw e
    }
@@ -120,7 +174,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 const modal=$('#lab'),status=$('#labStatus'),results=$('#labResults')
 const pct=x=>x==null?'—':(x>0?'+':'')+(x*100).toFixed(2)+'%'
 let ticket=0,tab='screen',target
@@ -155,6 +209,7 @@ function persist(){
 }
 const group=node('optgroup')
 group.label='选股策略'
+group.append(new Option('图标与多策略','multi'))
 group.append(new Option('月线站在高量上','highVolume'))
 for(const [key,[title]] of Object.entries(screenPresets))group.append(new Option(title,key))
 group.append(new Option('可视化组合选股','mix'))
@@ -196,21 +251,75 @@ function volumeScreen(items){
    catch(e){return {item,error:e.message}}
  }).sort((a,b)=>Number(!!b.hit)-Number(!!a.hit)||(b.gap??-Infinity)-(a.gap??-Infinity))
  status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 日期为该周期最后一条日线'
- table(['股票','结果','判定截至','收盘价','高量柱截至','基准价','距基准'],list.map(({item,hit,error,ref,price,last,gap})=>{
+ const changes=watchRecord(list,{hv:config},0)
+ table(['股票','结果','变化','判定截至','收盘价','高量柱截至','基准价','距基准'],list.map(({item,hit,error,ref,price,last,gap})=>{
    const link=node('button',item.title||item.name)
    link.title=item.name
    link.onclick=()=>{modal.close();choose(item)}
-   return [link,node('span',error||(hit?'命中':'未命中'),hit?'hit':''),last?.date||'—',last?fmt(last.c):'—',ref?.date||'—',ref?fmt(price):'—',last?pct(gap):'—']
+   return [link,node('span',error||(hit?'命中':'未命中'),hit?'hit':''),changes.get(item.name)||'—',last?.date||'—',last?fmt(last.c):'—',ref?.date||'—',ref?fmt(price):'—',last?pct(gap):'—']
  }))
+}
+let choices=[]
+function populateScan(){
+ const box=$('#scanOptions')
+ const checked=new Set([...box.querySelectorAll('input:checked')].map(b=>b.dataset.identity))
+ box.replaceChildren();choices=[]
+ function option(item,error){
+   const wrap=node('label'),b=node('input')
+   b.type='checkbox';b.dataset.identity=JSON.stringify(item);b.value=choices.length
+   b.disabled=!!error;b.checked=!error&&checked.has(b.dataset.identity)
+   wrap.append(b,node('span',item.name+(error?' · '+error:'')))
+   wrap.title=error||item.code||kit.describe(item.plan)
+   choices.push(item);box.append(wrap)
+ }
+ box.append(node('strong','图表公式信号'))
+ const layers=mainLayers(formulas).filter(l=>!l.hidden)
+ for(const k of paneKeys.slice(1))if(formulas[k])layers.push({name:paneName(k),code:formulas[k]})
+ for(const layer of layers){
+   try{
+     const out=tdx(layer.code,target.data,{collectSignals:true})
+     for(const l of out.filter(x=>x.scanSource)){
+       if(layer.index>=0)l.layer=layer.name
+       const caption=savedLook(l,marks.styles)?.caption||l.meaning||''
+       const name=layer.name+' · '+l.text+' '+caption
+       let error=''
+       try{condition(l.scanSource,target.data)}catch(e){error=e.message}
+       option({name,code:l.scanSource},error)
+     }
+   }catch(e){box.append(node('small',layer.name+' · '+e.message))}
+ }
+ if(!choices.length)box.append(node('small','请先在图表应用含 DRAWICON 或 DRAWTEXT 的公式。'))
+ box.append(node('strong','策略库 · 各自周期'))
+ let custom=[]
+ try{custom=JSON.parse(localStorage.getItem('wd.strategy.19'))||[]}catch{}
+ for(const plan of [...(Array.isArray(custom)?custom:[]),...kit.templates]){
+   try{kit.validate(plan);checkMix(plan);option({name:plan.name,plan})}catch(e){box.append(node('small',e.message))}
+ }
+}
+function multiSource(){
+ const batch=[...$('#scanOptions').querySelectorAll('input:checked')].map(b=>choices[b.value])
+ const window=+$('#scanWindow').value,times=+$('#scanTimes').value,period=$('#scanPeriod').value,join=$('#scanJoin').value
+ if(!batch.length||batch.length>12)throw Error('请选择 1 至 12 项')
+ if(!Number.isInteger(window)||window<1||window>250||!Number.isInteger(times)||times<1||times>window)throw Error('次数需在 1 到回看根数之间，最多回看 250 根')
+ const name=(join==='all'?'全部':'任一')+' · '+batch.map(x=>x.name).join('、')
+ return {batch,window,times,period,join,name,description:name+' · 图标按'+$('#scanPeriod').selectedOptions[0].text+'近 '+window+' 根至少 '+times+' 次'}
+}
+$('#openScan').onclick=()=>{
+ pick.value='';$('#strategy').value='multi';clear();fill()
 }
 function planMode(){
  const active=pick.value!==''
  $('#planEditor').hidden=!active
  const key=templates.screen,volume=!active&&key==='highVolume'
  const preset=!active&&screenPresets[key]
+ const multi=!active&&key==='multi'
+ $('#openScan').hidden=tab!=='screen'
+ $('#multiScan').hidden=!multi
+ $('#useScreen').hidden=tab!=='screen'
+ if(multi&&tab==='screen')populateScan()
  const mix=!active&&key==='mix'
  $('#mixPanel').hidden=!mix
- $('#planActions').hidden=mix
+ $('#planActions').hidden=mix||multi
  $('#openMix').hidden=mix||tab!=='screen'
  group.hidden=tab!=='screen'
  group.disabled=group.hidden
@@ -219,9 +328,9 @@ function planMode(){
  if(volume)describeVolume()
  else if(preset)$('#presetNote').textContent=preset[1]
  $('#labHelp').hidden=(volume||mix)&&tab==='screen'
- $('#screenRule').parentElement.hidden=active||volume||mix
- $('#direction').parentElement.hidden=active||volume||mix||!!preset
- $('#lookback').parentElement.hidden=volume||mix
+ $('#screenRule').parentElement.hidden=active||volume||mix||multi
+ $('#direction').parentElement.hidden=active||volume||mix||multi||!!preset
+ $('#lookback').parentElement.hidden=volume||mix||multi
  $('#strategy').parentElement.hidden=active&&tab==='screen'
 }
 function displayPlan(){
@@ -320,6 +429,7 @@ async function updateRange(){
  }catch(e){if(id===directoryId)$('#cnCoverage').textContent=e.message}
 }
 $('#cnScope').hidden=!globalThis.chinaMarket
+if(!globalThis.chinaMarket)$('#screenOptions').prepend($('#cnHistory'))
 range.onchange=()=>{clear();updateRange()}
 $('#cnNoST').onchange=coverage
 function endJob(){
@@ -343,6 +453,79 @@ const logKey='watchdesk.cn.scans'
 function logs(){
  try{return JSON.parse(localStorage.getItem(logKey))||[]}catch{return []}
 }
+function makeRecord(label,summary,hits,evaluated,src,days,filters,rule){
+ const key=JSON.stringify([src,src?.batch||src?.groups||src?.hv?0:days,filters])
+ const previous=logs().find(r=>r.key===key)
+ const changes=compareHits(hits,previous,evaluated)
+ const single=src?.batch?.length===1&&src.period==='D'&&src.times===1?src.batch[0].code:null
+ return {key,label,summary,rule,evaluated,...changes,alertRule:single||(typeof src==='string'?(src.includes(':')?src:'信号:'+src):null),
+   compared:previous?.label}
+}
+function saveRecord(record){
+ const history=[record,...logs()].slice(0,8)
+ while(history.length){
+   try{localStorage.setItem(logKey,JSON.stringify(history));return}catch{history.pop()}
+ }
+ status.textContent+=' · 扫描记录未保存'
+}
+function watchRecord(list,src,days){
+ const hits=list.filter(r=>r.hit).map(r=>{
+   const b=r.item.data.at(-1)
+   return {name:r.item.name,title:r.item.title||r.item.name,hit:r.last?.date||r.hit,last:b.date,close:b.c,ref:r.detail||(r.ref?r.ref.date+' / '+fmt(r.price):'')}
+ })
+ const evaluated=list.filter(r=>!r.error).map(r=>r.item.name)
+ const scope=$('#groupSelect').value||'全部自选'
+ const title=src.name||src.filename||$('#strategy').selectedOptions[0].text
+ const record=makeRecord(new Date().toLocaleString('zh-CN')+' · '+scope+' · '+title,status.textContent,hits,evaluated,src,days,['watch',scope],src.description||title)
+ resultActions(record)
+ if(evaluated.length)saveRecord(record)
+ return new Map(record.hits.map(h=>[h.name,h.change]))
+}
+function resultActions(record){
+ const {hits,exits=[],compared,alertRule}=record
+ if(compared){
+   const diff=node('details')
+   diff.append(node('summary','新增 '+hits.filter(h=>h.change==='新增').length+' · 持续 '+hits.filter(h=>h.change==='持续').length+' · 退出 '+exits.length+' · 上次未覆盖 '+hits.filter(h=>h.change==='未对比').length),
+     node('p','对比 '+compared+'，仅对本次成功计算的股票判断退出。'),
+     node('p','退出条件：'+(exits.map(h=>h.title+' '+h.name).join('、')||'无')))
+   results.append(diff)
+ }
+ if(!hits.length)return
+ const actions=node('div',null,'labRow'),subset=node('select'),csv=node('button','导出 CSV'),add=node('button','批量加入自选'),alarm=node('button','批量预警')
+ subset.setAttribute('aria-label','批量操作范围')
+ subset.add(new Option('全部命中（'+hits.length+'）',''))
+ for(const state of ['新增','持续']){
+   const count=hits.filter(h=>h.change===state).length
+   if(count)subset.add(new Option(state+'（'+count+'）',state))
+ }
+ const selected=()=>hits.filter(h=>!subset.value||h.change===subset.value)
+ csv.onclick=()=>{
+   const a=node('a')
+   a.download='WatchDesk-'+Date.now()+'.csv'
+   a.href=URL.createObjectURL(new Blob([scanCSV(selected())],{type:'text/csv;charset=utf-8'}))
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
+ actions.append(subset,csv,add)
+ if(globalThis.chinaMarket){
+   const open=alert=>deskTools.scanPicks(selected(),alertRule,alert)
+   add.onclick=()=>open(false)
+   alarm.onclick=()=>open(true)
+   actions.append(alarm,node('small',alertRule?'预填单次日线条件，需确认创建':'仅带入股票，预警默认 MA 5/20，请重新选择条件'))
+ }else{
+   const field=node('input')
+   field.placeholder='新建或已有分组名称';field.maxLength=24
+   actions.insertBefore(field,add)
+   alarm.onclick=()=>deskTools.usScanAlerts(selected(),alertRule)
+   actions.append(alarm,node('small',alertRule?'预填日线条件，确认后创建':'带入股票，默认日线 MA 5/20，可编辑公式'))
+   add.textContent='批量加入分组'
+   add.onclick=()=>{
+     const name=field.value.trim()
+     if(!name||name==='全部自选'){status.textContent='请填写分组名称';return}
+     try{deskTools.addToGroup(name,selected().map(h=>h.name));status.textContent='已加入「'+name+'」'}catch(e){status.textContent=e.message}
+   }
+ }
+ results.append(actions)
+}
 function report(record){
  results.replaceChildren()
  status.textContent=record.summary
@@ -355,6 +538,7 @@ function report(record){
    detail.append(node('summary','查看扫描条件'),node('p',record.rule))
    results.append(detail)
  }
+ resultActions(record)
  if(!hits.length)return
  controls.append(prev,counter,next,node('small','点击股票加入自选并打开图表'))
  results.append(controls)
@@ -362,10 +546,10 @@ function report(record){
    results.querySelector('.labTable')?.remove()
    prev.disabled=!page;next.disabled=(page+1)*50>=hits.length
    counter.textContent=(page+1)+' / '+Math.ceil(hits.length/50)
-   table(['股票','代码','命中日期','日线截至','最新收盘','高量柱 / 基准'],hits.slice(50*page,50*page+50).map(h=>{
+   table(['股票','代码','命中日期','日线截至','最新收盘','变化','命中明细 / 基准'],hits.slice(50*page,50*page+50).map(h=>{
      const link=node('button',h.title)
-     link.onclick=()=>{modal.close();load(h.name)}
-     return [link,h.name,h.hit,h.last,fmt(h.close),h.ref||'—']
+     link.onclick=()=>{modal.close();const item=stocks.find(x=>x.name===h.name);if(item)choose(item);else load(h.name)}
+     return [link,h.name,h.hit,h.last,fmt(h.close),h.change||'—',h.ref||'—']
    }))
  }
  prev.onclick=()=>{page--;show()};next.onclick=()=>{page++;show()}
@@ -382,6 +566,7 @@ $('#cnHistory').onclick=()=>{
  }
 }
 function screenSource(){
+ if(templates.screen==='multi')return multiSource()
  if(templates.screen==='mix'){
    const plan=readMix()
    checkMix(plan)
@@ -414,7 +599,7 @@ async function runMarket(){
  const cached=all.filter(known)
  const missing=local?[]:all.filter(r=>!known(r))
  let done=0,failed=0,excluded=0,invalid=0,streak=0,reason=''
- const hits=[]
+ const hits=[],evaluated=[]
  meter.max=all.length||1
  function progress(){
    meter.value=done
@@ -425,8 +610,10 @@ async function runMarket(){
    if((long&&data.length<60)||last.c<floor||last.date<since||(needVolume&&!last.v)){excluded++;return}
    try{
      const r=hv?volumeSignal(data,hv):null
-     const hit=hv?(r.hit?r.last.date:''):scan(data,src,days)
-     if(hit)hits.push({name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):''})
+     const multi=src?.batch?multiResult(data,src):null
+     const hit=hv?(r.hit?r.last.date:''):multi?.date??scan(data,src,days)
+     evaluated.push(item.name)
+     if(hit)hits.push({name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):multi?.detail||''})
    }catch(e){invalid++;reason=e.message}
  }
  async function ready(){
@@ -434,8 +621,8 @@ async function runMarket(){
    return id===ticket&&!task.cancel
  }
  progress()
- for(let i=0;i<cached.length&&await ready();i+=20){
-   const batch=cached.slice(i,i+20)
+ for(let i=0;i<cached.length&&await ready();i+=24){
+   const batch=cached.slice(i,i+24)
    const items=await api('local?q='+batch.map(x=>x.name).join(','))
    if(id!==ticket)return
    items.forEach(evaluate)
@@ -462,14 +649,10 @@ async function runMarket(){
  coverage()
  hits.sort((a,b)=>b.hit.localeCompare(a.hit)||a.name.localeCompare(b.name))
  const summary=(task.cancel?'已取消 · ':streak>=5?'已中止 · ':'')+'命中 '+hits.length+' / 实算 '+(done-failed-invalid-excluded)+' · 范围 '+all.length+' · 未扫描 '+(all.length-done)+' · 过滤 '+excluded+' · 获取失败 '+failed+' · 无法计算 '+invalid+(reason?' · '+reason:'')
- const record={label,summary,hits,rule:src?.groups?kit.describe(src):hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value}
+ const rule=src?.description|| (src?.groups?kit.describe(src):hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value)
+ const record=makeRecord(label,summary,hits,evaluated,hv?{hv}:src,days,[range.value,$('#cnNoST').checked,floor,long,since,needVolume],rule)
  report(record)
- if(!done)return
- const history=[record,...logs()].slice(0,5)
- while(history.length){
-   try{localStorage.setItem(logKey,JSON.stringify(history));return}catch{history.pop()}
- }
- status.textContent+=' · 扫描记录未保存'
+ if(evaluated.length&&!task.cancel&&streak<5)saveRecord(record)
 }
 const screenHelp=$('#labHelp').textContent
 const templates={screen:'ma',test:'ma'}
@@ -571,15 +754,19 @@ function screen(){
  if(src?.parts)planEngine.combine(src,items[0].data,condition)
  if(typeof src==='string')condition(src,items[0].data)
  const list=items.map(item=>{
-   try{return {item,hit:scan(item.data,src,days)}}
+   try{
+     if(src?.batch){const {date,detail}=multiResult(item.data,src);return {item,hit:date,detail}}
+     return {item,hit:scan(item.data,src,days)}
+   }
    catch(e){return {item,error:e.message}}
  }).sort((a,b)=>(b.hit||'').localeCompare(a.hit||''))
  status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 点击代码切换图表'
- table(['代码',src?.groups?'命中 · 截至':'最近命中','最新收盘','数据截至','来源'],list.map(({item,hit,error})=>{
+ const changes=watchRecord(list,src,days)
+ table(['代码',src?.groups?'命中 · 截至':'最近命中','变化','最新收盘','数据截至',src?.batch?'命中明细':'来源'],list.map(({item,hit,error,detail})=>{
    const link=node('button',item.name)
    link.onclick=()=>{modal.close();choose(item)}
    const bar=item.data.at(-1)
-   return [link,node('span',hit||error||'未命中',hit?'hit':''),fmt(bar.c),bar.date,item.status||(item.local?'CSV':'模拟')]
+   return [link,node('span',hit||error||'未命中',hit?'hit':''),changes.get(item.name)||'—',fmt(bar.c),bar.date,detail||item.status||(item.local?'CSV':'模拟')]
  }))
 }
 const refName=globalThis.chinaMarket?'上证指数':'SPY'
@@ -641,13 +828,13 @@ $('#detachRule').onclick=()=>{clear();setSource(null);$('#buyRule').focus()}
 $('#useScreen').onclick=()=>{
  try{
    const src=imported[pick.value]??(templates.screen==='highVolume'?{hv:hvSettings()}:screenSource())
-   const label=src.groups?kit.describe(src):src.hv?$('#presetNote').textContent:src.filename||$('#screenRule').value
+   const label=src.description||(src.groups?kit.describe(src):src.hv?$('#presetNote').textContent:src.filename||$('#screenRule').value)
    templates.test='custom'
    select('test')
    setSource(typeof src==='string'?null:structuredClone(src),label)
    $('#buyRule').value=typeof src==='string'?src:''
    $('#sellRule').value=presets.ma[1]
-   status.textContent='已将选股条件作为每日买入信号，忽略外层最近天数。默认 MA 5 下穿 MA 20 卖出，可修改。'
+   status.textContent=(src.batch?'已保留图标的周期、回看根数与次数，每日判断。':'已将选股条件作为每日买入信号，忽略外层最近天数。')+'默认 MA 5 下穿 MA 20 卖出，可修改。'
    modal.scrollTop=0
  }catch(e){status.textContent=e.message}
 }
