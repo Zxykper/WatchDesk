@@ -420,7 +420,7 @@ function details(){
  if(chinaMarket){
    if(globalThis.cnView?.active){
      $('#source').textContent='腾讯 · 分时'
-     $('#note').textContent='腾讯分时与五档快照 · 北京时间，成交量和挂单量按手显示。蓝线为价格，黄线为累计成交均价。指数或缺少成交额时不显示均价。仅展示常规交易时段，数据可能延迟。'
+     $('#note').textContent='腾讯分时与五档快照 · 北京时间，成交量和挂单量按手显示。蓝线为价格，黄线为当日累计成交均价。五日右轴基准为首日前收。指数或缺少成交额时不显示均价。仅展示常规交易时段，数据可能延迟。'
      $('#note').classList.remove('warning')
      return
    }

@@ -107,14 +107,121 @@
  profileDialog.onclose=()=>{if(!profileDialog.open)profileId++}
  $('#profileClose').onclick=()=>profileDialog.close()
  $('#profileOpen').onclick=()=>profile(stock.name,stock.title)
- let lastBook,lastColors
+ const fields={turnoverPct:'换手率',ratio:'量比',amountWan:'成交额',amplitude:'振幅',capYi:'总市值',floatCapYi:'流通市值',open:'今开',high:'最高',low:'最低',prev:'昨收',pe:'市盈率',pb:'市净率'}
+ const keys=Object.keys(fields),factKey='cn.quoteFacts.v1',factDialog=$('#factDialog')
+ let shown=keys.slice(0,6),collapsed=false,draft,enabled,dragKey
+ try{
+   const config=JSON.parse(localStorage.getItem(factKey))
+   if(Array.isArray(config?.shown)){
+     const valid=keys.filter(k=>config.shown.includes(k))
+     if(valid.length)shown=[...new Set(config.shown.filter(k=>valid.includes(k)))]
+     collapsed=!!config.collapsed
+   }
+ }catch{}
+ function saveFacts(){
+   try{localStorage.setItem(factKey,JSON.stringify({shown,collapsed}))}catch{notice('行情栏设置仅本次有效')}
+   factsBar(getTick(stock.name))
+ }
+ function factsBar(tick){
+   const list=$('#factValues'),toggle=$('#factToggle')
+   list.hidden=collapsed
+   const bar=$('#quoteFacts')
+   const parent=collapsed?$('#ticker'):bar
+   if(toggle.parentNode!==parent){
+     if(collapsed)parent.insertBefore(toggle,$('#minuteStatus'))
+     else parent.insertBefore(toggle,$('#factEdit'))
+   }
+   bar.hidden=collapsed
+   toggle.textContent=collapsed?'展开行情':'收起'
+   toggle.setAttribute('aria-label',collapsed?'展开行情信息栏':'折叠行情信息栏')
+   if(collapsed)return
+   list.replaceChildren(...shown.map(k=>{
+     const v=tick?.[k],cell=node('span',fields[k])
+     let text=value(v)
+     if(k==='amplitude'||k==='turnoverPct')text=value(v,'%')
+     if(k==='amountWan')text=money(v*10000)
+     if(k==='capYi'||k==='floatCapYi')text=v>=10000?value(v/10000,' 万亿'):value(v,' 亿')
+     const b=node('b',text)
+     if(['open','high','low'].includes(k)&&v>0&&v!==tick.prev)b.style.color=color(v-tick.prev)
+     cell.append(b);return cell
+   }))
+ }
+ $('#factToggle').onclick=()=>{collapsed=!collapsed;saveFacts()}
+ function countFacts(){
+   $('#factCount').textContent='已选 '+enabled.size+' / '+keys.length+' 项'
+   $('#factSave').disabled=!enabled.size
+ }
+ function moveField(from,to){
+   if(from<0||to<0||to>=draft.length||from===to)return
+   draft.splice(to,0,draft.splice(from,1)[0]);listFields()
+ }
+ function listFields(){
+   $('#factList').replaceChildren(...draft.map((key,i)=>{
+     const row=node('div',''),label=node('label',''),box=node('input','')
+     row.draggable=true;box.type='checkbox';box.checked=enabled.has(key)
+     box.onchange=()=>{if(box.checked)enabled.add(key);else enabled.delete(key);countFacts()}
+     label.append(box,fields[key]);row.append(label)
+     for(const delta of [-1,1]){
+       const b=node('button',delta<0?'↑':'↓')
+       b.setAttribute('aria-label',(delta<0?'上移':'下移')+fields[key])
+       b.disabled=i+delta<0||i+delta>=draft.length
+       b.onclick=()=>moveField(i,i+delta);row.append(b)
+     }
+     row.ondragstart=e=>{dragKey=i;e.dataTransfer.setData('text/plain',key)}
+     row.ondragend=()=>{dragKey=null;row.classList.remove('drop')}
+     row.ondragover=e=>{if(Number.isInteger(dragKey)){e.preventDefault();row.classList.add('drop')}}
+     row.ondragleave=()=>row.classList.remove('drop')
+     row.ondrop=e=>{e.preventDefault();if(Number.isInteger(dragKey))moveField(dragKey,i);dragKey=null}
+     return row
+   }))
+   countFacts()
+ }
+ function preset(list){
+   enabled=new Set(list);draft=[...list,...keys.filter(k=>!enabled.has(k))];listFields()
+ }
+ $('#factEdit').onclick=()=>{preset(shown);factDialog.showModal()}
+ $('#factLite').onclick=()=>preset(['turnoverPct','amountWan','capYi'])
+ $('#factPro').onclick=()=>preset(keys)
+ $('#factReset').onclick=()=>preset(keys.slice(0,6))
+ $('#factCancel').onclick=()=>factDialog.close()
+ $('#factSave').onclick=()=>{shown=draft.filter(k=>enabled.has(k));collapsed=false;saveFacts();factDialog.close()}
+ function power(tick){
+   const el=$('#bookPower')
+   el.replaceChildren()
+   if(!tick)return
+   function split(a,b,l,r){
+     if(!Number.isFinite(a)||!Number.isFinite(b)||a+b<=0)return
+     const row=node('div',''),track=node('div',''),bar=node('div','')
+     const share=a/(a+b)
+     row.className='powerText';track.className='powerTrack'
+     const buy=node('span',l+' '+number(a)),sell=node('span',r+' '+number(b))
+     buy.style.color=bar.style.background=color(1);sell.style.color=track.style.background=color(-1)
+     bar.style.width=share*100+'%'
+     row.append(buy,sell);track.append(bar);el.append(row,track)
+   }
+   if(tick.book){
+     const sum=levels=>levels.reduce((n,x)=>n+(x?.lots||0),0)
+     const a=sum(tick.book.bids),b=sum(tick.book.asks)
+     split(a,b,'委买','委卖')
+     if(a+b){
+       const row=node('div','委比 '+pct((a-b)/(a+b))+'　委差 '+(a>b?'+':'')+number(a-b)+' 手')
+       row.style.color=color(a-b);el.append(row)
+     }
+   }
+   split(tick.outer,tick.inner,'外盘','内盘')
+   if(tick.outer+tick.inner>0)el.append(node('small','外盘占比 '+value(100*tick.outer/(tick.outer+tick.inner),'%')+' · 快照估算'))
+   el.title='委比按已返回的五档挂单手数计算。外盘、内盘分别作为主动买入、卖出参考，实际归类以行情源为准。'
+ }
+ let lastBook,lastColors,lastSymbol
  function book(){
    const tick=getTick(stock.name),box=$('#cnBook')
    box.hidden=!stock.remote||!!stock.index||!!replay
-   $('#profileOpen').hidden=box.hidden
-   if(box.hidden)return
+   $('#profileOpen').hidden=$('#factToggle').hidden=box.hidden
+   $('#quoteFacts').hidden=box.hidden||collapsed
+   if(box.hidden){lastSymbol=null;return}
    const colors=[up,down,themeName].join('/')
-   if(lastBook===tick&&lastColors===colors)return
+   if(lastBook===tick&&lastColors===colors&&lastSymbol===stock.name)return
+   lastSymbol=stock.name;factsBar(tick);power(tick)
    lastBook=tick;lastColors=colors
    const list=$('#bookLevels')
    list.replaceChildren()
@@ -137,16 +244,16 @@
      }
    }
  }
- let active=false,series=null,request=0,pointer=null,frame=0,selected=null
+ let five=false,active=false,series=null,request=0,pointer=null,frame=0,selected=null
  function paint(){
    frame=0
    if(!active||!series)return
    const W=canvas.clientWidth,H=canvas.clientHeight,d=devicePixelRatio
    if(!W||!H)return
    canvas.width=W*d;canvas.height=H*d;g.scale(d,d)
-   const {prev,points}=series
+   const {prev,points,dates}=series
    const left=W<520?52:68,right=W-(W<520?50:66),top=16,base=Math.round(H*.72),bottom=H-27
-   const mid=(top+base)/2,step=(right-left)/240
+   const mid=(top+base)/2,step=(right-left)/(dates?241*dates.length-1:240)
    const span=Math.max(.01,...points.flatMap(p=>[Math.abs(p.price-prev),Math.abs((p.avg??prev)-prev)]))*1.07
    const max=Math.max(1,...points.map(p=>p.volume))
    const x=p=>left+p.x*step,y=v=>mid-(v-prev)*(base-top)/(2*span)
@@ -163,10 +270,16 @@
      g.setLineDash([])
      g.fillStyle=i?color(i):text
      g.textAlign='right';g.fillText(fmt(v),left-6,h+4,left-8)
-     g.textAlign='left';g.fillText(i?pct(change/prev):'昨收',right+5,h+4,W-right-7)
+     g.textAlign='left';g.fillText(i?pct(change/prev):dates?'基准':'昨收',right+5,h+4,W-right-7)
    }
    g.fillStyle=text
-   for(const [m,time] of [[0,'09:30'],[60,'10:30'],[120,'11:30 / 13:00'],[180,'14:00'],[240,'15:00']]){
+   if(dates){
+     dates.forEach((date,i)=>{
+       line(left+i*241*step,top,left+i*241*step,bottom)
+       g.textAlign='center';g.fillText(date.slice(5),left+(i*241+120)*step,H-8,step*220)
+     })
+     line(right,top,right,bottom)
+   }else for(const [m,time] of [[0,'09:30'],[60,'10:30'],[120,'11:30 / 13:00'],[180,'14:00'],[240,'15:00']]){
      const pos=left+m*step
      line(pos,top,pos,bottom)
      g.textAlign='center'
@@ -175,18 +288,19 @@
    line(left,bottom,right,bottom)
    g.textAlign='right';g.fillText('量(手)',left-6,base+24)
    points.forEach((p,i)=>{
-     g.fillStyle=contrast(p.price>=(points[i-1]?.price??prev)?up:down)
+     const reference=dates&&points[i-1]?.day!==p.day?p.prior:points[i-1]?.price??prev
+     g.fillStyle=contrast(p.price>=reference?up:down)
      const h=p.volume/max*(bottom-base-12)
      g.fillRect(x(p)-step*.35,bottom-h,Math.max(1,step*.7),h)
    })
    for(const field of ['avg','price']){
      g.strokeStyle=field==='avg'?gold:blue;g.lineWidth=1.6;g.beginPath()
-     let last=-2
+     let last=-2,lastDay
      for(const p of points){
        if(p[field]==null)continue
-       if(p.x-last===1)g.lineTo(x(p),y(p[field]))
+       if(p.x-last===1&&p.day===lastDay)g.lineTo(x(p),y(p[field]))
        else g.moveTo(x(p),y(p[field]))
-       last=p.x
+       last=p.x;lastDay=p.day
      }
      g.stroke()
    }
@@ -196,11 +310,11 @@
      line(x(p),top,x(p),bottom,text);line(left,y(p.price),right,y(p.price),text)
    }
    g.fillStyle=blue;g.beginPath();g.arc(x(p),y(p.price),3,0,Math.PI*2);g.fill()
-   const price=node('span','价格 '+fmt(p.price)+'  '+pct(p.price/prev-1))
+   const price=node('span','价格 '+fmt(p.price)+(dates?'  区间 ':'  ')+pct(p.price/prev-1))
    price.style.color=blue
    const avg=node('span',p.avg==null?'':'均价 '+fmt(p.avg))
    avg.style.color=gold
-   $('#trendReadout').replaceChildren(node('span',p.time),price,avg,node('span','量 '+number(p.volume)+' 手'))
+   $('#trendReadout').replaceChildren(node('span',p.time),price,avg,node('span','量 '+number(p.volume)+' 手'),...(dates?[node('span','当日 '+pct(p.price/p.prior-1))]:[]))
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
  canvas.onpointermove=e=>{pointer=e.offsetX;schedule()}
@@ -213,10 +327,11 @@
    $('#trendRefresh').disabled=true
    if(!series)message.textContent='正在获取分时数据…'
    try{
-     const data=await api('trend?q='+encodeURIComponent(target.name)+(force?'&refresh=1':''))
+     const data=await api((five?'five':'trend')+'?q='+encodeURIComponent(target.name)+(force?'&refresh=1':''))
      if(id!==request||stock!==target)return
      series=data
-     $('#trendTitle').textContent=data.day+' · 北京时间'
+     $('#trendTitle').textContent=five?data.dates.length+' 日 · 基准 '+fmt(data.prev):data.day+' · 北京时间'
+     $('#trendTitle').title=five?'北京时间 · 右轴涨跌幅相对首个交易日前收，均价按日重置，缺少成交额时不显示':'北京时间'
      message.textContent=data.stale?'更新失败 · 使用旧数据':''
      schedule()
    }catch{
@@ -244,6 +359,16 @@
    $('#trendReadout').replaceChildren()
    update()
  }
+ function changeRange(next){
+   if(next===five)return
+   five=next
+   $('#trendOne').setAttribute('aria-pressed',String(!five))
+   $('#trendFive').setAttribute('aria-pressed',String(five))
+   selected=null;sync()
+ }
+ $('#trendFive').onclick=()=>changeRange(true)
+ $('#trendOne').onclick=()=>changeRange(false)
+ $('#trendK').onclick=()=>toggle(false)
  $('#cnTrend').hidden=false
  $('#cnTrend').onclick=()=>toggle(!active)
  $('#periods').addEventListener('click',e=>{if(active&&e.target.closest('[data-mode]'))toggle(false)},true)
