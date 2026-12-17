@@ -128,6 +128,48 @@ function chinaStatus(){
 }
 const qualityPanel=$('#qualityPanel'),qualityBtn=$('#qualityBtn')
 let refreshingQuality=false,snapshotFailed=false
+let gapPage=0,shownGaps=null
+const gapSize=5
+function renderGaps(gaps){
+ const day=$('#gapDay')
+ if(shownGaps!==gaps){
+   const saved=day.value
+   const days=[...new Set(gaps.map(g=>g.first.slice(0,10)))].reverse()
+   day.replaceChildren(new Option('全部日期',''),...days.map(d=>new Option(d,d)))
+   if(days.includes(saved))day.value=saved
+ }
+ shownGaps=gaps
+ $('#gapBrowser').hidden=!gaps.length
+ $('#gapSummary').textContent='查看缺口 · '+gaps.length+' 段'
+ const visible=day.value?gaps.filter(g=>g.first.startsWith(day.value)):gaps
+ const pages=Math.max(1,Math.ceil(visible.length/gapSize))
+ gapPage=Math.max(0,Math.min(gapPage,pages-1))
+ $('#gapPrev').disabled=!gapPage
+ $('#gapNext').disabled=gapPage+1>=pages
+ $('#gapPage').textContent=(gapPage+1)+' / '+pages
+ const ordered=[...visible].reverse()
+ if($('#gapSort').value==='long')ordered.sort((a,b)=>b.count-a.count)
+ const buttons=ordered.slice(gapPage*gapSize,(gapPage+1)*gapSize).map(gap=>{
+   const button=document.createElement('button')
+   const period=gap.first.slice(5)+(gap.count>1?'–'+gap.last.slice(11):'')
+   for(const text of [period,gap.count+' 根',gap.filled?'已补位 ›':'未补位 ›']){
+     const span=document.createElement('span')
+     span.textContent=text
+     button.append(span)
+   }
+   button.title=gap.first+' · 定位到主图'
+   button.onclick=()=>{
+     if(!chinaMarket||!minuteMode()||replay||minuteProjection().gaps!==gaps)return
+     qualityPanel.close()
+     focusMinuteGap(gap)
+   }
+   return button
+ })
+ $('#gapRows').replaceChildren(...buttons)
+}
+$('#gapDay').onchange=$('#gapSort').onchange=()=>{gapPage=0;renderGaps(shownGaps)}
+$('#gapPrev').onclick=()=>{gapPage--;renderGaps(shownGaps)}
+$('#gapNext').onclick=()=>{gapPage++;renderGaps(shownGaps)}
 function updateQuality(){
  qualityBtn.hidden=!stock.remote||!!replay||!!globalThis.cnView?.active
  if(qualityBtn.hidden){if(qualityPanel.open)qualityPanel.close();return}
@@ -153,6 +195,8 @@ function updateQuality(){
  $('#qualityLast').textContent=(rows.at(-1)?.date||'—')+' · '+rows.length+' 根'
  $('#qualityCoverage').hidden=!coverage
  if(coverage){
+   const gaps=minuteProjection().gaps
+   if(shownGaps!==gaps)renderGaps(gaps)
    $('#qualityRate').textContent=coverage.rate.toFixed(1)+'%'
    $('#qualityCoverage progress').value=coverage.rate
    $('#qualityCount').textContent=rows.length+' / '+coverage.total+' 根 · 缺 '+coverage.missing+' 根 · 已补位 '+coverage.filled+' 根'
@@ -162,6 +206,7 @@ function updateQuality(){
 }
 qualityBtn.onclick=()=>{
  $('#qualityResult').textContent=''
+ if(shownGaps!==projected?.gaps){gapPage=0;$('#gapBrowser').open=false}
  qualityPanel.showModal()
  updateQuality()
 }

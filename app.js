@@ -382,7 +382,36 @@ let paintFrame=null,chartLayer=null
 function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
 }
-let projected
+let projected,focusedGap=null
+const clearGap=$('#clearGap')
+clearGap.onclick=()=>{focusedGap=null;clearGap.hidden=true;draw()}
+function focusMinuteGap(gap){
+ const span=Math.min(rows.length,Math.max(15,Math.min(count,55)))
+ count=span
+ end=Math.max(span,Math.min(rows.length,gap.index+Math.ceil(span/2)))
+ focusedGap={stock,mode,before:gap.before,after:gap.after}
+ hover=null
+ globalThis.deskTools?.zoomBoard(null)
+ draw()
+}
+function highlightMinuteGap(view,offset,size,height){
+ if(!focusedGap)return
+ const gap=view&&stock===focusedGap.stock&&mode===focusedGap.mode&&!replay&&
+   view.gaps.find(g=>g.before===focusedGap.before&&g.after===focusedGap.after)
+ if(!gap){focusedGap=null;clearGap.hidden=true;return}
+ const left=view.slots[gap.index-1]+1-offset,right=view.slots[gap.index]-offset
+ clearGap.hidden=false
+ clearGap.textContent=gap.first.slice(5)+' 缺 '+gap.count+' 根 ×'
+ if(left<0||right>size||!height)return
+ const center=(left+right)*step/2,band=Math.max(5,(right-left)*step)
+ ctx.save()
+ ctx.fillStyle=themeName==='light'?'#bd710022':'#ffbf4729'
+ ctx.fillRect(center-band/2,0,band,height)
+ ctx.strokeStyle=themeName==='light'?'#995500':'#ffc363'
+ ctx.setLineDash([4,3])
+ ctx.strokeRect(center-band/2,0,band,height)
+ ctx.restore()
+}
 function minuteProjection(){
  if(projected?.rows!==rows||projected.mode!==mode)projected={rows,mode,...market.minuteDisplay(rows,mode)}
  return projected
@@ -541,6 +570,7 @@ function draw(){
    ctx.drawImage(chartLayer.canvas,0,0)
    ctx.restore()
  }
+ highlightMinuteGap(view,offset,n,A)
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
@@ -569,7 +599,7 @@ cv.onwheel=e=>{
  draw()
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
-$('#reset').onclick=()=>{count=105;refresh()}
+$('#reset').onclick=()=>{focusedGap=null;clearGap.hidden=true;count=105;refresh()}
 $('#settings').onclick=studyOptions
 $('#cancel').onclick=()=>$('dialog').close()
 $('form').onsubmit=applyStudies
