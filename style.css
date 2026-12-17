@@ -1372,3 +1372,190 @@ body:is(.focusMode,.replaying) main>#sideToggle{display:none}
 #btSource{padding:10px 12px;background:#19b6a311;border-left:3px solid #19b6a3;overflow-wrap:anywhere}
 #lab #btSource p{margin:5px 0;white-space:pre-wrap}
 #lab #useScreen{color:var(--accent);margin-left:auto}
+
+/* === UI Redesign v0.29: 3-tier chrome, prominent brand anchor, floating HUD, grouped drawing rail & unified modals === */
+
+/* Tier 1: Global Header (48px) with prominent top-left '观澜' brand lockup */
+body header{height:48px;min-height:48px;padding-inline:14px;gap:10px}
+body header #brandLockup{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;white-space:nowrap;font-size:19px;font-weight:750;letter-spacing:.04em;padding-right:12px;border-right:1px solid var(--edge-ui);line-height:1}
+body header #brandLockup svg{flex-shrink:0;width:27px;height:24px}
+body header #brandLockup .brandName{font-size:19px;font-weight:750;white-space:nowrap}
+body header #brandLockup small{display:inline-flex;align-items:baseline;font-size:12px;font-weight:500;color:var(--subtle-ui);letter-spacing:0;margin-left:2px;white-space:nowrap}
+body:not(.china) header #finder{max-width:460px}
+@media(min-width:851px){main{height:calc(100dvh - 48px)}}
+@media(max-width:1380px){body header #brandLockup .brandVer{display:none}}
+@media(max-width:1260px){body header #brandLockup small{display:inline-flex}body header #brandLockup .brandVer{display:none}}
+@media(max-width:1180px){body header #brandLockup small{display:none}}
+@media(max-width:1240px){#feedSummary #source{display:none}#feedSummary{padding-left:8px;max-width:none}}
+
+/* Tier 2: Unified Ticker Hero & Quote Strip (Name -> Price -> Change -> Limits -> Details | Returns | Right Status & Basis) */
+#tickerHero{background:var(--panel-ui);border-bottom:1px solid var(--edge-ui);flex:none}
+#heroMain{display:flex;align-items:center;gap:8px;padding:4px 12px;min-height:42px;flex-wrap:nowrap;overflow:hidden}
+#heroMain #chartNav,#heroMain #stockIdentity,#heroMain #quoteRow,.china #heroMain #quoteRow #ticker:not([hidden]),#heroMain #quoteRow #ticker:not([hidden]){display:contents}
+#heroMain #quoteRow #ticker[hidden]{display:none!important}
+#heroMain #name{order:10;flex:0 0 auto;margin-right:2px}
+#heroMain #tickPrice{order:20;flex:0 0 auto;font:700 20px/1.1 Consolas,monospace;letter-spacing:-.01em}
+#heroMain #tickMove{order:21;flex:0 0 auto;font-size:12px;font-weight:600;white-space:nowrap}
+#heroMain #cnLimits:not([hidden]){order:22;flex:0 0 auto;font-size:11px;padding:2px 6px;gap:6px}
+#heroMain #profileOpen{order:25;flex:0 0 auto}
+#heroMain #stockReturns{order:30;flex:0 1 auto;gap:10px;padding-left:10px;margin-left:2px;min-width:0}
+#heroMain #stockReturns svg{width:72px;height:22px;flex-shrink:0}
+#heroMain #quickPeer{order:31;flex:0 0 auto;margin-left:0}
+#heroMain .heroSpacer{order:40;flex:1 1 4px;min-width:0}
+#heroMain #tickTime{order:50;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+#heroMain #loadingBars{order:51;flex:0 0 auto;white-space:nowrap}
+#heroMain #qualityBtn{order:52;flex:0 0 auto}
+#heroMain #clearGap{order:53;flex:0 0 auto}
+#heroMain #ticker #factToggle{order:54;flex:0 0 auto}
+#heroMain #minuteStatus{order:55;flex:0 0 auto;margin-left:0;white-space:nowrap}
+#heroMain #barGuide{order:56;flex:0 0 auto}
+#heroMain #extended{order:57;flex:0 0 auto}
+#heroMain #info{order:60;margin-left:0;gap:8px;flex:0 0 auto;display:inline-flex;align-items:center}
+body:not(.china) #tickerHero #quoteRow #company{max-width:300px}
+.china #tickerHero #quoteRow #company{display:none}
+#tickerHero #quoteFacts{border-bottom:0;border-top:1px solid var(--edge-ui);padding:1px 12px;min-height:26px;font-size:12px;background:color-mix(in srgb,var(--panel-ui) 92%,var(--hover-ui))}
+#tickerHero #factValues{padding-block:2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#tickerHero #factValues span{padding-inline:10px}
+#tickerHero #factValues span:first-child{padding-left:0}
+#tickerHero #quoteFacts button{padding:2px 6px;height:22px}
+@media(max-width:1460px){#heroMain #tickTime,#heroMain #minuteStatus{display:none}}
+@media(max-width:1320px){#heroMain #stockReturns svg{display:none}}
+@media(max-width:1200px){#heroMain #stockReturns span:last-child{display:none}}
+@media(max-width:1100px){#heroMain #cnLimits:not([hidden]){display:none}}
+@media(max-width:960px){#heroMain{flex-wrap:wrap;padding-block:4px}#heroMain .heroSpacer{display:none}}
+
+/* Tier 3: Unified Chart Action & Period Toolbar */
+#chartToolbar{display:flex;align-items:center;gap:6px;padding:3px 10px;min-height:36px;background:var(--panel-ui);border-bottom:1px solid var(--edge-ui);flex:none;flex-wrap:nowrap}
+#chartToolbar #timeBar{background:transparent;border:0;padding:0;height:auto;min-height:0;flex:0 0 auto}
+#chartToolbar #periods{gap:2px}
+#chartToolbar #periods button{height:27px;padding:0 6px;min-width:0;font-size:12px;border-radius:5px}
+#chartToolbar #studyTools{display:inline-flex;align-items:center;gap:2px;border:0;border-left:1px solid var(--edge-ui);padding-left:8px;margin-left:2px;border-radius:0;flex:0 0 auto;background:transparent}
+#chartToolbar #studyTools button{height:27px;padding:0 7px;font-size:12px;gap:4px;border-radius:5px;white-space:nowrap;color:var(--subtle-ui);background:transparent;border:1px solid transparent}
+#chartToolbar #studyTools button:hover{background:var(--hover-ui);color:inherit;border-color:var(--edge-ui)}
+#chartToolbar #studyTools svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#chartToolbar #workbar{background:transparent;border:0;padding:0;min-height:0;margin-left:auto;gap:3px;flex-wrap:nowrap;flex:0 1 auto}
+#chartToolbar #workbar :is(button,select):not([hidden]),#chartToolbar #moreTools summary{height:27px;padding:0 7px;font-size:12px;border-radius:5px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#chartToolbar #workbar [hidden]{display:none!important}
+body:not(.focusMode) #chartToolbar #workbar #focusTools,body.replaying #chartToolbar #workbar :is(#focusTools,#appearanceBtn,#replay){display:none!important}
+body:has(#boards[data-size="1"]) #chartToolbar #workbar #linkTime{display:none!important}
+#chartToolbar #workbar #replay{margin-left:0}
+#chartToolbar #workbar #reset{margin-left:0}
+#chartToolbar #workbar #reset svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#chartToolbar #workbar #fullView{margin-left:0}
+body.trendMode #chartToolbar #workbar,body.trendMode #chartToolbar #studyTools{display:none!important}
+@media(max-width:1340px){#chartToolbar #studyTools svg{display:none}#chartToolbar #workbar #reset span{display:none}}
+@media(max-width:1290px){#chartToolbar{gap:4px;padding-inline:6px}#chartToolbar #periods button{padding:0 4px}#chartToolbar #studyTools{padding-left:5px;margin-left:0;gap:1px}#chartToolbar #studyTools button{padding:0 5px}#chartToolbar #workbar{gap:2px}#chartToolbar #workbar :is(button,select):not([hidden]),#chartToolbar #moreTools summary{padding:0 5px}}
+@media(max-width:1080px){#chartToolbar{flex-wrap:wrap;height:auto;padding-block:4px}#chartToolbar #workbar{margin-left:0}}
+
+/* Floating in-canvas OHLC & main indicator HUD */
+#plot>#readings{position:absolute;top:5px;left:8px;right:94px;z-index:2;pointer-events:none;padding:3px 9px;gap:2px 12px;border-radius:6px;background:color-mix(in srgb,var(--panel-ui) 82%,transparent);backdrop-filter:blur(4px);border:1px solid var(--edge-ui);width:fit-content;max-width:calc(100% - 102px)}
+#plot>#readings :is(#ohlc,#legend){padding:0;font-size:12px;line-height:17px;gap:2px 10px}
+#plot>#readings:has(#ohlc:empty):has(#legend:empty){display:none}
+#selectionBar{top:42px}
+
+/* Grouped Left Drawing Rail with Flyout Menus */
+#studio #pens{overflow:visible;z-index:8;width:42px;flex:0 0 42px;padding:7px 0;gap:5px;align-items:center;container-type:normal}
+@media(min-width:721px){
+ #studio #pens button,#studio #pens #ink{width:32px;height:32px;margin:0}
+ #studio #pens #ink{width:28px;height:28px;padding:3px;border-radius:6px}
+}
+.penGroup{position:relative;display:flex;align-items:center;justify-content:center}
+.penTrigger{position:relative}
+.penCaret{position:absolute;right:2px;bottom:2px;width:0;height:0;border-left:4px solid transparent;border-top:4px solid transparent;border-right:4px solid currentColor;border-bottom:4px solid currentColor;opacity:.68;pointer-events:none}
+.penFlyout{display:none;position:absolute;left:calc(100% + 6px);top:0;z-index:30;min-width:144px;padding:5px;border-radius:8px;background:var(--panel-ui);border:1px solid var(--edge-ui);box-shadow:0 12px 32px rgba(0,0,0,.38);flex-direction:column;gap:2px}
+.penGroup.open .penFlyout{display:flex}
+#studio #pens .penFlyout button{width:100%;height:32px;padding:0 10px;display:flex;align-items:center;justify-content:flex-start;gap:8px;font-size:12px;white-space:nowrap;border-radius:6px;text-align:left}
+#studio #pens .penFlyout button svg{width:16px;height:16px;flex-shrink:0}
+.penSep{width:22px;height:1px;background:var(--edge-ui);margin:2px 0;flex-shrink:0}
+.penHistory{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;border-top:1px solid var(--edge-ui)}
+@media(max-width:720px){
+ #studio #pens{overflow:visible;width:100%;flex:0 0 42px;flex-direction:row;padding:4px 6px}
+ .penSep{width:1px;height:20px;margin:0 2px}
+ .penHistory{margin-top:0;margin-left:auto;flex-direction:row;padding-top:0;padding-left:6px;border-top:0;border-left:1px solid var(--edge-ui)}
+ .penFlyout{left:0;top:calc(100% + 6px)}
+}
+
+/* Adaptive Sidebar on Compact Laptops */
+@media(max-width:1180px) and (min-width:851px){
+ body:not(.sideOff):not(.focusMode):not(.replaying) main{grid-template-columns:minmax(0,1fr) min(var(--side,310px),248px)}
+ body:not(.sideOff):not(.focusMode):not(.replaying) #sideGrip{right:calc(min(var(--side,310px),248px) - 4px)}
+ body:not(.sideOff):not(.focusMode):not(.replaying) main>#sideToggle{right:min(var(--side,310px),248px)}
+ aside>h3{margin:12px 8px;font-size:14px;gap:4px}
+ aside>h3 button:not(.row){padding:4px 5px;font-size:11px}
+}
+
+/* Unified Modals, Backdrop, Form Alignment & Light/Dark Contrast */
+body dialog::backdrop{position:fixed;inset:0;background:rgba(2,7,15,.64);backdrop-filter:blur(2px)}
+body[data-theme=light] dialog::backdrop{background:rgba(15,27,45,.38)}
+button.dlgClose{width:30px;height:30px;padding:0;display:inline-grid;place-items:center;font-size:18px;line-height:1;border-radius:7px;color:var(--subtle-ui);background:transparent;border:1px solid var(--edge-ui);flex-shrink:0}
+button.dlgClose:hover{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--accent-ui)}
+#pulseList>div{grid-template-columns:76px minmax(150px,1.35fr) minmax(110px,1fr) 58px 104px;padding:8px 6px;border-radius:6px}
+#planActions .fieldLabel{font-size:13px;color:var(--subtle-ui);min-width:56px}
+#editor #editorPlans{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--edge-ui);font-weight:550}
+#editor input::placeholder{color:var(--subtle-ui);opacity:.78}
+body[data-theme=light] #bookLevels span:last-child{background:linear-gradient(to left,color-mix(in srgb,var(--side) 28%,transparent) var(--depth),transparent var(--depth))}
+body[data-theme=light] #studio #pens button:disabled{opacity:.52;color:#5b718a}
+body[data-theme=light] .waiting,body[data-theme=light] #loadingBars{color:#9a5b08}
+body[data-theme=light] .connected{color:#0b6e61}
+
+/* WatchDesk 0.29 */
+#alarmDialog,#usProfile,#markDialog{width:min(560px,95vw);max-height:90vh;overflow:auto;scrollbar-width:thin}
+#alarmTabs{display:flex;min-height:0;height:auto;gap:3px;padding:4px;background:var(--wash-ui);border-radius:9px;margin:14px 0}
+#alarmTabs button{flex:1;padding:7px 2px;background:transparent;border:1px solid transparent;color:var(--subtle-ui)}
+#alarmTabs button[aria-pressed=true]{color:var(--accent-ui);background:var(--panel-ui);border-color:var(--edge-ui);font-weight:bold}
+#alarmDialog :is(#ruleList,#historyList):not([hidden]){font-size:13px;display:grid;gap:8px;padding-block:8px;line-height:1.6;color:var(--subtle-ui);min-height:118px;align-content:center;text-align:center}
+#alarmDialog .rule,#historyList article,#usStats>div,#signalLooks>div{padding:12px;text-align:left;border:1px solid var(--edge-ui);border-radius:9px;background:var(--wash-ui);overflow-wrap:anywhere}
+#alarmDialog .rule strong,#historyList strong,#usStats strong{font-size:14px;color:CanvasText}
+#alarmDialog .rule small{margin-left:8px;font-size:11px;display:inline-block}
+#alarmDialog .rule small.live{color:var(--accent-ui)}
+#alarmDialog .rule small:before{content:'● ';font-size:9px}
+#alarmDialog .rule p{margin:4px 0 0;font-size:12px}
+#alarmDialog .rule button:last-child{color:#ed7183;background:none;border-color:transparent}
+#alarmDialog .rule button:last-child:hover{border-color:currentColor}
+#historyList article{border-left:3px solid var(--accent-ui)}
+#historyList time{display:block;font-size:11px;margin-bottom:4px}
+#historyList strong{font-size:13px}
+#signalLooks{display:grid;gap:6px;font-size:12px}
+#signalLooks>div{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#signalLooks b{flex:1 1 100%}
+#signalLooks input{width:90px}
+#signalLooks input[type=color]{width:34px;padding:2px}
+#signalLooks input[hidden]{display:none}
+#heroMain #name{max-width:10em}
+#heroMain #name small{display:block;color:var(--subtle-ui);font:11px Consolas,monospace}
+#usStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;color:var(--subtle-ui);font-size:12px}
+#usStats strong{display:block;margin-top:6px}
+#usRanges>div{display:grid;grid-template-columns:repeat(4,1fr);text-align:right;font:13px/2.6 Consolas,monospace;border-bottom:1px solid var(--edge-ui)}
+#usRanges>div:first-child{color:var(--subtle-ui)}
+#usRanges span:first-child{text-align:left}
+#heroMain,#chartToolbar,#chartToolbar #workbar{flex-wrap:wrap;height:auto}
+#chartToolbar #workbar{flex-shrink:1;min-width:0}
+#chartToolbar #periods{flex-wrap:wrap}
+@media(max-width:640px){
+ #alarmDialog,#markDialog,#usProfile{padding:12px}
+ #alarmDialog .rule{flex-wrap:wrap}
+ #alarmDialog .rule span{min-width:100%}
+ #heroMain #name{max-width:8em}
+ #chartToolbar #workbar{margin-left:0}
+}
+
+@media(max-width:850px){
+ body header{height:auto;min-height:46px;flex-wrap:wrap;padding:6px 9px;gap:5px}
+ body header #appActions{display:flex;order:5;width:100%;flex-wrap:wrap;justify-content:space-between}
+ body header #appActions button{padding:4px}
+ #tickerHero #factValues{flex-wrap:wrap;row-gap:3px}
+ #tickerHero #factValues span{padding-inline:5px}
+}
+@media(max-width:480px){
+ body header #appActions button svg{display:none}
+ #tickerHero #quoteFacts{padding-inline:6px}
+ #heroMain{padding-inline:7px;gap:5px}
+}
+#plot>#readings{max-height:48px;overflow:hidden}
+#plot>#readings #ohlc{flex-wrap:wrap}
+#boards:not([data-size="1"]) #plot>#readings{top:25px}
+@container(max-width:560px){
+ #plot>#readings{left:3px;right:4px;max-width:calc(100% - 8px);padding:2px 5px}
+ #plot>#readings #ohlc{display:flex;gap:2px 7px;justify-content:flex-start;font-size:11px}
+ #plot>#readings #legend{display:none}
+}

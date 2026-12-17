@@ -147,12 +147,60 @@ const defaultMarks={金叉:'▲',死叉:'▼'}
 let marks={...defaultMarks},pendingMarks
 try{
  const saved=JSON.parse(localStorage.getItem(markKey))
+ if(saved?.styles&&typeof saved.styles==='object')marks.styles=saved.styles
  for(const key of Object.keys(markOptions)){
    if(markOptions[key].includes(saved?.[key]))marks[key]=saved[key]
  }
 }catch{}
 function crossLabel(l){
  return l.direction||(l.kind==='signal'&&Object.hasOwn(markOptions,l.text)?l.text:null)
+}
+const lookKey=l=>JSON.stringify([l.source||'',l.text])
+const shapes=['▲','▼','↑','↓','●','◆','★','⚑','⚡','✚','◎','■']
+function signalLook(l){
+ const key=crossLabel(l),style=marks.styles?.[lookKey(l)]
+ const base=key&&marks[key]!==key?marks[key]:l.text
+ return {text:style?.text??base,color:style?.color||l.color,size:style?.size}
+}
+function renderLooks(){
+ const box=$('#signalLooks')
+ box.replaceChildren()
+ const unique=new Map(lines.filter(l=>l.kind==='signal').map(l=>[lookKey(l),l]))
+ if(!unique.size)box.textContent='当前图表没有文字信号，可先应用公式或启用信号设置。'
+ for(const [id,l] of unique){
+   const saved=pendingMarks.styles[id]
+   const row=document.createElement('div'),name=document.createElement('b'),shape=document.createElement('select')
+   name.textContent=[l.source,l.text].filter(Boolean).join(' · ')
+   shape.add(new Option('跟随默认','auto'))
+   for(const s of shapes)shape.add(new Option(s,s))
+   shape.add(new Option('自定义文字','label'))
+   shape.add(new Option('隐藏',''))
+   const label=document.createElement('input'),color=document.createElement('input'),size=document.createElement('select')
+   label.maxLength=10
+   label.value=saved?.text||l.text
+   color.type='color'
+   color.value=saved?.color||(/^#[0-9a-f]{6}$/i.test(l.color)?l.color:'#ffc55c')
+   size.add(new Option('默认大小',''))
+   for(const n of [11,13,15,18,22])size.add(new Option(n+' px',n))
+   size.value=saved?.size||''
+   shape.value=saved?.text==null?'auto':saved.text===''||shapes.includes(saved.text)?saved.text:'label'
+   label.hidden=shape.value!=='label'
+   const reset=document.createElement('button')
+   reset.textContent='重置'
+   reset.onclick=()=>{delete pendingMarks.styles[id];renderLooks();box.dispatchEvent(new Event('input',{bubbles:true}))}
+   for(const [control,title] of [[shape,'符号'],[label,'文字'],[color,'颜色'],[size,'字号']]){
+     control.setAttribute('aria-label',name.textContent+title)
+     control.oninput=()=>{
+       label.hidden=shape.value!=='label'
+       const style=pendingMarks.styles[id]??={}
+       style.text=shape.value==='auto'?undefined:shape.value==='label'?label.value.trim()||l.text:shape.value
+       if(control===color)style.color=color.value
+       style.size=Number(size.value)||undefined
+     }
+   }
+   row.append(name,shape,label,color,size,reset)
+   box.append(row)
+ }
 }
 function previewMarks(){
  for(const key of Object.keys(markOptions)){
@@ -166,7 +214,8 @@ function previewMarks(){
  }
 }
 $('#markButton').onclick=()=>{
- pendingMarks={...marks}
+ pendingMarks={...marks,styles:structuredClone(marks.styles||{})}
+ renderLooks()
  for(const key of Object.keys(markOptions)){
    const group=$(key==='金叉'?'#goldChoices':'#deathChoices')
    group.replaceChildren(...markOptions[key].map((value,i)=>{
@@ -183,7 +232,7 @@ $('#markButton').onclick=()=>{
  previewMarks()
  $('#markDialog').showModal()
 }
-$('#defaultMarks').onclick=()=>{pendingMarks={...defaultMarks};previewMarks()}
+$('#defaultMarks').onclick=()=>{pendingMarks={...defaultMarks,styles:{}};renderLooks();previewMarks()}
 $('#cancelMarks').onclick=()=>$('#markDialog').close()
 $('#applyMarks').onclick=()=>{
  marks={...pendingMarks}
@@ -196,13 +245,14 @@ $('#applyMarks').onclick=()=>{
 function mainLabelY(bar,py,project){
  return Math.max(project(bar.h)-30,Math.min(project(bar.l)+30,py))
 }
-function drawSignal(ctx,l,j,px,py,project,top,bottom){
+function drawSignal(ctx,l,j,px,py,project,top,bottom,look,placed){
  const key=crossLabel(l)
- const text=key&&marks[key]!==key?marks[key]:l.text
+ const {text,color,size}=look
  if(!text)return
  ctx.save()
- const symbol=key&&text!==l.text
+ const symbol=shapes.includes(text)
  ctx.font=symbol?'bold 15px "Segoe UI Symbol",sans-serif':'12px "Microsoft YaHei",sans-serif'
+ if(size)ctx.font=ctx.font.replace(/\d+px/,size+'px')
  const w=ctx.measureText(text).width
  const left=Math.max(2,Math.min(width-w-2,px-w/2))
  if(key){
@@ -212,16 +262,21 @@ function drawSignal(ctx,l,j,px,py,project,top,bottom){
  }else if(l.panel==='main'){
    py=Math.max(top+10,Math.min(bottom-10,mainLabelY(rows[j],py,project)))
  }
+ // Newest first. Suppress only overlapping labels of this same series.
+ const height=size||15
+ while(placed.length&&placed[0].left>=left+w+3)placed.shift()
+ if(placed.some(p=>Math.abs(p.y-py)<height+2)){ctx.restore();return}
+ placed.push({left,y:py})
  ctx.textBaseline='middle'
  if(!symbol){
    ctx.fillStyle='#0c111be8'
-   ctx.fillRect(left-2,py-8,w+4,16)
+   ctx.fillRect(left-2,py-height/2-1,w+4,height+2)
  }else{
    ctx.strokeStyle='#0c111b'
    ctx.lineWidth=2.5
    ctx.strokeText(text,left,py)
  }
- ctx.fillStyle=l.color
+ ctx.fillStyle=color
  ctx.fillText(text,left,py)
  ctx.restore()
 }
@@ -233,7 +288,7 @@ function extent(group,start,end){
    if(v>high)high=v
  }
  for(const l of group){
-   if(l.kind==='hidden'||(l.panel==='main'&&l.kind==='signal')||(crossLabel(l)&&!marks[crossLabel(l)]))continue
+   if(l.kind==='hidden'||(l.panel==='main'&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
    if(l.kind==='hist'||l.kind==='bar')include(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
@@ -248,6 +303,13 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
  for(const l of series){
    if(l.kind==='hidden')continue
    const project=scale(l),strokeColor=contrast(l.color)
+   if(l.kind==='signal'){
+     const look=signalLook(l),placed=[],sub=l.panel?.startsWith('sub')
+     if(look.text)for(let j=end-1;j>=start;j--){
+       if(Number.isFinite(l.values[j]))drawSignal(ctx,l,j,x(j-start),project(l.values[j]),project,sub?limit+15:0,sub?bottom:A,look,placed)
+     }
+     continue
+   }
    ctx.beginPath()
    ctx.strokeStyle=strokeColor
    if(l.dash)ctx.setLineDash(l.dash)
@@ -256,9 +318,7 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
      const value=l.values[j]
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
-     if(l.kind==='dots'){ctx.fillStyle=strokeColor;const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(l.kind==='signal'){
-       drawSignal(ctx,l,j,px,py,project,l.panel?.startsWith('sub')?limit+15:0,l.panel?.startsWith('sub')?bottom:A)
-     }else if(['stick','bar','hist'].includes(l.kind)){
+     if(l.kind==='dots'){ctx.fillStyle=strokeColor;const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
        if(!Number.isFinite(v))continue
        const from=project(v),w=Math.min(step,Math.max(1,step*(l.size??7)/10))
@@ -447,8 +507,9 @@ function draw(){
    hi=Math.max(hi,bar.h);lo=Math.min(lo,bar.l);maxV=Math.max(maxV,bar.v)
  }
  const span=hi-lo||1
- const padding=Math.min(A*.2,lines.some(l=>l.panel==='main'&&l.kind==='signal'&&(!crossLabel(l)||marks[crossLabel(l)]))?40:14)
- const y=v=>padding+(hi-v)/span*(A-2*padding)
+ const hasSig=lines.some(l=>l.panel==='main'&&l.kind==='signal'&&signalLook(l).text)
+ const topPad=Math.min(A*.24,hasSig?46:34),botPad=Math.min(A*.16,hasSig?34:14),plotSpan=Math.max(1,A-topPad-botPad)
+ const y=v=>topPad+(hi-v)/span*plotSpan
  let target=ctx
  function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}
  function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);target.fillText(t,a,b)}
@@ -573,11 +634,11 @@ function draw(){
  highlightMinuteGap(view,offset,n,A)
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
- globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-padding)*span/(A-2*padding)})
+ globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-topPad)*span/plotSpan})
  globalThis.dashboard?.highlight(start,end,rawX,A,slots)
  if(A){
  let t=data.at(-1),tag=t.c>=t.o?rise:fall;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,axis,20);label(fmt(t.c),width+6,y(t.c)+4,priceInk(tag))
- if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-padding)*span/(A-2*padding),pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
+ if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
  }
  ctx.setLineDash([4,4])
  if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}

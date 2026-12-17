@@ -1,18 +1,18 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.28.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><div id="feedSummary"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
-<main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
+<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 0.29.0</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><div id="feedSummary"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<main><section><div id="message" role="status"></div>
+<div id="tickerHero">
+<div id="heroMain">
+<nav id="chartNav" aria-label="图表导航">
 <div id="stockIdentity"><strong id="name"></strong><button id="profileOpen" hidden title="查看个股详情">详情</button><div id="stockReturns" hidden></div><button id="quickPeer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 13l5-6 4 3 6-6M6 17l5-4 4 3 6-4"/></svg>强弱对比</button></div>
-<div id="studyTools" role="group" aria-label="指标工具">
-<button id="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18l6-7 4 3 8-10M3 21h18M16 4h5v5"/></svg>指标库</button>
-<button id="formula" title="通达信公式"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h2c2 0 2-1 3-7l1-5c.5-2 1-3 3-3h2M5 10h9m0 3 6 7m0-7-6 7"/></svg>通达信公式</button>
-<button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
-</div>
 </nav>
-<div id="quoteRow"><div id="ticker" hidden><span id="tickPrice"></span><span id="tickMove"></span><span id="cnLimits" hidden></span><span id="tickTime"></span><span id="loadingBars"></span><button hidden id="qualityBtn" aria-haspopup="dialog" aria-controls="qualityPanel">行情质量</button><button hidden id="clearGap" title="取消缺口高亮，保留当前图表位置"></button><span id="minuteStatus"></span><button id="barGuide" hidden title="连接前收与下一根开盘价，虚线表示中间缺少分钟记录。连线仅供参考，不代表成交。">K 线连线</button><button hidden id="extended">盘前盘后</button></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div></div><div id="quoteFacts" hidden><div id="factValues"></div><button id="factToggle" aria-label="折叠行情信息栏">收起</button><button id="factEdit" aria-label="行情栏设置" title="行情栏设置"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button></div><div id="readings"><div id="ohlc"></div><div id="legend"></div></div><div id="formulaStatus" role="status"></div><div id="workbar">
-<select id="layout" aria-label="图表布局"><option value="1">▣　单图</option><option value="2">◫　双图</option><option value="3">◧　三图</option><option value="4">⊞　四图</option></select>
-<button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图管理</button><button id="replay">▷ K 线回放</button><button id="objectOpen">画线管理</button><button id="quickCombos">指标组合</button><button id="appearanceBtn">图表外观</button><button id="focusTools">全部功能</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="dataImport">导入 CSV</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="fullView">⛶ 全屏</button>
+<span class="heroSpacer" aria-hidden="true"></span>
+<div id="quoteRow"><div id="ticker" hidden><span id="tickPrice"></span><span id="tickMove"></span><span id="cnLimits" hidden></span><span id="tickTime"></span><span id="loadingBars"></span><button hidden id="qualityBtn" aria-haspopup="dialog" aria-controls="qualityPanel">行情质量</button><button hidden id="clearGap" title="取消缺口高亮，保留当前图表位置"></button><span id="minuteStatus"></span><button id="barGuide" hidden title="连接前收与下一根开盘价，虚线表示中间缺少分钟记录。连线仅供参考，不代表成交。">K 线连线</button><button hidden id="extended">盘前盘后</button></div><div id="info"><span id="company"></span><select id="basis" aria-label="复权方式"><option value="close">收盘价 · 拆股调整</option><option value="adj">含分红复权</option></select></div></div>
 </div>
+<div id="quoteFacts" hidden><div id="factValues"></div><button id="factToggle" aria-label="折叠行情信息栏">收起</button><button id="factEdit" aria-label="行情栏设置" title="行情栏设置"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button></div>
+</div>
+<div id="formulaStatus" role="status"></div>
 <div id="playback" hidden>
 <strong>历史回放</strong><input type="date" aria-label="回放日期" id="dateJump"><output id="playDate"></output>
 <input id="seek" type="range" min="1" aria-label="回放进度">
@@ -21,28 +21,48 @@
 <button id="stopReplay">退出回放</button><small>仅主图 · 实盘预警暂停</small>
 </div>
 <div id="trendTop"><div id="trendModes"><button id="trendOne" aria-pressed="true">当日</button><button id="trendFive" aria-pressed="false">五日</button><button id="trendK">返回 K 线</button></div><strong id="trendTitle"></strong><span id="trendReadout"></span><button id="trendRefresh">刷新</button></div>
+<div id="chartToolbar">
 <nav id="timeBar" aria-label="图表周期">
 <div id="periods" role="group" aria-label="K 线周期">
 <div id="minutes" hidden><button id="cnTrend" hidden aria-pressed="false">分时</button><button data-mode="1" aria-pressed="false" aria-label="1 分钟">1分</button><button data-mode="5" aria-pressed="false" aria-label="5 分钟">5分</button><button data-mode="15" aria-pressed="false" aria-label="15 分钟">15分</button><button data-mode="30" aria-pressed="false" aria-label="30 分钟">30分</button><button data-mode="60" aria-pressed="false" aria-label="60 分钟">60分</button></div>
 <div id="calendarPeriods"><button data-mode="D" class="on" aria-pressed="true">日线</button><button data-mode="W" aria-pressed="false">周线</button><button data-mode="M" aria-pressed="false">月线</button></div>
 </div>
-<button id="reset" aria-label="回到最新" title="回到最新 K 线并重置缩放"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M18 5v14"/></svg><span>最新</span></button>
 </nav>
+<div id="studyTools" role="group" aria-label="指标工具">
+<button id="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18l6-7 4 3 8-10M3 21h18M16 4h5v5"/></svg>指标中心</button>
+<button id="formula" title="公式编辑器（支持通达信语法）"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h2c2 0 2-1 3-7l1-5c.5-2 1-3 3-3h2M5 10h9m0 3 6 7m0-7-6 7"/></svg>公式编辑器</button>
+<button id="rulesButton"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 14l5-9 5 9zM12 10h9l-4.5 9z"/></svg>信号设置</button>
+</div>
+<div id="workbar">
+<select id="layout" aria-label="图表布局"><option value="1">▣ 单图</option><option value="2">◫ 双图</option><option value="3">◧ 三图</option><option value="4">⊞ 四图</option></select>
+<button id="closeMulti" hidden>× 关闭多图</button><button id="linkTime" aria-pressed="true" title="联动各图时间光标">联动</button><button id="restoreGrid" hidden>还原多图</button><button id="paneMenu">副图</button><button id="replay">▷ 回放</button><button id="appearanceBtn">外观</button><button id="focusTools">全部功能</button><details id="moreTools"><summary>更多 ▾</summary><div><button id="quickCombos">指标组合</button><button id="dataImport">导入 CSV</button><button id="resetSplit">重置比例</button><button id="columnBtn">自选列设置</button></div></details><button id="reset" aria-label="回到最新" title="回到最新 K 线并重置缩放"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M18 5v14"/></svg><span>最新</span></button><button id="fullView">⛶ 全屏</button>
+</div>
+</div>
 <div id="studio"><div id="selectionBar" hidden><span id="shapeName"></span><button id="pinShape">锁定</button><button id="editShape">编辑画线</button><button id="eraseShape">删除</button><button id="deselect">完成</button></div><div id="pens" role="group" aria-label="画线工具">
 <button id="cursorTool" class="on" title="光标" aria-label="光标"><svg viewBox="0 0 24 24"><path d="M12 2v7m0 6v7M2 12h7m6 0h7"/><circle cx="12" cy="12" r="2"/></svg></button>
-<button data-tool="trend" title="趋势线" aria-label="趋势线"><svg viewBox="0 0 24 24"><path d="M6 18L18 6"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg></button>
-<button data-tool="flat" title="水平线" aria-label="水平线"><svg viewBox="0 0 24 24"><path d="M2 12h8m4 0h8"/><circle cx="12" cy="12" r="2"/></svg></button>
-<button data-tool="box" title="矩形" aria-label="矩形"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M3 5h2v2H3zm16 12h2v2h-2z"/></svg></button>
-<button data-tool="fib" title="斐波那契回撤" aria-label="斐波那契回撤"><svg viewBox="0 0 24 24"><path d="M3 4h18M3 9h15M3 13h13M3 16h16M3 20h18"/></svg></button>
-<button data-tool="measure" title="测量涨跌幅" aria-label="测量涨跌幅"><svg viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM8 12l3 3m0-6 2 2m1-5 3 3"/></svg></button><button data-tool="ray" title="射线" aria-label="射线"><svg viewBox="0 0 24 24"><path d="M4 19L21 3M15 3H21V9M3 18h3v3H3z"/></svg></button>
-<button data-tool="channel" title="平行通道" aria-label="平行通道"><svg viewBox="0 0 24 24"><path d="M3 14L20 4M4 21L21 11M4 17L20 8"/></svg></button>
+<div class="penGroup" data-group="lines">
+<button type="button" class="penTrigger" aria-haspopup="menu" aria-expanded="false" title="线条工具：趋势线 / 水平线 / 射线 / 平行通道" aria-label="线条工具"><svg viewBox="0 0 24 24"><path d="M6 18L18 6"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg><i class="penCaret" aria-hidden="true"></i></button>
+<div class="penFlyout" role="menu">
+<button data-tool="trend" role="menuitem" title="趋势线" aria-label="趋势线"><svg viewBox="0 0 24 24"><path d="M6 18L18 6"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg><span>趋势线</span></button>
+<button data-tool="flat" role="menuitem" title="水平线" aria-label="水平线"><svg viewBox="0 0 24 24"><path d="M2 12h8m4 0h8"/><circle cx="12" cy="12" r="2"/></svg><span>水平线</span></button>
+<button data-tool="ray" role="menuitem" title="射线" aria-label="射线"><svg viewBox="0 0 24 24"><path d="M4 19L21 3M15 3H21V9M3 18h3v3H3z"/></svg><span>射线</span></button>
+<button data-tool="channel" role="menuitem" title="平行通道" aria-label="平行通道"><svg viewBox="0 0 24 24"><path d="M3 14L20 4M4 21L21 11M4 17L20 8"/></svg><span>平行通道</span></button>
+</div></div>
+<div class="penGroup" data-group="shapes">
+<button type="button" class="penTrigger" aria-haspopup="menu" aria-expanded="false" title="形态与测量：矩形 / 斐波那契回撤 / 测量涨跌幅" aria-label="形态与测量"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M3 5h2v2H3zm16 12h2v2h-2z"/></svg><i class="penCaret" aria-hidden="true"></i></button>
+<div class="penFlyout" role="menu">
+<button data-tool="box" role="menuitem" title="矩形" aria-label="矩形"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M3 5h2v2H3zm16 12h2v2h-2z"/></svg><span>矩形</span></button>
+<button data-tool="fib" role="menuitem" title="斐波那契回撤" aria-label="斐波那契回撤"><svg viewBox="0 0 24 24"><path d="M3 4h18M3 9h15M3 13h13M3 16h16M3 20h18"/></svg><span>斐波那契回撤</span></button>
+<button data-tool="measure" role="menuitem" title="测量涨跌幅" aria-label="测量涨跌幅"><svg viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM8 12l3 3m0-6 2 2m1-5 3 3"/></svg><span>测量涨跌幅</span></button>
+</div></div>
 <button data-tool="text" title="文字标注" aria-label="文字标注"><svg viewBox="0 0 24 24"><path d="M5 7V4H19V7M12 4V20M8 20H16"/></svg></button>
+<span class="penSep" aria-hidden="true"></span>
 <button id="magnet" title="磁吸高低点" aria-label="磁吸高低点"><svg viewBox="0 0 24 24"><path d="M4 4H9V13A3 3 0 0 0 15 13V4H20V13A8 8 0 0 1 4 13ZM4 9H9M15 9H20"/></svg></button>
-<button id="objects" title="画线管理" aria-label="画线管理"><svg viewBox="0 0 24 24"><path d="M3 8L12 3L21 8L12 13ZM3 12L12 17L21 12M3 16L12 21L21 16"/></svg></button>
 <input id="ink" type="color" value="#f8c75b" aria-label="画线颜色" title="画线颜色">
-<button id="undoLine" title="撤销画线 Ctrl+Z" aria-label="撤销画线">↶</button><button id="redoLine" title="重做画线 Ctrl+Y" aria-label="重做画线">↷</button></div>
+<button id="objects" title="画线管理" aria-label="画线管理"><svg viewBox="0 0 24 24"><path d="M3 8L12 3L21 8L12 13ZM3 12L12 17L21 12M3 16L12 21L21 16"/></svg></button>
+<div class="penHistory"><button id="undoLine" title="撤销画线 Ctrl+Z" aria-label="撤销画线">↶</button><button id="redoLine" title="重做画线 Ctrl+Y" aria-label="重做画线">↷</button></div></div>
 <div id="boards" data-size="1">
-<div id="plot"><canvas></canvas><div id="mainStamp"></div><div id="paneControls"></div><div class="paneLegend" id="legend-vol" hidden></div><div class="paneLegend" id="legend-rsi" hidden></div>
+<div id="plot"><canvas></canvas><div id="readings"><div id="ohlc"></div><div id="legend"></div></div><div id="mainStamp"></div><div id="paneControls"></div><div class="paneLegend" id="legend-vol" hidden></div><div class="paneLegend" id="legend-rsi" hidden></div>
 <div class="paneLegend" id="legend-sub" hidden></div>
 <div class="paneLegend" id="legend-sub2" hidden></div>
 <div class="paneLegend" id="legend-sub3" hidden></div></div><div role="separator" tabindex="0" aria-label="调整左右图宽" aria-orientation="vertical" class="splitter" id="splitX"></div><div role="separator" tabindex="0" aria-label="调整上下图高" class="splitter" id="splitY"></div></div></div>
@@ -55,7 +75,7 @@
 <div id="eventFilter" role="group" aria-label="筛选信号"><button value="" aria-pressed="true">全部</button><button value="金叉" aria-pressed="false">金叉</button><button value="死叉" aria-pressed="false">死叉</button></div><div id="events"></div><p id="emptyEvents">没有符合条件的信号</p><p id="eventHint">点击定位 K 线 · 未收盘信号可能变化</p></div></aside><div id="sideGrip" tabindex="0" role="separator" aria-orientation="vertical" aria-label="调整自选栏宽度" class="splitter"></div></main>
 <dialog><form><h3>指标设置</h3><p>选择指标，分别设置周期、颜色和线宽。</p><div id="options"></div><p>布林带使用 2 倍标准差。成交量默认显示。</p><button type="button" id="cancel">取消</button> <button class="on">应用设置</button></form></dialog>
 <dialog id="qualityPanel" aria-labelledby="qualityTitle">
- <div class="qualityLine"><h3 id="qualityTitle">行情质量</h3><button id="qualityClose" aria-label="关闭行情质量">关闭</button></div>
+ <div class="qualityLine"><h3 id="qualityTitle">行情质量</h3><button id="qualityClose" class="dlgClose" aria-label="关闭行情质量">×</button></div>
  <div class="qualityLine qualityHero"><b id="qualityStock"></b><span id="qualityState"></span></div>
  <dl><dt>报价通道</dt><dd id="qualityFeed"></dd><dt>报价时间</dt><dd id="qualityTime"></dd><dt>报价距今</dt><dd id="qualityAge"></dd><dt>图表获取时间</dt><dd id="qualityFetch"></dd><dt>最新记录</dt><dd id="qualityLast"></dd></dl>
  <div id="qualityCoverage"><div class="qualityLine"><b>分钟记录覆盖率</b><span id="qualityRate"></span></div>
@@ -68,25 +88,30 @@
  <p id="qualityNote"></p>
  <div class="qualityLine"><span id="qualityResult" role="status"></span><button id="qualityRetry" class="on">重新获取行情</button></div>
 </dialog>
-<dialog id="factDialog" aria-labelledby="factHeading"><div class="rvHead"><h3 id="factHeading">行情栏设置</h3><button id="factCancel">取消</button></div>
+<dialog id="factDialog" aria-labelledby="factHeading"><div class="rvHead"><h3 id="factHeading">行情栏设置</h3><button id="factCancel" class="dlgClose" aria-label="关闭行情栏设置">×</button></div>
 <p>勾选展示项，拖动或使用箭头调整顺序。</p>
 <div class="rvHead"><button id="factLite">精简</button><button id="factPro">专业</button><button id="factReset">默认</button></div>
 <div id="factList"></div><div class="rvHead"><small id="factCount"></small><button id="factSave" class="on">保存设置</button></div></dialog>
 <dialog id="pulsePanel" aria-labelledby="pulseTitle">
-<div class="rvHead"><h3 id="pulseTitle">异动雷达</h3><button id="pulseUpdate">刷新</button><button id="pulseClose">关闭</button></div>
+<div class="rvHead"><h3 id="pulseTitle">异动雷达</h3><button id="pulseUpdate">刷新</button><button id="pulseClose" class="dlgClose" aria-label="关闭异动雷达">×</button></div>
 <div class="pulseBar"><button id="pulseMarket">市场异动</button><button id="pulseWatch">自选盯盘</button><input id="pulseSearch" type="search" placeholder="搜索名称、代码或异动" aria-label="搜索异动"><select id="pulseType" aria-label="异动类型"><option value="">全部异动</option><option value="rise">向上</option><option value="fall">向下</option><option value="limit">涨跌停</option><option value="large">大单</option></select></div>
 <div class="pulseBar" id="watchPrefs" hidden><span>60 秒内涨跌达到</span><select id="moveLimit" aria-label="异动阈值"><option>0.5</option><option>1</option><option>2</option><option>3</option><option>5</option></select><span>% 或触及涨跌停</span><button id="pauseWatch"></button></div>
 <p id="pulseHint"></p><div id="pulseList"></div>
 </dialog>
 <dialog id="peerPanel" aria-labelledby="peerTitle">
-<div class="rvHead"><h3 id="peerTitle">板块强弱对比</h3><button id="peerRefresh">刷新</button><button id="peerClose">关闭</button></div>
+<div class="rvHead"><h3 id="peerTitle">板块强弱对比</h3><button id="peerRefresh">刷新</button><button id="peerClose" class="dlgClose" aria-label="关闭板块强弱对比">×</button></div>
 <div class="pulseBar"><select id="peerSymbol" aria-label="对比个股"></select><select id="peerRange" aria-label="对比区间"><option value="5">近 5 日</option><option value="20" selected>近 20 日</option><option value="60">近 60 日</option></select><span id="peerLead"></span></div>
 <p id="peerHint"></p><div id="peerChart"></div>
 <div class="pulseBar"><b id="peerGroup">行业成分股</b><input id="peerSearch" type="search" placeholder="搜索成分股" aria-label="搜索成分股"><select id="peerOrder" aria-label="成分股排序"><option value="up">涨幅优先</option><option value="down">跌幅优先</option><option value="cash">成交额优先</option></select></div>
 <p id="peerStatus"></p><div id="peerList"></div>
 </dialog>
+<dialog id="usProfile" aria-labelledby="usTitle">
+<div class="rvHead"><h3 id="usTitle"></h3><button class="dlgClose" id="closeUS" aria-label="关闭美股详情">×</button></div>
+<p id="usMeta"></p><div id="usStats"></div><h4>区间表现</h4><div id="usRanges"></div>
+<p>按已加载的原始日线计算。末根可能仍在交易中，拆股和分红可能影响区间表现。</p>
+</dialog>
 <dialog id="stockProfile" aria-labelledby="profileTitle">
-<div class="rvHead"><h3 id="profileTitle"></h3><button id="peerOpen">强弱对比</button><button id="profileRefresh">刷新</button><button id="profileClose">关闭</button></div>
+<div class="rvHead"><h3 id="profileTitle"></h3><button id="peerOpen">强弱对比</button><button id="profileRefresh">刷新</button><button id="profileClose" class="dlgClose" aria-label="关闭个股详情">×</button></div>
 <div id="profileMeta"></div>
 <div class="profileBox"><div id="profileQuote"></div><div id="profileFacts" class="profileGrid"></div></div>
 <div class="profileBox"><div class="rvHead"><b>财务指标</b><select id="profilePeriod" aria-label="财报期"></select></div>
@@ -98,14 +123,14 @@
 <small>报价来自腾讯快照，财报、资金流及涨停池来自东方财富。盘中数据可能变化，资金流按来源统计口径展示。</small>
 </dialog>
 <dialog id="reviewDesk" aria-labelledby="reviewHeading">
-<div class="rvHead"><h3 id="reviewHeading">A 股复盘</h3><button id="rvRefresh">刷新</button><button id="rvClose">关闭</button></div>
+<div class="rvHead"><h3 id="reviewHeading">A 股复盘</h3><button id="rvRefresh">刷新</button><button id="rvClose" class="dlgClose" aria-label="关闭复盘">×</button></div>
 <div id="rvTabs"><button>涨停与连板</button><button>行业热力图</button><button>自选管理</button><button>智能预警</button><button>市场情绪</button></div>
 <div class="rvControls"><button id="rvCompare" aria-pressed="false">两日对比</button><label id="rvPriorLabel" hidden>基准<input id="rvPrior" type="date" aria-label="对比基准日"></label><label id="rvDayLabel">本期<input id="rvDay" type="date" aria-label="涨停池日期"></label><input id="rvQuery" type="search" placeholder="搜索名称或代码" aria-label="复盘搜索"><select id="rvFilter" aria-label="复盘筛选"></select></div>
 <div id="rvHint" role="status"></div><div id="rvStats"></div><div id="rvActions"></div><div id="rvBody"></div>
 <div id="pickBar" hidden><button id="pickAll">全选当前结果</button><button id="pickNone">清空</button><span id="pickTotal" aria-live="polite"></span><button id="pickReview" class="on">批量加入自选</button></div>
 </dialog>
 <dialog id="pickDialog" aria-labelledby="pickHeading">
-<div class="rvHead"><h3 id="pickHeading">批量加入自选</h3><button id="pickClose">关闭</button></div>
+<div class="rvHead"><h3 id="pickHeading">批量加入自选</h3><button id="pickClose" class="dlgClose" aria-label="关闭批量加入自选">×</button></div>
 <p id="pickSummary"></p><div id="pickItems"></div>
 <label>目标分组<select id="pickGroup"></select></label>
 <input id="pickName" placeholder="输入新分组名称" aria-label="新分组名称" maxlength="18" hidden>
@@ -113,7 +138,7 @@
 <div class="rvHead"><button id="pickStart" class="on">确认加入</button><button id="pickAlarm" hidden>为成功项设置预警</button></div>
 </dialog>
 <dialog id="marketPanel" aria-labelledby="marketTitle">
-<div class="marketHead"><h3 id="marketTitle">行情中心</h3><button id="marketRefresh">刷新</button><button id="marketClose">关闭</button></div>
+<div class="marketHead"><h3 id="marketTitle">行情中心</h3><button id="marketRefresh">刷新</button><button id="marketClose" class="dlgClose" aria-label="关闭行情中心">×</button></div>
 <p id="marketHint" role="status"></p><div class="marketOptions"><div id="sparkDays" role="group" aria-label="走势周期"><button>5日</button><button>10日</button><button>20日</button></div><select id="marketOrder" aria-label="自选排序"><option value="day">今日涨幅优先</option><option value="loss">今日跌幅优先</option><option value="range">区间涨幅优先</option><option value="saved">自选原顺序</option></select></div>
 <div class="marketKey"><span>主要指数</span><small>区间走势 · 虚线为首日收盘价</small><small>最新价 / 日涨跌</small></div><div id="indexCards"></div>
 <div class="marketHead"><h4>自选股涨跌</h4><span id="breadth"></span><button id="editColumns" aria-expanded="false" aria-controls="columnChoices">自定义列</button></div>
@@ -124,7 +149,7 @@
 <div id="marketRows"></div>
 </dialog>
 <dialog id="editor" aria-labelledby="codeTitle">
-<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="editorPlans" title="前往条件选股导入通达信方案">CZS / COS 选股</button><button id="importText">导入公式</button><input hidden multiple type="file" id="txt" accept=".txt,.tdx,.tn6"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
+<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="editorPlans" title="前往条件选股导入通达信方案">CZS / COS 选股</button><button id="importText">导入公式</button><input hidden multiple type="file" id="txt" accept=".txt,.tdx,.tn6"><button id="exportFormula">导出 TXT</button><button id="closeEditor" class="dlgClose" aria-label="关闭编辑器">×</button></div>
 <div class="edGrid">
 <div id="shelf">
 <div class="edLabel">内置示例</div>
@@ -197,19 +222,21 @@
 </svg>
 <div class="markRow"><b>金叉</b><div role="group" aria-label="金叉标记" id="goldChoices"></div></div>
 <div class="markRow"><b>死叉</b><div role="group" aria-label="死叉标记" id="deathChoices"></div></div>
-<p>适用于公式中标为“金叉”和“死叉”的文字信号。隐藏图上标记后，仍可在近期信号中查看。</p>
+<h4>当前图表 · 独立标记</h4><p>按信号名称设置，优先于上方通用样式。支持通达信 DRAWTEXT，隐藏标记不影响预警。</p><div id="signalLooks"></div>
 <div class="markActions"><button id="defaultMarks">恢复默认</button><button id="cancelMarks">取消</button><button class="on" id="applyMarks">应用样式</button></div>
 </dialog>
 <div id="alertPopup" hidden role="alert"><span></span><button aria-label="关闭提醒">×</button></div>
 <dialog id="formulaFiles" aria-labelledby="filesTitle">
-<div class="labRow"><h3 id="filesTitle">公式文件</h3><button id="closeFiles">关闭</button></div>
+<div class="labRow"><h3 id="filesTitle">公式文件</h3><button id="closeFiles" class="dlgClose" aria-label="关闭公式文件">×</button></div>
 <p>二进制 TN6 仅识别文件头，无法提取公式。可同时选择同名 TXT / TDX、匹配本地指标或粘贴源码。同名不保证内容一致，应用前请核对。</p>
 <div id="formulaFileList"></div><textarea id="fileSource" hidden aria-label="补充源码"></textarea><button hidden id="useSource">载入补充的源码</button>
 </dialog>
-<dialog id="features" aria-labelledby="featuresTitle"><div class="labRow"><h3 id="featuresTitle">全部功能</h3><button id="featuresClose">关闭</button></div>
+<dialog id="features" aria-labelledby="featuresTitle"><div class="labRow"><h3 id="featuresTitle">全部功能</h3><button id="featuresClose" class="dlgClose" aria-label="关闭全部功能">×</button></div>
 <input type="search" id="featureQuery" aria-label="搜索功能" placeholder="搜索功能，例如 金叉、选股、导入…" autocomplete="off"><div id="featureItems"></div></dialog>
 <dialog id="alarmDialog" aria-labelledby="alarmTitle">
-<h3 id="alarmTitle">行情预警</h3>
+<div class="rvHead"><h3 id="alarmTitle">预警中心</h3><button id="closeAlarm" class="dlgClose" aria-label="关闭预警中心">×</button></div>
+<nav id="alarmTabs" aria-label="预警视图"><button data-alarm="alarmCreate" aria-pressed="true">新建预警</button><button data-alarm="ruleList" aria-pressed="false">我的预警 <small id="alarmTotal"></small></button><button data-alarm="historyList" aria-pressed="false">最近触发</button></nav>
+<section id="alarmCreate">
 <div id="alarmContext"></div>
 <div id="alarmTargets" hidden>
 <label>监测范围<select id="alarmScope"><option value="one">当前股票</option><option value="group">当前分组</option><option value="all">全部自选</option><option value="manual">手动多选</option></select></label>
@@ -244,10 +271,9 @@
 </div>
 <div id="alarmTest" role="status"></div>
 <div class="alarmActions"><button id="tryAlarm">测试提醒</button><button id="addAlarm" class="on">添加预警</button></div>
-<h4>我的预警</h4><div id="ruleList"></div>
-<h4>最近触发</h4><div id="historyList"></div>
+</section><section id="ruleList" hidden></section><section id="historyList" hidden></section>
 <p>仅在本页打开并收到数据时监测，行情可能延迟。后台标签页可能暂停执行。每条预警触发一次后暂停。</p>
-<button id="closeAlarm">完成</button></dialog>
+</dialog>
 <dialog id="groupDialog">
 <h3>管理自选分组</h3>
 <p>选择已有分组或输入新名称，勾选要包含的股票。同一只股票可加入多个分组。</p>
@@ -268,7 +294,7 @@
 <button id="quickFull">全屏看盘</button>
 </div>
 <dialog id="objectManager" aria-labelledby="objectHeading">
-<div class="hubBar"><h3 id="objectHeading">画线管理</h3><button id="objectClose">完成</button></div>
+<div class="hubBar"><h3 id="objectHeading">画线管理</h3><button id="objectClose" class="dlgClose" aria-label="关闭画线管理">×</button></div>
 <p id="objectScope"></p><div id="objectList"></div></dialog>
 <dialog id="shapeEditor">
 <label hidden id="textField">标注文字<input id="annotation" maxlength="80" placeholder="输入标注内容"></label>
@@ -289,7 +315,7 @@
 <div class="markActions"><button id="resetTheme">恢复默认</button><button id="cancelTheme">取消</button><button class="on" id="applyTheme">应用外观</button></div>
 </dialog>
 <dialog id="lab" aria-label="选股与回测">
-<div class="labRow"><button id="screenTab">条件选股</button><button id="testTab">策略回测</button><small id="labScope"></small><button id="labClose">关闭</button></div>
+<div class="labRow"><button id="screenTab">条件选股</button><button id="testTab">策略回测</button><small id="labScope"></small><button id="labClose" class="dlgClose" aria-label="关闭选股与回测">×</button></div>
 <div id="labControls">
 <div class="labRow"><label>策略模板<select id="strategy"><option value="ma">MA 5 / 20 交叉</option><option value="engine">使用信号设置</option><option value="macd">MACD 交叉</option><option value="breakout">20 日突破 / 10 日跌破</option><option value="custom">自定义通达信条件</option></select></label><button id="openMix">组合选股 · 策略库</button><button id="useScreen">用此条件回测 →</button></div>
 <div id="screenOptions">
@@ -311,7 +337,7 @@
 <label>截止<select id="hvEnd"><option value="latest">含最新一根</option><option value="confirmed">排除末根</option></select></label>
 </div></section>
 <p id="presetNote" hidden></p>
-<div class="labRow" id="planActions"><button id="planImport">导入 CZS / COS</button><input type="file" id="planFiles" multiple hidden accept=".czs,.cos"><select id="planPick" aria-label="通达信选股方案"><option value="">选择已导入方案</option></select></div>
+<div class="labRow" id="planActions"><span class="fieldLabel">选股方案</span><button id="planImport">导入 CZS / COS</button><input type="file" id="planFiles" multiple hidden accept=".czs,.cos"><select id="planPick" aria-label="通达信选股方案"><option value="">选择已导入方案</option></select></div>
 <div role="status" id="planNotice"></div>
 <section id="planEditor" hidden>
 <div class="labRow"><label>组合方式<select id="planJoin"><option value="AND">全部满足</option><option value="OR">任一满足</option></select></label><button id="planSave">保存全部方案</button><button id="planRemove">移除方案</button></div>
@@ -342,7 +368,7 @@
 <dialog id="panelManager"><h3>管理副图</h3><div id="panelList"></div><p>拖动分隔线调整高度，拖动副图标题排序。双击副图放大或还原。关闭后可在此重新打开，公式保留。</p><button id="resetPanels">恢复默认布局</button> <button class="on" id="finishPanels">完成</button></dialog>
 <dialog id="columnDialog"><h3>自选列设置</h3><p>点击列名可切换排序，再次点击可恢复手动顺序。日涨跌按最近两根日线收盘计算。</p><div id="columnList"></div><button class="on" id="finishColumns">完成</button></dialog>
 <dialog id="combos" aria-labelledby="comboHeading">
-<div class="hubBar"><h3 id="comboHeading">指标组合</h3><button id="undoCombo">恢复上次配置</button><button id="closeCombos" aria-label="关闭指标组合">×</button></div>
+<div class="hubBar"><h3 id="comboHeading">指标组合</h3><button id="undoCombo">恢复上次配置</button><button id="closeCombos" class="dlgClose" aria-label="关闭指标组合">×</button></div>
 <div class="comboBody">
 <p>点击组合即可切换。当前指标、图表公式和副图布局会被替换，可恢复上一次配置。预警和信号规则不变。</p>
 <h4>预设组合</h4><div id="presetCards"></div>
@@ -352,7 +378,7 @@
 <div id="personalCards"></div>
 </div></dialog>
 <dialog id="indicatorDialog" aria-label="指标中心">
-<div class="hubBar"><h3>指标中心</h3><input id="hubQuery" type="search" placeholder="搜索 MACD、布林带、成交量…" aria-label="搜索指标"><button id="hubCombos">指标组合</button><button id="hubClassic">基础指标设置</button><button id="hubClose" aria-label="关闭指标中心">×</button></div>
+<div class="hubBar"><h3>指标中心</h3><input id="hubQuery" type="search" placeholder="搜索 MACD、布林带、成交量…" aria-label="搜索指标"><button id="hubCombos">指标组合</button><button id="hubClassic">基础指标设置</button><button id="hubClose" class="dlgClose" aria-label="关闭指标中心">×</button></div>
 <div class="hubBody"><div id="hubCats"></div><div id="hubList"></div>
 <div id="hubDetail">
 <strong id="hubName"></strong><p id="hubDesc"></p>
@@ -388,7 +414,7 @@ if(chinaMarket){
  document.title='观澜 · A 股'
  document.body.classList.add('china')
  const input=document.querySelector('#query')
- input.placeholder='股票 / 指数 / 代码 / 拼音首字母'
+ input.placeholder='搜代码 / 名称 / 拼音'
  const priceBasis=document.querySelector('#basis')
  priceBasis.options[0].textContent='不复权'
  priceBasis.options[1].textContent='前复权'

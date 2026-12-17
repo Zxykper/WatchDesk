@@ -143,7 +143,7 @@ function preview(){
  if(!output.length)return
  const main=editing==='main',vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
-   if(l.kind==='hidden'||(main&&l.kind==='signal')||(crossLabel(l)&&!marks[l.text]))continue
+   if(l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
    if(['hist','bar'].includes(l.kind))vals.push(0)
    vals.push(...l.values.slice(start).filter(Number.isFinite),...(l.base||[]).slice(start).filter(Number.isFinite))
  }
@@ -173,11 +173,14 @@ function preview(){
      if(!Number.isFinite(v))return
      const k=i+start
      if(l.kind==='signal'){
-       const key=crossLabel(l),text=key?marks[key]:l.text
+       const key=crossLabel(l),{text,color,size:fontSize}=signalLook(l)
        if(!text)return
        const py=key&&main?(key==='金叉'?y(bars[i].l)+15:y(bars[i].h)-6):main?mainLabelY(bars[i],y(v),y):y(v)
+       c.save()
+       if(fontSize)c.font=c.font.replace(/\d+px/,fontSize+'px')
        const size=c.measureText(text).width
-       c.fillStyle=col;c.fillText(text,Math.max(0,Math.min(w-size,x(i)-size/2)),Math.max(11,Math.min(H-2,py)))
+       c.fillStyle=color||col;c.fillText(text,Math.max(0,Math.min(w-size,x(i)-size/2)),Math.max(11,Math.min(H-2,py)))
+       c.restore()
      }else if(['hist','bar','stick'].includes(l.kind)){
        const base=l.base?l.base[k]:0
        if(!Number.isFinite(base))return

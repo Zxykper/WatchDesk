@@ -399,6 +399,35 @@ if(online){
 }
 
 function getTick(name){return ticks.get(name)}
+function showUSProfile(){
+ const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
+ $('#usTitle').textContent=stock.name+' · '+stock.title
+ $('#usMeta').textContent=stock.venue+' / USD · '+last.date+' 日线'
+ stats.replaceChildren()
+ for(const [key,value] of [['开盘',last.o],['最高',last.h],['最低',last.l],['收盘',last.c],['前收',bars.at(-2)?.c],['成交量',last.v]]){
+   const cell=document.createElement('div'),v=document.createElement('strong')
+   v.textContent=key==='成交量'?value?.toLocaleString('zh-CN')??'—':fmt(value)
+   cell.append(key,v);stats.append(cell)
+ }
+ ranges.replaceChildren()
+ for(const n of [0,5,20,60,252]){
+   const row=document.createElement('div'),period=n?n+' 日':'周期'
+   const start=bars.at(-1-n),window=bars.slice(-n),move=n&&start?.c?last.c/start.c-1:null
+   const values=!n?[period,'涨跌幅','最低','最高']:[period,move==null?'—':(move>0?'+':'')+(move*100).toFixed(2)+'%',window.length<n?'—':fmt(Math.min(...window.map(b=>b.l))),window.length<n?'—':fmt(Math.max(...window.map(b=>b.h)))]
+   values.forEach((text,i)=>{
+     const cell=document.createElement('span')
+     cell.textContent=text
+     if(i===1&&move)cell.style.color=contrast(move>0?up:down)
+     row.append(cell)
+   })
+   ranges.append(row)
+ }
+ $('#usProfile').showModal()
+}
+if(!chinaMarket){
+ $('#profileOpen').onclick=showUSProfile
+ $('#closeUS').onclick=()=>$('#usProfile').close()
+}
 function details(){
  globalThis.cnView?.sync()
  subscribe();quoteStatus()
@@ -414,6 +443,42 @@ function details(){
    $('#name').textContent=stock.title
    $('#name').append(id)
    $('#name').title=stock.title+' · '+stock.name+' · '+stock.venue
+ }else if(!chinaMarket){
+   $('#profileOpen').hidden=!remote||!!replay
+   if(remote){
+     const id=document.createElement('small')
+     id.textContent=stock.name
+     $('#name').textContent=stock.title||stock.name
+     if(stock.title&&stock.title!==stock.name)$('#name').append(id)
+   }
+   const ret=$('#stockReturns')
+   if(ret){
+     ret.hidden=!remote||!!replay
+     if(!ret.hidden){
+       const bars=stock.data,last=bars.at(-1)
+       ret.replaceChildren()
+       for(const n of [5,20,60]){
+         const start=bars.at(-1-n),move=start?.c?last.c/start.c-1:null
+         const item=document.createElement('span'),v=document.createElement('b')
+         item.textContent=n+'日'
+         v.textContent=move===null?'—':(move>0?'+':'')+(move*100).toFixed(2)+'%'
+         if(move)v.style.color=move>0?contrast(up):contrast(down)
+         item.title=start?start.date+' 至 '+last.date+' · 区间收盘涨跌幅':'日线记录不足'
+         item.append(v);ret.append(item)
+       }
+       const points=bars.slice(-21).map(r=>r.c)
+       if(points.length===21){
+         const lo=Math.min(...points),hi=Math.max(...points)
+         const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+         svg.setAttribute('viewBox','0 0 88 26')
+         svg.setAttribute('aria-label','近 20 日收盘走势')
+         const path=document.createElementNS(svg.namespaceURI,'polyline')
+         path.setAttribute('points',points.map((v,i)=>(2+i*4.2)+','+(hi===lo?13:23-20*(v-lo)/(hi-lo))).join(' '))
+         svg.style.color=points.at(-1)>=points[0]?contrast(up):contrast(down)
+         svg.append(path);ret.prepend(svg)
+       }
+     }
+   }
  }
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
  basis.hidden=minuteMode()||!!stock.index

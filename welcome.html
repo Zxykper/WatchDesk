@@ -28,17 +28,25 @@ b{font:600 13px Consolas,monospace;letter-spacing:1px;color:var(--accent)}
 strong{display:block;font-size:25px;margin:20px 0 6px}
 i{float:right;color:var(--accent);font:24px sans-serif}
 p{color:#adbac8;margin:0;font-size:14px}
-small{display:block;color:#94a3b4;margin-top:26px;line-height:1.8}
+small{display:block;color:#b2c0cf;margin-top:26px;line-height:1.8;font-size:13px}
+kbd{display:inline-block;margin-left:8px;padding:1px 6px;font:600 11px Consolas,monospace;border:1px solid #415060;border-radius:4px;color:#cbd7e4;background:#141b23;vertical-align:middle}
 @media(max-width:550px){nav{grid-template-columns:1fr}a{padding:20px}strong{margin-top:10px}}
 </style>
 <main>
-<header><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <span>WatchDesk</span></header>
+<header><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>观澜 <span>WatchDesk</span></header>
 <h1>选择看盘市场</h1>
 <nav aria-label="选择市场">
-<a href="?market=us"><i aria-hidden="true">→</i><b>US · USD</b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
-<a href="?market=cn"><i aria-hidden="true">→</i><b>CN · CNY</b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
+<a href="?market=us"><i aria-hidden="true">→</i><b>US · USD<kbd>1</kbd></b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
+<a href="?market=cn"><i aria-hidden="true">→</i><b>CN · CNY<kbd>2</kbd></b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
 </nav>
-<small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场。</small>
+<small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 可快速进入。</small>
 </main>
-<script>if(!restoring)window.chrome?.webview?.postMessage('watchdesk-ready')</script>
+<script>
+document.addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return
+ if(e.key==='1')location.href='?market=us'
+ if(e.key==='2')location.href='?market=cn'
+})
+if(!restoring)window.chrome?.webview?.postMessage('watchdesk-ready')
+</script>
 </html>

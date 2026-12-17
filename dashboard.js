@@ -323,7 +323,7 @@ function locateSignal(s){
 function events(){
  const list=$('#events')
  const markers=lines.filter(l=>l.kind==='signal')
- $('#eventBox').hidden=!markers.length
+ $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length
  const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
  $('#signalPeriod').textContent=period
  const items=recentSignals(rows,markers,selectedFilter)
@@ -418,13 +418,13 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['editorPlans','导入选股方案','通达信 CZS / COS 文件'],
     ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
     ['backtestOpen','策略回测','买卖条件、收益与回撤'],
-    ['alarmBtn','行情预警','价格提醒、金叉死叉、桌面通知'+(chinaMarket?'、批量预警':'')]
+    ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
   ]],
   ['指标与公式',[
-    ['settings','指标库','添加指标、参数、主图和副图'],
-    ['formula','通达信公式','编辑、导入 TXT / TDX、识别 TN6'],
+    ['settings','指标中心','添加指标、参数、主图和副图'],
+    ['formula','公式编辑器','编辑公式、导入 TXT / TDX、识别 TN6'],
     ['rulesButton','信号设置','金叉死叉、MACD 零轴、收盘确认'],
-    ['markButton','信号样式','金叉死叉、箭头和文字标记'],
+    ['markButton','信号样式','金叉死叉、公式信号、独立符号与颜色'],
     ['paneMenu','副图管理','显示、隐藏或调整副图'],
     ['quickCombos','指标组合','保存和切换常用指标组合']
   ]],
@@ -435,7 +435,7 @@ $('#moreTools').addEventListener('toggle',e=>{
   ]],
   ['图表工具',[
     ['replay','K 线回放','从历史日期逐根播放'],
-    ['objectOpen','画线管理','查看和编辑图表画线'],
+    ['objects','画线管理','查看和编辑图表画线'],
     ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
