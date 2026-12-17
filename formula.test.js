@@ -129,3 +129,17 @@ test('only the width accepts fractions, diagnostics identify offending source',(
  const src='A:=C;\nX:BAD(C,2);'
  assert.throws(()=>tdx(src,rows),e=>src.slice(e.position,e.position+e.length)==='BAD'&&/第 2 行 · 第 3 列/.test(e.message))
 })
+
+test('binary TN6 layout detection cannot supply invented formula text',()=>{
+ const bytes=Buffer.alloc(48)
+ for(const [i,code] of ['88515b5909f04dae','3f8a19976da13614','a097bc1eb60c00aa'].entries()){
+   bytes.write(code,0,'hex')
+   for(const offset of [16,32,40])bytes.write('00f736f388946906',offset,'hex')
+   const result=editor.inspectFormula('example.TN6',bytes)
+   assert.equal(result.family,'ABC'[i])
+   assert.equal(result.source,null)
+ }
+ assert.throws(()=>editor.inspectFormula('example.tn6',bytes.subarray(0,45)))
+ assert.throws(()=>editor.inspectFormula('example.txt',Buffer.alloc(32)))
+ assert.equal(editor.inspectFormula('example.tdx',Buffer.from('输出:C;')).source,'输出:C;')
+})

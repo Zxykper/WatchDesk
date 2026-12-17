@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>观澜 · WatchDesk</title>
 <link rel="stylesheet" href="style.css">
-<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.19.0</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b><svg width="29" height="26" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3"/></svg>观澜 <small>WatchDesk  /  0.19.1</small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><button id="cnMarket" hidden>行情中心</button><span id="feedState"></span><span id="source"></span><button id="upload">↑ 导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div><nav id="chartNav" aria-label="图表导航">
 <strong id="name"></strong>
 <div id="periods" role="group" aria-label="K 线周期">
@@ -63,7 +63,7 @@
 <div id="marketRows"></div>
 </dialog>
 <dialog id="editor" aria-labelledby="codeTitle">
-<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="editorPlans" title="前往条件选股导入通达信方案">CZS / COS 选股</button><button id="importText">导入 TXT</button><input hidden type="file" id="txt" accept=".txt"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
+<div class="edTop"><h3 id="codeTitle">公式编辑器</h3><span id="edSymbol"></span><button id="editorPlans" title="前往条件选股导入通达信方案">CZS / COS 选股</button><button id="importText">导入公式</button><input hidden multiple type="file" id="txt" accept=".txt,.tdx,.tn6"><button id="exportFormula">导出 TXT</button><button id="closeEditor" aria-label="关闭编辑器">×</button></div>
 <div class="edGrid">
 <div id="shelf">
 <div class="edLabel">内置示例</div>
@@ -140,6 +140,11 @@
 <div class="markActions"><button id="defaultMarks">恢复默认</button><button id="cancelMarks">取消</button><button class="on" id="applyMarks">应用样式</button></div>
 </dialog>
 <div id="alertPopup" hidden role="alert"><span></span><button aria-label="关闭提醒">×</button></div>
+<dialog id="formulaFiles" aria-labelledby="filesTitle">
+<div class="labRow"><h3 id="filesTitle">公式文件</h3><button id="closeFiles">关闭</button></div>
+<p>二进制 TN6 仅识别文件头，无法提取公式。可同时选择同名 TXT / TDX、匹配本地指标或粘贴源码。同名不保证内容一致，应用前请核对。</p>
+<div id="formulaFileList"></div><textarea id="fileSource" hidden aria-label="补充源码"></textarea><button hidden id="useSource">载入补充的源码</button>
+</dialog>
 <dialog id="alarmDialog" aria-labelledby="alarmTitle">
 <h3 id="alarmTitle">行情预警</h3>
 <div id="alarmContext"></div>
@@ -151,6 +156,11 @@
 </select>
 <input id="level" type="number" aria-label="目标价格" min="0" step="any" placeholder="目标价 USD">
 <div id="alertPeriods" hidden><input id="fastN" aria-label="快线周期" type="number" min="1" max="999" value="5"> / <input id="slowN" aria-label="慢线周期" type="number" min="2" max="1000" value="20"></div>
+</div>
+<div id="cnAlarmOptions" hidden>
+<label id="cnPriceChoice">价格依据<select id="cnPriceMode"><option value="bar">K 线收盘价</option><option value="tick">最新快照</option></select></label>
+<fieldset id="cnAlarmPeriods"><legend>监测周期 · 可多选</legend></fieldset>
+<label id="cnConfirmRow"><input type="checkbox" id="cnConfirm">收盘确认 · 出现下一根 K 线时判断上一根</label>
 </div>
 <div id="linkedOptions" hidden>
 <div class="linkEditor" id="alarmLink"></div>

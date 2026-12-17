@@ -15,6 +15,36 @@ function evaluateRule(rule,price,bars){
  rule.previous=!!value
  return before===false&&!!value
 }
+// A-share alerts use their own snapshots, never the chart's selected period.
+const cnPeriods=[15,30,60,'D','W','M']
+function cnTasks(rules,names){
+ const groups=new Map()
+ for(const r of rules){
+   if(!r.active||!names.has(r.name)||!cnPeriods.includes(r.period))continue
+   const scale=typeof r.period==='number'?r.period:0
+   const key=r.name+'/'+scale
+   if(!groups.has(key))groups.set(key,{key,name:r.name,scale,rules:[]})
+   groups.get(key).rules.push(r)
+ }
+ return [...groups.values()]
+}
+function alertBars(snapshot,period){
+ if(snapshot.stale||snapshot.status?.includes('失败'))throw Error('行情未更新')
+ if(typeof period==='number'){
+   if(!snapshot.china||snapshot.scale!==period)throw Error('分钟周期不匹配')
+   return market.intraday(snapshot,period,false)
+ }
+ return market.aggregate(snapshot.data,period)
+}
+function evaluateCN(r,data){
+ if(!data.length)throw Error('等待行情')
+ if(r.kind==='engine')return globalThis.signals.alertHit(r,data)
+ const bars=r.confirm?data.slice(0,-1):data
+ if(!bars.length)throw Error('等待收盘确认')
+ if((r.kind==='gold'||r.kind==='death')&&bars.length<=r.slow)throw Error('历史不足，等待更多 K 线')
+ const last=bars.at(-1)
+ if(evaluateRule(r,last.c,bars))return last.date+' · '+last.c+(r.confirm?' · 已确认':' · 最新')
+}
 function snapshotFor(item,period){
  return globalThis.chinaMarket?item.cnBars?.[period]:item.minutes
 }
@@ -139,7 +169,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -657,6 +687,7 @@ cv.oncontextmenu=e=>{
  $('#quickAlert').onclick=()=>{
    const current=ticks.get(stock.name)?.price??rows.at(-1).c
    kind.value=p.price>=current?'above':'below'
+   if(globalThis.chinaMarket)snapshotChoice.value='tick'
    $('#alarmBtn').click()
    $('#level').value=fmt(p.price)
  }
@@ -974,8 +1005,88 @@ $('#closeMulti').hidden=layout.value==='1'
 const rules=read('rules',[]),historyLog=read('alarms',[])
 const kind=$('#kind'),panel=$('#alarmDialog')
 const priceRule=r=>r.kind==='above'||r.kind==='below'
+const cn=!!globalThis.chinaMarket
+const periodBox=$('#cnAlarmPeriods'),snapshotChoice=$('#cnPriceMode')
+const checks=cnPeriods.map(period=>{
+ const label=document.createElement('label'),box=document.createElement('input')
+ box.type='checkbox';box.value=period
+ label.append(box,tag(period));periodBox.append(label)
+ return box
+})
+if(cn){
+ kind.value='gold'
+ $('#level').placeholder='目标价 CNY'
+}
+const runtime=new WeakMap()
+const pendingCN=new Set()
+let generationCN=0
+function resetCN(r){
+ delete r.previous;delete r.error
+ runtime.set(r,{})
+}
+function stateCN(r){
+ if(!runtime.has(r))runtime.set(r,{})
+ return runtime.get(r)
+}
+function activeCN(r){
+ return r.active&&rules.includes(r)&&stocks.some(s=>s.remote&&s.name===r.name)&&!replay
+}
+function livePrices(){
+ return [...new Set(rules.filter(r=>!r.period&&priceRule(r)&&activeCN(r)).map(r=>r.name))]
+}
+function cnTick(tick){
+ if(!cn||replay||Date.now()-tick.time>90000)return
+ for(const r of rules){
+   if(!r.active||r.period||!priceRule(r)||tick.name!==r.name)continue
+   const s=stateCN(r)
+   if(s.time&&s.time>=tick.time)continue
+   s.time=tick.time
+   if(evaluateRule(r,tick.price))fire(r,'快照 '+fmt(tick.price))
+ }
+}
+async function monitorCN(force=false){
+ if(!cn||replay||!online)return
+ const trading=cnTradingWindow()
+ const now=Date.now(),names=new Set(stocks.filter(i=>i.remote).map(i=>i.name))
+ const tasks=cnTasks(rules,names).filter(t=>!pendingCN.has(t.key)&&t.rules.some(r=>{
+   const s=stateCN(r)
+   if(!s.attempt)return true
+   if(force)return true
+   if(!trading&&!s.trading)return false
+   return now-s.attempt>=(t.scale?15000:60000)
+ }))
+ if(!tasks.length)return
+ const epoch=generationCN
+ for(const t of tasks)pendingCN.add(t.key)
+ async function worker(){
+   while(tasks.length){
+     const t=tasks.shift()
+     const current=t.rules.map(r=>[r,stateCN(r)])
+     const valid=(r,s)=>epoch===generationCN&&activeCN(r)&&s===stateCN(r)
+     try{
+       if(!current.some(([r,s])=>valid(r,s)))continue
+       for(const [,s] of current){s.attempt=Date.now();s.trading=trading}
+       const snap=await api(t.scale?'minutes?q='+t.name+'&scale='+t.scale:'history?q='+t.name+'&refresh=1')
+       if(snap.name!==t.name)throw Error('行情代码不匹配')
+       for(const [r,s] of current){
+         if(!valid(r,s))continue
+         try{
+           const bars=alertBars(snap,r.period)
+           const hit=evaluateCN(r,bars)
+           s.checked=Date.now();r.error=''
+           if(hit)fire(r,hit)
+         }catch(e){r.error=e.message}
+       }
+     }catch(e){
+       for(const [r,s] of current)if(valid(r,s))r.error=e.message
+     }finally{pendingCN.delete(t.key)}
+   }
+ }
+ await Promise.all([worker(),worker(),worker()])
+ if(panel.open&&epoch===generationCN)renderAlarms()
+}
 function description(r){
- if(priceRule(r))return r.name+(r.kind==='above'?' 上穿 ':' 下穿 ')+r.level
+ if(priceRule(r))return r.name+(cn?' · '+(r.period?tag(r.period):'快照'):'')+(r.kind==='above'?' 上穿 ':' 下穿 ')+r.level+(r.confirm?' · 收盘确认':'')
  return r.name+' · '+tag(r.period)+(r.extended?' 含盘前后':'')+' · '+r.title
 }
 function alarmForm(){
@@ -986,10 +1097,19 @@ function alarmForm(){
  $('#alarmSide').hidden=!linked&&type!=='engine'
  $('#alertPeriods').hidden=price||type==='formula'||type==='engine'||linked
  $('#condition').hidden=type!=='formula'
+ if(cn){
+   const tick=price&&snapshotChoice.value==='tick'
+   $('#cnAlarmOptions').hidden=false
+   $('#cnPriceChoice').hidden=!price
+   periodBox.hidden=tick
+   $('#cnConfirmRow').hidden=tick||linked||type==='engine'
+   $('#ruleHint').textContent=tick?'以相邻腾讯快照判断穿越，首笔仅建立基准。':(type==='engine'?signals.title(signals.snapshot())+(signals.snapshot().confirm?' · 收盘确认。':' · 含末根。'):'')+'每个周期独立提醒。使用不复权行情，首次只建立基准。分钟线约每 15 秒、日周月线约每分钟检查，末根可能变化。'
+   return
+ }
  $('#ruleHint').textContent=linked?'独立监测 A 与 B 的穿越。使用当前周期、时段与复权方式，首次数据仅作基准。':type==='engine'?signals.title(signals.snapshot())+' · 保存创建时的周期和规则，后续修改不影响此预警。':price?'以连续收到的推送价判断穿越，包含盘前和盘后。第一笔报价作为基准。':
  '按当前周期和时段计算，条件从假变真时提醒。使用未额外复权的行情，未收盘信号可能变化。'
 }
-kind.onchange=alarmForm
+kind.onchange=snapshotChoice.onchange=alarmForm
 function saveRules(){
  store('rules',rules)
  $('#alarmBtn').textContent='＋ 预警'+(rules.some(r=>r.active)?' · '+rules.filter(r=>r.active).length:'')
@@ -1017,14 +1137,14 @@ function showAlarm(text){
 $('#alertPopup button').onclick=()=>$('#alertPopup').hidden=true
 function fire(r,text){
  r.active=false
- const entry=etStamp(Date.now())+' ET · '+description(r)+' · '+text
+ const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+description(r)+' · '+text
  historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
  store('alarms',historyLog);saveRules();showAlarm(entry)
  desktop.notify('观澜 · '+r.name,description(r)+' · '+text)
  if(panel.open)renderAlarms()
 }
 function checkAlerts(item,tick){
- if(replay)return
+ if(cn||replay)return
  if(!item?.remote)return
  for(const r of rules){
    if(!r.active||r.name!==item.name)continue
@@ -1051,6 +1171,11 @@ function ruleState(r,item){
  if(!r.active)return '已暂停'
  if(!item)return '需加入自选'
  if(r.error)return r.error
+ if(cn){
+   const s=stateCN(r)
+   if(!r.period)return s.time&&Date.now()-s.time<=90000?'监测中':'等待新快照'
+   return s.checked?(cnTradingWindow()?'监测中':'休市时段')+' · '+etStamp(s.checked).slice(11):'等待行情'
+ }
  if(priceRule(r)){
    if(!subscribed.split(',').includes(r.name))return '未订阅'
    if(state!=='推送已连接')return state
@@ -1071,7 +1196,7 @@ function renderAlarms(){
    txt.title=r.source||''
    toggle.textContent=r.active?'暂停':'启用';del.textContent='删除'
    toggle.onclick=()=>{
-     r.active=!r.active;delete r.previous
+     r.active=!r.active;resetCN(r)
      if(r.active&&item)checkAlerts(item,ticks.get(item.name))
      saveRules();renderAlarms();syncMonitoring()
    }
@@ -1083,10 +1208,13 @@ function renderAlarms(){
  if(!historyLog.length)$('#historyList').textContent='暂无记录'
 }
 $('#alarmBtn').onclick=()=>{
- if(globalThis.chinaMarket)return
- $('#alarmContext').textContent=stock.name+' · '+tag(mode)+(withExtended&&minuteMode()?' · 含盘前盘后':'')
+ if(cn){
+   const preferred=cnPeriods.includes(mode)?mode:15
+   checks.forEach((box,i)=>box.checked=cnPeriods[i]===preferred)
+ }
+ $('#alarmContext').textContent=cn?stock.title+' · '+stock.name+' · 北京时间':stock.name+' · '+tag(mode)+(withExtended&&minuteMode()?' · 含盘前盘后':'')
  $('#level').value=fmt(ticks.get(stock.name)?.price??rows.at(-1).c)
- $('#alarmError').textContent=stock.remote?'':'请先选择联网美股或 ETF'
+ $('#alarmError').textContent=stock.remote?'':cn?'请先选择联网 A 股或指数':'请先选择联网美股或 ETF'
  $('#addAlarm').disabled=!stock.remote
  desktop.sync();alarmForm();renderAlarms();panel.showModal()
 }
@@ -1113,18 +1241,45 @@ $('#addAlarm').onclick=()=>{
        r.config=type==='engine'?signals.snapshot():{...signals.defaults(),type:'LINK',link:indicatorHub.alarmLink.read(),confirm:$('#linkConfirmed').checked}
        r.adjust=stock.remote&&basis.value==='adj'
        r.title=signals.title(r.config)+' · '+(r.direction?(r.direction==='金叉'?'仅上穿':'仅下穿'):'双向')+(r.config.confirm?' · 收盘确认':' · 盘中')
-       signals.alertHit(r,series(stock,mode,r.extended,r.adjust))
+       if(!cn)signals.alertHit(r,series(stock,mode,r.extended,r.adjust))
      }else if(type==='formula'){
        r.source=$('#condition').value.trim()
        r.title='自定义 · '+r.source.slice(0,40)
      }else{
        const a=Number($('#fastN').value),b=Number($('#slowN').value)
        if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||a>=b||b>1000)throw Error('请设置 1 ≤ 快线周期 < 慢线周期 ≤ 1000 的整数')
+       if(cn)r.slow=b
        const pair=type==='gold'?[a,b]:[b,a]
        r.title=(type==='gold'?'金叉 ':'死叉 ')+a+'/'+b
        r.source='信号:CROSS(MA(C,'+pair[0]+'),MA(C,'+pair[1]+'));'
      }
-     if(r.kind!=='engine')evaluateRule(r,null,series(stock,mode,r.extended,false))
+     if(!cn&&r.kind!=='engine')evaluateRule(r,null,series(stock,mode,r.extended,false))
+   }
+   if(cn){
+     if(replay||!stock.remote)throw Error('请先退出回放并选择联网股票')
+     const live=priceRule(r)&&snapshotChoice.value==='tick'
+     const periods=live?[null]:cnPeriods.filter((p,i)=>checks[i].checked)
+     if(!periods.length)throw Error('请至少选择一个监测周期')
+     if(rules.length+periods.length>30)throw Error('最多保存 30 条预警，请减少所选周期')
+     if(type==='formula'){
+       const out=tdx(r.source,stock.data)
+       if(out.length!==1||out[0].kind!=='line')throw Error('请只输出一条数值条件，例如 信号:C>100;')
+     }
+     const added=periods.map(period=>{
+       const next={...r,period,extended:false,adjust:false}
+       if(!live)delete next.previous
+       if(!live&&r.kind!=='engine'){
+         next.confirm=$('#cnConfirm').checked
+         if(next.confirm&&!priceRule(r))next.title+=' · 收盘确认'
+       }
+       return next
+     })
+     rules.unshift(...added)
+     saveRules();renderAlarms()
+     $('#alarmError').textContent='已添加 '+added.length+' 条 · '+(live?'最新快照':periods.map(tag).join('、'))
+     if(live)queueSnapshot()
+     else monitorCN()
+     return
    }
    if(!subscribed.split(',').includes(stock.name)&&priceRule(r))throw Error('该股票尚未订阅推送')
    if(rules.length>=30)throw Error('最多保存 30 条预警')
@@ -1137,6 +1292,7 @@ function needsMinutes(item){
 }
 function syncMonitoring(){
  if(replay)return
+ if(cn){monitorCN();return}
  for(const item of stocks){
    if(item.remote&&needsMinutes(item)&&!(stock===item&&minuteMode())&&(!item.minutes||Date.now()-item.minutes.fetched>50000))fetchBars(item,true)
  }
@@ -1165,12 +1321,16 @@ async function reloadDaily(){
    }catch{item.issueDaily=true}
  }
 }
-for(const r of rules)delete r.previous
+for(const r of rules)resetCN(r)
 saveRules()
-setInterval(syncMonitoring,60000)
+if(cn){
+ setInterval(()=>monitorCN(),5000)
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)monitorCN(true)})
+ window.addEventListener('online',()=>monitorCN(true))
+}else setInterval(syncMonitoring,60000)
 setInterval(()=>{if(panel.open)renderAlarms()},10000)
-setInterval(reloadDaily,300000)
-globalThis.deskTools={zoomBoard,redrawTiles,moveShape,finishShape,resume(){for(const rule of rules)delete rule.previous;syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+if(!cn)setInterval(reloadDaily,300000)
+globalThis.deskTools={zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   restore(){
     if(ready)return

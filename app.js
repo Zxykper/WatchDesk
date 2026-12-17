@@ -498,7 +498,7 @@ $('#file').onchange=async e=>{
 }
 refresh();new ResizeObserver(draw).observe(cv)
 
-const draft=$('textarea'),initial=draft.value
+const draft=$('#sourceBox textarea'),initial=draft.value
 let drafts={},editing='main'
 function showPane(key){
  editing=key
@@ -528,21 +528,6 @@ for(const key of Object.keys(examples)){
 }
 $('#closeEditor').onclick=()=>$('#editor').close()
 $('#clear').onclick=()=>{if(!globalThis.formulaUI||confirm('移除'+paneName(activePane())+'当前公式？指标库中的副本会保留。'))saveFormula('')}
-$('#txt').onchange=async e=>{
- const f=e.target.files[0]
- if(!f)return
- e.target.value=''
- const target=editing,original=draft.value
- try{
-   if(f.size>48000)throw Error('公式文件过大')
-   const bytes=await f.arrayBuffer()
-   if(!$('#editor').open||editing!==target||draft.value!==original)return
-   try{draft.value=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
-   catch{draft.value=new TextDecoder('gb18030',{fatal:true}).decode(bytes)}
-   $('#error').textContent=''
-   globalThis.formulaUI?.sync()
- }catch(e){$('#error').textContent='无法读取公式 · '+e.message}
-}
 $('#apply').onclick=()=>{
  try{
    const result=tdx(draft.value,rows)
