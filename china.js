@@ -196,6 +196,11 @@ function quotes(names,body){
      tick.upper=upper;tick.lower=lower
    }
    if(!indexNames.has(name)){
+     // Tencent stock snapshots report turnover value in ten-thousand yuan.
+     for(const [key,i] of [['amountWan',37],['turnoverPct',38]]){
+       const raw=fields[i]?.trim()
+       if(raw&&Number.isFinite(+raw)&&+raw>=0)tick[key]=+raw
+     }
      const bids=depth(fields,9),asks=depth(fields,19)
      if(bids.some(Boolean)||asks.some(Boolean))tick.book={bids,asks}
    }

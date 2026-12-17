@@ -230,3 +230,18 @@ test('index spark requests 20 unadjusted daily bars and caches separately',async
  for(const route of ['spark','spark','history'])assert.equal((await cn.api(route,'000688.SH')).data.length,2)
  assert.deepEqual(limits,[['20','0'],['1250','0']])
 })
+
+test('Tencent turnover fields preserve zero and omit missing or invalid values',()=>{
+ const f=Array(40).fill('')
+ f[0]='v_sz000002="51';f[2]='000002';f[3]='3';f[4]='2.96';f[30]='20261217110000'
+ const read=()=>cn.quotes(['000002.SZ'],f.join('~'))[0]
+ f[37]='44301';f[38]='1.53'
+ assert.equal(read().amountWan,44301)
+ assert.equal(read().turnoverPct,1.53)
+ f[37]='0';f[38]='-'
+ assert.equal(read().amountWan,0)
+ assert.equal(read().turnoverPct,undefined)
+ f[37]='';f[38]='-1'
+ assert.equal(read().amountWan,undefined)
+ assert.equal(read().turnoverPct,undefined)
+})
