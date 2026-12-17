@@ -26,13 +26,23 @@ function sessionName(ms){
  const period=stock.minutes?.periods.find(p=>p.start<=ms/1000&&ms/1000<p.end)
  return period?sessions[period.session]:'推送价'
 }
-let snapshotTimer,snapshotId=0
+function showSnapshotTime(tick){
+ const age=Math.max(0,Math.floor((Date.now()-tick.time)/1000))
+ const label=age<60?age+' 秒':Math.floor(age/60)+' 分钟'
+ $('#tickTime').textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(cnTradingWindow()?'快照距今 '+label:'非实时推送')
+}
+function cnTradingWindow(){
+ const now=etStamp(Date.now()),time=now.slice(11,16)
+ return new Date(now.slice(0,10)).getUTCDay()%6!==0&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))
+}
+let snapshotTimer,snapshotId=0,snapshotBusy=false
 function queueSnapshot(){
+ snapshotBusy=true
  const id=++snapshotId
  clearTimeout(snapshotTimer)
  snapshotTimer=setTimeout(async()=>{
    const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
-   if(!names.length)return
+   if(!names.length){snapshotBusy=false;return}
    try{
      const list=await api('snapshot?q='+names.join(','))
      if(id!==snapshotId)return
@@ -43,7 +53,7 @@ function queueSnapshot(){
      if(id!==snapshotId)return
      ticks.clear()
      renderList()
-   }
+   }finally{if(id===snapshotId)snapshotBusy=false}
    quoteStatus()
  },250)
 }
@@ -105,7 +115,8 @@ function chinaStatus(){
  const change=tick?tick.price/tick.prev-1:0
  $('#tickMove').textContent=tick?(change>0?'+':'')+fmt(change*100)+'% · 较昨收':''
  $('#tickMove').style.color=$('#tickPrice').style.color=!change?'':contrast(change>0?up:down)
- $('#tickTime').textContent=tick?etStamp(tick.time).slice(5)+' 北京时间 · 非实时推送':''
+ if(tick)showSnapshotTime(tick)
+ else $('#tickTime').textContent=''
  $('#minuteStatus').textContent=minuteMode()?rows.length+' 根 · 末根起点 '+rows.at(-1).date.slice(5,16)+(stock.minutes.stale?' · 旧数据':''):''
 }
 function quoteStatus(){
@@ -269,7 +280,7 @@ function catchUp(){
  if(minuteMode()&&!wanted&&!document.hidden&&!drag)requestMinutes(mode,true)
 }
 if(online){
- setInterval(catchUp,60000)
+ setInterval(()=>{if(!chinaMarket||!globalThis.cnView?.active&&cnTradingWindow())catchUp()},chinaMarket?15000:60000)
  setInterval(()=>{if(!wanted)quoteStatus();for(const name of tickCells.keys())updateTickCell(name)},15000)
  window.addEventListener('online',catchUp)
  document.addEventListener('visibilitychange',catchUp)
@@ -495,13 +506,20 @@ if(online){
    await load(queue.shift())
    for(const s of queue)await load(s,false,true)
  }
- if(chinaMarket)setInterval(()=>{
-   const now=etStamp(Date.now()),time=now.slice(11,16)
-   if(!document.hidden&&!replay&&new Date(now.slice(0,10)).getUTCDay()%6&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))){
-     if(stock.remote)queueSnapshot()
-     globalThis.cnView?.poll()
+ if(chinaMarket){
+   function pollCN(includeViews){
+     if(document.hidden||replay||!cnTradingWindow())return
+     if(stock.remote&&!snapshotBusy)queueSnapshot()
+     if(includeViews)globalThis.cnView?.poll()
    }
- },30000)
+   setInterval(()=>{
+     if(!document.hidden&&!replay&&stock.remote&&ticks.has(stock.name))showSnapshotTime(ticks.get(stock.name))
+   },1000)
+   let includeViews=false
+   setInterval(()=>pollCN(includeViews=!includeViews),5000)
+   document.addEventListener('visibilitychange',()=>pollCN(true))
+   window.addEventListener('online',()=>pollCN(true))
+ }
  window.addEventListener("DOMContentLoaded",()=>start().finally(()=>globalThis.deskTools?.restore()))
 }else{
  query.disabled=true

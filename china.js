@@ -222,7 +222,7 @@ async function api(route,q,force,scale=1,more=false){
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
- if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'?20000:45000))return {...old,status:'缓存'}
+ if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
