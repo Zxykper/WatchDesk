@@ -74,18 +74,30 @@ function calc(fn,args){
   throw Error('暂不支持函数 '+fn)
 }
 
-globalThis.tdx=function(src,rows){
+const drawings=new Set(['STICKLINE','DRAWTEXT','DRAWICON'])
+function width(values){
+  const n=values[0]
+  if(!Number.isFinite(n)||n<0||n>10||values.some(v=>v!==n))
+    throw Error('STICKLINE 宽度需为 0–10 的固定数值，例如 1.8')
+  return n
+}
+globalThis.tdx=function(src,rows,notes){
   if(src.length>12000)throw Error('公式限 12000 字符')
   const tokens=[]
   let line=1
   for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
     const word=m[0]
+    // Ignore pasted Markdown escapes only outside quoted text and brace comments.
+    if(word==='\\'&&/^(?:\*|[ \t]*(?:\r?\n|$))/.test(src.slice(m.index+1))){
+      notes?.escapes?.push(m.index)
+      continue
+    }
     if(!/^\s/.test(word)&&!(word.startsWith('{')&&word.endsWith('}')))
-      tokens.push({word:word.startsWith("'")?word:word.toUpperCase(),line})
+      tokens.push({word:word.startsWith("'")?word:word.toUpperCase(),line,pos:m.index})
     line+=word.split('\n').length-1
   }
   if(tokens.length>1500)throw Error('公式过长，请拆分使用')
-  let i=0,at=1
+  let i=0,at
   const vars=new Map(),out=[]
   for(const [name,key] of Object.entries({CLOSE:'c',OPEN:'o',HIGH:'h',LOW:'l',VOL:'v'})){
     const values=rows.map(r=>r[key])
@@ -96,15 +108,15 @@ globalThis.tdx=function(src,rows){
   const peek=()=>tokens[i]?.word
   function next(){
     if(!tokens[i])throw Error('表达式不完整')
-    at=tokens[i].line
+    at=tokens[i]
     return tokens[i++].word
   }
   function take(s){
-    if(peek()!==s){at=tokens[i]?.line??at;throw Error('需要 '+s+'，遇到 '+(peek()||'结尾'))}
+    if(peek()!==s){at=tokens[i]??at;throw Error('需要 '+s+'，遇到 '+(peek()||'结尾'))}
     next()
   }
   function atom(){
-    const s=next()
+    const s=next(),fnToken=at
     if(s==='('){const a=expr();take(')');return a}
     if(s==='-')return atom().map(x=>x==null?null:-x)
     if(s==='+')return atom()
@@ -117,6 +129,8 @@ globalThis.tdx=function(src,rows){
     const args=[expr()]
     while(peek()===','){next();args.push(expr())}
     take(')')
+    at=fnToken
+    if(drawings.has(s))throw Error('绘图函数请单独使用，或用 A:='+s+'(...) 保存条件')
     return calc(s,args)
   }
   function expr(p=1){
@@ -127,7 +141,7 @@ globalThis.tdx=function(src,rows){
     }
     return a
   }
-  function drawing(name){
+  function drawing(name,binding){
     take('(')
     const when=expr();take(',')
     const values=expr().map((v,j)=>when[j]?v:null)
@@ -142,11 +156,16 @@ globalThis.tdx=function(src,rows){
       obj.text=obj.icon===1?'▲':'▼'
       obj.color=obj.icon===1?palette.GREEN:palette.RED
     }else{
-      obj.kind='stick';obj.base=expr();take(',')
-      obj.size=constant(expr(),0,10);take(',')
-      obj.hollow=constant(expr(),0,1)
+      obj.kind='stick';obj.base=expr().map((v,j)=>when[j]?v:null);take(',')
+      obj.size=width(expr());take(',')
+      const hollow=expr()
+      try{obj.hollow=constant(hollow,0,1)}catch{throw Error('STICKLINE 最后一项请填 0（实心）或 1（空心）')}
     }
     take(')')
+    if(binding){
+      vars.set(binding,when.map(v=>Number(Boolean(v))))
+      notes?.bindings?.push(binding)
+    }
     return obj
   }
   function style(obj){
@@ -166,14 +185,21 @@ globalThis.tdx=function(src,rows){
       const name=next()
       if(name===';')continue
       let obj
-      if(['DRAWTEXT','DRAWICON','STICKLINE'].includes(name)&&peek()==='(')obj=drawing(name)
+      if(drawings.has(name)&&peek()==='(')obj=drawing(name)
       else{
         if(!/^[A-Z_\u4e00-\u9fff]/.test(name)||vars.has(name))throw Error('名称无效或重复 '+name)
         const show=peek()!==':='
         take(show?':':':=')
-        const values=expr()
-        vars.set(name,values)
-        if(show)obj={label:name,values,kind:'line'}
+        if(drawings.has(peek())&&tokens[i+1]?.word==='('){
+          const draw=drawing(next(),name)
+          if(show)obj=draw
+          else style(draw)
+        }else{
+          const values=expr()
+          vars.set(name,values)
+          if(show)obj={label:name,values,kind:'line'}
+          else if(peek()===',')style({})
+        }
       }
       if(obj){style(obj);out.push(obj)}
       if(out.length>20||vars.size>100)throw Error('输出或变量过多')
@@ -181,6 +207,19 @@ globalThis.tdx=function(src,rows){
     }
     if(!out.length)throw Error('请用冒号输出数值，或添加绘图指令')
     return out
-  }catch(e){throw Error('第 '+at+' 行 · '+e.message)}
+  }catch(e){
+    const token=at||{line:1,pos:0,word:''}
+    const col=token.pos-src.lastIndexOf('\n',token.pos-1)
+    let tip=''
+    if(token.word==='\\')tip='请删除多余反斜杠'
+    else if(e.message.startsWith('需要 ;'))tip='请检查上一条语句末尾的英文分号'
+    else if(e.message.startsWith('未知变量'))tip='检查拼写，变量需先用 := 定义'
+    else if(e.message.startsWith('暂不支持样式'))tip='可改用 COLORRED 或 COLOR 加六位色值'
+    else if(e.message.startsWith('暂不支持函数'))tip='按 Ctrl + 空格查看支持的函数'
+    const err=Error('第 '+token.line+' 行 · 第 '+col+' 列 · '+e.message+(tip?'。'+tip:''))
+    err.position=token.pos
+    err.length=token.word.length
+    throw err
+  }
 }
 })()

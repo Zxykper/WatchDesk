@@ -4,7 +4,7 @@ const functions={
  REF:['X,N','前 N 根的值'],HHV:['X,N','区间最高值'],LLV:['X,N','区间最低值'],SUM:['X,N','区间求和'],
  COUNT:['条件,N','条件成立次数'],BARSLAST:['条件','距上次成立的周期数'],CROSS:['A,B','A 上穿 B'],
  IF:['条件,A,B','条件选择'],ABS:['X','绝对值'],MIN:['A,B','较小值'],MAX:['A,B','较大值'],NOT:['条件','逻辑非'],
- DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','图标 1 或 2'],STICKLINE:['条件,A,B,宽度,空心','绘制柱线']
+ DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','图标 1 或 2'],STICKLINE:['条件,A,B,宽度,空心','宽度 0–10（可用 1.8），0 实心 / 1 空心']
 }
 function lex(source){
  const items=[]
@@ -24,8 +24,8 @@ function completions(source,pos,manual){
  if(!prefix&&!manual)return []
  return Object.keys(functions).filter(k=>k.startsWith(prefix.toUpperCase())).map(k=>({key:k,start:pos-prefix.length}))
 }
-function compile(source,bars){
- const output=tdx(source,bars)
+function compile(source,bars,notes){
+ const output=tdx(source,bars,notes)
  if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite)))throw Error('没有有效值，请检查周期和数据长度')
  return output
 }
@@ -79,15 +79,29 @@ function flag(n){
  marker.hidden=!n
  marker.style.top=(10+24*(n-1)-draft.scrollTop)+'px'
 }
+let issue,escapes=[]
+const clean=$('#cleanEscapes')
+clean.onclick=()=>{
+ const skip=new Set(escapes)
+ draft.value=draft.value.split('').filter((_,i)=>!skip.has(i)).join('')
+ colorize();validate();draft.focus()
+}
 function validate(){
  clearTimeout(debounce)
  error.textContent=''
  flag(0)
  try{
-   output=compile(draft.value,snapshot)
-   $('#validation').textContent='✓  校验通过 · '+output.length+' 项输出'
+   const notes={bindings:[],escapes:[]}
+   issue=null;clean.hidden=true
+   output=compile(draft.value,snapshot,notes)
+   escapes=notes.escapes
+   clean.hidden=!escapes.length
+   const hints=['✓ 校验通过',output.length+' 项输出']
+   if(escapes.length)hints.push('已忽略 '+escapes.length+' 处转义')
+   if(notes.bindings.length)hints.push('绘图赋值按 1/0 判断')
+   $('#validation').textContent=hints.join(' · ')
  }catch(e){
-   output=[]
+   output=[];issue=e
    $('#validation').textContent=''
    error.textContent=e.message
    flag(Number(e.message.match(/第 (\d+) 行/)?.[1]||0))
@@ -177,6 +191,7 @@ function input(auto){
  colorize();clearTimeout(debounce)
  if(auto&&!composing)suggest()
  else hideOptions()
+ clean.hidden=true;issue=null
  $('#validation').textContent='校验中…';error.textContent='';flag(0)
  debounce=setTimeout(validate,200)
 }
@@ -198,7 +213,8 @@ new MutationObserver(()=>{error.hidden=!error.textContent;if(error.textContent)$
 error.onclick=()=>{
  if(!bad)return
  const a=draft.value.split('\n'),pos=a.slice(0,bad-1).join('\n').length+(bad>1?1:0)
- draft.focus();draft.setSelectionRange(pos,pos+(a[bad-1]?.length||0));draft.scrollTop=Math.max(0,24*(bad-3))
+ const start=issue?.position??pos
+ draft.focus();draft.setSelectionRange(start,start+(issue?.length||a[bad-1]?.length||0));draft.scrollTop=Math.max(0,24*(bad-3))
 }
 draft.onscroll=()=>{scroll();flag(bad)}
 draft.oninput=e=>input(e.inputType==='insertText')

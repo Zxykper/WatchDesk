@@ -1,6 +1,13 @@
-# 观澜 WatchDesk · v0.18.0
+# 观澜 WatchDesk · v0.18.1
 
 首次打开首页选择「美股」或「A 股」。同一浏览器和本地地址下，刷新或重启会直接进入上次使用的市场。点击顶栏另一市场标签即可切换。清除站点数据或禁用本地存储后需重新选择。切换或刷新会离开当前页面，先保存编辑内容和本地 CSV 原文件。两个市场分别保存自选股、指标、公式、主题、画线和布局，原美股设置沿用原存储位置。选择前不请求行情。
+
+## v0.18.1 通达信绘图兼容
+
+- STICKLINE 宽度支持 0–10 的固定小数，空心参数仍限 0 或 1。隐藏赋值可附加颜色，颜色不会新增输出。
+- WatchDesk 兼容规则：A:=STICKLINE(...)、A:=DRAWTEXT(...) 和 A:=DRAWICON(...) 把首个参数的真假保存为 1 或 0，不绘制隐藏项。使用冒号输出时同时绘图。只支持整条绘图赋值，不能嵌套到计算表达式。
+- 编辑器识别行尾反斜杠与乘号前的反斜杠，不改动单引号文字和花括号注释。点击「清理转义」才会修改编辑框。解析错误显示行列，点击错误提示可选中出错位置。
+- 主图公式可包含多条绘图指令。用于选股时请保留隐藏条件，移除可见绘图并用一个数值输出，例如 选股:A;。
 
 ## v0.18.0 本地日线库与 A 股全市场选股
 
@@ -308,7 +315,7 @@ DRAWICON(上穿,L*0.99,1);
 | 行情 | OPEN、HIGH、LOW、CLOSE、VOL、VOLUME 和 O、H、L、C、V |
 | 表达式 | := 赋值、冒号输出、花括号注释、括号、四则运算、比较、AND、OR、NOT、IF、DRAWNULL |
 | 数值 | ABS、MAX、MIN、MA、EMA、SMA(X,N,M)、REF、HHV、LLV、COUNT、SUM、BARSLAST、CROSS |
-| 绘图 | DRAWTEXT 单引号文字、DRAWICON 类型 1 和 2、STICKLINE 线宽 0–10 及空心参数 0 或 1 |
+| 绘图 | DRAWTEXT 单引号文字、DRAWICON 类型 1 和 2、STICKLINE 线宽 0–10（支持小数）及空心参数 0 或 1 |
 | 样式 | COLORSTICK、STICK、LINETHICK1–6、NODRAW、COLOR 加 BGR 六位色值或 RED、GREEN、BLUE、CYAN、YELLOW、WHITE、MAGENTA、GRAY、BLACK |
 
 近期信号列表收集 DRAWTEXT 和 DRAWICON 触发的最近十二项，点击可定位。它只呈现历史条件结果，没有自动下单或推送功能。未完成 K 线的条件结果可能变化。
