@@ -320,6 +320,19 @@ function locateSignal(s){
  clearTimeout(signalTimer)
  signalTimer=setTimeout(()=>{selectedSignal=null;draw();events()},3500)
 }
+function signalTime(stamp,lead){
+ const day=stamp.slice(0,10),clock=stamp.slice(11),zone=globalThis.chinaMarket?'北京时间':'美东时间'
+ const el=node('time')
+ el.dateTime=stamp.replace(' ','T')
+ el.className=clock?'signalClock':'signalDate'
+ el.title=clock?stamp+' '+zone+' · K 线起点，非首次触发时刻':day+' · '+({D:'日线',W:'周线',M:'月线'})[mode]+'数据仅有交易日期，无盘中触发时刻'
+ if(lead)el.textContent=stamp+(clock?' '+zone:'')
+ else{
+   el.append(node('span',clock?day.slice(5)+' ':day.slice(0,5),'timeExtra'))
+   el.append(document.createTextNode(clock||day.slice(5)))
+ }
+ return el
+}
 function events(){
  const list=$('#events')
  const markers=lines.filter(l=>l.kind==='signal').map(l=>{
@@ -330,6 +343,7 @@ function events(){
  $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length
  const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
  $('#signalPeriod').textContent=period
+ $('#eventHint').textContent=(Number.isInteger(mode)?'时间为 K 线起点':'仅有交易日期，暂无盘中触发时刻')+' · 点击定位 · 末根可能变化'
  const items=recentSignals(rows,markers,selectedFilter)
  const sources=new Map(items.map(s=>s.pane).filter((p,i,a)=>a.indexOf(p)===i).map(k=>[k,signalSource(k)]))
  const focus=selectedSignal?.stock===stock&&selectedSignal.mode===mode?selectedSignal:null
@@ -342,6 +356,7 @@ function events(){
  let group=''
  for(const [index,s] of items.entries()){
    const first=index===0,day=s.stamp.slice(0,10),time=s.stamp.slice(11)
+   const when=signalTime(s.stamp,first)
    const source=s.info.layer||s.source||sources.get(s.pane)
    const key=time?day:day.slice(0,4)
    if(!first&&key!==group){
@@ -364,17 +379,17 @@ function events(){
    const price=node('span',fmt(s.close),'signalClose')
    if(first){
      const meta=node('div',null,'signalMeta')
-     meta.append(node('span','最近'+(selectedFilter?'命中':'信号')),node('time',s.stamp+(time?(globalThis.chinaMarket?' 北京时间':' ET'):'')))
+     meta.append(node('span','最近'+(selectedFilter?'命中':'信号')),when)
      const main=node('div',null,'signalMain')
      main.append(mark,price)
      const detail=node('div',null,'signalMeta')
      detail.append(node('span',source),node('span',s.source&&s.index===rows.length-1?'待确认':'K 线收盘价'))
      b.append(meta,main,detail)
    }else{
-     b.append(node('time',time||day.slice(5)),mark,price)
+     b.append(when,mark,price)
      if(sources.size>1)b.append(node('span',source,'signalSource'))
    }
-   b.title=s.stamp+' · '+source+' · '+meaning+(trigger?' · '+trigger:'')+' · 收盘 '+fmt(s.close)+' · 点击定位'
+   b.title=when.title+' · '+source+' · '+meaning+(trigger?' · '+trigger:'')+' · 收盘 '+fmt(s.close)+' · 点击定位'
    b.setAttribute('aria-label',b.title)
    if(focus&&focus.index===s.index&&focus.pane===s.pane&&focus.text===s.text)b.setAttribute('aria-current','true')
    b.onclick=()=>locateSignal(s)
