@@ -383,6 +383,10 @@ function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
 }
 let projected
+function minuteProjection(){
+ if(projected?.rows!==rows||projected.mode!==mode)projected={rows,mode,...market.minuteDisplay(rows,mode)}
+ return projected
+}
 function draw(){
  if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
@@ -390,10 +394,7 @@ function draw(){
  cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='12px Consolas,monospace'
  const start=end-Math.min(count,rows.length),osc=lines.find(x=>x.sub)
  const minutes=globalThis.chinaMarket&&Number.isInteger(mode)
- if(minutes&&(projected?.rows!==rows||projected.mode!==mode)){
-   projected={rows,mode,...market.minuteDisplay(rows,mode)}
- }
- const view=minutes?projected:null
+ const view=minutes?minuteProjection():null
  const offset=view?view.slots[start]:start
  const data=view?view.bars.slice(offset,view.slots[end-1]+1):rows.slice(start,end)
  const n=data.length
