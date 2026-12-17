@@ -150,10 +150,24 @@
  $('#cnTrend').onclick=()=>toggle(!active)
  $('#periods').addEventListener('click',e=>{if(active&&e.target.closest('[data-mode]'))toggle(false)},true)
  $('#trendRefresh').onclick=()=>{update(true);queueSnapshot()}
- let centerId=0
+ let centerId=0,days=20,renderCenter=()=>{}
+ const order=$('#marketOrder'),periods=$('#sparkDays').querySelectorAll('button')
+ try{
+   const prefs=JSON.parse(localStorage.getItem('wd.cn.center'))
+   if([5,10,20].includes(prefs?.days))days=prefs.days
+   if(Array.from(order.options).some(o=>o.value===prefs?.order))order.value=prefs.order
+ }catch{}
+ function applyOptions(){
+   periods.forEach(b=>b.setAttribute('aria-pressed',parseInt(b.textContent)===days))
+   renderCenter()
+   try{localStorage.setItem('wd.cn.center',JSON.stringify({days,order:order.value}))}catch{}
+ }
+ periods.forEach(b=>b.onclick=()=>{days=parseInt(b.textContent);applyOptions()})
+ order.onchange=applyOptions
+ applyOptions()
  // Draw daily closes independently of the daily snapshot change at the right.
  function drawSpark(slot,bars){
-   const data=bars?.slice(-20)
+   const data=bars?.slice(-days)
    if(!data||data.length<2){slot.textContent='暂无走势';return}
    const values=data.map(r=>r.c)
    const first=values[0],last=values.at(-1)
@@ -175,7 +189,7 @@
    )
    slot.style.color=color(last-first)
    slot.title=desc
-   slot.replaceChildren(plot)
+   slot.replaceChildren(plot,node('small',(values.length<days?values.length+'日 ':'')+pct(last/first-1)))
  }
  const sparkCache=new Map()
  async function indexTrends(id,indices,slots){
@@ -183,15 +197,15 @@
    const queue=indices.slice()
    async function worker(){
      while(queue.length&&id===centerId&&panel.open){
-       const item=queue.shift(),slot=slots.get(item.name)
+       const item=queue.shift()
        const cached=sparkCache.get(item.name)
        if(cached&&Date.now()-cached.fetched<300000)continue
        try{
          const result=await api('spark?q='+item.name)
          if(id!==centerId||!panel.open)return
          sparkCache.set(item.name,result)
-         drawSpark(slot,result.data)
-       }catch{if(!cached)drawSpark(slot,null)}
+         drawSpark(slots.get(item.name),result.data)
+       }catch{if(!cached)drawSpark(slots.get(item.name),null)}
      }
    }
    await Promise.all([worker(),worker()])
@@ -225,14 +239,25 @@
      const [quotes,watch]=await Promise.all([indices,items].map(list=>list.length?api('snapshot?q='+list.map(s=>s.name).join(',')).catch(()=>[]):[]))
      if(id!==centerId||!panel.open)return
      const byId=new Map([...quotes,...watch].map(t=>[t.name,t]))
-     const change=item=>{const t=byId.get(item.name);return t?t.price/t.prev-1:-Infinity}
+     const change=item=>{
+       if(order.value==='range'){
+         const bars=item.data?.slice(-days)
+         return bars?.length>=2?bars.at(-1).c/bars[0].c-1:-Infinity
+       }
+       const t=byId.get(item.name)
+       return t?(t.price/t.prev-1)*(order.value==='loss'?-1:1):-Infinity
+     }
      const gain=watch.filter(t=>t.price>t.prev).length,loss=watch.filter(t=>t.price<t.prev).length
      const slots=new Map()
-     $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name),slots)))
+     renderCenter=()=>{
+       $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name),slots)))
+       const sorted=order.value==='saved'?items:items.slice().sort((a,b)=>change(b)-change(a))
+       $('#marketRows').replaceChildren(...sorted.map(i=>quoteButton(i,byId.get(i.name))))
+     }
+     renderCenter()
      indexTrends(id,indices,slots)
-     $('#marketRows').replaceChildren(...items.sort((a,b)=>change(b)-change(a)).map(i=>quoteButton(i,byId.get(i.name))))
      $('#breadth').textContent=items.length?'涨 '+gain+'　平 '+(watch.length-gain-loss)+'　跌 '+loss+'　·　'+watch.length+'/'+items.length+' 只':'尚未添加个股'
-     $('#marketHint').textContent=byId.size?'腾讯快照 · 最新 '+etStamp(Math.max(...Array.from(byId.values(),q=>q.time)))+' 北京时间 · 自选前 30 只个股，按涨幅排序':'行情暂不可用，请稍后刷新'
+     $('#marketHint').textContent=byId.size?'腾讯快照 · 最新 '+etStamp(Math.max(...Array.from(byId.values(),q=>q.time)))+' 北京时间 · 自选前 30 只个股':'行情暂不可用，请稍后刷新'
    }catch{if(id===centerId)$('#marketHint').textContent='更新失败，请稍后刷新'}
    finally{if(id===centerId)$('#marketRefresh').disabled=false}
  }
@@ -240,5 +265,5 @@
  $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
  $('#marketClose').onclick=()=>panel.close()
  $('#marketRefresh').onclick=center
- globalThis.cnView={book,sync,get active(){return active},poll(){if(active)update();if(panel.open)center()}}
+ globalThis.cnView={book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketRefresh').disabled)center()}}
 })()
