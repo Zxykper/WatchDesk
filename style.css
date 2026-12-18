@@ -2110,7 +2110,7 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 html,body{max-width:100%;overflow-x:hidden}
 @media(min-width:851px){
  body{height:100dvh;overflow:hidden}
- body header{width:100%;max-width:100%;overflow:hidden;gap:7px;padding-inline:12px}
+ body header{width:100%;max-width:100%;overflow:visible;gap:7px;padding-inline:12px}
  body main{width:100%;max-width:100%;height:calc(100dvh - 48px);min-height:0;overflow:hidden}
  body main>section{min-width:0;min-height:0;overflow:hidden}
  body aside#watchSidebar{height:100%;min-height:0;overflow:hidden}
@@ -2663,3 +2663,85 @@ body:is(.focusMode,.replaying) #deskShortcuts{display:none}
 #ptContribution th{position:sticky;top:0;background:var(--panel-ui);color:var(--subtle-ui)}
 #ptContribution :is(td,th):first-child{text-align:left}
 #ptLayer>b{width:auto;min-width:18px;cursor:help}
+
+/* === UI Overhaul v0.57.1: P0 Tab Leakage / Modal Overflow / Clipping + P1 UX + P2 Light Craft === */
+
+/* P0-1: Strict Tab Panel Gating in Paper Account Center (Fixes Review Leakage) */
+#ptReviewBody[hidden],#ptStats[hidden],#ptRules[hidden]{display:none!important}
+
+/* P0-2: Quote Facts Clearance & Compact 1100px Data-Source Trigger */
+#tickerHero #factValues{margin-right:8px}
+#tickerHero #factValues span:last-child{border-right:0;padding-right:4px}
+@media(max-width:1200px) and (min-width:851px){
+ body header #feedSummary{display:inline-flex;align-items:center;justify-content:center;max-width:30px;padding:4px 6px;border-left:1px solid var(--edge-ui);cursor:pointer}
+ body header #feedSummary #source{display:none}
+ body header #feedSummary #feedState{font-size:0;line-height:1}
+ body header #feedSummary #feedState::before{font-size:11px;margin:0}
+}
+@media(max-height:780px){
+ #cnBook #bookLevels>div{line-height:19px}
+}
+
+/* P0-3: Unclip Multi-Line Floating OHLC & Indicator Legend */
+#plot>#readings{max-height:none;padding:4px 9px}
+#plot>#readings :is(#ohlc,#legend){line-height:18px}
+#plot>#readings #legend:not(:empty){max-height:none}
+
+/* P0-4 & P0-5: Modal Height Cap & Wide US Financial Detail Modal */
+body dialog[open]:not(#tour){max-height:min(88dvh,760px);overflow:auto}
+#usProfile{width:min(790px,95vw)}
+.reportScroll{overflow-x:auto;margin-bottom:6px;scrollbar-width:thin}
+.reportNote{display:block;margin-top:6px;font-size:12px;color:var(--subtle-ui);line-height:1.55}
+.reportCompare tr.selectedPeriod,body[data-theme=light] .reportCompare tr.selectedPeriod{background:var(--hover-ui);color:var(--text-ui,inherit);font-weight:650}
+
+/* P1-1: Workspace Manager & Keyboard Shortcuts Organization */
+#deskPanel #deskControls{justify-content:flex-start;gap:12px;margin:10px 0}
+#deskPanel #deskControls select{margin-left:0}
+#deskPanel .deskUtilities{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--edge-ui)}
+#keyPanel .rvHead h3{margin-right:auto}
+#keyRows .keyGroupHead{grid-column:1/-1;font-size:12px;font-weight:650;color:var(--subtle-ui);margin-top:10px;padding-bottom:3px;border-bottom:1px solid var(--edge-ui)}
+#keyRows .keyGroupHead:first-child{margin-top:0}
+#tourPrev:disabled{opacity:.38;cursor:default}
+
+/* P1-2: Data Source Warning Callout & Action Footer */
+#providers #providerCN p{margin-bottom:6px}
+#providers .providerWarn{padding:9px 11px;border-radius:8px;background:color-mix(in srgb,var(--warn-ui) 11%,transparent);border:1px solid color-mix(in srgb,var(--warn-ui) 36%,transparent);color:var(--warn-ui);font-size:12px;line-height:1.55;margin:10px 0}
+#providers .providerActions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+#providers #providerSave,#providers #providerCancel{width:auto;flex:none;white-space:nowrap}
+
+/* P1-3: Compact TP/SL Drawer & Aligned Rules Checkboxes */
+#ptProtect>.ptRow{gap:6px}
+#ptProtect #ptUnit{height:24px;padding:0 6px;font-size:11px;margin:0}
+#ptProtect:has(#ptAttach:checked) #ptStops{max-height:148px}
+#ptStops .ptAutoRow{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding-top:4px;font-size:12px}
+#ptSettings section label:has(input[type=checkbox]){justify-content:flex-start;gap:8px}
+
+/* P1-4: Screener Tab Strip & Secondary Capital Button */
+body #labTabs{overflow-y:hidden}
+#lab #capitalLab{background:transparent;color:var(--subtle-ui);border:1px solid var(--edge-ui)}
+#lab #capitalLab:hover{background:var(--hover-ui);color:var(--accent-ui);border-color:var(--accent-ui)}
+
+/* P2: Light Theme Primary CTAs, Uniform Feature Directory Grid & Active States */
+body[data-theme=light] dialog button.on:not(:disabled),
+body[data-theme=light] #tourNext{background:#0b7569!important;color:#ffffff!important;border-color:#085a51!important}
+body[data-theme=light] dialog button.on:not(:disabled):hover,
+body[data-theme=light] #tourNext:hover{filter:brightness(1.07)}
+body[data-theme=light] dialog button.on:disabled{background:#e2e8f0!important;color:#64748b!important;border-color:#cbd5e1!important;opacity:1}
+body[data-theme=light] #ticket #ptRatios button:disabled{opacity:.6;color:#64748b;background:#edf2f7;border-color:#cbd5e1}
+#featureNav button[aria-pressed=true]{color:var(--accent-ui);background:var(--wash-ui);font-weight:650;box-shadow:inset 3px 0 var(--accent-ui)}
+#features #shortcutMode[aria-expanded=true]{background:var(--wash-ui);color:var(--accent-ui);border-color:var(--accent-ui)}
+#shortcutEmptyHint{color:var(--subtle-ui);font-size:11px;margin-left:6px}
+@media(min-width:521px){#featureItems>div{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* === UI Polish v0.57.2: Search Dropdown Fix, Contrast & Sticky Footers === */
+#finder #hits{z-index:45}
+body[data-theme=light] button.on small,
+body[data-theme=light] dialog button.on small,
+body[data-theme=light] #hubCats button.on small{color:rgba(255,255,255,.9)!important}
+.ledgerGrid strong{color:var(--text-ui,inherit)}
+body[data-theme=light] :is(button,select,input):disabled{opacity:.72;color:#5b6f86}
+body[data-theme=light] label:has(:disabled){color:#5b6f86;opacity:.82}
+body #alarmTabs{overflow-y:hidden}
+#alarmDialog #alarmCreate{overflow:visible}
+#alarmDialog .notificationPrefs{padding:10px 0;margin:10px 0}
+#alarmDialog .alarmActions,#sizing #sizeActions,#deskPanel .deskUtilities{position:sticky;bottom:0;background:var(--panel-ui);padding-top:10px;padding-bottom:6px;z-index:2;border-top:1px solid var(--edge-ui)}

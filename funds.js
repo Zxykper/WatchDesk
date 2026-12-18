@@ -130,9 +130,10 @@ globalThis.capitalView={layout,paint}
 function node(tag,t){const n=document.createElement(tag);n.textContent=t;return n}
 function render(list,items){
  list.replaceChildren()
- for(const [name,value] of items){
-   const row=node('div','')
-   row.append(node('span',name),node('strong',value));list.append(row)
+ for(const [name,value,sign] of items){
+   const row=node('div',''),val=node('strong',value)
+   if(Number.isFinite(sign)&&sign!==0)val.style.color=contrast(sign>0?up:down)
+   row.append(node('span',name),val);list.append(row)
  }
 }
 let version=0
@@ -179,7 +180,7 @@ async function openPanel(force=false){
    if(version!==id)return
    const top=r.rows.slice(0,8)
    $('#cashStamp').textContent=(r.stale?'旧缓存 · ':'')+(top[0]?.time?new Date(top[0].time*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间':'东方财富')
-   render(rank,top.map(b=>[b.title,money(b.net)]))
+   render(rank,top.map(b=>[b.title,money(b.net),b.net]))
  }).catch(()=>{if(version===id)showErr(rank,'行业数据暂不可用，')})
  if(!item.remote||item.index){box.textContent='请选择 A 股个股';return}
  const entry=history(item.name,force)
@@ -187,7 +188,7 @@ async function openPanel(force=false){
  if(version!==id)return
  if(entry.error||!entry.list?.length){showErr(box,'个股资金流暂不可用，');return}
  const r=entry.list.at(-1),s=totals(entry.list)
- render(box,[[r.date,entry.stale?'旧缓存':'净额'],...Object.keys(keys).map(k=>[keys[k],money(r[k])]),['主力连续流入',s.days+' 日'],...s.sums.map((v,i)=>['主力 '+[5,10,20][i]+' 日',money(v)])])
+ render(box,[[r.date,entry.stale?'旧缓存':'净额'],...Object.keys(keys).map(k=>[keys[k],money(r[k]),r[k]]),['主力连续流入',s.days+' 日',s.days>0?1:0],...s.sums.map((v,i)=>['主力 '+[5,10,20][i]+' 日',money(v),v])])
 }
 for(const id of ['capitalOpen','capitalLab']){
  $('#'+id).hidden=false
