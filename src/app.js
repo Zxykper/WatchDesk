@@ -18,8 +18,9 @@ function themeColor(color){
  if(color==='#899bb3'||color==='#91a1b7')return '#546980'
  return color
 }
-function contrast(color){
- if(themeName!=='light'||!/^#[0-9a-f]{6}$/i.test(color))return color
+function contrast(color){return previewInk(color,themeName)}
+function previewInk(color,theme){
+ if(theme!=='light'||!/^#[0-9a-f]{6}$/i.test(color))return color
  const rgb=color.slice(1).match(/../g).map(s=>parseInt(s,16))
  const factor=Math.min(1,108/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
  return '#'+rgb.map(v=>Math.round(v*factor).toString(16).padStart(2,'0')).join('')
@@ -31,11 +32,41 @@ function setAppearance(pref){
  if(document.body)document.body.dataset.theme=themeName
 }
 try{setAppearance(JSON.parse(localStorage.getItem('wd7.appearance'))||themeDefaults)}catch{}
+function previewAppearance(){
+ const theme=$('#theme').value,rise=previewInk($('#rise').value,theme),fall=previewInk($('#fall').value,theme)
+ const canvas=$('#themePreview'),g=canvas.getContext('2d')
+ g.setTransform(2,0,0,2,0,0)
+ g.fillStyle={night:'#0c111b',carbon:'#0e0e10',light:'#fff'}[theme]
+ g.fillRect(0,0,400,166)
+ g.fillStyle={night:'#202c3e',carbon:'#26272c',light:'#e4e9f0'}[theme]
+ for(let y=30;y<=120;y+=30)g.fillRect(0,y,400,1)
+ for(let x=40;x<400;x+=80)g.fillRect(x,30,1,136)
+ g.font='13px "Microsoft YaHei",sans-serif'
+ g.fillStyle=theme==='light'?'#435166':'#bdcadd'
+ g.fillText('效果预览 · '+$('#theme').selectedOptions[0].text,12,20)
+ g.fillStyle=rise;g.fillText('↑ 上涨',274,20)
+ g.fillStyle=fall;g.fillText('↓ 下跌',339,20)
+ const close=[99,86,78,88,94,81,72,66,73,85,78,69,52,46,58,68,64,54,60,49,39,51,62,56,44]
+ g.beginPath()
+ close.forEach((y,i)=>{
+   const x=20+i*15,o=close[i-1]??107
+   g.fillStyle=y<o?rise:fall
+   const wick=3+i*7%6
+   g.fillRect(x,Math.min(o,y)-wick,1,Math.abs(o-y)+2*wick)
+   g.fillRect(x-4,Math.min(o,y),9,Math.abs(o-y))
+   const volume=6+Math.abs(o-y)+i*13%14
+   g.globalAlpha=.72;g.fillRect(x-4,157-volume,9,volume);g.globalAlpha=1
+   if(i>=4)g.lineTo(x,close.slice(i-4,i+1).reduce((s,v)=>s+v,0)/5)
+ })
+ g.strokeStyle=previewInk(colors[0],theme);g.lineWidth=1.5;g.stroke()
+ canvas.setAttribute('aria-label',$('#theme').selectedOptions[0].text+'主题示例，上涨 '+rise+'，下跌 '+fall)
+}
+for(const id of ['theme','rise','fall'])$('#'+id).oninput=previewAppearance
 function fillAppearance(v){
- $('#theme').value=v.theme;$('#rise').value=v.up;$('#fall').value=v.down
+ $('#theme').value=v.theme;$('#rise').value=v.up;$('#fall').value=v.down;previewAppearance()
 }
 $('#appearanceBtn').onclick=()=>{fillAppearance({theme:themeName,up,down});$('#appearance').showModal()}
-$('#reverseColors').onclick=()=>{const a=$('#rise').value;$('#rise').value=$('#fall').value;$('#fall').value=a}
+$('#reverseColors').onclick=()=>{const a=$('#rise').value;$('#rise').value=$('#fall').value;$('#fall').value=a;previewAppearance()}
 $('#resetTheme').onclick=()=>fillAppearance(themeDefaults)
 $('#cancelTheme').onclick=()=>$('#appearance').close()
 $('#applyTheme').onclick=()=>{
