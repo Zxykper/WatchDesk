@@ -69,3 +69,27 @@ test('intraday markers exclude lunch, placeholders and missing intervals',()=>{
  const us={...buy,name:'AAPL',time:'2026-01-03T10:45'}
  assert.equal(tradeBars([us],'AAPL',bars,15,[]).size,0)
 })
+
+const {portfolio}=require('./journal')
+test('allocation weights use market value, exclude missing quotes and preserve all costs',()=>{
+ const positions=['A','B','C','D','E','F'].map(name=>({name,date:'2025-01-01',qty:2,cost:100}))
+ const quotes=new Map(positions.map((p,i)=>[p.name,{bar:{date:'2025-01-01',c:[10,40,100,50,60,0][i]}}]))
+ quotes.get('E').bar.date='2024-12-31'
+ const r=portfolio(positions,quotes)
+ assert.equal(r.cost,600)
+ assert.equal(r.priced,4)
+ assert.equal(r.covered,400)
+ assert.equal(r.value,400)
+ assert.equal(r.profit,0)
+ assert.equal(r.items[0].name,'C')
+ assert.equal(r.items[0].weight,.5)
+ assert.equal(r.items[0].rate,1)
+ assert.equal(r.items[4].weight,null)
+ assert.ok(Math.abs(r.top3-.95)<1e-10)
+})
+test('unpriced portfolio is not a total loss and empty positions have no weight',()=>{
+ for(const positions of [[],[{name:'A',date:'2025-01-01',qty:1,cost:100}]]){
+   const r=portfolio(positions,new Map())
+   assert.deepEqual([r.value,r.profit,r.rate,r.top3],[null,null,null,null])
+ }
+})

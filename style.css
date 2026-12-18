@@ -1869,3 +1869,33 @@ body[data-theme=light] #jDays .jDay strong{color:color-mix(in srgb,var(--result)
 #jTradeTip strong{font-size:12px;color:var(--accent-ui)}
 #jMarkerOption{white-space:nowrap;font-size:12px;color:var(--subtle-ui)}
 #jTable td:last-child button{padding-inline:4px}
+
+#jHoldings[hidden],#jSymbol[hidden],#jMonth[hidden],#jAll[hidden]{display:none!important}
+#jHoldings{padding:14px 16px;margin:12px 0;background:var(--hover-ui);border:1px solid var(--edge-ui);border-radius:10px}
+#jHoldings h4{margin:0 auto 0 0}
+#jAllocation{display:grid;grid-template-columns:132px 1fr minmax(200px,32%);gap:24px;align-items:center;margin-top:12px}
+#jRing{width:132px;height:132px;border-radius:50%;display:grid;place-items:center}
+#jRing>div{width:104px;height:104px;border-radius:50%;background:var(--panel-ui);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#jRing strong{font-size:18px}
+#jWeights>div{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px;padding:4px 0}
+#jWeights span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#jWeights i{width:9px;height:9px;border-radius:3px}
+#jCoverage{margin:6px 0 0}
+#jTable .jStale{color:var(--warn-ui)}
+#journal .jPnl{color:var(--pnl)}
+body[data-theme=light] #journal .jPnl{color:color-mix(in srgb,var(--pnl) 57%,#121927)}
+#journal:has(#jHoldings:not([hidden])) #jTable td{white-space:nowrap}
+@media(max-width:760px){
+ #jAllocation{grid-template-columns:132px minmax(0,1fr);gap:12px}
+ #jAllocation>div:last-child{grid-column:1/-1}
+ #jHoldings .ledgerLine{gap:6px}
+}
+@media(max-width:480px){
+ #jAllocation{grid-template-columns:minmax(0,1fr)}
+ #jRing{margin:auto}
+}
+
+#jTable .jPnl,#jWeights strong{font-size:13px}
+#jBreadth{font-size:14px}
+
+@media(min-width:961px) and (max-width:1180px){#heroMain{gap:5px;padding-inline:8px}#heroMain #info{flex-shrink:1;min-width:0}#heroMain #info select{flex-shrink:0}}
