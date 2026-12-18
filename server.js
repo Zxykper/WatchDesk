@@ -97,6 +97,7 @@ async function history(name,force,fetcher=request,dir=cache) {
   try {return await task} finally {pending.delete(name)}
 }
 
+const faviconSvg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f1826"/><rect x=".75" y=".75" width="30.5" height="30.5" rx="6.25" fill="none" stroke="#58dacf" stroke-opacity=".35" stroke-width="1.5"/><path d="M5.5 22.5L12 11.5L17 18L26.5 6.5M14.5 25L26.5 13" fill="none" stroke="#58dacf" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 const assets={'/paper.js':'text/javascript','/sizing.js':'text/javascript','/journal.js':'text/javascript','/funds.js':'text/javascript','/strategy.js':'text/javascript','/plans.js':'text/javascript','/cnview.js':'text/javascript','/welcome.html':'text/html','/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/signals.js':'text/javascript','/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
 const server=http.createServer(async(req,res)=>{
@@ -106,6 +107,10 @@ const server=http.createServer(async(req,res)=>{
   if(req.headers.host!=='127.0.0.1:'+server.address().port || req.method!=='GET'||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
   try {
     const url=new URL(req.url,'http://127.0.0.1')
+    if(url.pathname==='/favicon.svg'||url.pathname==='/favicon.ico'){
+      res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8'})
+      return res.end(faviconSvg)
+    }
     const entry=['/','/index.html'].includes(url.pathname)
     const route=entry?(['us','cn'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
     if(entry&&url.searchParams.get('market')==='cn')void require('./src/china').getDirectory()
@@ -154,7 +159,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.64.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.64.1  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')

@@ -602,9 +602,24 @@ const manager=$('#objectManager')
 function objects(){
  const list=$('#objectList'),items=sketches[key()]||[]
  const hits=patterns(rows),box=$('#patternList')
+ const bullRe=/看涨|早晨|锤子|阳包阴|红三兵|突破|启明|刺透|多头|底/
+ const bearRe=/看跌|黄昏|上吊|射击|阴包阳|三只乌鸦|乌云|跌破|空头|顶/
  box.replaceChildren(...hits.map(h=>{
    const b=document.createElement('button'),exists=items.some(v=>v.tool==='text'&&v.a.date===h.date&&v.text===h.text)
-   b.textContent=h.date+'　'+h.text+(exists?' · 已标注':' ＋')
+   b.className='patternRow'
+   const left=document.createElement('span'),dateEl=document.createElement('small'),nameEl=document.createElement('b')
+   left.className='patternMeta'
+   dateEl.textContent=h.date
+   nameEl.textContent=h.text
+   const dir=bullRe.test(h.text)?['看涨','patBull']:bearRe.test(h.text)?['看跌','patBear']:['中性','patNeutral']
+   const tagEl=document.createElement('i')
+   tagEl.className='patTag '+dir[1]
+   tagEl.textContent=dir[0]
+   left.append(dateEl,nameEl,tagEl)
+   const act=document.createElement('span')
+   act.className='patAct'+(exists?' done':'')
+   act.textContent=exists?'已标注':'＋ 标注'
+   b.append(left,act)
    b.disabled=exists||!!replay
    b.onclick=()=>{
      remember()
@@ -840,7 +855,10 @@ function removeTile(i){
 }
 function focusCharts(on){
  document.body.classList.toggle('focusMode',on)
- $('#fullView').textContent=on?'退出全屏':'⛶ 全屏'
+ const fullBtn=$('#fullView'),label=fullBtn.querySelector('span')
+ if(label)label.textContent=on?'退出全屏':'全屏'
+ else fullBtn.textContent=on?'退出全屏':'全屏'
+ fullBtn.setAttribute('aria-pressed',String(on))
  $('#quickFull').textContent=on?'退出全屏':'全屏看盘'
  resizeBoards()
 }
@@ -1970,6 +1988,7 @@ function mountDeskBackup(){
  })
  const read=()=>Object.fromEntries(fields.map(f=>[f.key,localStorage.getItem(f.key)]))
  let incoming=null,before
+ const fmtSize=bytes=>!bytes?'无记录':bytes<1024?'< 1 KB':(bytes/1024).toFixed(1)+' KB'
  function preview(data){
    incoming=data
    before=read()
@@ -1978,12 +1997,13 @@ function mountDeskBackup(){
      const raw=(data?.items||before)[key]
      const bytes=raw?new Blob([raw]).size:0
      total+=bytes
-     caption.textContent=name+' · '+(bytes?(bytes/1024).toFixed(1)+' KB':'无记录')
+     caption.textContent=name+' · '+fmtSize(bytes)
      check.disabled=!bytes;check.checked=!!bytes
    }
    $('#backupSave').hidden=!!data
    $('#backupApply').hidden=$('#backupCancel').hidden=!data
-   status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(chinaMarket?'A 股':'美股')+' · '+(total/1024).toFixed(1)+' KB'
+   const totalLabel=!total?'0 KB':total<1024?'< 1 KB':(total/1024).toFixed(1)+' KB'
+   status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(chinaMarket?'A 股':'美股')+' · '+totalLabel
  }
  $('#deskBackup').ontoggle=e=>{
    if(e.target.open){preview(null);$('#deskPanel').scrollTop=0}
@@ -2124,6 +2144,11 @@ mountDeskBackup()
    $('#deskSize').value=s.size
    $('#deskLink').checked=s.linked
    $('#deskLink').disabled=s.size===1
+   const xSlider=$('#deskX'),ySlider=$('#deskY')
+   xSlider.disabled=s.size===1
+   xSlider.parentElement.title=s.size===1?'单图模式无需左右分屏':''
+   ySlider.disabled=s.size<3
+   ySlider.parentElement.title=s.size<3?'三图或四图模式可用上下分屏':''
    $('#deskSide').checked=!s.sidebar.sideOff
    $('#deskPaper').checked=s.paper.enabled
    $('#deskOverview').textContent=(cn?'A 股':'美股')+'  /  '+describe(s)

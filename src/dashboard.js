@@ -508,7 +508,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
  const groups=[
   ['行情与预警',[
-    ['reviewOpen','A 股复盘','涨停 连板 行业热力图 自选管理 智能预警 市场情绪 晋级率 炸板率'],
+    ['reviewOpen','A 股复盘','涨停连板、行业热力图、市场情绪与自选复盘'],
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
     ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
@@ -975,7 +975,7 @@ $('#moreTools').addEventListener('toggle',e=>{
      const dot=document.createElement('i')
      dot.classList.toggle('active',i===index);el('tourDots').append(dot)
    }
-   el('kgFromTour').hidden=!!single||index!==0
+   el('welcomeColors').hidden=el('kgFromTour').hidden=!!single||index!==0
    el('tourPrev').hidden=!!single||index===0
    el('tourPrev').disabled=index<2
    el('tourSkip').textContent=single?'关闭':'跳过'

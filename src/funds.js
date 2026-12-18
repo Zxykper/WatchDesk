@@ -171,17 +171,21 @@ async function openPanel(force=false){
    }
  }
  const showErr=(el,label)=>{
-   el.replaceChildren(node('span',label+' '))
+   const wrap=node('div','')
+   wrap.className='fundErr'
+   wrap.append(node('span',label))
    const retry=node('button','点击重试')
    retry.onclick=()=>openPanel(true)
-   el.append(retry)
+   wrap.append(retry)
+   el.replaceChildren(wrap)
  }
  api('review?q=capital'+(force?'&refresh':'')).then(r=>{
    if(version!==id)return
-   const top=r.rows.slice(0,8)
+   const top=Array.isArray(r?.rows)?r.rows.slice(0,8):[]
+   if(!top.length){showErr(rank,'行业资金流数据暂不可用');return}
    $('#cashStamp').textContent=(r.stale?'旧缓存 · ':'')+(top[0]?.time?new Date(top[0].time*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间':'东方财富')
    render(rank,top.map(b=>[b.title,money(b.net),b.net]))
- }).catch(()=>{if(version===id)showErr(rank,'行业数据暂不可用，')})
+ }).catch(()=>{if(version===id)showErr(rank,'行业资金流数据暂不可用（上游接口异常）')})
  if(!item.remote||item.index){box.textContent='请选择 A 股个股';return}
  const entry=history(item.name,force)
  await entry.ready

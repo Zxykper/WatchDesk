@@ -822,8 +822,24 @@
      try{
        const ranked=stocks.filter(s=>s.remote&&!s.index).map(s=>({s,...globalThis.watchStrength(s.data)})).sort((a,b)=>(b.score??-1)-(a.score??-1))
        box.replaceChildren(...ranked.map(({s,score,why})=>{
-         const b=action((s.title||s.name)+' · '+(score??'—')+' 分',()=>{pulse.close();choose(s)})
-         b.append(node('small',(s.data.at(-1)?.date||'')+' · '+why));return b
+         const b=action('',()=>{pulse.close();choose(s)})
+         const top=node('div','')
+         top.className='scoreHead'
+         const nameEl=node('strong',s.title||s.name)
+         const badge=node('span',(score??'—')+' 分')
+         badge.className='scoreVal'+(score>=75?' high':score>=50?' mid':'')
+         top.append(nameEl,badge)
+         const chips=node('div','')
+         chips.className='scoreChips'
+         const date=s.data.at(-1)?.date
+         if(date){const d=node('span',date);d.className='scoreDate';chips.append(d)}
+         for(const part of String(why||'').split(/\u3000+/).filter(Boolean)){
+           const t=part.trim()
+           const chip=node('span',t)
+           chip.className=t.startsWith('✓')?'chipMet':'chipUnmet'
+           chips.append(chip)
+         }
+         b.append(top,chips);return b
        }))
        if(!ranked.length)box.textContent='暂无已加载的自选股'
      }catch(e){box.textContent=e.message}
@@ -832,6 +848,10 @@
    $('#pulseSearch').value='';$('#pulseType').value=''
    $('#pulseList').scrollTop=0
    refreshPulse()
+ }
+ $('#pulseRank').ontoggle=()=>{
+   const sum=$('#pulseRank summary')
+   if(sum)sum.textContent=$('#pulseRank').open?'自选评分 · 点击收起':'自选评分 · 点击展开'
  }
  $('#pulseOpen').hidden=false
  $('#pulseOpen').onclick=()=>{if(!replay){pulse.showModal();pulseTab(unread>0)}}

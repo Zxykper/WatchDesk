@@ -702,7 +702,7 @@ $('#ptReportSave').onclick=()=>{
 function stats(){
  const a=accountView(),cards=$('#ptCards'),sales=a.book.events.filter(t=>t.side==='sell')
  cards.replaceChildren()
- for(const [k,v] of [['总资产 · '+unit,money(a.total)],['累计盈亏',profitLabel(a.total==null?null:a.total-state.seed,state.seed)],['仓位占比',a.total?pct(1-a.cash/a.total):'—'],['已实现盈亏 · 胜率 '+(sales.length?pct(sales.filter(s=>s.pnl>0).length/sales.length):'—'),profitLabel(a.realized,sales.reduce((sum,t)=>sum+t.basis,0))]]){
+ for(const [k,v] of [['总资产 · '+unit,cashFmt(a.total)],['累计盈亏',profitLabel(a.total==null?null:a.total-state.seed,state.seed)],['仓位占比',a.total?pct(1-a.cash/a.total):'—'],['已实现盈亏 · 胜率 '+(sales.length?pct(sales.filter(s=>s.pnl>0).length/sales.length):'—'),profitLabel(a.realized,sales.reduce((sum,t)=>sum+t.basis,0))]]){
    const tile=node('div',''),value=node('b','');value.append(v);tile.append(node('small',k),value);cards.append(tile)
  }
  const stack=$('#ptStack'),legend=$('#ptLegend')
