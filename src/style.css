@@ -2807,3 +2807,5 @@ body :is(#ptBar,#indicatorDialog,#alarmDialog,#lab,#editor,#journal) button.feat
  color:var(--accent-ui);border-color:currentColor
 }
 #journal.paperMode button.featureHelp{display:none}
+#paperDock #ptBar button.featureHelp{position:relative;width:24px;height:24px;font:600 11px/1 "Segoe UI",sans-serif}
+#ptBar .featureHelp::after{content:"";position:absolute;inset:4px;border:1.4px solid currentColor;border-radius:50%}

@@ -844,7 +844,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  let index=0,single=null
  // Each feature shares the spotlight, but owns its completion flag.
  const guides={
-   paperDock:['模拟盘','ptBar','ptAccount',[
+   paperDock:['模拟盘','ptBar','ptSummary',[
      ['ptSides','先选买入或卖出','右侧显示当前股票，切换股票后请重新核对名称。模拟盘仅作练习，不会发送真实订单。'],
      ['ptKinds','选择成交方式','限价单需要填写价格，市价单依赖有效报价。收盘价练习可按软件显示的日线收盘价模拟成交。'],
      ['ptQty','填写股数','输入数量或使用下方的仓位比例。卖出时注意可卖数量，已冻结的股份不能重复卖出。'],
