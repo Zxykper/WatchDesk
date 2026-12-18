@@ -13,6 +13,14 @@ function open(file){
      if(item.index||item.stale||!item.data.length)return
      save.run(item.name,item.fetched,item.data.at(-1).date,deflateRawSync(JSON.stringify(item),{level:1}))
    },
+   jsonBatch(names){
+     const parts=[]
+     for(const name of names){
+       const row=read.get(name)
+       if(row)parts.push(inflateRawSync(row.payload).toString())
+     }
+     return '['+parts.join(',')+']'
+   },
    get(name){
      const row=read.get(name)
      return row?JSON.parse(inflateRawSync(row.payload)):null
@@ -25,7 +33,14 @@ function merge(old,next){
  if(!old||old.name!==next.name)return next
  if(next.data.at(-1).date<old.data.at(-1).date)throw Error('返回日线早于本地记录')
  const dates=new Map(old.data.map(b=>[b.date,b]))
- for(const bar of next.data)dates.set(bar.date,bar)
+ for(const bar of next.data){
+   const prior=dates.get(bar.date)
+   // Preserve primary historical records when temporarily using a shorter backup.
+   if(bar.vendor==='腾讯'&&prior&&!prior.vendor&&bar.date<next.data.at(-1).date)continue
+   if(bar.vendor==='腾讯'&&prior&&Number.isFinite(prior.turn)&&bar.v===prior.v&&bar.c===prior.c)
+     dates.set(bar.date,{...bar,turn:prior.turn})
+   else dates.set(bar.date,bar)
+ }
  const data=[...dates.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
  const nextDates=new Set(next.data.map(b=>b.date))
  const restored=data.filter(b=>b.date>=next.data[0].date&&!nextDates.has(b.date)).length

@@ -127,6 +127,11 @@ const server=http.createServer(async(req,res)=>{
         return send(200,await client.history(port,q,route.endsWith('/minutes'),url.searchParams.has('refresh')))
       return send(400,{error:'无效的富途行情请求'})
     }
+    if(route==='/api/cn/local'&&q&&q.length<=320){
+      const data=await require('./china').api('local',q,false,1,false,false,true)
+      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'})
+      return res.end(data)
+    }
     if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair')))
     if(route==='/api/minutes'&&ticker.test(q))return send(200,await minutes(q,request,url.searchParams.has('refresh')))
     if(route==='/api/live'){
@@ -149,7 +154,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.50.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.52.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')

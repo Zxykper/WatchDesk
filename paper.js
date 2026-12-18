@@ -16,7 +16,7 @@ function ledger(state,cn){
  return {cash,free:round(cash-locked),available,realized,book}
 }
 function fresh(t,ms){
- return t&&Number.isFinite(t.time)&&ms>=t.time&&ms-t.time<=90000&&Number.isFinite(t.price)&&t.price>0?t.price:null
+ return t&&!t.noTrades&&Number.isFinite(t.time)&&ms>=t.time&&ms-t.time<=90000&&Number.isFinite(t.price)&&t.price>0?t.price:null
 }
 function fees(amount,side,r){
  return Math.round((Math.max(r.min,amount*r.rate/10000)+(side==='sell'?amount*r.tax/100:0))*100)/100

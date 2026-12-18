@@ -45,6 +45,18 @@ add('动量','MACD 水下金叉',r('under'))
 add('动量','金叉共振',r('cross','D',5,20,3),r('macd','D',undefined,undefined,3))
 add('动量','均线或 MACD 金叉',r('cross'),r('macd'))
 templates.at(-1).groups[0].join='OR'
+add('跨周期','周线多头 + 日线缩量回踩',r('bull','W'),r('shrink'),r('touch'))
+add('跨周期','月线上行区 + 周线突破',r('above','M',10),r('breakout','W',20))
+add('跨周期','日周 MACD 三根内金叉',r('macd','W',undefined,undefined,3),r('macd','D',undefined,undefined,3))
+add('跨周期','月周高量双突破',r('peak','M'),r('peak','W',20))
+add('跨周期','周线站上半年线 + 日线创新高',r('above','W',26),r('breakout','D',30))
+add('量价','三倍均量突破 60 日高点',r('volume','D',10,3),r('breakout','D',60))
+add('量价','缩量守住 60 日线',r('shrink'),r('above','D',60))
+add('趋势','10 / 30 金叉站上半年线',r('cross','D',10,30),r('above','D',120))
+add('趋势','20 日线回踩 + 多头排列',r('touch'),r('bull'))
+add('动量','放量水上金叉',r('volume'),r('water'))
+add('动量','水下金叉站上 10 日线',r('under'),r('above','D',10))
+add('动量','涨幅 3% 以上突破 10 日高点',r('gain','D',3),r('breakout','D',10))
 function validate(plan){
  const checkJoin=j=>['AND','OR'].includes(j)
  if(!checkJoin(plan.join)||!plan.groups?.length||plan.groups.length>4)throw Error('需要 1–4 个条件组')
@@ -125,13 +137,22 @@ function testRule(x,bars,condition){
  return unknown?null:!!x.exclude
 }
 function evaluate(plan,rows,condition,cache=new Map()){
- const groups=plan.groups.map(g=>combine(g.rules.map(x=>{
+ const groups=plan.groups.map(g=>{
+   // Cheap daily rules first. Custom formulas must still surface evaluation errors.
+   const custom=g.rules.some(x=>x.key==='custom')
+   const rules=custom?g.rules:[...g.rules].sort((a,b)=>Number(b.period==='D')-Number(a.period==='D'))
+   const values=[]
+   for(const x of rules){
    if(!cache.has(x.period)){
      const bars=market.aggregate(rows,x.period)
      cache.set(x.period,plan.confirmed?bars.slice(0,-1):bars)
    }
-   return testRule(x,cache.get(x.period),condition)
- }),g.join))
+   const result=testRule(x,cache.get(x.period),condition)
+   if(!custom&&result===(g.join==='OR'))return result
+   values.push(result)
+   }
+   return combine(values,g.join)
+ })
  const hit=combine(groups,plan.join)
  if(hit===null)throw Error('历史不足或条件无有效值')
  return hit?rows.at(-1).date:''
@@ -182,6 +203,7 @@ function mount(root,clear,check){
    box.append(input)
    return box
  }
+ let dragging=null
  const joins={AND:'全部满足',OR:'任一满足'}
  const message=el('small')
  function change(redraw=false){
@@ -249,7 +271,28 @@ function mount(root,clear,check){
      card.append(head)
      g.rules.forEach((x,i)=>{
        const line=row()
-       line.append(select('是否排除',{yes:'满足',no:'排除'},x.exclude?'no':'yes',v=>{x.exclude=v==='no';change()}),
+       const grip=el('button','⠿','ruleGrip')
+       grip.type='button';grip.draggable=true;grip.title='拖动到目标条件行，或用上下方向键调整次序'
+       grip.setAttribute('aria-label','移动条件 '+(i+1))
+       function move(from,to){
+         if(!from||from.group!==g&&(from.group.rules.length===1||g.rules.length>=6)){
+           message.textContent='每组需保留 1 到 6 个条件';return
+         }
+         const [item]=from.group.rules.splice(from.index,1)
+         g.rules.splice(to,0,item);dragging=null;clear();change(true)
+       }
+       grip.ondragstart=e=>{dragging={group:g,index:i};e.dataTransfer.setData('text/plain','condition')}
+       grip.ondragend=()=>{dragging=null}
+       grip.onkeydown=e=>{
+         if(!['ArrowUp','ArrowDown'].includes(e.key))return
+         e.preventDefault()
+         const to=i+(e.key==='ArrowUp'?-1:1)
+         if(g.rules[to]){move({group:g,index:i},to);root.querySelectorAll('.mixCard')[j].querySelectorAll('.ruleGrip')[to].focus()}
+       }
+       line.ondragover=e=>{if(dragging){e.preventDefault();line.classList.add('ruleDrop')}}
+       line.ondragleave=()=>line.classList.remove('ruleDrop')
+       line.ondrop=e=>{if(dragging){e.preventDefault();line.classList.remove('ruleDrop');move(dragging,i)}}
+       line.append(grip,select('是否排除',{yes:'满足',no:'排除'},x.exclude?'no':'yes',v=>{x.exclude=v==='no';change()}),
          select('周期',periods,x.period,v=>{x.period=v;change()}),
          select('条件类型',Object.fromEntries(Object.entries(defs).map(([k,d])=>[k,d[0]])),x.key,v=>{
            g.rules[i]={...rule(v,x.period),exclude:x.exclude,within:x.within};change(true)

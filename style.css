@@ -2433,3 +2433,14 @@ body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
 #providerUS input{accent-color:var(--accent-ui)}
 #providerSave{width:100%}
 #probeResult{margin-left:8px}
+
+#dbPanel{width:min(700px,95vw);max-height:90dvh;padding:18px;background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:12px}
+#dbRows{max-height:52vh;overflow:auto;margin:10px 0}
+#dbRows table{width:100%;font-variant-numeric:tabular-nums;border-spacing:0;font-size:12px}
+#dbRows :is(td,th){padding:6px;text-align:left;border-bottom:1px solid var(--edge-ui);white-space:nowrap}
+#dbRows th{position:sticky;top:0;background:var(--panel-ui);color:var(--subtle-ui)}
+#dbSummary,#cnFilters>label{font-size:12px;color:var(--subtle-ui)}
+#mixPanel .ruleGrip{cursor:grab;color:var(--accent-ui);font-size:17px}
+#mixPanel .ruleDrop{background:var(--wash-ui);box-shadow:inset 0 2px var(--accent-ui)}
+
+#scoreOptions input{width:60px}#scoreOptions{padding:6px 0}#scoreOptions summary{color:var(--accent-ui);cursor:pointer}
