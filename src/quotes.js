@@ -110,11 +110,24 @@ function sessionName(ms){
 function showSnapshotTime(tick){
  const age=Math.max(0,Math.floor((Date.now()-tick.time)/1000))
  const label=age.toLocaleString('zh-CN')+' 秒'
- $('#tickTime').textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(cnTradingWindow()?'快照距今 '+label:'非实时推送')
+ $('#tickTime').textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(snapshotFailed?'更新失败 · 上次有效报价距今 '+label:cnTradingWindow()?'快照距今 '+label:'非实时推送')
 }
 function cnTradingWindow(){
  const now=etStamp(Date.now()),time=now.slice(11,16)
  return new Date(now.slice(0,10)).getUTCDay()%6!==0&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))
+}
+const quoteRejects=new Map(),acceptedTimes=new Map()
+function acceptQuote(next){
+ const reason=market.rejectQuote(next,{time:acceptedTimes.get(next?.name)})
+ if(!reason){
+   acceptedTimes.set(next.name,next.time)
+   return true
+ }
+ if(next?.name){
+   const count=(quoteRejects.get(next.name)?.count||0)+1
+   quoteRejects.set(next.name,{reason,count,time:Date.now()})
+ }
+ return false
 }
 let snapshotTimer,snapshotId=0,snapshotBusy=false,retrySnapshotAt=0,snapshotFailures=0
 function quoteCoverage(){
@@ -132,16 +145,13 @@ function queueSnapshot(){
    if(!names.length&&!extra.length){snapshotBusy=false;return}
    try{
      const batches=await Promise.all([names,extra].map(group=>group.length?api('snapshot?q='+group.join(',')).catch(()=>[]):[]))
-     const list=batches.flat()
      if(id!==snapshotId)return
+     const list=[...new Map(batches.flat().filter(acceptQuote).map(t=>[t.name,t])).values()]
      if(!list.length)throw Error('未返回快照')
      snapshotFailures=0;retrySnapshotAt=0
      snapshotFailed=false
-     for(let i=0;i<list.length;i++){
-       const prev=ticks.get(list[i].name)
-       if(prev&&prev.time>list[i].time)list[i]=prev
-     }
-     ticks.clear()
+     const requested=new Set([...names,...extra])
+     for(const name of ticks.keys())if(!requested.has(name))ticks.delete(name)
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
      globalThis.cnView?.scan(list)
@@ -150,7 +160,8 @@ function queueSnapshot(){
      if(id!==snapshotId)return
      retrySnapshotAt=Date.now()+Math.min(60000,5000*2**Math.min(snapshotFailures++,4))
      snapshotFailed=true
-     ticks.clear()
+     // Keep the last validated snapshot with its original timestamp during retries.
+     for(const name of ticks.keys())if(!names.includes(name)&&!extra.includes(name))ticks.delete(name)
      renderList()
    }finally{if(id===snapshotId)snapshotBusy=false}
    quoteStatus()
@@ -285,9 +296,11 @@ function updateQuality(){
  qualityBtn.title='查看报价时间、图表数据与连接状态'
  if(!qualityPanel.open)return
  $('#qualityStock').textContent=stock.name+' · '+(minuteMode()?mode+' 分钟':({D:'日线',W:'周线',M:'月线'})[mode])
+ const rejected=quoteRejects.get(stock.name)
+ $('#quoteChecks').textContent=rejected?'本次已拦截 '+rejected.count+' 条 · 最近 '+etStamp(rejected.time)+' · '+rejected.reason:'本次尚未发现异常报价'
  $('#qualityState').textContent=label
  $('#qualityState').dataset.warn=qualityBtn.dataset.warn
- $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?'获取失败':tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
+ $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?(tick?'获取失败 · 上次有效报价':'获取失败'):tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
  if(snap?.fallback)$('#qualityFeed').textContent+=' · 备用 K 线 '+(chinaMarket?snap.provider:'Yahoo')
  $('#qualityTime').textContent=tick?etStamp(tick.time):'—'
  $('#qualityAge').textContent=age===null?'—':age<0?'时间超前，请检查本机时钟':age.toLocaleString('zh-CN')+' 秒'
@@ -410,7 +423,7 @@ function connectQuotes(names){
      retrying=false
      quoteStatus();return
    }
-   if(ticks.get(msg.name)?.time>msg.time)return
+   if(!acceptQuote(msg))return
    ticks.set(msg.name,msg)
    globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
    if(msg.name===stock.name){
@@ -609,7 +622,21 @@ function compareReports(el,rows,cn,selected){
  analysis.append(head,cards,foot)
  el.replaceChildren(analysis,details)
 }
+function renderDiagnosis(box,item){
+ const data=item.data||[],items=market.dailyReview(data)
+ const heading=document.createElement('b'),grid=document.createElement('div'),note=document.createElement('small')
+ heading.textContent='个股诊断 · '+(data.at(-1)?.date||'暂无日线')+(item.stale?' · 旧缓存':'')
+ grid.className='diagnosisGrid'
+ for(const {title,value,detail} of items){
+   const cell=document.createElement('div'),number=document.createElement('strong'),hint=document.createElement('small')
+   number.textContent=value;hint.textContent=detail
+   cell.append(title,number,hint);grid.append(cell)
+ }
+ note.textContent=(items.length<4?'部分指标数据不足。':'')+'按已加载日线计算，末根可能未收盘，除权或停牌可能影响比较。'
+ box.replaceChildren(heading,grid,note)
+}
 function showUSProfile(){
+ renderDiagnosis($('#usDiagnosis'),stock)
  const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
  $('#usTitle').textContent=stock.title&&stock.title!==stock.name?stock.title+' · '+stock.name:stock.name
  $('#usMeta').textContent=stock.venue+' / USD · '+last.date+' 日线'

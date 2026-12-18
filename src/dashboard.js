@@ -547,7 +547,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
-    ['deskOpen','自定义工作台','侧栏模块、快捷键、保存布局和分屏 · Alt+L'],
+    ['deskOpen','自定义工作台','左右停靠、分屏、快捷键、本地数据管理与备份恢复 · Alt+L'],
     ['keyboardSettings','键盘看盘','自定义 K 线周期、导航与常用面板快捷键'],
     ['resetSplit','重置比例','恢复图表分区比例']
   ]]

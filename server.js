@@ -154,7 +154,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.63.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.64.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')

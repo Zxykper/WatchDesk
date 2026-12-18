@@ -208,5 +208,35 @@ function watchMove(samples,tick,threshold,ratio=3){
  }
  return events
 }
-root.market={rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+function rejectQuote(next,previous,now=Date.now()){
+ if(!next?.name||!Number.isFinite(next.price)||next.price<=0)return '价格无效'
+ if(!Number.isFinite(next.time)||next.time<=0)return '时间无效'
+ if(next.time>now+300000)return '时间超前超过 5 分钟，请核对本机时钟'
+ if(previous&&previous.time>next.time)return '晚到的旧报价'
+ return ''
+}
+function dailyReview(data){
+ const bars=data.slice(-60),last=bars.at(-1)
+ if(!last||!(last.c>0))return []
+ const pct=n=>(n>0?'+':'')+n.toFixed(2)+'%'
+ const out=[]
+ function add(title,value,detail){out.push({title,value,detail})}
+ const recent=bars.slice(-20)
+ if(recent.length===20&&recent.every(b=>Number.isFinite(b.c)&&b.c>0)){
+   const ma=recent.reduce((s,b)=>s+b.c,0)/20
+   add('相对 MA20',pct((last.c/ma-1)*100),'20 日均价 '+ma.toFixed(2))
+ }
+ if(bars.length>=21&&bars.at(-21).c>0)add('20 日涨跌',pct((last.c/bars.at(-21).c-1)*100),'20 日前收盘 '+bars.at(-21).c.toFixed(2))
+ const prior=bars.slice(-6,-1)
+ if(prior.length===5&&prior.every(b=>Number.isFinite(b.v)&&b.v>=0)&&Number.isFinite(last.v)&&last.v>=0){
+   const avg=prior.reduce((s,b)=>s+b.v,0)/5
+   if(avg>0)add('成交量对比',(last.v/avg).toFixed(2)+' 倍','相较此前 5 日均量')
+ }
+ if(bars.length===60&&bars.every(b=>Number.isFinite(b.h)&&b.h>=b.c)){
+   const peak=Math.max(...bars.map(b=>b.h))
+   add('距 60 日高点',pct((last.c/peak-1)*100),'区间最高 '+peak.toFixed(2))
+ }
+ return out
+}
+root.market={dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)
