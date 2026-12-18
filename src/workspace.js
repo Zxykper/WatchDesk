@@ -163,6 +163,27 @@ function difference(a,b){
 }
 
 // Only a user's explicit toggle can ask the browser for permission.
+function patterns(data){
+ const hits=[]
+ for(let i=Math.max(1,data.length-60);i<data.length;i++){
+   const a=data[i-1],b=data[i],span=b.h-b.l,body=Math.abs(b.c-b.o)
+   if(a.placeholder||b.placeholder||!span||!b.v)continue
+   const names=[]
+   if(body<=span*.1)names.push('十字星')
+   if(body>span*.1&&Math.min(b.c,b.o)-b.l>=2*body&&b.h-Math.max(b.c,b.o)<=body*.5)names.push('长下影锤形')
+   if(b.c>b.o&&a.c<a.o&&b.o<=a.c&&b.c>=a.o)names.push('看涨吞没')
+   if(b.c<b.o&&a.c>a.o&&b.o>=a.c&&b.c<=a.o)names.push('看跌吞没')
+   if(i>=20){
+     const prev=data.slice(i-20,i)
+     if(!prev.some(x=>x.placeholder)){
+       if(b.c>Math.max(...prev.map(x=>x.h)))names.push('突破20根高点')
+       if(b.c<Math.min(...prev.map(x=>x.l)))names.push('跌破20根低点')
+     }
+   }
+   if(names.length)hits.unshift({date:b.date,price:b.h,text:names.join(' / ')})
+ }
+ return hits
+}
 function matrixSignals(bars,period,configs,windowSize,confirmed,evaluate){
  const hits=[],latest=[],short=[]
  const cutoff=bars.length-1-Number(confirmed)
@@ -290,7 +311,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -345,7 +366,8 @@ function textRect(a,text){
  const w=Math.min(width,ctx.measureText(text).width+14);ctx.restore()
  return {x:bound(a.x+5,0,width-w),y:bound(a.y-25,0,Math.max(0,frame.A-24)),w}
 }
-const shapeTitles={ray:'射线',channel:'平行通道',text:'文字标注',trend:'趋势线',flat:'水平线',box:'矩形',fib:'斐波那契',measure:'测量'}
+const fibLevels=t=>t==='extension'?[0,1,1.272,1.618,2,2.618]:[0,.236,.382,.5,.618,.786,1]
+const shapeTitles={extension:'斐波那契扩展',ray:'射线',channel:'平行通道',text:'文字标注',trend:'趋势线',flat:'水平线',box:'矩形',fib:'斐波那契',measure:'测量'}
 function selectShape(shape){
  chosen=shape
  $('#selectionBar').hidden=!shape
@@ -390,7 +412,7 @@ function pickShape(x,y){
    }
    const hit=item.tool==='box'?
      Math.min(dist(a.x,a.y,b.x,a.y),dist(b.x,a.y,b.x,b.y),dist(a.x,b.y,b.x,b.y),dist(a.x,a.y,a.x,b.y))<6:
-     item.tool==='fib'?[0,.236,.382,.5,.618,.786,1].some(r=>Math.abs(y-b.y-(a.y-b.y)*r)<6&&x>=Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)):
+     ['fib','extension'].includes(item.tool)?fibLevels(item.tool).some(r=>Math.abs(y-b.y-(a.y-b.y)*(item.tool==='extension'?1-r:r))<6&&x>=Math.min(a.x,b.x)&&x<=Math.max(a.x,b.x)):
      dist(a.x,a.y,b.x,b.y)<6
    if(hit)return {item,part:'whole'}
  }
@@ -579,6 +601,20 @@ magnet.onclick=()=>{magnetic=!magnetic;store('magnet',magnetic);displayMagnet();
 const manager=$('#objectManager')
 function objects(){
  const list=$('#objectList'),items=sketches[key()]||[]
+ const hits=patterns(rows),box=$('#patternList')
+ box.replaceChildren(...hits.map(h=>{
+   const b=document.createElement('button'),exists=items.some(v=>v.tool==='text'&&v.a.date===h.date&&v.text===h.text)
+   b.textContent=h.date+'　'+h.text+(exists?' · 已标注':' ＋')
+   b.disabled=exists||!!replay
+   b.onclick=()=>{
+     remember()
+     const point={date:h.date,price:h.price}
+     ;(sketches[key()]??=[]).push({tool:'text',text:h.text,a:point,b:{...point},color:ink.value})
+     commitDrawing();objects()
+   }
+   return b
+ }))
+ if(!hits.length)box.textContent='暂无符合条件的形态'
  list.replaceChildren()
  $('#objectScope').textContent=stock.name+' · '+tag(mode)+' · '+items.length+' 个对象'+(replay?' · 回放':'')
  if(!items.length)list.textContent='当前图表还没有画线'
@@ -596,6 +632,13 @@ function objects(){
    action(s.hidden?'显示':'隐藏',()=>mutate(()=>s.hidden=!s.hidden))
    action(s.locked?'解锁':'锁定',()=>mutate(()=>s.locked=!s.locked))
    action('编辑',()=>{manager.close();selectShape(s);$('#editShape').click()},s.locked||s.hidden)
+   action('复制',()=>mutate(()=>{
+     const copy=structuredClone(s)
+     const gap=Math.max(.01,Math.abs(copy.a.price)*.01)
+     copy.a.price+=gap
+     if(copy.b&&copy.a!==copy.b)copy.b.price+=gap
+     copy.locked=false;copy.hidden=false;items.push(copy)
+   }))
    action('删除',()=>mutate(()=>items.splice(items.indexOf(s),1)),s.locked)
    list.append(row)
  }
@@ -686,12 +729,13 @@ function paintShape({tool,a,b,color,role,weight,offset,text,hidden},preview=fals
    ctx.globalAlpha=.13;ctx.fillRect(x1,y1,x2-x1,y2-y1)
    ctx.globalAlpha=1;ctx.strokeRect(x1,y1,x2-x1,y2-y1)
  }
- if(tool==='fib'){
+ if(tool==='fib'||tool==='extension'){
    ctx.lineWidth=weight||1
-   for(const ratio of [0,.236,.382,.5,.618,.786,1]){
-     const y=y2+(y1-y2)*ratio
+   for(const ratio of fibLevels(tool)){
+     const r=tool==='extension'?1-ratio:ratio
+     const y=y2+(y1-y2)*r
      stroke(x1,y,x2,y)
-     const text=(ratio*100).toFixed(1)+'% '+fmt(b.price+(a.price-b.price)*ratio)
+     const text=(ratio*100).toFixed(1)+'% '+fmt(b.price+(a.price-b.price)*r)
      ctx.fillText(text,Math.max(2,Math.min(width-105,Math.min(x1,x2)+3)),y-3)
    }
  }
@@ -1359,7 +1403,7 @@ const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:f
  btn.textContent=s.busy?'授权中…':s.active?'关闭通知':s.enabled?'停用通知':'开启通知'
  btn.setAttribute('aria-pressed',String(s.active))
  $('#desktopHint').textContent=s.hint
- if(!s.active&&!s.busy)$('#mxNotify').checked=false
+ if(!s.active&&!s.busy){$('#mxNotify').checked=false;$('#pulseNotify').checked=false;$('#pulsePermission').textContent=''}
  $('#desktopDetails').checked=s.details
  $('#desktopOptions').hidden=!s.active
 })
@@ -1863,7 +1907,7 @@ function riskAlert(name,text,category='持仓风险'){
  desktop.notify('观澜 · '+name,category+' · '+text)
  if(panel.open)renderAlarms()
 }
-globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   usScanAlerts(items,rule){
     $('#alarmBtn').click()

@@ -63,14 +63,15 @@ function multiResult(data,src,grouped=[new Map(),new Map()]){
  return {date:pass?matched.map(m=>m.date).sort().at(-1):'',detail:matched.map(m=>m.label).join('；')+(invalid.length?'（部分无法计算）':'')}
 }
 const equalWeights=[25,25,25,25]
-function strength(data,weights=equalWeights){
+function strength(data,weights=equalWeights,detail=false){
  if(data.length<21)return null
  const last=data.length-1,close=data[last].c
  let sum=0,volume=0
  for(let i=last-19;i<=last;i++){sum+=data[i].c;volume+=data[i-1].v}
  const change=n=>close/data[last-n].c-1
  const met=[close>sum/20,change(5)>0,change(20)>0,volume>0&&data[last].v>volume/20]
- return Math.round(100*weights.reduce((s,w,i)=>s+(met[i]?w:0),0)/weights.reduce((a,b)=>a+b,0))
+ const score=Math.round(100*weights.reduce((s,w,i)=>s+(met[i]?w:0),0)/weights.reduce((a,b)=>a+b,0))
+ return detail?{score,why:['站上 MA20','5 日涨','20 日涨','放量'].map((s,i)=>(met[i]?'✓ ':'· ')+s+'('+weights[i]+')').join('　')}:score
 }
 function forwardMove(hit,data){
  const base=data.findIndex(b=>b.date===hit.last)
@@ -156,6 +157,23 @@ async function entrySeries(src,bars,period,current=()=>true){
  return flags
 }
 // A close signal only affects the next session. Mark equity at each close.
+function validationSplit(bars,period){
+ const size=Math.min(period||bars.length,bars.length)
+ if(size<30)throw Error('参数优化至少需要 30 根日线')
+ const train=Math.floor(size*.7),test=size-train
+ return {size,train,test,first:bars.slice(0,-test)}
+}
+function parameterGrid(inputs){
+ const axes=inputs.map((text,i)=>{
+   const values=text.trim().split(/[,，\s]+/)
+   if(values.some(v=>!v||!Number.isFinite(+v)||+v<0||(i===0&&+v>100)||(i===2&&!Number.isSafeInteger(+v))))throw Error('参数须为非负数，止损不超过 100%，持有天数为整数')
+   return [...new Set(values.map(Number))]
+ })
+ if(axes.reduce((n,a)=>n*a.length,1)>36)throw Error('最多比较 36 组，请减少候选值')
+ const list=[]
+ for(const stop of axes[0])for(const take of axes[1])for(const hold of axes[2])list.push({stop,take,hold})
+ return list
+}
 function simulate(bars,entry,exit,period,bps,{slip=0,stop=0,take=0,hold=0}={}){
  if(bars.length<2||bars.some(r=>![r.o,r.c].every(p=>Number.isFinite(p)&&p>0)))throw Error('日线不足或存在无效价格')
  if(!Number.isFinite(bps)||bps<0||bps>1000)throw Error('单边费用应为 0 至 1000 基点')
@@ -211,7 +229,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500)return bars
@@ -591,6 +609,7 @@ $('#cnScope').hidden=!globalThis.chinaMarket
 range.onchange=()=>{clear();updateRange()}
 $('#cnNoST').onchange=coverage
 function endJob(){
+ $('#gridRun').disabled=false
  foreground?.stop();foreground=null
  job=null
  $('#btCancel').hidden=true
@@ -616,12 +635,22 @@ function logs(){
  try{return JSON.parse(localStorage.getItem(logKey))||[]}catch{return []}
 }
 const weightsUI=[...document.querySelectorAll('#scoreOptions input')]
-$('#scoreReset').onclick=()=>weightsUI.forEach(el=>el.value=25)
+const weightKey='watchdesk.strength.v1'
+try{
+ const saved=JSON.parse(localStorage.getItem(weightKey))
+ if(Array.isArray(saved)&&saved.length===weightsUI.length&&saved.some(n=>n>0)&&saved.every(n=>Number.isFinite(n)&&n>=0&&n<=100))weightsUI.forEach((el,i)=>el.value=saved[i])
+}catch{}
+function saveWeights(){
+ try{localStorage.setItem(weightKey,JSON.stringify(scoreWeights()))}catch(e){status.textContent=e.message}
+}
+$('#scoreOptions').addEventListener('change',saveWeights)
+$('#scoreReset').onclick=()=>{weightsUI.forEach(el=>el.value=25);saveWeights()}
 function scoreWeights(){
  const weights=weightsUI.map(el=>el.valueAsNumber)
  if(!weights.some(n=>n>0)||weights.some(n=>!Number.isFinite(n)||n<0||n>100))throw Error('评分权重须在 0 至 100 之间，且不能全部为零')
  return weights
 }
+globalThis.watchStrength=data=>strength(data,scoreWeights(),true)||{score:null,why:'不足 21 根日线'}
 function makeRecord(label,summary,hits,evaluated,src,days,filters,rule,weights=equalWeights){
  const key=JSON.stringify([src,src?.batch||src?.groups||src?.hv?0:days,filters])
  const previous=logs().find(r=>r.key===key)
@@ -1203,12 +1232,13 @@ $('#useScreen').onclick=()=>{
  }catch(e){status.textContent=e.message}
 }
 function updateScope(){
+ $('#optimizer').hidden=$('#testScope').value==='group'
  const batch=$('#testScope').value==='group'
  $('#labScope').textContent=(batch?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date)+
    (globalThis.chinaMarket?(basis.value==='adj'?' · 前复权日线':' · 不复权日线'):' · 原始日线')
  $('#labHelp').textContent=batch?'逐只独立回测，不合并资金。实际区间取决于各股已加载的日线，点击股票查看交易。':'使用已加载日线。盘中末根可能变化。'
 }
-$('#testScope').onchange=updateScope
+$('#testScope').onchange=()=>{clear();updateScope()}
 $('#btCancel').onclick=()=>{clear();status.textContent=tab==='test'?'已取消回测':'已取消选股'}
 function comparison(rows){
  results.replaceChildren()
@@ -1236,7 +1266,7 @@ async function backtest(id){
  const period=+$('#testPeriod').value,adjusted=globalThis.chinaMarket&&basis.value==='adj'
  const engine=templates.test==='engine'
  const src=carried||(engine?signals.snapshot():$('#buyRule').value),exit=$('#sellRule').value
- for(const el of document.querySelectorAll('#testOptions input'))if(!el.value||!el.checkValidity())throw Error('请检查费用、滑点和退出参数')
+ for(const el of document.querySelectorAll('#testOptions input[type=number]'))if(!el.value||!el.checkValidity())throw Error('请检查费用、滑点和退出参数')
  const fee=+$('#fee').value,options={slip:+$('#slip').value,stop:+$('#stopPct').value,take:+$('#takePct').value,hold:+$('#holdBars').value}
  $('#labRun').disabled=true
  $('#btCancel').hidden=false
@@ -1274,6 +1304,48 @@ async function backtest(id){
  }
  if(batch)comparison(rows)
 }
+$('#gridRun').onclick=async()=>{
+ if(tab!=='test'||$('#testScope').value==='group'||foreground)return
+ clear()
+ const id=ticket
+ try{
+   const grid=parameterGrid(['gridStop','gridTake','gridHold'].map(k=>$('#'+k).value))
+   const src=carried||(templates.test==='engine'?signals.snapshot():$('#buyRule').value)
+   const period=+$('#testPeriod').value,fee=$('#fee').valueAsNumber,slip=$('#slip').valueAsNumber
+   const base={type:'test',src,carried:!!carried,exit:$('#sellRule').value,fee}
+   const item=target
+   $('#gridRun').disabled=$('#labRun').disabled=true
+   $('#btCancel').hidden=false;$('#btCancel').textContent='取消优化'
+   foreground=analysisClient()
+   const bars=globalThis.chinaMarket&&basis.value==='adj'&&item.remote&&!item.index?await loadForward(item):item.data.slice()
+   if(ticket!==id)return
+   const {size,train,test,first}=validationSplit(bars,period),scores=[]
+   for(const params of grid){
+     status.textContent='参数比较 '+(scores.length+1)+' / '+grid.length
+     const options={...params,slip}
+     await sleep(0)
+     if(ticket!==id)return
+     const a=await foreground.run({...base,bars:first,period:train,options})
+     if(ticket!==id)return
+     const b=await foreground.run({...base,bars,period:test,options})
+     if(ticket!==id)return
+     scores.push({params,gain:a.gain,dd:a.drawdown,count:a.trades.length,validation:b.gain,validationDD:b.drawdown,sales:b.trades.length})
+   }
+   scores.sort((a,b)=>b.gain-a.gain||a.dd-b.dd)
+   status.textContent=item.name+' · 按训练收益降序 · 训练 '+bars.at(-size).date+' 至 '+first.at(-1).date+' · 验证 '+bars.at(-test).date+' 至 '+bars.at(-1).date+' · 收益含未平仓估值，笔数仅计平仓'
+   table(['止损 / 止盈 / 天数','训练收益','回撤','笔数','验证收益','回撤','笔数','操作'],scores.map(r=>{
+     const {stop,take,hold}=r.params
+     const apply=node('button','套用')
+     apply.onclick=()=>{
+       $('#stopPct').value=stop;$('#takePct').value=take;$('#holdBars').value=hold
+       clear();status.textContent='已套用退出参数，请点击运行回测查看完整曲线'
+     }
+     return [stop+'% / '+take+'% / '+hold,pct(r.gain),pct(-r.dd),String(r.count),pct(r.validation),pct(-r.validationDD),String(r.sales),apply]
+   }))
+ }catch(e){if(ticket===id)status.textContent=e.message}
+ finally{if(ticket===id)endJob()}
+}
+$('#testOptions').addEventListener('input',()=>{if(tab==='test')clear()})
 $('#labRun').onclick=async()=>{
  clear()
  const id=ticket

@@ -497,3 +497,13 @@ test('Sina priority only retries symbols missing from the first snapshot',async 
  assert.equal(result[0].provider,'新浪')
  assert.equal(urls[1],'https://qt.gtimg.cn/q=sh600000')
 })
+
+test('volume alert only fires crossing threshold within one sampling window',()=>{
+ const samples=[]
+ const push=(time,ratio)=>market.watchMove(samples,{price:10,prev:10,time,ratio},1,2)
+ assert.equal(push(1000,1).length,0)
+ assert.match(push(2000,2)[0].type,/量比/)
+ assert.equal(push(3000,3).length,0)
+ push(4000,1)
+ assert.equal(push(60000,4).length,0)
+})

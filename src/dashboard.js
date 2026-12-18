@@ -542,7 +542,7 @@ $('#moreTools').addEventListener('toggle',e=>{
   ]],
   ['图表工具',[
     ['replay','K 线回放','从历史日期逐根播放'],
-    ['objects','画线管理','查看和编辑图表画线'],
+    ['objects','画线管理','形态识别、复制与编辑图表画线'],
     ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
