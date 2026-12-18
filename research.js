@@ -572,6 +572,87 @@ function screenSource(){
  }
  return templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value
 }
+// Overlap the next local read with evaluation, keeping at most one extra page in memory.
+async function localPages(list,ready,consume){
+ const fetchPage=i=>api('local?q='+list.slice(i,i+24).map(x=>x.name).join(',')).then(items=>({items}),error=>({error}))
+ if(!list.length||!await ready())return
+ let page=fetchPage(0)
+ for(let i=0;i<list.length;i+=24){
+   const {items,error}=await page
+   if(!await ready())return
+   if(error)throw error
+   if(i+24<list.length)page=fetchPage(i+24)
+   await consume(items,Math.min(24,list.length-i))
+   await sleep(0)
+ }
+}
+function screenHit(item,src,days,hv){
+ const data=item.data,last=data.at(-1),r=hv?volumeSignal(data,hv):null
+ const multi=src?.batch?multiResult(data,src):null
+ const hit=hv?(r.hit?r.last.date:''):multi?.date??scan(data,src,days)
+ return hit?{name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):multi?.detail||''}:null
+}
+const scheduleKey='watchdesk.cn.timed.v1'
+const scanInfo=$('#scanInfo')
+let timedBusy=false
+function readTimer(){try{return JSON.parse(localStorage.getItem(scheduleKey))}catch{return null}}
+function showTimer(){
+ const s=readTimer()
+ if(s)$('#scanTime').value=s.time
+ scanInfo.textContent=s?s.time+' · '+s.label+' · '+(s.result||'等待执行'):'未开启'
+}
+$('#scanSave').onclick=()=>{
+ try{
+   if(!whole())throw Error('请选择全部 A 股或具体板块')
+   const time=$('#scanTime').value
+   const filters=[range.value,$('#cnNoST').checked,$('#cnFloor').valueAsNumber,$('#cnLong').checked,$('#cnSince').value,$('#cnVolume').checked]
+   if(!time||!(filters[2]>=0))throw Error('请检查时间及最低收盘价')
+   const hv=!pick.value&&templates.screen==='highVolume'?hvSettings():null
+   const src=hv?null:imported[pick.value]??screenSource()
+   const days=+$('#lookback').value
+   screenHit(target,src,days,hv)
+   const label=range.selectedOptions[0].text+' · '+(src?.filename||src?.name||$('#strategy').selectedOptions[0].text)
+   localStorage.setItem(scheduleKey,JSON.stringify({id:Date.now(),src,hv,days,filters,time,label}))
+   showTimer()
+ }catch(e){scanInfo.textContent=e.message}
+}
+$('#scanOff').onclick=()=>{localStorage.removeItem(scheduleKey);showTimer()}
+async function timedScan(manual=false){
+ const s=readTimer()
+ if(!s||timedBusy||job){if(manual)scanInfo.textContent=s?'已有扫描进行中':'请先保存条件';return}
+ const now=new Date(Date.now()+28800000),day=now.toISOString().slice(0,10)
+ const stamp=now.toISOString().slice(11,16)
+ if(!manual&&([0,6].includes(now.getUTCDay())||s.last===day||stamp<s.time||Date.parse(day+'T'+s.time+':00Z')<s.id+28800000-60000))return
+ timedBusy=true
+ const active=()=>readTimer()?.id===s.id
+ try{
+   if(!manual)s.last=day
+   s.result='执行中';localStorage.setItem(scheduleKey,JSON.stringify(s));showTimer()
+   const [scope,noST,floor,long,since,volume]=s.filters
+   const universeRows=cnUniverse(await api('universe?q=all'),scope,noST)
+   const pool=universeRows.filter(r=>r.last)
+   const hits=[],evaluated=[]
+   let bad=0
+   await localPages(pool,active,items=>{
+     for(const item of items){
+       const last=item.data.at(-1)
+       if(long&&item.data.length<60||last.c<floor||last.date<since||volume&&!last.v)continue
+       try{
+         const hit=screenHit(item,s.src,s.days,s.hv)
+         if(hit)hits.push(hit)
+         evaluated.push(item.name)
+       }catch{bad++}
+     }
+   })
+   if(!active())return
+   s.result=day+' · 命中 '+hits.length+' / 实算 '+evaluated.length+' · 未缓存 '+(universeRows.length-pool.length)+' · 无法计算 '+bad
+   if(evaluated.length)saveRecord(makeRecord(day+' 定时 · '+s.label,s.result,hits,evaluated,s.hv?{hv:s.hv}:s.src,s.days,s.filters,s.label))
+   globalThis.deskTools?.notify('定时选股 · '+s.label,s.result)
+ }catch(e){s.result=day+' · '+e.message}
+ finally{timedBusy=false;if(active()){localStorage.setItem(scheduleKey,JSON.stringify(s));showTimer()}}
+}
+$('#scanNow').onclick=()=>timedScan(true)
+if(globalThis.chinaMarket){showTimer();setInterval(()=>timedScan(),15000);setTimeout(()=>timedScan(),1500)}
 async function runMarket(){
  const id=ticket,task=job={paused:false,cancel:false}
  const method=$('#cnFetch').value,local=method==='local',floor=$('#cnFloor').valueAsNumber,long=$('#cnLong').checked
@@ -607,11 +688,9 @@ async function runMarket(){
    const data=item.data,last=data.at(-1)
    if((long&&data.length<60)||last.c<floor||last.date<since||(needVolume&&!last.v)){excluded++;return}
    try{
-     const r=hv?volumeSignal(data,hv):null
-     const multi=src?.batch?multiResult(data,src):null
-     const hit=hv?(r.hit?r.last.date:''):multi?.date??scan(data,src,days)
+     const hit=screenHit(item,src,days,hv)
      evaluated.push(item.name)
-     if(hit)hits.push({name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):multi?.detail||''})
+     if(hit)hits.push(hit)
    }catch(e){invalid++;reason=e.message}
  }
  async function ready(){
@@ -619,14 +698,11 @@ async function runMarket(){
    return id===ticket&&!task.cancel
  }
  progress()
- for(let i=0;i<cached.length&&await ready();i+=24){
-   const batch=cached.slice(i,i+24)
-   const items=await api('local?q='+batch.map(x=>x.name).join(','))
-   if(id!==ticket)return
+ await localPages(cached,ready,(items,count)=>{
    items.forEach(evaluate)
-   done+=batch.length;failed+=batch.length-items.length;progress()
-   await sleep(0)
- }
+   done+=count;failed+=count-items.length;progress()
+ })
+ if(id!==ticket)return
  for(const row of missing){
    if(!await ready())break
    try{

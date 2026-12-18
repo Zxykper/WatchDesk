@@ -419,6 +419,28 @@ if(online){
 }
 
 function getTick(name){return ticks.get(name)}
+let reportGeneration=0
+function compareReports(el,rows,cn,selected){
+ const table=document.createElement('table')
+ function line(values){
+   const row=table.insertRow()
+   for(const v of values)row.insertCell().textContent=v
+   return row
+ }
+ const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—'
+ const growth=(v,base)=>Number.isFinite(v)&&base>0?fmt(100*(v/base-1))+'%':'—'
+ line(['报告期','币种','营收 / 亿','同比','归母净利 / 亿','同比','毛利率','EPS',cn?'每股经营现金流':'经营现金流 / 亿'])
+ if(!cn){table.rows[0].cells[4].textContent='净利润 / 亿';table.rows[0].cells[2].textContent='营业收入 / 亿'}
+ for(const r of rows){
+   const prior=rows.find(p=>p.unit===r.unit&&+p.date.slice(0,4)===+r.date.slice(0,4)-1&&p.date.slice(5,7)===r.date.slice(5,7))
+   const amount=v=>Number.isFinite(v)?fmt(v/1e8):'—'
+   const percent=v=>Number.isFinite(v)?fmt(v)+'%':'—'
+   const tr=line([r.date,cn?'CNY':r.unit,amount(r.revenue),cn?percent(r.salesGrowth):growth(r.revenue,prior?.revenue),amount(r.profit),cn?percent(r.profitGrowth):growth(r.profit,prior?.profit),percent(cn?r.margin:r.revenue>0?r.gross/r.revenue*100:null),fmt(r.eps),cn?fmt(r.cash):amount(r.cash)])
+   if(selected===r.date)tr.className='selectedPeriod'
+ }
+ el.replaceChildren(table)
+ if(!cn)el.append('按报告币种列示，稀释 EPS 按每股计。同比基数非正或缺少可比期时显示 —。')
+}
 function showUSProfile(){
  const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
  $('#usTitle').textContent=stock.title&&stock.title!==stock.name?stock.title+' · '+stock.name:stock.name
@@ -442,6 +464,11 @@ function showUSProfile(){
    })
    ranges.append(row)
  }
+ const generation=++reportGeneration,report=$('#usReports')
+ report.textContent='正在获取年报…'
+ api('statements?q='+encodeURIComponent(stock.name)).then(rows=>{
+   if(generation===reportGeneration)compareReports(report,rows,false)
+ }).catch(e=>{if(generation===reportGeneration)report.textContent=e.message+' · 可点击刷新重试'})
  $('#usProfile').showModal()
 }
 if(!chinaMarket){

@@ -20,6 +20,25 @@ async function request(url) {
   return res.json()
 }
 
+async function statements(symbol,fetcher=request){
+ const keys={revenue:'annualOperatingRevenue',profit:'annualNetIncome',eps:'annualDilutedEPS',cash:'annualOperatingCashFlow',gross:'annualGrossProfit'}
+ const end=Math.floor(Date.now()/1000),start=end-6*366*86400
+ const raw=await fetcher('/ws/fundamentals-timeseries/v1/finance/timeseries/'+symbol+'?symbol='+symbol+'&type='+Object.values(keys).join(',')+'&period1='+start+'&period2='+end)
+ const map=new Map()
+ for(const series of raw?.timeseries?.result||[]){
+   if(series.meta?.symbol?.[0]!==symbol)continue
+   for(const [key,field] of Object.entries(keys))for(const point of series[field]||[]){
+     const date=point.asOfDate,v=point.reportedValue?.raw,unit=point.currencyCode
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(v)||!unit||point.periodType!=='12M')continue
+     const row=map.get(date)||{date,unit}
+     if(row.unit===unit){row[key]=v;map.set(date,row)}
+   }
+ }
+ const rows=[...map.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5)
+ if(!rows.length)throw Error('暂无该标的年度财报')
+ return rows
+}
+
 async function search(q) {
   const result = await request('/v1/finance/search?quotesCount=25&newsCount=0&q='+encodeURIComponent(q))
   return result.quotes.filter(x=>ticker.test(x.symbol)&&valid(x.quoteType,x.exchange))
@@ -104,6 +123,7 @@ const server=http.createServer(async(req,res)=>{
       return send(400,{error:'无效的订阅代码'})
     }
     if(route==='/api/search'&&q&&q.length<=70) return send(200,await search(q))
+    if(route==='/api/statements'&&ticker.test(q))return send(200,await statements(q))
     if(route==='/api/history'&&ticker.test(q)) return send(200,await history(q,url.searchParams.has('refresh')))
     send(404,{error:'请检查代码或请求路径'})
   } catch(e) {
@@ -117,9 +137,9 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.45.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.48.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')
 }
-module.exports={normalize,history,server}
+module.exports={statements,normalize,history,server}
