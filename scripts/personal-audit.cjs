@@ -58,6 +58,9 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    await click('marketClose')
  }
  await click('guideOpen')
+ await page.mouse.click(8,8)
+ await press('Escape')
+ assert.ok(await page.isVisible('#tour'))
  await click('kgFromTour')
  await press('ArrowDown')
  assert.match(await page.textContent('#kgFeedback'),/下一只/)
@@ -71,10 +74,29 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await click('guideOpen')
  for(let step=1;step<=5;step++){
    await click('tourNext')
+   await page.mouse.click(8,750)
    await checkSpotlight()
  }
  await click('tourSkip')
 
+ await page.locator('#moreTools summary').click()
+ const left=await page.locator('#moreTools button:visible').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().left))
+ assert.ok(left.length>=3&&new Set(left).size===1)
+ await page.locator('#moreTools summary').click()
+ await click('formula')
+ const source=Array.from({length:50},(_,i)=>'X'+i+':=MA(C,5);').join('\n')+'\nTEST:X49;'
+ await page.setInputFiles('#txt',{name:'test.txt',mimeType:'text/plain',buffer:Buffer.from(source)})
+ await page.waitForFunction(()=>document.querySelector('#edLegend').textContent.includes('TEST'))
+ for(const [width,height] of [[1920,1200],[1100,720],[1366,768]]){
+   await page.setViewportSize({width,height})
+   const metrics=await page.evaluate(()=>{
+     const rect=id=>document.querySelector(id).getBoundingClientRect()
+     return [rect('#editor').width,rect('#codeBox').height,rect('#edChart').height,rect('#edLegend').bottom,rect('.edBottom').top]
+   })
+   const [w,code,preview,end,footer]=metrics
+   assert.ok(w>=Math.min(1080,width*.94)&&code>=130&&preview>=150&&end<=footer+1,metrics.join(','))
+ }
+ await click('cancelEdit')
  const before=await page.evaluate(()=>stock.name)
  await press('ArrowDown')
  assert.notEqual(await page.evaluate(()=>stock.name),before)

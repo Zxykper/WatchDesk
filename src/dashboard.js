@@ -902,7 +902,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    else if(index===steps.length-1)modal.close()
    else{index++;render()}
  }
- modal.addEventListener('click',e=>{if(e.target===modal)modal.close()})
+ modal.addEventListener('cancel',e=>e.preventDefault())
  modal.addEventListener('close',()=>{
    observer.disconnect()
    if(!single)try{window.localStorage.setItem(key,'seen')}catch{}
