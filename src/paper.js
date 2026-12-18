@@ -236,6 +236,7 @@ function activate(on){
  if(on){
    if(document.body.classList.contains('sideOff'))$('#sideToggle').click()
    tab(true);selectStock()
+   queueMicrotask(()=>{if(enabled)dock.dispatchEvent(new Event('paperactivated'))})
  }
  render();scheduleDraw()
 }

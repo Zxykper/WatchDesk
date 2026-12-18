@@ -18,6 +18,7 @@ async function run(){
      await page.route('**/local?*',r=>r.fulfill({json:[{...local,data:Array.from({length:100},(_,i)=>({date:String(i),c:100+i,o:100,h:220,l:90,v:100}))}]}))
      await page.addInitScript(()=>{
        localStorage.setItem('watchdesk.guide.1','seen')
+       localStorage.setItem('watchdesk.featureGuide.1.lab','seen')
        localStorage.setItem('watchdesk.v2','[]')
        localStorage.setItem('cn:watchdesk.v2','[]')
        window.RealWorker=Worker

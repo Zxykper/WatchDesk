@@ -842,13 +842,108 @@ $('#moreTools').addEventListener('toggle',e=>{
    ['featuresBtn','随时找回功能','按 Alt + L 调整侧栏模块和快捷键，按 ? 打开快捷键教程。按 Ctrl + K 搜索功能。点 ☆ 收藏，点图钉固定到工作台。开启「定位入口」可以找到原来的按钮。']
  ]
  let index=0,single=null
+ // Each feature shares the spotlight, but owns its completion flag.
+ const guides={
+   paperDock:['模拟盘','ptBar','ptAccount',[
+     ['ptSides','先选买入或卖出','右侧显示当前股票，切换股票后请重新核对名称。模拟盘仅作练习，不会发送真实订单。'],
+     ['ptKinds','选择成交方式','限价单需要填写价格，市价单依赖有效报价。收盘价练习可按软件显示的日线收盘价模拟成交。'],
+     ['ptQty','填写股数','输入数量或使用下方的仓位比例。卖出时注意可卖数量，已冻结的股份不能重复卖出。'],
+     ['ptSend','核对后再提交','检查方向、价格、数量和预计费用。提交后去底部的委托页查看状态，未成交的委托可以撤销。'],
+     ['ptAccount','查看持仓与收益','展开下方模拟盘查看持仓、委托和成交。模拟账户中心展示资产与收益，模拟日志和真实交易日志分开保存。']
+   ]],
+   alarmDialog:['预警中心','alarmTitle','closeAlarm',[
+     ['alarmScope','选择监测范围','可监测当前股票、分组、全部自选或手动多选。先确认选中的股票数量。'],
+     ['kind','设置触发条件','选择价格上穿、下穿、均线交叉或公式条件。再填写目标价或参数，核对监测周期。'],
+     ['desktopToggle','选择提醒方式','需要系统通知时，在这里开启并授权。可先点击下方的「测试提醒」确认效果，测试不会创建规则。'],
+     ['addAlarm','添加并检查预警','确认条件后点击「添加预警」。保持软件运行并确保行情可用，才能持续监测。'],
+     ['alarmTabs','管理已有规则','在「我的预警」查看或暂停规则，在「最近触发」核对触发时间和股票。']
+   ]],
+   indicatorDialog:['指标中心','hubQuery','hubClose',[
+     ['hubQuery','查找指标','输入名称或缩写搜索，也可以从左侧分类浏览。'],
+     ['hubResults','选择主图或副图指标','按位置筛选，点击列表中的指标查看说明和参数。星标可以收藏常用指标。'],
+     ['hubTarget','调整参数与位置','选择绘制位置，按需更改周期、颜色和线宽。'],
+     ['hubApply','应用到图表','确认参数后点击这里。以后从「已添加」查看、调整或移除指标。']
+   ]],
+   editor:['公式编辑器','codeTitle','closeEditor',[
+     ['importText','导入或编写公式','从本机选择公式文件，也可以在代码区直接输入通达信公式。'],
+     ['pane','选择显示位置','价格均线等可放在主图，振荡指标可放在副图。叠加管理可以查看已有主图公式。'],
+     ['codeBox','编辑与校验','输入公式后查看下方的校验提示。Ctrl + 空格可补全，长公式可在代码区滚动。'],
+     ['edChart','核对实时预览','检查预览图和输出值。预览不会修改当前图表。'],
+     ['apply','应用或保存','确认后点击「应用公式」或按 Ctrl + Enter。需要复用时，在指标库中命名并保存。']
+   ]],
+   lab:['选股与回测','labHeading','labClose',[
+     ['labTabs','选择研究方式','条件选股用于筛选股票，组合选股可搭配多个条件，策略回测用于查看历史表现。'],
+     ['strategy','选择策略模板','从模板开始，按需编辑下方条件。选股页还可用 AI 生成日线条件，应用前请核对公式。'],
+     ['labRun','运行并检查结果','先核对扫描范围或回测参数，再点击这里。查看结果时留意数据日期和未成功计算的股票。']
+   ]],
+   journal:['交易日志','journalTitle','jClose',[
+     ['jNew','手动记录成交','在这里填写股票、方向、成交价、数量和费用。真实日志和模拟盘日志彼此独立。'],
+     ['jSymbol','按股票和月份筛选','选择股票和时间范围，查看对应的交易记录。选择全部时间可回到完整记录。'],
+     ['jTabs','查看统计与复盘','切换不同页面查看持仓和交易表现。请定期用顶部的备份功能保存日志。']
+   ]]
+ }
+ const seen=new Set()
+ let feature=null,restoreScroll=[]
+ function guideKey(id){return 'watchdesk.featureGuide.1.'+id}
+ function remember(id){
+   seen.add(id)
+   try{window.localStorage.setItem(guideKey(id),'seen')}catch{}
+ }
+ function teachFeature(id,manual=false){
+   const host=el(id),[name,anchor,,items]=guides[id]
+   if(modal.open||!visible(host)||host.classList.contains('paperMode'))return
+   if(!manual){
+     if(id==='alarmDialog'&&!visible(el('kind')))return
+     if(seen.has(id))return
+     try{if(window.localStorage.getItem(guideKey(id))==='seen')return}catch{}
+   }
+   if(id==='paperDock'&&document.querySelector('dialog[open]'))return
+   if(id==='paperDock'&&manual&&!visible(el('ptSides'))){
+     if(document.body.classList.contains('sideOff'))el('sideToggle').click()
+     el('ptTrade').click()
+   }
+   const list=items.filter(([target])=>visible(el(target)))
+   if(!list.length)return
+   if(id==='alarmDialog'&&!visible(el('kind')))list.unshift(['alarmTabs','从新建预警开始','切换到「新建预警」设置条件。打开新建页后可点击问号查看完整步骤。'])
+   const containers=new Set()
+   for(const [target] of list){
+     for(let n=el(target).parentElement;n&&n!==document.body;n=n.parentElement){
+       if(n.scrollHeight>n.clientHeight||n.scrollWidth>n.clientWidth)containers.add(n)
+     }
+   }
+   restoreScroll=[...containers].map(n=>[n,n.scrollTop,n.scrollLeft])
+   feature={id,name,anchor,list:[null,...list]}
+   single=null;index=1
+   modal.showModal()
+   render()
+   el('tourNext').focus({preventScroll:true})
+ }
+ for(const [id,[name,,before]] of Object.entries(guides)){
+   const host=el(id),close=el(before)
+   if(!host||!close)continue
+   const help=document.createElement('button')
+   help.type='button';help.className='featureHelp';help.textContent='?'
+   help.title='重看'+name+'教程';help.setAttribute('aria-label',help.title)
+   help.onclick=()=>teachFeature(id,true)
+   close.before(help)
+   if(id==='paperDock'){
+     host.addEventListener('paperactivated',()=>teachFeature(id))
+     el('ptTrade').addEventListener('click',()=>queueMicrotask(()=>teachFeature(id)))
+   }else{
+     const opened=new MutationObserver(()=>{if(host.open)teachFeature(id)})
+     opened.observe(host,{attributes:true,attributeFilter:['open']})
+     if(id==='alarmDialog')opened.observe(el('alarmCreate'),{attributes:true,attributeFilter:['hidden']})
+   }
+ }
+ function currentStep(){return single||feature?.list[index]||steps[index]}
  const observer=new ResizeObserver(place)
  const visible=node=>node&&node.offsetWidth&&node.offsetHeight
  function place(){
    if(!modal.open)return
-   let [id,,desc]=single||steps[index]
+   let [id,,desc]=currentStep()
    let target=typeof id==='string'?el(id):id
-   if(id&&!visible(target)){
+   if(feature&&!visible(target))target=el(feature.anchor)
+   else if(id&&!visible(target)){
      if(id==='groupbar'&&visible(el('sideToggle'))){
        target=el('sideToggle');desc='点击图表边缘的箭头展开自选栏，再切换分组或查看股票。'
      }else{
@@ -870,12 +965,13 @@ $('#moreTools').addEventListener('toggle',e=>{
    card.style.top=Math.max(10,Math.min(y,innerHeight-card.offsetHeight-10))+'px'
  }
  function render(){
-   const [id,title]=single||steps[index]
+   const [id,title]=currentStep()
+   const total=(feature?.list||steps).length-1
    el('tourMap').toggleAttribute('hidden',!!single||index!==0)
    el('tourTitle').textContent=title
-   el('tourProgress').textContent=single?'入口位置':index?'工作台导览  ·  '+index+' / 5':'观澜  /  WatchDesk'
+   el('tourProgress').textContent=single?'入口位置':index?(feature?.name||'工作台导览')+'  ·  '+index+' / '+total:'观澜  /  WatchDesk'
    el('tourDots').replaceChildren()
-   if(index&&!single)for(let i=1;i<steps.length;i++){
+   if(index&&!single)for(let i=1;i<=total;i++){
      const dot=document.createElement('i')
      dot.classList.toggle('active',i===index);el('tourDots').append(dot)
    }
@@ -883,8 +979,9 @@ $('#moreTools').addEventListener('toggle',e=>{
    el('tourPrev').hidden=!!single||index===0
    el('tourPrev').disabled=index<2
    el('tourSkip').textContent=single?'关闭':'跳过'
-   el('tourNext').textContent=single?'打开功能':index===5?'完成':index?'下一步':'开始了解'
+   el('tourNext').textContent=single?'打开功能':index===total?'完成':index?'下一步':'开始了解'
    observer.disconnect()
+   if(feature)el(id).scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
    for(const n of [card,el('finder'),el('chartToolbar'),el('watchSidebar'),typeof id==='string'?el(id):id])if(n)observer.observe(n)
    place()
  }
@@ -899,13 +996,17 @@ $('#moreTools').addEventListener('toggle',e=>{
  el('tourSkip').onclick=()=>modal.close()
  el('tourNext').onclick=()=>{
    if(single){const node=single[0];modal.close();node.click()}
-   else if(index===steps.length-1)modal.close()
+   else if(index===(feature?.list||steps).length-1)modal.close()
    else{index++;render()}
  }
  modal.addEventListener('cancel',e=>e.preventDefault())
  modal.addEventListener('close',()=>{
    observer.disconnect()
-   if(!single)try{window.localStorage.setItem(key,'seen')}catch{}
+   if(feature){
+     remember(feature.id)
+     for(const [node,top,left] of restoreScroll)node.scrollTo(left,top)
+     feature=null;restoreScroll=[]
+   }else if(!single)try{window.localStorage.setItem(key,'seen')}catch{}
  })
  window.addEventListener('resize',place)
  function offerGuide(){
