@@ -111,8 +111,8 @@ function search(input,entries=directory){
  return [...groups[0],...indexHits,...groups.slice(1).flat()].slice(0,50)
 }
 const ticker=name=>name.slice(-2).toLowerCase()+name.slice(0,6)
-async function request(url,encoding='utf8'){
- const res=await fetch(url,{signal:AbortSignal.timeout(10000),redirect:'error'})
+async function request(url,encoding='utf8',timeout=10000){
+ const res=await fetch(url,{signal:AbortSignal.timeout(timeout),redirect:'error'})
  if(!res.ok)throw Error('行情源返回 '+res.status)
  return new TextDecoder(encoding).decode(await res.arrayBuffer())
 }
@@ -207,6 +207,7 @@ function quotes(names,body){
    const price=+fields[3],prev=+fields[4]
    if(!Number.isFinite(time)||!Number.isFinite(price)||!Number.isFinite(prev)||price<=0||prev<=0)continue
    const tick={name,time,price,prev}
+   if(fields[6]==='0'&&Number(fields[5])===0)tick.noTrades=true
    const upper=Number(fields[47]),lower=Number(fields[48])
    if(!indexNames.has(name)&&Number.isFinite(upper)&&lower>0&&upper>prev&&lower<prev&&price<=upper&&price>=lower){
      tick.upper=upper;tick.lower=lower
@@ -227,6 +228,44 @@ function quotes(names,body){
    result.push(tick)
  }
  return result
+}
+function sinaQuotes(names,text){
+ const found=[]
+ for(const line of text.split(';')){
+   const match=line.trim().match(/^var hq_str_((?:sh|sz|bj)\d{6})="([^"]+)"$/)
+   if(!match)continue
+   const name=names.find(n=>ticker(n)===match[1])
+   const f=match[2].split(',')
+   if(!name||!/^\d{4}-\d{2}-\d{2}$/.test(f[30])||!/^\d{2}:\d{2}:\d{2}$/.test(f[31]))continue
+   const time=Date.parse(f[30]+'T'+f[31]+'+08:00'),price=+f[3],prev=+f[2]
+   if(!Number.isFinite(time)||![price,prev].every(v=>Number.isFinite(v)&&v>0))continue
+   const tick={name,time,price,prev,provider:'新浪'}
+   if(+f[8]===0&&+f[1]===0)tick.noTrades=true
+   if(!indexNames.has(name)){
+     for(const [k,i] of [['open',1],['high',4],['low',5]])if(+f[i]>0)tick[k]=+f[i]
+     if(+f[9]>0)tick.amountWan=+f[9]/10000
+     const side=start=>Array.from({length:5},(_,i)=>{
+       const price=+f[start+i*2+1],lots=+f[start+i*2]/100
+       return price>0&&lots>0?{price,lots}:null
+     })
+     const bids=side(10),asks=side(20)
+     if(bids.some(Boolean)||asks.some(Boolean))tick.book={bids,asks}
+   }
+   found.push(tick)
+ }
+ return found
+}
+async function snapshots(names){
+ let primary=[]
+ try{primary=quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030',3000))}catch{}
+ const missing=names.filter(n=>!primary.some(t=>t.name===n))
+ if(!missing.length)return primary
+ try{
+   const res=await fetch('https://hq.sinajs.cn/list='+missing.map(ticker).join(','),{headers:{Referer:'https://finance.sina.com.cn/'},redirect:'error',signal:AbortSignal.timeout(3000)})
+   if(res.ok)primary.push(...sinaQuotes(missing,new TextDecoder('gb18030').decode(await res.arrayBuffer())))
+ }catch{}
+ if(!primary.length)throw Error('腾讯及新浪快照均不可用')
+ return primary
 }
 const cache=new Map(),pending=new Map()
 function parseReview(q,raw,broken=false){
@@ -399,7 +438,20 @@ async function pulse(route,q,force){
  pending.set(key,task)
  return task
 }
-async function repairDaily(item,calendar,fetchRange){
+function tencentDaily(name,raw){
+ const key=ticker(name),data=raw?.data?.[key],meta=data?.qt?.[key]
+ if(!Array.isArray(data?.day)||meta?.[2]!==name.slice(0,6))throw Error('腾讯未返回匹配的不复权日线')
+ const item=daily(name,{data:{code:meta[2],name:meta[1],klines:data.day.map(row=>row.slice(0,6).join(','))}})
+ for(const b of item.data)b.vendor='腾讯'
+ return {...item,provider:'腾讯',status:'备用源 · 腾讯日线'}
+}
+async function alternateDay(name,end=''){
+ const url='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+ticker(name)+',day,,'+end+',640,'
+ const res=await fetch(url,{signal:AbortSignal.timeout(2700),redirect:'error'})
+ if(!res.ok)throw Error('腾讯日线暂不可用')
+ return tencentDaily(name,await res.json())
+}
+async function repairDaily(item,calendar,fetchRange,backup){
  const dates=new Set(item.data.map(b=>b.date))
  const missing=calendar.filter(b=>b.date>item.data[0].date&&b.date<item.data.at(-1).date&&!dates.has(b.date))
  const result={...item,missing:missing.length,recovered:0}
@@ -413,9 +465,20 @@ async function repairDaily(item,calendar,fetchRange){
    result.data=item.data.concat(extra).sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
    result.recovered=extra.length
  }catch{result.retryFailed=true}
+ if(backup&&result.recovered<missing.length){
+   const found=new Set(result.data.map(b=>b.date))
+   const needed=new Set(missing.filter(b=>!found.has(b.date)).map(b=>b.date))
+   try{
+     const secondary=await backup([...needed].at(-1))
+     if(secondary.name!==item.name)throw Error()
+     const extra=secondary.data.filter(b=>needed.has(b.date)&&b.v>0)
+     result.data=result.data.concat(extra).sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
+     result.secondary=extra.length;result.recovered+=extra.length
+   }catch{result.backupFailed=true}
+ }
  return result
 }
-async function api(route,q,force,scale=1,more=false,repair=false){
+async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'&&q==='capital'){
@@ -437,11 +500,12 @@ async function api(route,q,force,scale=1,more=false,repair=false){
    if(entries===directory)throw Error('完整股票目录暂不可用，请联网更新目录')
    return entries.filter(([name])=>!indexNames.has(name)).map(([name,title])=>({name,title,...saved.get(name)}))
  }
+ if(route==='catalog')return require('./cnstore').store().list()
  if(route==='local'){
    const names=q.split(',')
    if(names.length>24||names.some(n=>!n||code(n)!==n))throw Error('无效本地查询')
    const db=require('./cnstore').store()
-   return names.map(n=>db.get(n)).filter(Boolean)
+   return rawBatch?db.jsonBatch(names):names.map(n=>db.get(n)).filter(Boolean)
  }
  if(route==='search'){
    if(['指数','大盘'].includes(normalize(q)))return search(q)
@@ -453,14 +517,14 @@ async function api(route,q,force,scale=1,more=false,repair=false){
  if(route==='snapshot'){
    const names=q.split(',')
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
-   return quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030'))
+   return snapshots(names)
  }
  if(!q||code(q)!==q||!['history','adjusted','minutes','trend','five','spark','sync'].includes(route))throw Error('无效的 A 股请求')
  const isDay=route==='history'||route==='adjusted'||route==='spark'||route==='sync'
  if(route==='sync'&&indexNames.has(q))throw Error('仅支持个股')
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
- const inspect=repair&&route==='history'&&!indexNames.has(q)
+ const inspect=repair&&['history','sync'].includes(route)&&!indexNames.has(q)
  const key=route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
@@ -470,13 +534,21 @@ async function api(route,q,force,scale=1,more=false,repair=false){
      try{db=require('./cnstore').store();stored=db.get(q)}
      catch{if(route==='sync')throw Error('本地库不可用，请使用 Node.js 22.13 或更高版本并检查写入权限')}
    }
-   const recent=route==='sync'&&stored&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
+   const recent=route==='sync'&&!inspect&&stored&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
    const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
-     const raw=JSON.parse(await request(url))
-     let item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+     let item
+     try{
+       const raw=JSON.parse(await request(url,'utf8',db?5500:10000))
+       item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+       if(db)item.provider='东方财富'
+       if(stored&&item.data.at(-1).date<stored.data.at(-1).date)throw Error('日线更新落后')
+     }catch(err){
+       if(!['history','sync'].includes(route)||indexNames.has(q)&&q!=='000001.SH')throw err
+       try{item=await alternateDay(q)}catch{throw err}
+     }
      if(stored)item=require('./cnstore').merge(stored,item)
      if(inspect){
        try{
@@ -486,12 +558,13 @@ async function api(route,q,force,scale=1,more=false,repair=false){
            const response=await fetch(target,{signal:AbortSignal.timeout(3000),redirect:'error'})
            if(!response.ok)throw Error()
            return daily(q,await response.json())
-         })
+         },item.provider==='腾讯'?null:end=>alternateDay(q,end))
        }catch{item.missing=null}
      }
      if(db){
        try{db.put(item)}catch{if(route==='sync')throw Error('本地库写入失败')}
        if(route==='sync'||inspect)cache.delete('history'+q)
+       if(route==='sync'&&inspect)cache.delete('sync'+q)
        if(route==='sync'||route==='history'&&!inspect)cache.delete('history'+q+'/repair')
      }
      if(route==='minutes')item.expanded=more
@@ -508,4 +581,4 @@ async function api(route,q,force,scale=1,more=false,repair=false){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

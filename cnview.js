@@ -570,7 +570,7 @@
  async function center(){
    const id=++centerId
    $('#marketRefresh').disabled=true
-   $('#marketHint').textContent='正在获取腾讯快照…'
+   $('#marketHint').textContent='正在获取行情快照…'
    try{
      const indices=await api('search?q='+encodeURIComponent('指数'))
      const items=stocks.filter(s=>s.remote&&!s.index).slice(0,30)
@@ -600,7 +600,7 @@
      renderCenter()
      indexTrends(id,indices,slots)
      $('#breadth').textContent=items.length?'涨 '+gain+'　平 '+(watch.length-gain-loss)+'　跌 '+loss+'　·　'+watch.length+'/'+items.length+' 只':'尚未添加个股'
-     $('#marketHint').textContent=byId.size?'腾讯快照 · 最新 '+etStamp(Math.max(...Array.from(byId.values(),q=>q.time)))+' 北京时间 · 自选前 30 只个股':'行情暂不可用，请稍后刷新'
+     $('#marketHint').textContent=byId.size?[...new Set([...byId.values()].map(t=>t.provider||'腾讯'))].join('/')+'快照 · 最新 '+etStamp(Math.max(...Array.from(byId.values(),q=>q.time)))+' 北京时间 · 自选前 30 只个股':'行情暂不可用，请稍后刷新'
    }catch{if(id===centerId)$('#marketHint').textContent='更新失败，请稍后刷新'}
    finally{if(id===centerId)$('#marketRefresh').disabled=false}
  }
@@ -767,7 +767,7 @@
     (!type||(type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
    const box=$('#pulseList'),scroll=box.scrollTop
    const fresh=[...samples.values()].filter(s=>Math.abs(Date.now()-s.at(-1).time)<=90000).length
-   $('#pulseHint').textContent=watchOnly?(paused?'已暂停':'近 90 秒采样 '+fresh+' 只')+' · 页面可见时使用腾讯快照，优先当前股及自选前 30 个品种。仅记录本次会话最近 100 条，轮询可能漏报。':feedHint
+   $('#pulseHint').textContent=watchOnly?(paused?'已暂停':'近 90 秒采样 '+fresh+' 只')+' · 页面可见时使用行情快照，优先当前股及自选前 30 个品种。仅记录本次会话最近 100 条，轮询可能漏报。':feedHint
    box.replaceChildren(...rows.map(r=>{
      const row=node('div',''),tag=node('b',r.type)
      tag.style.color=color(r.positive?1:-1)

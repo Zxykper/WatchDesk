@@ -7,7 +7,7 @@ const notice=text=>$('#message').textContent=text
 const useFutu=!chinaMarket&&(()=>{try{return localStorage.getItem('watchdesk.feed')==='futu'}catch{return false}})()
 const sourceDialog=$('#providers'),probeResult=$('#probeResult')
 function openProviders(){
- $('#providerMarket').textContent=chinaMarket?'A 股 · 东方财富日线、腾讯快照及分时、新浪分钟线。富途切换目前仅开放美股。':'美股 · 当前使用 '+(useFutu?'富途 OpenD':'Yahoo Finance')
+ $('#providerMarket').textContent=chinaMarket?'A 股 · 东方财富日线（腾讯备用）、腾讯快照（新浪备用）及分时、新浪分钟线。富途切换目前仅开放美股。':'美股 · 当前使用 '+(useFutu?'富途 OpenD':'Yahoo Finance')
  $('#providerUS').hidden=chinaMarket
  for(const radio of sourceDialog.querySelectorAll('input'))radio.checked=radio.value===(useFutu?'futu':'default')
  probeResult.textContent=''
@@ -65,7 +65,7 @@ function sessionName(ms){
 }
 function showSnapshotTime(tick){
  const age=Math.max(0,Math.floor((Date.now()-tick.time)/1000))
- const label=age<60?age+' 秒':Math.floor(age/60)+' 分钟'
+ const label=age.toLocaleString('zh-CN')+' 秒'
  $('#tickTime').textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(cnTradingWindow()?'快照距今 '+label:'非实时推送')
 }
 function cnTradingWindow(){
@@ -87,12 +87,16 @@ function queueSnapshot(){
    const {base:names,extra}=quoteCoverage()
    if(!names.length&&!extra.length){snapshotBusy=false;return}
    try{
-     const list=names.length?await api('snapshot?q='+names.join(',')):[]
-     if(extra.length)list.push(...await api('snapshot?q='+extra.join(',')).catch(()=>[]))
+     const batches=await Promise.all([names,extra].map(group=>group.length?api('snapshot?q='+group.join(',')).catch(()=>[]):[]))
+     const list=batches.flat()
      if(id!==snapshotId)return
      if(!list.length)throw Error('未返回快照')
      snapshotFailures=0;retrySnapshotAt=0
      snapshotFailed=false
+     for(let i=0;i<list.length;i++){
+       const prev=ticks.get(list[i].name)
+       if(prev&&prev.time>list[i].time)list[i]=prev
+     }
      ticks.clear()
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
@@ -159,7 +163,7 @@ function chinaStatus(){
    limits.replaceChildren(...tags)
    limits.title=etStamp(tick.time).slice(0,10)+' 腾讯快照 · 当日限价，未复权'
  }
- $('#feedState').textContent=tick?'腾讯快照':'暂无快照'
+ $('#feedState').textContent=tick?(tick.provider||'腾讯')+'快照':'暂无快照'
  $('#feedState').className='waiting'
  $('#tickPrice').hidden=!tick
  $('#tickPrice').textContent=tick?fmt(tick.price):''
@@ -239,16 +243,18 @@ function updateQuality(){
  $('#qualityStock').textContent=stock.name+' · '+(minuteMode()?mode+' 分钟':({D:'日线',W:'周线',M:'月线'})[mode])
  $('#qualityState').textContent=label
  $('#qualityState').dataset.warn=qualityBtn.dataset.warn
- $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?'腾讯快照 · '+(snapshotFailed?'获取失败':tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
+ $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?'获取失败':tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
  $('#qualityTime').textContent=tick?etStamp(tick.time):'—'
- $('#qualityAge').textContent=age===null||age<0?'—':age<60?age+' 秒':age<3600?Math.floor(age/60)+' 分钟':Math.floor(age/3600)+' 小时'
+ $('#qualityAge').textContent=age===null?'—':age<0?'时间超前，请检查本机时钟':age.toLocaleString('zh-CN')+' 秒'
  $('#qualityFetch').textContent=snap?.fetched?etStamp(snap.fetched)+(stale?' · 旧缓存':''):'—'
- $('#qualityLast').textContent=(rows.at(-1)?.date||'—')+' · '+rows.length+' 根'
+ const latest=rows.at(-1),prior=rows.at(-2)
+ const dailyGap=mode==='D'&&prior?.c>0&&latest.o!==prior.c?' · 开盘较前收 '+((latest.o/prior.c-1)*100).toFixed(2)+'%':''
+ $('#qualityLast').textContent=(latest?.date||'—')+' · '+rows.length+' 根'+dailyGap+(tick?.noTrades?' · 暂无成交，需核实是否停牌':'')
  $('#guideRow').hidden=!chinaMarket||!minuteMode()
  $('#dayRepair').hidden=!chinaMarket||minuteMode()||stock.index||basis.value!=='close'
  const report=stock.stale?'旧缓存，暂未复查':stock.missing==null?'可点击重新获取行情以核查':
    '对照上证指数缺少 '+stock.missing+' 日，联网补回 '+stock.recovered+' 根'+(stock.retryFailed?'（复查失败）':'')
- $('#repairInfo').textContent=(autoRepair.checked?'':'自动复查已关闭 · ')+'本地补回 '+(stock.restored||0)+' 根 · '+report+'。停牌也可能无记录，不生成虚拟日线。'
+ $('#repairInfo').textContent=(autoRepair.checked?'':'自动复查已关闭 · ')+'本地补回 '+(stock.restored||0)+' 根 · '+report+(stock.secondary?'，其中腾讯 '+stock.secondary+' 根':'')+'。缺记录可能是停牌，未确认时不补。相邻交易日价格跳空保持原样。'
  $('#qualityCoverage').hidden=!coverage
  if(coverage){
    const gaps=minuteProjection().gaps
@@ -594,8 +600,8 @@ function details(){
      $('#note').classList.remove('warning')
      return
    }
-   $('#source').textContent=minuteMode()?'新浪 · 分钟线':'东方财富 · 日线'
-   $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':'东方财富日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · '+(!minuteMode()&&basis.value==='adj'?'前复权':'不复权')+' · 成交量（股）。行情可能延迟，盘中数据可能不完整。腾讯快照与 K 线独立更新。'
+   $('#source').textContent=minuteMode()?'新浪 · 分钟线':(stock.provider||'东方财富')+' · 日线'
+   $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':(stock.provider||'东方财富')+'日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · '+(!minuteMode()&&basis.value==='adj'?'前复权':'不复权')+' · 成交量（股）。行情可能延迟，盘中数据可能不完整。快照与 K 线独立更新。'
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
    return
  }
@@ -643,7 +649,7 @@ async function load(name,force=false,background=false){
    const item=await api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':'')+(chinaMarket&&!background&&(autoRepair.checked||force)?'&repair=1':''))
    item.remote=true
    item.stale=!!item.stale
-   if(chinaMarket){item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false}
+   if(chinaMarket){item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background)return
    if(existing)Object.assign(existing,item)

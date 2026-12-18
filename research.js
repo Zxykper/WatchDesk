@@ -59,6 +59,22 @@ function multiResult(data,src){
  if(!pass&&invalid.length)throw Error(invalid[0])
  return {date:pass?matched.map(m=>m.date).sort().at(-1):'',detail:matched.map(m=>m.label).join('；')+(invalid.length?'（部分无法计算）':'')}
 }
+const equalWeights=[25,25,25,25]
+function strength(data,weights=equalWeights){
+ if(data.length<21)return null
+ const last=data.length-1,close=data[last].c
+ let sum=0,volume=0
+ for(let i=last-19;i<=last;i++){sum+=data[i].c;volume+=data[i-1].v}
+ const change=n=>close/data[last-n].c-1
+ const met=[close>sum/20,change(5)>0,change(20)>0,volume>0&&data[last].v>volume/20]
+ return Math.round(100*weights.reduce((s,w,i)=>s+(met[i]?w:0),0)/weights.reduce((a,b)=>a+b,0))
+}
+function forwardMove(hit,data){
+ const base=data.findIndex(b=>b.date===hit.last)
+ if(base<0||!(hit.close>0))return []
+ return [1,5,20].map(n=>data[base+n]?data[base+n].c/hit.close-1:null)
+}
+function byScore(a,b){return (b.score??-1)-(a.score??-1)||a.name.localeCompare(b.name)}
 function compareHits(hits,previous,evaluated){
  const current=new Set(hits.map(h=>h.name)),before=new Set(previous?.hits.map(h=>h.name))
  const known=new Set(previous?.evaluated),done=new Set(evaluated)
@@ -174,7 +190,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 const modal=$('#lab'),status=$('#labStatus'),results=$('#labResults')
 const pct=x=>x==null?'—':(x>0?'+':'')+(x*100).toFixed(2)+'%'
 let ticket=0,tab='screen',target
@@ -255,7 +271,7 @@ function volumeScreen(items){
  table(['股票','结果','变化','判定截至','收盘价','高量柱截至','基准价','距基准'],list.map(({item,hit,error,ref,price,last,gap})=>{
    const link=node('button',item.title||item.name)
    link.title=item.name
-   link.onclick=()=>{modal.close();choose(item)}
+   link.onclick=()=>{modal.close();if(item.fromScan)load(item.name);else choose(item)}
    return [link,node('span',error||(hit?'命中':'未命中'),hit?'hit':''),changes.get(item.name)||'—',last?.date||'—',last?fmt(last.c):'—',ref?.date||'—',ref?fmt(price):'—',last?pct(gap):'—']
  }))
 }
@@ -451,15 +467,23 @@ const logKey='watchdesk.cn.scans'
 function logs(){
  try{return JSON.parse(localStorage.getItem(logKey))||[]}catch{return []}
 }
-function makeRecord(label,summary,hits,evaluated,src,days,filters,rule){
+const weightsUI=[...document.querySelectorAll('#scoreOptions input')]
+$('#scoreReset').onclick=()=>weightsUI.forEach(el=>el.value=25)
+function scoreWeights(){
+ const weights=weightsUI.map(el=>el.valueAsNumber)
+ if(!weights.some(n=>n>0)||weights.some(n=>!Number.isFinite(n)||n<0||n>100))throw Error('评分权重须在 0 至 100 之间，且不能全部为零')
+ return weights
+}
+function makeRecord(label,summary,hits,evaluated,src,days,filters,rule,weights=equalWeights){
  const key=JSON.stringify([src,src?.batch||src?.groups||src?.hv?0:days,filters])
  const previous=logs().find(r=>r.key===key)
  const changes=compareHits(hits,previous,evaluated)
  const single=src?.batch?.length===1&&src.period==='D'&&src.times===1?src.batch[0].code:null
- return {key,label,summary,rule,evaluated,...changes,alertRule:single||(typeof src==='string'?(src.includes(':')?src:'信号:'+src):null),
+ return {key,label,summary,rule,weights,evaluated,...changes,alertRule:single||(typeof src==='string'?(src.includes(':')?src:'信号:'+src):null),
    compared:previous?.label}
 }
-function saveRecord(record){
+function saveRecord(record,follow=false){
+ if(follow)deskTools.updateDynamic([...record.hits].sort(byScore).slice(0,24).map(h=>h.name))
  const history=[record,...logs()].slice(0,8)
  while(history.length){
    try{localStorage.setItem(logKey,JSON.stringify(history));return}catch{history.pop()}
@@ -467,16 +491,22 @@ function saveRecord(record){
  status.textContent+=' · 扫描记录未保存'
 }
 function watchRecord(list,src,days){
+ const weights=scoreWeights()
  const hits=list.filter(r=>r.hit).map(r=>{
    const b=r.item.data.at(-1)
-   return {name:r.item.name,title:r.item.title||r.item.name,hit:r.last?.date||r.hit,last:b.date,close:b.c,ref:r.detail||(r.ref?r.ref.date+' / '+fmt(r.price):'')}
+   return {score:strength(r.item.data,weights),name:r.item.name,title:r.item.title||r.item.name,hit:r.last?.date||r.hit,last:b.date,close:b.c,ref:r.detail||(r.ref?r.ref.date+' / '+fmt(r.price):'')}
  })
  const evaluated=list.filter(r=>!r.error).map(r=>r.item.name)
  const scope=$('#groupSelect').value||'全部自选'
  const title=src.name||src.filename||$('#strategy').selectedOptions[0].text
- const record=makeRecord(new Date().toLocaleString('zh-CN')+' · '+scope+' · '+title,status.textContent,hits,evaluated,src,days,['watch',scope],src.description||title)
+ const record=makeRecord(new Date().toLocaleString('zh-CN')+' · '+scope+' · '+title,status.textContent,hits,evaluated,src,days,['watch',scope],src.description||title,weights)
  resultActions(record)
  if(evaluated.length)saveRecord(record)
+ if(hits.length){
+   const details=node('button','评分与表现跟踪')
+   details.onclick=()=>report(record)
+   results.append(details)
+ }
  return new Map(record.hits.map(h=>[h.name,h.change]))
 }
 function resultActions(record){
@@ -529,7 +559,7 @@ function report(record){
  status.textContent=record.summary
  let page=0
  const controls=node('div',null,'labRow'),prev=node('button','上一页'),next=node('button','下一页'),counter=node('small')
- const hits=record.hits
+ const hits=[...record.hits]
  results.append(node('p',record.label))
  if(record.rule){
    const detail=node('details')
@@ -538,20 +568,82 @@ function report(record){
  }
  resultActions(record)
  if(!hits.length)return
- controls.append(prev,counter,next,node('small','点击股票加入自选并打开图表'))
+ const sort=node('select'),track=node('button','跟踪后续表现')
+ sort.setAttribute('aria-label','结果排序')
+ for(const [k,v] of [['date','最近命中'],['score','评分从高到低'],['high','价格从高到低'],['low','价格从低到高'],['name','股票代码']])sort.add(new Option(v,k))
+ sort.onchange=()=>{
+   hits.sort(({date:(a,b)=>b.hit.localeCompare(a.hit),score:byScore,high:(a,b)=>b.close-a.close,low:(a,b)=>a.close-b.close,name:(a,b)=>a.name.localeCompare(b.name)})[sort.value])
+   page=0;show()
+ }
+ let tracking=false
+ track.onclick=()=>{tracking=!tracking;track.textContent=tracking?'返回命中明细':'跟踪后续表现';show()}
+ controls.append(sort,track,prev,counter,next)
+ results.append(node('small','评分权重 '+(record.weights||equalWeights).join(' / ')+' · 站上 20 日均线、5 日上涨、20 日上涨、成交量超过此前 20 日均量。收益按扫描截至日收盘至其后第 1 / 5 / 20 根日线计算，使用本地数据。'))
  results.append(controls)
- function show(){
+ let revision=0
+ async function show(){
+   const token=++revision
    results.querySelector('.labTable')?.remove()
    prev.disabled=!page;next.disabled=(page+1)*50>=hits.length
    counter.textContent=(page+1)+' / '+Math.ceil(hits.length/50)
-   table(['股票','代码','命中日期','日线截至','最新收盘','变化','命中明细 / 基准'],hits.slice(50*page,50*page+50).map(h=>{
+   const visible=hits.slice(50*page,50*page+50),prices=new Map(stocks.map(s=>[s.name,s.data]))
+   if(tracking&&globalThis.chinaMarket){
+     try{await localPages(visible.filter(h=>/^\d{6}\./.test(h.name)),()=>token===revision&&controls.isConnected,items=>{
+       for(const s of items)if(!prices.has(s.name)||prices.get(s.name).at(-1).date<s.data.at(-1).date)prices.set(s.name,s.data)
+     })}catch{if(controls.isConnected)status.textContent='无法读取本地日线，使用已载入的股票'}
+   }
+   if(token!==revision||!controls.isConnected)return
+   table(['股票','代码','评分','命中日期','日线截至','扫描收盘','变化',...(tracking?['1 日','5 日','20 日']:['命中明细 / 基准'])],visible.map(h=>{
      const link=node('button',h.title)
      link.onclick=()=>{modal.close();const item=stocks.find(x=>x.name===h.name);if(item)choose(item);else load(h.name)}
-     return [link,h.name,h.hit,h.last,fmt(h.close),h.change||'—',h.ref||'—']
+     const moves=tracking?forwardMove(h,prices.get(h.name)||[]):[]
+     return [link,h.name,String(h.score??'—'),h.hit,h.last,fmt(h.close),h.change||'—',...(tracking?[0,1,2].map(i=>moves[i]==null?'—':pct(moves[i])):[h.ref||'—'])]
    }))
  }
  prev.onclick=()=>{page--;show()};next.onclick=()=>{page++;show()}
  show()
+}
+{
+ const dialog=$('#dbPanel'),rows=$('#dbRows'),info=$('#dbSummary')
+ let items=[],page=0,version=0
+ function render(){
+   const filtered=items.filter(s=>s.name.includes($('#dbSearch').value.trim().toUpperCase()))
+   filtered.sort($('#dbSort').value==='last'?(a,b)=>a.last.localeCompare(b.last):(a,b)=>b.fetched-a.fetched)
+   const pages=Math.max(1,Math.ceil(filtered.length/30))
+   page=Math.min(pages-1,Math.max(0,page))
+   $('#dbPage').textContent=(page+1)+' / '+pages
+   $('#dbPrev').disabled=!page;$('#dbNext').disabled=page===pages-1
+   const grid=node('table')
+   const head=grid.createTHead().insertRow()
+   for(const h of ['代码','日线截至','上次更新（本机时间）','操作'])head.append(node('th',h))
+   const body=grid.createTBody()
+   for(const s of filtered.slice(page*30,page*30+30)){
+     const tr=body.insertRow(),b=node('button','补齐更新')
+     b.onclick=async()=>{
+       b.disabled=true;b.textContent='更新中'
+       try{
+         const result=await api('sync?q='+s.name+'&refresh=1&repair=1')
+         s.last=result.data.at(-1).date;s.fetched=result.fetched
+         render();info.textContent=s.name+' 已更新到 '+s.last+' · '+(result.provider||'东方财富')
+       }catch(e){b.disabled=false;b.textContent='重试';info.textContent=e.message}
+     }
+     for(const v of [s.name,s.last,new Date(s.fetched).toLocaleString('zh-CN'),b])tr.insertCell().append(v)
+   }
+   rows.replaceChildren(grid);rows.scrollTop=0
+   info.textContent='已存 '+items.length+' 只 · 筛选 '+filtered.length+' 只 · 批量更新请使用日线库「联网补齐和更新」'
+ }
+ async function read(){
+   const id=++version
+   info.textContent='读取本地库…'
+   try{const all=await api('catalog?q=all');if(id===version){items=all;page=0;render()}}
+   catch(e){info.textContent=e.message}
+ }
+ $('#dbOpen').onclick=()=>{dialog.showModal();read()}
+ $('#dbRead').onclick=read
+ $('#dbClose').onclick=()=>dialog.close()
+ $('#dbSearch').oninput=$('#dbSort').onchange=()=>{page=0;render()}
+ $('#dbPrev').onclick=()=>{page--;render()}
+ $('#dbNext').onclick=()=>{page++;render()}
 }
 $('#cnHistory').onclick=()=>{
  clear()
@@ -586,11 +678,11 @@ async function localPages(list,ready,consume){
    await sleep(0)
  }
 }
-function screenHit(item,src,days,hv){
+function screenHit(item,src,days,hv,weights){
  const data=item.data,last=data.at(-1),r=hv?volumeSignal(data,hv):null
  const multi=src?.batch?multiResult(data,src):null
  const hit=hv?(r.hit?r.last.date:''):multi?.date??scan(data,src,days)
- return hit?{name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):multi?.detail||''}:null
+ return hit?{score:strength(data,weights),name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):multi?.detail||''}:null
 }
 const scheduleKey='watchdesk.cn.timed.v1'
 const scanInfo=$('#scanInfo')
@@ -612,7 +704,7 @@ $('#scanSave').onclick=()=>{
    const days=+$('#lookback').value
    screenHit(target,src,days,hv)
    const label=range.selectedOptions[0].text+' · '+(src?.filename||src?.name||$('#strategy').selectedOptions[0].text)
-   localStorage.setItem(scheduleKey,JSON.stringify({id:Date.now(),src,hv,days,filters,time,label}))
+   localStorage.setItem(scheduleKey,JSON.stringify({id:Date.now(),src,hv,days,filters,time,label,weights:scoreWeights(),follow:$('#followScan').checked}))
    showTimer()
  }catch(e){scanInfo.textContent=e.message}
 }
@@ -638,7 +730,7 @@ async function timedScan(manual=false){
        const last=item.data.at(-1)
        if(long&&item.data.length<60||last.c<floor||last.date<since||volume&&!last.v)continue
        try{
-         const hit=screenHit(item,s.src,s.days,s.hv)
+         const hit=screenHit(item,s.src,s.days,s.hv,s.weights)
          if(hit)hits.push(hit)
          evaluated.push(item.name)
        }catch{bad++}
@@ -646,7 +738,7 @@ async function timedScan(manual=false){
    })
    if(!active())return
    s.result=day+' · 命中 '+hits.length+' / 实算 '+evaluated.length+' · 未缓存 '+(universeRows.length-pool.length)+' · 无法计算 '+bad
-   if(evaluated.length)saveRecord(makeRecord(day+' 定时 · '+s.label,s.result,hits,evaluated,s.hv?{hv:s.hv}:s.src,s.days,s.filters,s.label))
+   if(evaluated.length)saveRecord(makeRecord(day+' 定时 · '+s.label,s.result,hits,evaluated,s.hv?{hv:s.hv}:s.src,s.days,s.filters,s.label,s.weights),s.follow)
    globalThis.deskTools?.notify('定时选股 · '+s.label,s.result)
  }catch(e){s.result=day+' · '+e.message}
  finally{timedBusy=false;if(active()){localStorage.setItem(scheduleKey,JSON.stringify(s));showTimer()}}
@@ -654,6 +746,7 @@ async function timedScan(manual=false){
 $('#scanNow').onclick=()=>timedScan(true)
 if(globalThis.chinaMarket){showTimer();setInterval(()=>timedScan(),15000);setTimeout(()=>timedScan(),1500)}
 async function runMarket(){
+ const weights=scoreWeights(),follow=$('#followScan').checked
  const id=ticket,task=job={paused:false,cancel:false}
  const method=$('#cnFetch').value,local=method==='local',floor=$('#cnFloor').valueAsNumber,long=$('#cnLong').checked
  const since=$('#cnSince').value,needVolume=$('#cnVolume').checked
@@ -688,7 +781,7 @@ async function runMarket(){
    const data=item.data,last=data.at(-1)
    if((long&&data.length<60)||last.c<floor||last.date<since||(needVolume&&!last.v)){excluded++;return}
    try{
-     const hit=screenHit(item,src,days,hv)
+     const hit=screenHit(item,src,days,hv,weights)
      evaluated.push(item.name)
      if(hit)hits.push(hit)
    }catch(e){invalid++;reason=e.message}
@@ -724,9 +817,9 @@ async function runMarket(){
  hits.sort((a,b)=>b.hit.localeCompare(a.hit)||a.name.localeCompare(b.name))
  const summary=(task.cancel?'已取消 · ':streak>=5?'已中止 · ':'')+'命中 '+hits.length+' / 实算 '+(done-failed-invalid-excluded)+' · 范围 '+all.length+' · 未扫描 '+(all.length-done)+' · 过滤 '+excluded+' · 获取失败 '+failed+' · 无法计算 '+invalid+(reason?' · '+reason:'')
  const rule=src?.description|| (src?.groups?kit.describe(src):hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value)
- const record=makeRecord(label,summary,hits,evaluated,hv?{hv}:src,days,[range.value,$('#cnNoST').checked,floor,long,since,needVolume],rule)
+ const record=makeRecord(label,summary,hits,evaluated,hv?{hv}:src,days,[range.value,$('#cnNoST').checked,floor,long,since,needVolume],rule,weights)
  report(record)
- if(evaluated.length&&!task.cancel&&streak<5)saveRecord(record)
+ if(evaluated.length&&!task.cancel&&streak<5)saveRecord(record,follow)
 }
 const screenHelp=$('#labHelp').textContent
 const templates={screen:'ma',test:'ma'}
@@ -838,7 +931,7 @@ function screen(){
  const changes=watchRecord(list,src,days)
  table(['代码',src?.groups?'命中 · 截至':'最近命中','变化','最新收盘','数据截至',src?.batch?'命中明细':'来源'],list.map(({item,hit,error,detail})=>{
    const link=node('button',item.name)
-   link.onclick=()=>{modal.close();choose(item)}
+   link.onclick=()=>{modal.close();if(item.fromScan)load(item.name);else choose(item)}
    const bar=item.data.at(-1)
    return [link,node('span',hit||error||'未命中',hit?'hit':''),changes.get(item.name)||'—',fmt(bar.c),bar.date,detail||item.status||(item.local?'CSV':'模拟')]
  }))

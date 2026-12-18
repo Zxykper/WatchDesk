@@ -218,3 +218,15 @@ test('exits require a successful observation and CSV safely quotes user supplied
  assert.ok(scanCSV([{name:'=SUM(1)',title:'x,"y'}]).includes("'=SUM(1)"))
  assert.ok(scanCSV([{title:'x,"y'}]).includes('x,""y'))
 })
+
+test('ranking uses configurable weights and never reads future data for scoring',()=>{
+ const {strength,forwardMove,byScore}=require('./research')
+ const data=Array.from({length:41},(_,i)=>({date:String(i),c:80+i,v:1}))
+ assert.equal(strength(data.slice(0,20)),null)
+ assert.equal(strength(data.slice(0,21)),75)
+ assert.equal(strength(data.slice(0,21),[0,0,0,1]),0)
+ assert.deepEqual(forwardMove({last:'20',close:100},data).map(x=>Math.round(x*100)),[1,5,20])
+ assert.equal(forwardMove({last:'40',close:120},data)[0],null)
+ assert.ok(byScore({score:25},{score:null})<0)
+ assert.ok(require('./strategy').templates.length>=33)
+})

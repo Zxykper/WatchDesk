@@ -426,3 +426,40 @@ test('daily repair keeps real cached bars and only adds confirmed missing sessio
  assert.equal(failed.retryFailed,true)
  assert.deepEqual(failed.data,merged.data)
 })
+
+test('Tencent backup accepts only matching raw daily bars and keeps primary history',()=>{
+ const data=[['2026-03-02','5','6','7','4','100'],['2026-03-03','6','7','8','5','120']]
+ const raw={data:{sh600519:{qt:{sh600519:['1','贵州茅台','600519']},day:data}}}
+ const backup=cn.tencentDaily('600519.SH',raw)
+ assert.equal(backup.data[0].v,10000)
+ assert.throws(()=>cn.tencentDaily('600000.SH',raw))
+ const primary={name:backup.name,data:[{date:data[0][0],turn:3,c:6}]}
+ assert.equal(require('./cnstore').merge(primary,backup).data[0].turn,3)
+ delete raw.data.sh600519.day
+ assert.throws(()=>cn.tencentDaily('600519.SH',raw))
+})
+test('only fills verified traded dates after primary retry fails',async()=>{
+ const data=[1,2,3,4].map(i=>({date:'2026-04-0'+i,c:i,v:i===3?0:100}))
+ const name='600000.SH',item={name,data:[data[0],data[3]]}
+ const result=await cn.repairDaily(item,data,async()=>{throw Error()},async()=>({name,data}))
+ assert.equal(result.secondary,1)
+ assert.deepEqual(result.data.map(b=>b.c),[1,2,4])
+})
+test('Sina fallback validates symbol and converts shares to lots',()=>{
+ const row=Array(33).fill('0')
+ Object.assign(row,{1:'10',2:'11',3:'12',10:'500',11:'11.99',30:'2026-01-05',31:'09:35:00'})
+ const raw='var hq_str_sz000001="'+row.join(',')+'";'
+ const [tick]=cn.sinaQuotes(['000001.SZ'],raw)
+ assert.equal(tick.book.bids[0].lots,5)
+ assert.equal(tick.time,Date.parse('2026-01-05T01:35:00Z'))
+ assert.equal(cn.sinaQuotes(['000001.SH'],raw).length,0)
+})
+test('raw local batches match parsed rows in requested order, skipping absent items',()=>{
+ const db=require('./cnstore').open(':memory:')
+ try{
+   const item={name:'600000.SH',title:'浦发银行',fetched:123,data:[{date:'2026-01-05',c:10}]}
+   db.put(item)
+   assert.deepEqual(JSON.parse(db.jsonBatch(['000001.SZ',item.name])),[item])
+   assert.deepEqual(JSON.parse(db.jsonBatch([])),[])
+ }finally{db.close()}
+})

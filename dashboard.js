@@ -239,7 +239,7 @@ function watch(){
  for(const s of items){
    const row=node('button',null,'row'+(s===stock?' active':''))
    row.item=s;row.title=(s.title||s.name)+' · 日线截至 '+s.data.at(-1).date
-   row.onclick=()=>choose(s)
+   row.onclick=()=>s.fromScan?load(s.name):choose(s)
    if(!prefs.sort)deskTools.makeDraggable(row,s)
    for(const k of columns){
      if(k==='spark'){row.append(spark(s));continue}

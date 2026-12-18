@@ -861,11 +861,26 @@ quick.onclick=dismiss
 const lists=read('lists',{groups:[],selected:'',order:[]})
 const groupSelect=$('#groupSelect'),editGroup=$('#editGroup')
 function currentGroup(){return lists.groups.find(g=>g.name===lists.selected)}
+const dynamicName='动态 · 选股'
+let dynamic=globalThis.chinaMarket?read('dynamicScan',null):null,dynamicRows=[],dynamicId=0
+async function populateDynamic(){
+ const id=++dynamicId
+ dynamicRows=[]
+ if(!dynamic?.length)return
+ try{
+   const rows=await api('local?q='+dynamic.join(','))
+   if(id!==dynamicId)return
+   dynamicRows=rows.map(x=>({...x,remote:true,fromScan:true}))
+   if(lists.selected===dynamicName)renderList()
+ }catch{if(id===dynamicId)notice('动态分组读取失败，请检查日线库')}
+}
 function showGroups(){
  groupSelect.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+ if(dynamic)groupSelect.add(new Option(dynamicName+' ('+dynamic.length+')',dynamicName))
  groupSelect.value=lists.selected
 }
 function listItems(){
+ if(dynamic&&lists.selected===dynamicName){$('#emptyGroup').hidden=dynamicRows.length>0;return dynamicRows}
  const group=currentGroup()
  const order=group?group.names:lists.order
  const sorted=orderedStocks(stocks,order,!!group)
@@ -874,6 +889,7 @@ function listItems(){
 }
 let draggingName=''
 function makeDraggable(button,item){
+ if(item.fromScan)return
  if(!item.remote)return
  button.draggable=true
  button.ondragstart=e=>{
@@ -899,7 +915,7 @@ function makeDraggable(button,item){
  }
 }
 groupSelect.onchange=()=>{
- lists.selected=groupSelect.value;store('lists',lists);renderList()
+ lists.selected=groupSelect.value;if(dynamic&&lists.selected===dynamicName)populateDynamic();store('lists',lists);renderList()
 }
 function fillGroup(){
  const group=lists.groups.find(g=>g.name===editGroup.value)
@@ -926,7 +942,7 @@ function commitGroups(name){
 }
 $('#groupApply').onclick=()=>{
  const name=$('#groupName').value.trim(),source=editGroup.value
- if(!name||name==='全部自选'||(name!==source&&lists.groups.some(g=>g.name===name))){
+ if(!name||name==='全部自选'||name===dynamicName||(name!==source&&lists.groups.some(g=>g.name===name))){
    $('#groupError').textContent='请填写不重复的分组名称';return
  }
  const selected=[...document.querySelectorAll('#members input:checked')].map(el=>el.value)
@@ -1831,6 +1847,10 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
     $('#ruleHint').textContent='首次建立基准，随后条件从假变真时提醒。保存前可修改条件和勾选范围。'
     $('#addAlarm').disabled=false
   },
+  updateDynamic(names){
+    if(!cn||lists.groups.some(g=>g.name===dynamicName)){notice('请先重命名同名自选分组');return}
+    dynamic=names;store('dynamicScan',names);showGroups();if(lists.selected===dynamicName)populateDynamic();renderList()
+  },
   addToGroup(name,names){
     const group=lists.groups.find(g=>g.name===name)
     const merged=[...new Set([...(group?.names||[]),...names])]
@@ -1840,7 +1860,7 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
   },
   restore(){
     if(ready)return
-    ready=true;withExtended=!useFutu&&!!prefs.extended
+    ready=true;if(dynamic&&lists.selected===dynamicName)populateDynamic();withExtended=!useFutu&&!!prefs.extended
     if(prefs.basis==='adj'&&stock.remote&&market.adjust(stock.data))basis.value='adj'
     requestedPeriod=prefs.mode
     build()
