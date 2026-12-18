@@ -1851,6 +1851,141 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
     for(const item of stocks)checkAlerts(item)
   }
 }
+// Named workspaces store presentation only. The live layout remains the startup state.
+{
+ const panel=$('#deskPanel'),input=$('#deskName'),msg=$('#deskMsg'),list=$('#deskList')
+ const key='workspaces.v1'
+ const saved=read(key,[])
+ let entries=Array.isArray(saved)?saved:[],undoDesk=null,editing=null
+ const label=size=>['','单图','双图','三图','四图'][size]
+ function snapshot(){
+   return structuredClone({
+     size:+layout.value,periods:independent,companions,linked,geometry,count,mode,extended:withExtended,
+     appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
+     studies:layoutStudies.snapshot()
+   })
+ }
+ function describe(s){
+   return [label(s.size),tag(s.mode),s.sidebar.sideOff?'隐藏自选':'显示侧栏',s.paper.enabled?'模拟盘':'',({night:'深海蓝',carbon:'石墨黑',light:'浅色'})[s.appearance.theme]].filter(Boolean).join(' · ')
+ }
+ function commit(next){
+   try{localStorage.setItem('wd5.'+key,JSON.stringify(next))}
+   catch{msg.textContent='存储空间不足，未保存。请删除不用的布局后重试';return false}
+   entries=next;return true
+ }
+ function rename(i){
+   editing=i
+   input.value=i==null?'':entries[i].name
+   $('#deskCancelName').hidden=i==null
+   $('#deskSave').textContent=i==null?'保存当前布局':'确认改名'
+   if(i!=null){input.focus();input.select()}
+ }
+ function apply(s,quick=false){
+   if(replay||wanted){msg.textContent='请结束回放或等待周期加载完成';return}
+   if(!ready){msg.textContent='行情初始化中，请稍后再试';return}
+   if(!quick&&(!layoutStudies.checked(s.studies)||!periods.includes(s.mode)||!label(s.size))){msg.textContent='布局内容不完整，无法切换';return}
+   if(!stock.remote&&Number.isInteger(s.mode)){msg.textContent='分钟线布局需要联网标的';return}
+   const previous=snapshot()
+   try{
+     if(!quick){
+       layoutStudies.apply(s.studies)
+       setAppearance(s.appearance);storeAppearance(s.appearance)
+       withExtended=s.extended
+       count=s.count
+     }
+     layout.value=s.size
+     companions=[...s.companions]
+     independent.splice(0,3,...s.periods)
+     Object.assign(geometry,{side:310,x:50,y:50},s.geometry)
+     linked=s.linked;showLink()
+     store('linked',linked);store('geometry',geometry)
+     paperDesk.applyLayout(s.paper)
+     dashboard.applySidebar(s.sidebar)
+     requestedPeriod=s.mode
+     build();requestedPeriod=null
+     if(s.mode!==mode)setPeriod(String(s.mode))
+     else refresh()
+     saveLayout()
+     store('paperView',paperDesk.layout())
+     undoDesk=previous
+     panel.close()
+   }catch(e){msg.textContent=e.message}
+ }
+ function storeAppearance(v){localStorage.setItem('wd7.appearance',JSON.stringify(v))}
+ function action(text,fn){
+   const b=document.createElement('button')
+   b.textContent=text;b.onclick=fn
+   return b
+ }
+ function render(){
+   const s=snapshot()
+   $('#deskSize').value=s.size
+   $('#deskLink').checked=s.linked
+   $('#deskLink').disabled=s.size===1
+   $('#deskSide').checked=!s.sidebar.sideOff
+   $('#deskPaper').checked=s.paper.enabled
+   $('#deskOverview').textContent=(cn?'A 股':'美股')+'  /  '+describe(s)
+   $('#deskUndo').disabled=!undoDesk
+   list.replaceChildren()
+   if(!entries.length)list.textContent='还没有保存的布局。调整图表后，输入名称即可保存。'
+   entries.forEach((item,i)=>{
+     const row=document.createElement('div'),info=document.createElement('button')
+     const title=document.createElement('b'),meta=document.createElement('small')
+     title.textContent=item.name;meta.textContent=describe(item)
+     info.append(title,meta);info.onclick=()=>apply(item)
+     info.title=layoutStudies.summary(item.studies)
+     row.append(info,action('应用',()=>apply(item)),action('更新',()=>{
+       if(!confirm('用当前工作台覆盖「'+item.name+'」？'))return
+       if(commit(entries.map((v,j)=>i===j?{...snapshot(),name:item.name}:v))){rename(null);render();msg.textContent='已更新 '+item.name}
+     }),action('改名',()=>rename(i)),action('删除',()=>{
+       if(confirm('删除布局「'+item.name+'」？当前画面将保留。')&&commit(entries.filter((_,j)=>j!==i))){rename(null);render();msg.textContent='布局已删除'}
+     }))
+     list.append(row)
+   })
+   $('#deskPresets').replaceChildren(...[['专注看图',1,true,false],['双图对照',2,false,false],['四图联动',4,true,false],['模拟交易',1,false,true]].map(([title,size,sideOff,enabled])=>action(title,()=>{
+     const p=snapshot()
+     p.size=size;p.linked=true;p.geometry={};p.periods=[null,null,null];p.companions=[]
+     p.sidebar.sideOff=sideOff;p.paper={enabled,order:enabled,fold:false}
+     apply(p,true)
+   })))
+ }
+ function open(){
+   if(replay||document.querySelector('dialog[open]'))return
+   msg.textContent='';rename(null);render();panel.showModal()
+ }
+ $('#deskCancelName').onclick=()=>rename(null)
+ $('#deskControls').onchange=e=>{
+   if(!ready||wanted||replay){render();msg.textContent='请等待行情加载完成后调整布局';return}
+   if(editing==null)msg.textContent='已调整当前工作台，保存为命名布局后可随时调用。'
+   if(e.target.id==='deskSize'){layout.value=e.target.value;build()}
+   if(e.target.id==='deskLink')$('#linkTime').click()
+   if(e.target.id==='deskPaper')$('#paperOpen').click()
+   if(e.target.id==='deskSide')$('#sideToggle').click()
+   render()
+ }
+ $('#deskOpen').onclick=open
+ $('#deskClose').onclick=()=>panel.close()
+ $('#deskUndo').onclick=()=>{if(undoDesk)apply(undoDesk)}
+ $('#deskSave').onclick=()=>{
+   const name=input.value.trim()
+   if(!name||entries.some((v,i)=>i!==editing&&v.name===name)){msg.textContent='请输入未使用的布局名称';input.focus();return}
+   if(!ready||replay||wanted){msg.textContent='请在行情加载完成且退出回放后保存';return}
+   const next=editing==null?[{...snapshot(),name},...entries]:entries.map((v,i)=>i===editing?{...v,name}:v)
+   if(commit(next)){rename(null);render();msg.textContent='已保存 '+name}
+ }
+ input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#deskSave').click()}
+ document.addEventListener('keydown',e=>{
+   if(e.altKey&&e.code==='KeyL'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){e.preventDefault();open()}
+ })
+ window.addEventListener('pagehide',()=>{if(ready&&!replay){saveLayout();store('paperView',paperDesk.layout())}})
+ window.addEventListener('DOMContentLoaded',()=>{
+   const p=read('paperView',null)
+   if(!p||typeof p.enabled!=='boolean')return
+   const side=dashboard.captureSidebar()
+   paperDesk.applyLayout(p)
+   dashboard.applySidebar(side)
+ })
+}
 // A-share review desk shares the existing watch groups and monitoring engine.
 if(cn){
  const desk=$('#reviewDesk'),body=$('#rvBody'),hint=$('#rvHint'),filter=$('#rvFilter'),query=$('#rvQuery'),day=$('#rvDay')

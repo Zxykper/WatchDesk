@@ -731,7 +731,16 @@ $('#ptFile').onchange=async e=>{
  }catch{$('#ptMessage').textContent='无法恢复，请检查备份内容及市场'}
 }
 try{read()}catch{}
-globalThis.paperDesk={names,check,book(){read();return ledger(state,cn).book},ticket,overlay}
+globalThis.paperDesk={
+ layout:()=>({enabled,order:document.body.classList.contains('ptOrder'),fold:dock.classList.contains('ptFold'),height:dock.style.getPropertyValue('--ptHeight')}),
+ applyLayout(s){
+   if(enabled!==s.enabled)activate(s.enabled)
+   tab(s.enabled&&s.order)
+   dock.classList.toggle('ptFold',s.fold)
+   dock.style.setProperty('--ptHeight',s.height||'')
+   render();scheduleDraw()
+ },
+ names,check,book(){read();return ledger(state,cn).book},ticket,overlay}
 if(names().length)sync()
 render()
 setInterval(()=>{if(enabled&&!replay){render();scheduleDraw();if(state.fills.length)snapshot();if(panel.open&&!$("#ptCards").parentElement.hidden)stats()}},5000)
