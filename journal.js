@@ -94,10 +94,26 @@ function tradeBars(events,name,bars,period,daily){
  }
  return groups
 }
+function portfolio(positions,quotes){
+ let cost=0,covered=0,value=0,priced=0
+ const items=positions.map(p=>{
+   const q=quotes.get(p.name)
+   const b=q?.bar
+   const pnl=b?.c>0?mark(p,b):null
+   const amount=pnl==null?null:p.qty*b.c
+   cost+=p.cost
+   if(amount!=null){covered+=p.cost;value+=amount;priced++}
+   return {...p,title:q?.title,stale:q?.stale,bar:b,pnl,amount,rate:pnl==null?null:pnl/p.cost}
+ }).sort((a,b)=>(b.amount??-1)-(a.amount??-1))
+ for(const p of items)p.weight=p.amount==null?null:p.amount/value
+ return {items,cost,covered,priced,value:priced?value:null,profit:priced?value-covered:null,
+   rate:covered?(value-covered)/covered:null,
+   top3:priced?items.slice(0,3).reduce((s,p)=>s+(p.weight??0),0):null}
+}
 function mark(p,bar){
  return bar&&bar.date>=p.date&&Number.isFinite(bar.c)?bar.c*p.qty-p.cost:null
 }
-if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars};return}
+if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars,portfolio};return}
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
 const val=id=>$('#j'+id).value.trim()
@@ -189,6 +205,106 @@ function shiftMonth(step){
 }
 $('#jPrev').onclick=()=>shiftMonth(-1)
 $('#jNext').onclick=()=>shiftMonth(1)
+const holdings=$('#jHoldings'),update=$('#jUpdate'),quotes=new Map(),failed=new Set()
+let batch=0
+function rememberQuote(item){
+ const bar=item?.data?.at(-1)
+ if(!bar||!Number.isFinite(bar.c)||bar.c<=0||!bar.date)return false
+ const old=quotes.get(item.name)
+ if(old&&(old.bar.date>bar.date||old.bar.date===bar.date&&old.fetched>item.fetched))return false
+ quotes.set(item.name,{bar,title:item.title,fetched:item.fetched,stale:!!item.stale||/旧缓存|联网失败/.test(item.status)})
+ return true
+}
+function inspect(name){
+ filter.value=name;month.value='';selectedDay='';tab='history';render()
+}
+function showPositions(row){
+ for(const s of stocks)if(s.remote&&!s.index)rememberQuote(s)
+ const {items,cost,covered,priced,value,profit,rate,top3}=portfolio(book.positions,quotes)
+ const partial=priced<items.length
+ const tone=(el,n)=>{
+   if(n!=null&&Math.abs(n)>epsilon){el.classList.add('jPnl');el.style.setProperty('--pnl',n>0?up:down)}
+   return el
+ }
+ $('#jCount').textContent=items.length+' 只持仓 · 已估值 '+priced+' 只 · '+unit
+ update.disabled=!items.length||update.dataset.busy==='1'
+ const metrics=$('#jMetrics')
+ metrics.replaceChildren()
+ for(const [label,v,n] of [['持仓总成本',num(cost)],['已估市值',num(value)],['浮动盈亏',num(profit),profit],['持仓收益率',pct(rate),rate]]){
+   const tile=node('div','')
+   tile.append(node('small',label),tone(node('b',v),n))
+   metrics.append(tile)
+ }
+ const key=$('#jWeights'),ring=$('#jRing')
+ key.replaceChildren()
+ const colors=['#48c8b5','#709bff','#f4b962','#bd94fa','#f0859d','#8495aa']
+ const groups=items.slice(0,Math.min(5,priced))
+ if(priced>5){
+   const rest=items.slice(5,priced).reduce((v,p)=>v+p.amount,0)
+   groups.push({name:'其他 '+(priced-5)+' 只',amount:rest,weight:rest/value})
+ }
+ let cursor=0
+ const parts=groups.map((p,i)=>{
+   const entry=node('div',''),dot=node('i','')
+   dot.style.background=colors[i]
+   entry.append(dot,node('span',p.title&&p.title!==p.name?p.title:p.name),node('strong',pct(p.weight)))
+   entry.title=p.name+' · '+num(p.amount)+' '+unit
+   key.append(entry)
+   const start=cursor
+   cursor+=p.weight*100
+   return colors[i]+' '+start+'% '+(i===groups.length-1?100:cursor)+'%'
+ })
+ ring.style.background=priced?'conic-gradient('+parts.join(',')+')':'var(--edge-ui)'
+ $('#jTop3').previousElementSibling.textContent=priced>3?'前 3 大占比':'已估值持仓'
+ $('#jTop3').textContent=priced>3?pct(top3):priced+' 只'
+ if(!priced)key.textContent=items.length?'暂无有效报价，请刷新估值。':'记录买入成交后可查看持仓分布。'
+ const counts=[items.filter(p=>p.pnl>epsilon).length,items.filter(p=>p.pnl< -epsilon).length]
+ $('#jBreadth').textContent='盈利 '+counts[0]+'　亏损 '+counts[1]+'　持平 '+(priced-counts[0]-counts[1])
+ $('#jCoverage').textContent=partial?'缺价 '+(items.length-priced)+' 只，市值、占比和盈亏仅覆盖成本 '+num(covered)+' '+unit+' 的持仓。':'占比以股票持仓市值为分母，不含现金。'
+ const sort=$('#jSort').value
+ if(sort!=='amount')items.sort((a,b)=>a[sort]==null?Number(b[sort]!=null):b[sort]==null?-1:b[sort]-a[sort])
+ row(['股票 / 明细','数量','平均成本','成本合计','日线日期','收盘价','市值','占比','浮动盈亏','收益率'],true)
+ for(const p of items){
+   const link=node('button',p.name)
+   link.title=(p.title||p.name)+' · 查看成交明细'
+   link.onclick=()=>inspect(p.name)
+   const valid=p.pnl!=null
+   const stamp=node('span',p.bar?.date||'缺价')
+   if(!valid||failed.has(p.name)||p.stale){
+     stamp.className='jStale'
+     if(!valid&&p.bar)stamp.textContent+=' · 早于成交'
+     else if(failed.has(p.name))stamp.textContent+=' · 刷新失败'
+     else if(p.stale)stamp.textContent+=' · 旧缓存'
+   }
+   row([link,precise(p.qty),precise(p.cost/p.qty),num(p.cost),stamp,valid?precise(p.bar.c):'—',num(p.amount),pct(p.weight),tone(node('strong',num(p.pnl)),p.pnl),tone(node('strong',pct(p.rate)),p.rate)])
+ }
+ return '按全部成交计算当前持仓，使用各股最近可用的原始日线收盘价。盘中价格可能变化，日期可能不同。点击代码查看成交明细。'
+}
+function stopUpdate(){
+ batch++
+ update.dataset.busy='0';update.textContent='刷新估值'
+}
+dlg.addEventListener('close',stopUpdate)
+$('#jSort').onchange=render
+update.onclick=async()=>{
+ const id=++batch,queue=book.positions.map(p=>p.name),total=queue.length
+ let done=0
+ update.disabled=true;update.dataset.busy='1';update.textContent='刷新中 0/'+total
+ async function worker(){
+   while(queue.length&&batch===id){
+     const name=queue.shift()
+     try{
+       const item=await api('history?q='+encodeURIComponent(name)+'&refresh=1')
+       if(batch!==id)return
+       if(item.name!==name||item.index||!rememberQuote(item))throw Error()
+       failed.delete(name)
+     }catch{if(batch===id)failed.add(name)}
+     if(batch===id)update.textContent='刷新中 '+(++done)+'/'+total
+   }
+ }
+ await Promise.all([worker(),worker(),worker()])
+ if(batch===id){stopUpdate();if(tab==='open')render()}
+}
 function render(){
  const last=filter.value
  filter.replaceChildren(new Option('全部股票',''))
@@ -199,8 +315,12 @@ function render(){
  if(isCalendar&&!month.value)month.value=scoped.at(-1)?.time.slice(0,7)||now().slice(0,7)
  const events=scoped.filter(t=>t.time.startsWith(month.value))
  cal.hidden=!isCalendar
- $('#jTrend').hidden=isCalendar
+ const isOpen=tab==='open'
+ holdings.hidden=!isOpen
+ filter.hidden=month.hidden=$('#jAll').hidden=isOpen
+ $('#jTrend').hidden=isCalendar||isOpen
  const detail=isCalendar?paintMonth(events):events
+ if(!isOpen){
  const stat=summary(events)
  $('#jCount').textContent=events.length+' 笔成交 · '+stat.sales+' 笔卖出'
  const metrics=$('#jMetrics')
@@ -211,6 +331,7 @@ function render(){
    metrics.append(tile)
  }
  trend(events)
+ }
  const table=$('#jTable')
  table.replaceChildren()
  function row(values,header=false){
@@ -239,15 +360,7 @@ function render(){
      row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.tag,t.note].filter(Boolean).join(' · ')||'—',tools])
    }
  }else if(tab==='open'){
-   row(['代码','持仓数量','平均成本','成本合计','日线日期','收盘价','浮动盈亏','收益率'],true)
-   let total=0,missing=0,priced=0
-   for(const p of book.positions.filter(match)){
-     const b=stocks.find(s=>s.remote&&s.name===p.name)?.data.at(-1)
-     const unreal=mark(p,b)
-     if(unreal==null)missing++;else{total+=unreal;priced++}
-     row([p.name,precise(p.qty),precise(p.cost/p.qty),num(p.cost),b?.date||'—',unreal==null?'—':precise(b.c),num(unreal),pct(unreal==null?null:unreal/p.cost)])
-   }
-   hint='当前持仓跨月汇总，按已加载的不复权日线估值。浮动盈亏合计 '+num(priced?total:null)+(missing?'，已排除 '+missing+' 只缺价或行情早于成交的股票':'')
+   hint=showPositions(row)
  }else{
    const byMonth=tab==='month',byTag=tab==='tag'
    row([byMonth?'月份':byTag?'策略':'代码','成交笔数','卖出笔数','税费','已实现盈亏','收益率','胜率'],true)
@@ -273,7 +386,7 @@ function now(){
 }
 function editor(i){
  editing=i
- const t=entries[i]||{name:filter.value||(stock.remote&&!stock.index?stock.name:''),time:now(),side:'buy',fee:0}
+ const t=entries[i]||{name:(tab!=='open'&&filter.value)||(stock.remote&&!stock.index?stock.name:''),time:now(),side:'buy',fee:0}
  for(const [id,k] of Object.entries({Code:'name',Side:'side',Time:'time',Price:'price',Qty:'qty',Fee:'fee',Tag:'tag',Note:'note'}))$('#j'+id).value=t[k]??''
  form.hidden=false;error.textContent=''
  $('#jSave').textContent=i<0?'保存成交':'保存修改'
@@ -401,11 +514,14 @@ globalThis.journalOverlay=(g,{start,end,x,y,width,A,idx,empty})=>{
 $('#jClose').onclick=()=>dlg.close()
 $('#jMarket').textContent=cn?'A 股 · 人民币 · 北京时间':'美股 · 美元 · 美东时间'
 $('#jCode').placeholder=cn?'600519.SH':'AAPL'
+$('#positionsOpen').onclick=e=>{
+ if(!dlg.open){e.stopPropagation();tab='open';$('#journalOpen').click()}
+}
 $('#journalOpen').onclick=()=>{
  try{
    load();form.hidden=true;error.textContent=''
    render();dlg.showModal()
-   if(!entries.length)editor(-1)
+   if(!entries.length&&tab!=='open')editor(-1)
  }catch{notice('交易日志读取失败，原始记录已保留')}
 }
 $('#jExport').onclick=()=>{
