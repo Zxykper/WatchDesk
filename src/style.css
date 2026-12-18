@@ -541,7 +541,7 @@ body[data-theme=light] #events [data-direction=death]{--signal:#ba324c}
 }
 
 /* Formula editor */
-#editor{width:min(1080px,96vw);max-height:94dvh;padding:0;overflow:auto;--code:#0c121d;--syntax:#dce6f6;--fn:#64dccc;--field:#8bbaff;--number:#ffc17b;--style:#d0a1ff;--comment:#8596ab}
+#editor{width:min(1320px,96vw);max-height:94dvh;padding:0;overflow:auto;--code:#0c121d;--syntax:#dce6f6;--fn:#64dccc;--field:#8bbaff;--number:#ffc17b;--style:#d0a1ff;--comment:#8596ab}
 body[data-theme=carbon] #editor{--code:#101115}
 body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field:#1c53a2;--number:#a34d00;--style:#894da6;--comment:#67788b}
 #editor button,#editor select,#editor input{font-size:13px;margin:0;padding:7px 10px}
@@ -588,6 +588,17 @@ body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field
 #edLegend{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;font-size:12px;min-height:23px;overflow-wrap:anywhere}
 .edBottom{border-top:1px solid var(--rule);position:sticky;bottom:0;background:var(--surface);z-index:4}
 #editor #clear:not(:disabled){color:#f27887}
+/* Keep the preview above the footer while long formulas scroll inside the source pane. */
+@media(min-width:761px){
+ #editor[open]{display:grid;height:min(94dvh,1080px);grid-template-rows:auto minmax(0,1fr) auto}
+ #editor .edGrid{min-height:0;grid-template-rows:minmax(0,1fr)}
+ #editor #shelf{overflow:auto}
+ #editor .edWork{display:flex;flex-direction:column;overflow:auto}
+ #editor .edWork>*{flex:none}
+ #editor #codeBox{flex:0 1 auto;height:100%}
+ #editor #edChart{height:clamp(120px,27dvh,360px)}
+ #editor #edLegend{max-height:58px;overflow:auto}
+}
 @media(max-width:760px){
  .edGrid{display:flex;flex-direction:column}
  #shelf{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:0}
@@ -1085,7 +1096,7 @@ body header #finder{margin:0;width:auto;flex:1 1 220px;min-width:128px;max-width
 #appActions button:hover,#featuresBtn:hover,#featureItems button:hover{background:var(--hover-ui);border-color:var(--edge-ui)}
 #feedSummary{display:grid;gap:1px;border-left:1px solid var(--edge-ui);padding-left:12px;max-width:150px}
 #feedSummary :is(#feedState,#source){margin:0;font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:145px}
-#workbar #replay,#workbar #quickCombos{margin-left:6px}
+#workbar #replay{margin-left:6px}
 #workbar #focusTools,body.replaying :is(#appActions,#featuresBtn,#feedSummary,#focusTools,#objectOpen,#quickCombos,#appearanceBtn){display:none}
 body.focusMode:not(.replaying) #workbar #focusTools{display:block}
 #features{width:min(720px,94vw);padding:18px 22px;max-height:88dvh;overflow:auto}
@@ -1102,7 +1113,7 @@ body.focusMode:not(.replaying) #workbar #focusTools{display:block}
 @media(max-width:900px){
  body header #finder{order:0;flex:1 1 140px;max-width:none}
  #appActions button svg,#featuresBtn svg{display:none}
- #workbar #replay,#workbar #quickCombos{margin-left:0}
+ #workbar #replay{margin-left:0}
 }
 @media(max-width:760px){
  body header{height:auto;flex-wrap:wrap;gap:6px;padding-block:7px}
@@ -2688,7 +2699,7 @@ body:is(.focusMode,.replaying) #deskShortcuts{display:none}
 #plot>#readings #legend:not(:empty){max-height:none}
 
 /* P0-4 & P0-5: Modal Height Cap & Wide US Financial Detail Modal */
-body dialog[open]:not(#tour){max-height:min(88dvh,760px);overflow:auto}
+body dialog[open]:not(#tour,#editor){max-height:min(88dvh,760px);overflow:auto}
 #usProfile{width:min(790px,95vw)}
 .reportScroll{overflow-x:auto;margin-bottom:6px;scrollbar-width:thin}
 .reportNote{display:block;margin-top:6px;font-size:12px;color:var(--subtle-ui);line-height:1.55}
