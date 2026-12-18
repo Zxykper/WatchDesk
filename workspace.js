@@ -1840,7 +1840,7 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
   },
   restore(){
     if(ready)return
-    ready=true;withExtended=!!prefs.extended
+    ready=true;withExtended=!useFutu&&!!prefs.extended
     if(prefs.basis==='adj'&&stock.remote&&market.adjust(stock.data))basis.value='adj'
     requestedPeriod=prefs.mode
     build()
@@ -1890,7 +1890,7 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
      if(!quick){
        layoutStudies.apply(s.studies)
        setAppearance(s.appearance);storeAppearance(s.appearance)
-       withExtended=s.extended
+       withExtended=!useFutu&&s.extended
        count=s.count
      }
      layout.value=s.size

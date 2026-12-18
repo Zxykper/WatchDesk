@@ -4,7 +4,44 @@ const aliases=chinaMarket?Object.create(null):{__proto__:null,苹果:'AAPL',微�
 const symbol=chinaMarket?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9]{0,8}(?:-[A-Z]{1,2})?$/
 let generation=0, timer, selection=0
 const notice=text=>$('#message').textContent=text
+const useFutu=!chinaMarket&&(()=>{try{return localStorage.getItem('watchdesk.feed')==='futu'}catch{return false}})()
+const sourceDialog=$('#providers'),probeResult=$('#probeResult')
+function openProviders(){
+ $('#providerMarket').textContent=chinaMarket?'A 股 · 东方财富日线、腾讯快照及分时、新浪分钟线。富途切换目前仅开放美股。':'美股 · 当前使用 '+(useFutu?'富途 OpenD':'Yahoo Finance')
+ $('#providerUS').hidden=chinaMarket
+ for(const radio of sourceDialog.querySelectorAll('input'))radio.checked=radio.value===(useFutu?'futu':'default')
+ probeResult.textContent=''
+ sourceDialog.showModal()
+}
+$('#feedSummary').onclick=openProviders
+$('#feedSummary').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();openProviders()}}
+$('#chooseProvider').onclick=()=>{$('#qualityPanel').close();openProviders()}
+$('#providerClose').onclick=()=>sourceDialog.close()
+async function probeOpenD(){
+ $('#providerProbe').disabled=$('#providerSave').disabled=true
+ probeResult.textContent='正在检测本机 OpenD…'
+ try{
+   const result=await api('opend/probe')
+   probeResult.textContent='已连接 · 127.0.0.1:'+result.port+' · 版本 '+result.version
+   return true
+ }catch(e){probeResult.textContent=e.message;return false}
+ finally{$('#providerProbe').disabled=$('#providerSave').disabled=false}
+}
+$('#providerProbe').onclick=probeOpenD
+$('#providerSave').onclick=async()=>{
+ const choice=sourceDialog.querySelector('input:checked').value
+ if(choice==='futu'&&!await probeOpenD())return
+ if(!sourceDialog.open||sourceDialog.querySelector('input:checked').value!==choice)return
+ try{localStorage.setItem('watchdesk.feed',choice)}catch{probeResult.textContent='无法保存数据源偏好';return}
+ location.replace('?market=us')
+}
+if(useFutu){
+ basis.options[0].textContent='不复权 · 富途'
+ basis.options[1].disabled=true
+ $('#source').textContent='富途 OpenD'
+}
 async function api(route){
+ if(useFutu&&/^(history|minutes)\?/.test(route))route='opend/'+route
  const res=await fetch((chinaMarket?'/api/cn/':'/api/')+route,{signal:AbortSignal.timeout(18000)})
  const payload=await res.json()
  if(!res.ok) throw Error(payload.error)
@@ -202,7 +239,7 @@ function updateQuality(){
  $('#qualityStock').textContent=stock.name+' · '+(minuteMode()?mode+' 分钟':({D:'日线',W:'周线',M:'月线'})[mode])
  $('#qualityState').textContent=label
  $('#qualityState').dataset.warn=qualityBtn.dataset.warn
- $('#qualityFeed').textContent=chinaMarket?'腾讯快照 · '+(snapshotFailed?'获取失败':tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
+ $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?'腾讯快照 · '+(snapshotFailed?'获取失败':tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
  $('#qualityTime').textContent=tick?etStamp(tick.time):'—'
  $('#qualityAge').textContent=age===null||age<0?'—':age<60?age+' 秒':age<3600?Math.floor(age/60)+' 分钟':Math.floor(age/3600)+' 小时'
  $('#qualityFetch').textContent=snap?.fetched?etStamp(snap.fetched)+(stale?' · 旧缓存':''):'—'
@@ -236,7 +273,7 @@ function quoteStatus(){
  $('#feedState').hidden=!selected
  $('#ticker').hidden=!selected
  minuteGroup.hidden=!selected
- extended.hidden=!selected||!minuteMode()
+ extended.hidden=useFutu||!selected||!minuteMode()
  extended.classList.toggle('on',withExtended)
  extended.setAttribute('aria-pressed',String(withExtended))
  basis.hidden=!selected||minuteMode()||!!stock.index
@@ -250,7 +287,7 @@ function quoteStatus(){
  if(chinaMarket)return chinaStatus()
  const tick=ticks.get(stock.name)
  const stale=tick&&market.quoteHealth(etStamp(Date.now()),false,(Date.now()-tick.time)/1000).issue==='报价较早'
- $('#feedState').textContent=state
+ $('#feedState').textContent=useFutu?'富途 · '+state:state
  $('#feedState').className=state==='推送已连接'?'connected':'waiting'
  $('#tickPrice').hidden=!tick
  $('#tickPrice').textContent=tick?fmt(tick.price):''
@@ -281,6 +318,7 @@ function queuePaint(){
    if(minuteMode()&&!drag)chartSync(true)
  },800)
 }
+let subscribeTimer
 function subscribe(){
  if(chinaMarket)return
  if(!online||!window.EventSource)return
@@ -288,10 +326,18 @@ function subscribe(){
  const names=base.concat(extra).sort().join(',')
  if(names===subscribed)return
  subscribed=names
+ clearTimeout(subscribeTimer)
+ if(useFutu&&names&&feed){
+   subscribeTimer=setTimeout(()=>connectQuotes(names),750)
+   return
+ }
+ connectQuotes(names)
+}
+function connectQuotes(names){
  feed?.close()
  if(!names){feed=null;return}
  state='正在连接'
- const current=feed=new EventSource('/api/live?q='+encodeURIComponent(names))
+ const current=feed=new EventSource((useFutu?'/api/opend/live?q=':'/api/live?q=')+encodeURIComponent(names))
  current.onerror=()=>{
    if(feed!==current)return
    retrying=true;state='推送断开 · 重连中';quoteStatus()
@@ -299,6 +345,11 @@ function subscribe(){
  current.onmessage=e=>{
    if(feed!==current)return
    const msg=JSON.parse(e.data)
+   if(msg.state==='failed'){
+     retrying=true;state='富途连接异常'
+     notice(msg.message+' · 在全部功能 → 行情数据源中检查连接')
+     ticks.clear();renderList();quoteStatus();return
+   }
    if(msg.state==='open'){
      state='推送已连接'
      if(retrying&&minuteMode()&&!wanted)requestMinutes(mode,true)
@@ -548,9 +599,10 @@ function details(){
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
    return
  }
- $('#source').textContent='Yahoo Finance   ·   可能延迟'
+ $('#source').textContent=useFutu?'富途 OpenD':'Yahoo Finance   ·   可能延迟'
  $('#note').textContent='日线截至 '+stock.data.at(-1).date+'（纽约）\n'+stock.status+' · 获取于 '+time+' ET\n'+(stock.skipped?'跳过 '+stock.skipped+' 条异常记录。\n':'')+'盘中当日数据可能不完整。列表使用原始收盘字段，图表按所选口径计算。'
- if(minuteMode())$('#note').textContent='近 5 个交易日 · 纽约时间 · 未额外复权\n'+(withExtended?'蓝底为盘前，紫底为盘后。\n':'仅显示常规交易时段。\n')+'分钟同步于 '+nyClock.format(stock.minutes.fetched)+' ET。成交量按分钟源更新，缺失或零值显示为 —。'
+ if(useFutu)$('#note').textContent='富途 OpenD · 纽约时间 · 不复权 · '+(minuteMode()?'常规时段分钟线':'日线截至 '+stock.data.at(-1).date)+' · 行情时效以账户授权为准'
+ else if(minuteMode())$('#note').textContent='近 5 个交易日 · 纽约时间 · 未额外复权\n'+(withExtended?'蓝底为盘前，紫底为盘后。\n':'仅显示常规交易时段。\n')+'分钟同步于 '+nyClock.format(stock.minutes.fetched)+' ET。成交量按分钟源更新，缺失或零值显示为 —。'
  $('#note').textContent+='\n推送价独立于日线，可能延迟。常规时段内超过 90 秒未更新会提示。'
  $('#note').classList.toggle('warning',stock.status.includes('失败'))
 }
@@ -697,7 +749,7 @@ query.onkeydown=async e=>{
  if(e.key==='Enter'){
    const q=query.value.trim(),name=codeFor(q)
    if(!q){if(chinaMarket)hits.querySelector('[aria-selected=true]')?.click();return}
-   if((!chinaMarket&&q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
+   if((useFutu&&symbol.test(name))||(!chinaMarket&&q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
    const first=hits.querySelector('[aria-selected=true]')||hits.querySelector('button')
    if(first&&(chinaMarket||!first.textContent.includes('按代码打开')))return first.click()
    hide()
