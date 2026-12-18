@@ -458,7 +458,7 @@ function render(){
    for(const r of list.reverse())row(r)
    row(['—','—','初始资金','—',money(state.seed),money(state.seed)])
  }
- if(table.rows.length===1){const c=table.insertRow().insertCell();c.colSpan=8;c.className='ptEmpty';c.textContent='暂无记录 · 可在右侧下单或右键 K 线快速填价'}
+ if(table.rows.length===1){const c=table.insertRow().insertCell();c.colSpan=table.rows[0].cells.length;c.className='ptEmpty';c.textContent='暂无记录 · 可在右侧下单或右键 K 线快速填价'}
 }
 function announce(f){
  const text=f.name+' '+(f.side==='buy'?'买入':'卖出')+f.qty+' 股 @ '+money(f.price)+' · '+f.note.split(' · ')[0]

@@ -2767,3 +2767,15 @@ body #alarmTabs{overflow-y:hidden}
 #pulsePanel[open] #pulseList{min-height:96px}
 #patternBox{margin-inline:18px}
 #gridRun,#smartWatch{border-color:var(--accent-ui);color:var(--accent-ui)}
+
+#aiLab{width:min(560px,95vw);max-height:90vh;overflow:auto;padding:20px}
+#aiLab label{display:grid;gap:6px;margin:12px 0 6px;font-size:13px}
+#aiLab [hidden]{display:none}
+#aiLab input,#aiLab select,#aiLab textarea{width:100%;min-width:0;padding:9px}
+#aiLab textarea{min-height:68px;resize:vertical}
+#aiLab p,#aiLab small,#aiState{color:var(--muted);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+#aiPrivacy{border-left:3px solid var(--hilite);padding:6px 10px;background:var(--rule);margin:8px 0}
+#aiLab .aiFields{display:grid;grid-template-columns:2fr 3fr;gap:10px}
+#aiLab .aiActions{display:flex;align-items:center;gap:12px;margin-top:12px}
+#aiLab button{flex:none}
+#aiLab #aiApply,#aiLab #aiGenerate,#lab #aiOpen{color:var(--hilite);border-color:var(--hilite)}

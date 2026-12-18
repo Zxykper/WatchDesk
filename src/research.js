@@ -29,6 +29,18 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
  const last=bars[end-1]
  return {hit,ref,price,last,gap:last.c/price-1}
 }
+function checkAI(source,bars){
+ const code=source.trim().toUpperCase()
+ const tokens=code.match(/[A-Z]+|\d+(?:\.\d+)?|[^\s]/g)||[]
+ const allowed=/^(?:C|CLOSE|O|OPEN|H|HIGH|L|LOW|V|VOL|MA|EMA|REF|HHV|LLV|COUNT|CROSS|ABS|MAX|MIN|AND|OR|\d{1,8}(?:\.\d{1,6})?|[-+*/(),<>=])$/
+ let depth=0
+ if(!code||code.length>800||tokens.length>240||tokens.some(t=>!allowed.test(t)||(t==='('&&++depth>12)||(t===')'&&--depth<0))||depth||!/(?:[<>=]|\bCROSS\s*\()/.test(code))
+   throw Error('请使用单个日线比较或交叉表达式，不含赋值、未来函数或绘图。')
+ const values=condition(code,bars.slice(-600))
+ const valid=Array.from(values).filter(Number.isFinite)
+ if(!valid.length||valid.some(n=>n!==0&&n!==1))throw Error('样本不足或条件没有返回 0 / 1，请修改公式。')
+ return code
+}
 function condition(src,bars){
  const code=src.trim()
  if(!code)throw Error('请填写条件')
@@ -229,7 +241,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500)return bars
@@ -491,7 +503,7 @@ function planMode(){
  const key=templates.screen,volume=!active&&key==='highVolume'
  const preset=!active&&screenPresets[key]
  const multi=!active&&key==='multi'
- $('#openScan').hidden=tab!=='screen'
+ $('#aiOpen').hidden=$('#openScan').hidden=tab!=='screen'
  const capBtn=$('#capitalLab');if(capBtn)capBtn.hidden=!globalThis.chinaMarket||tab!=='screen'
  $('#multiScan').hidden=!multi
  $('#useScreen').hidden=tab!=='screen'
@@ -1095,6 +1107,118 @@ function openLab(page){
  modal.showModal()
  modal.scrollTop=0
 }
+function mountAI(){
+ const services=new Map([
+   ['DeepSeek',['https://api.deepseek.com/chat/completions','deepseek-flash']],
+   ['OpenAI',['https://api.openai.com/v1/chat/completions','gpt-4.1-mini']],
+   ['Gemini',['https://generativelanguage.googleapis.com/v1beta/openai/chat/completions','gemini-2.5-flash']],
+   ['Ollama',['http://127.0.0.1:11434/v1/chat/completions','qwen3:8b']],
+   ['custom',['','']]
+ ])
+ const dialog=$('#aiLab'),provider=$('#aiProvider'),key=$('#aiKey'),url=$('#aiUrl'),model=$('#aiModel')
+ const prompt=$('#aiPrompt'),state=$('#aiState'),result=$('#aiResult'),code=$('#aiCode'),generate=$('#aiGenerate')
+ let request
+ function reset(){
+   request?.abort()
+   request=null
+   generate.textContent='生成公式'
+   result.hidden=true
+   state.textContent=code.value=$('#aiExplain').textContent=''
+ }
+ function address(){
+   key.value=''
+   reset()
+   $('#aiDest').textContent=provider.value==='Ollama'?'本地 Ollama · 无需密钥 · '+url.value:'请求地址 · '+url.value
+ }
+ provider.onchange=()=>{
+   ;[url.value,model.value]=services.get(provider.value)
+   url.parentElement.hidden=provider.value!=='custom'
+   $('#aiAuth').hidden=provider.value==='Ollama'
+   address()
+ }
+ provider.onchange()
+ url.oninput=address
+ prompt.oninput=model.oninput=key.oninput=reset
+ $('#aiOpen').onclick=()=>{dialog.showModal();(provider.value==='Ollama'?prompt:key).focus()}
+ $('#aiClose').onclick=()=>dialog.close()
+ dialog.onclose=()=>{reset();key.value=prompt.value=''}
+ window.addEventListener('pagehide',()=>{key.value='';reset()})
+ function validate(){
+   try{return checkAI(code.value,target.data)}
+   catch(e){state.textContent='检查未通过 · '+e.message;return null}
+ }
+ code.oninput=()=>state.textContent='已修改，应用时将重新校验'
+ for(const id of ['aiApply','aiDraft'])$('#'+id).onclick=()=>{
+   const source=validate()
+   if(!source)return
+   if(id==='aiDraft'){
+     if(!readMix.draft(source))return
+     $('#openMix').click()
+   }else{
+     pick.value=''
+     $('#strategy').value='custom'
+     clear();fill()
+     $('#screenRule').value=source
+   }
+   dialog.close()
+   $(id==='aiDraft'?'#mixPanel':'#screenRule').scrollIntoView({block:'nearest'})
+ }
+ generate.onclick=async()=>{
+   if(request){reset();state.textContent='已取消';return}
+   reset()
+   const custom=provider.value==='custom',local=provider.value==='Ollama'
+   const secret=local?'':key.value.trim(),name=model.value.trim(),description=prompt.value.trim()
+   if(!name||!description||(!local&&!secret)){state.textContent='请填写模型、选股条件和所需密钥';return}
+   let endpoint=services.get(provider.value)[0]
+   if(custom){
+     let dest
+     try{dest=new URL(url.value)}catch{}
+     if(dest?.protocol!=='https:'||dest.username||dest.password||dest.search||dest.hash){
+       state.textContent='请填写不带用户信息、参数或片段的 HTTPS 地址';return
+     }
+     endpoint=dest.href
+     if(!confirm('仅在信任该服务时继续。密钥和选股条件将发送至 '+endpoint))return
+   }
+   const controller=request=new AbortController()
+   const timer=setTimeout(()=>controller.abort(),60000)
+   generate.textContent='取消生成'
+   state.textContent='正在生成日线条件…'
+   try{
+     const response=await fetch(endpoint,{
+       method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
+       headers:{'Content-Type':'application/json',...(local?{}:{Authorization:'Bearer '+secret})},
+       body:JSON.stringify({model:name,stream:false,messages:[
+         {role:'system',content:'把用户要求转成单个日线通达信布尔表达式。只返回 JSON {"formula":"表达式","explanation":"中文说明周期、阈值与假设"}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或跨周期时 formula 留空并解释原因。'},
+         {role:'user',content:description}
+       ]})
+     })
+     if(request!==controller)return
+     if(!response.ok){
+       state.textContent=({401:'密钥无效',403:'请检查服务权限',429:'请检查额度或稍后再试'})[response.status]||'请求失败 '+response.status+'，请核对模型和接口'
+       return
+     }
+     const raw=await response.text()
+     if(request!==controller)return
+     state.textContent='模型返回格式异常，请重试'
+     if(raw.length>100000||(secret&&raw.includes(secret)))return
+     const content=JSON.parse(raw).choices[0].message.content
+     const data=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
+     if(typeof data.formula!=='string'||typeof data.explanation!=='string'||data.formula.length>800||(secret&&(data.formula+data.explanation).includes(secret)))return
+     if(!data.formula.trim()){state.textContent=data.explanation.slice(0,240)||'无法生成，请细化日线条件';return}
+     code.value=data.formula
+     $('#aiExplain').textContent=data.explanation.slice(0,500)
+     result.hidden=false
+     if(validate())state.textContent='已通过本地样本校验'
+     result.scrollIntoView({block:'nearest'})
+   }catch(e){
+     if(request===controller)state.textContent=controller.signal.aborted?'请求超时，请重试':e instanceof SyntaxError?'模型返回格式异常，请重试':'请求失败，请检查服务地址、网络或浏览器跨域限制'
+   }finally{
+     clearTimeout(timer)
+     if(request===controller){request=null;generate.textContent='生成公式'}
+   }
+ }
+}
+mountAI()
 $('#labOpen').onclick=()=>openLab('screen')
 $('#strategiesOpen').onclick=()=>{
  if(replay)return
