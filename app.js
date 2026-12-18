@@ -842,6 +842,7 @@ function draw(){
    ctx.drawImage(chartLayer.canvas,0,0)
    ctx.restore()
  }
+ globalThis.paintPlan?.(ctx,{A,width,y,latest:end===rows.length})
  highlightMinuteGap(view,offset,n,A)
  globalThis.capitalView?.paint(ctx,{W,A,y,start,end,i:start+idx,x,step,width,bottom,...funds})
  // Keep the axis labels, drawing previews and cursor live on every frame.
