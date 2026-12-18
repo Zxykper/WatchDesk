@@ -24,7 +24,11 @@ function calculate(plan){
  return {qty:Number(qty),amount,loss,gain,ratio:loss&&gain>0?gain/loss:null,
    percent:amount/plan.capital*100,limit:cash===risk?'本金与风险预算':cash<risk?'可用本金':'风险预算'}
 }
-if(typeof module!=='undefined'){module.exports={calculate};return}
+function reached(p,tick,now){
+ if(!tick||!Number.isFinite(tick.price)||tick.price<=0||!Number.isFinite(tick.time)||tick.time>now||now-tick.time>90000)return false
+ return p.alert==='above'?tick.price>=p.entry:p.alert==='below'&&tick.price<=p.entry
+}
+if(typeof module!=='undefined'){module.exports={calculate,reached};return}
 const dialog=$('#sizing'),select=$('#sizeStock'),result=$('#sizeResult'),message=$('#sizeMessage')
 const key='watchdesk.sizing.v1'
 const money=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6})
@@ -37,7 +41,7 @@ function load(){
 }
 try{load()}catch{plans={}}
 function read(){
- const plan={note:$('#szNote').value.trim(),show:$('#sizeOverlay').checked}
+ const plan={alert:$('#sizeAlert').value,note:$('#szNote').value.trim(),show:$('#sizeOverlay').checked}
  for(const k of fields){
    const el=input(k)
    if(!el.value)throw Error('填写本金、风险预算和计划价格后查看可买股数。')
@@ -72,6 +76,9 @@ function populate(){
  for(const k of fields)input(k).value=plan?.[k]??defaults[k]??''
  $('#szNote').value=plan?.note||''
  $('#sizeOverlay').checked=plan?.show??true
+ $('#sizeAlert').value=plan?.alert||''
+ $('#sizeFill').disabled=!plan
+ $('#sizeState').textContent=plan?.alert?(quoteCoverage().missing.includes(select.value)?'订阅已满，暂未监测':'提醒已启用'):plan?.triggered?'已触发 · '+etStamp(plan.triggered):plan?'已保存':'保存后可记录成交'
  $('#sizeRemove').hidden=!plan
  $('#sizeQuote').disabled=!b
  $('#sizeStamp').textContent=b?b.date+' · 原始收盘 '+money(b.c):'暂无已加载日线'
@@ -92,7 +99,54 @@ function persist(next){
  const json=JSON.stringify(next)
  localStorage.setItem(key,json)
  plans=next;saved=json
+ syncAlerts()
  scheduleDraw()
+}
+function active(){
+ return Object.keys(plans).filter(n=>['above','below'].includes(plans[n]?.alert))
+}
+function syncAlerts(){
+ deskTools.refreshRisk()
+ if(chinaMarket){
+   if(online&&active().length)queueSnapshot()
+ }else subscribe()
+}
+function checkAlerts(){
+ if(replay)return
+ const names=active()
+ if(!names.length)return
+ const {missing}=quoteCoverage()
+ for(const name of names){
+   const plan=plans[name],tick=ticks.get(name)
+   if(missing.includes(name)||!reached(plan,tick,Date.now()))continue
+   try{
+     persist({...plans,[name]:{...plan,alert:'',triggered:tick.time}})
+   }catch{continue}
+   if(dialog.open&&select.value===name){
+     $('#sizeAlert').value=''
+     $('#sizeState').textContent='已触发 · '+etStamp(tick.time)
+     message.textContent='计划价已触发，提醒已关闭。'
+   }
+   deskTools.riskAlert(name,(plan.alert==='above'?'报价 ≥ ':'报价 ≤ ')+plan.entry+' · 当前 '+tick.price,'交易计划')
+ }
+}
+globalThis.planAlerts={active,checkAlerts,open(name){
+ open()
+ if(dialog.open){select.value=name;populate()}
+}}
+if(active().length)syncAlerts()
+$('#sizeFill').onclick=()=>{
+ try{
+   const p=read(),v=calculate(p),name=select.value
+   if(!name||!v.qty||v.gain<=0)return
+   if(localStorage.getItem(key)!==saved)throw Error('计划已变更，请重新打开后再记录')
+   if(!plans[name]||fields.some(k=>plans[name][k]!==p[k])||p.note!==plans[name].note||p.show!==plans[name].show||p.alert!==(plans[name].alert||'')){
+     message.textContent='请先保存计划，确认参数后再记录成交。'
+     return
+   }
+   const snapshot={entry:p.entry,target:p.target,stop:p.stop,fee:p.fee,qty:v.qty}
+   if(!globalThis.journalFill(name,snapshot,p.note,dialog))message.textContent='请先保存或取消正在编辑的成交。'
+ }catch(e){message.textContent=e.message}
 }
 $('#sizeOpen').onclick=$('#sizeJournal').onclick=open
 $('#sizeClose').onclick=()=>dialog.close()
@@ -106,6 +160,7 @@ $('#sizeForm').onsubmit=e=>{
    if(!select.value||!v.qty||v.gain<=0)return
    persist({...plans,[select.value]:plan})
    dialog.close()
+   checkAlerts()
    notice(select.value+' 计划已保存'+(plan.show?' · 在该股最新原始 K 线上查看':''))
  }catch(e){message.textContent=e.message}
 }
@@ -116,9 +171,14 @@ $('#sizeRemove').onclick=()=>{
    delete next[select.value];persist(next);open()
  }catch(e){message.textContent=e.message}
 }
+dialog.addEventListener('close',()=>{
+ if(localStorage.getItem(key)!==saved){
+   try{load();syncAlerts();scheduleDraw()}catch{plans={}}
+ }
+})
 window.addEventListener('storage',e=>{
  if(!dialog.open&&(!e.key||e.key===(chinaMarket?'cn:':'')+key)){
-   try{load();scheduleDraw()}catch{plans={}}
+   try{load();syncAlerts();scheduleDraw()}catch{plans={}}
  }
 })
 const strip=$('#sizeStrip')
