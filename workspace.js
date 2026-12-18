@@ -825,6 +825,11 @@ cv.oncontextmenu=e=>{
  const p=anchor({x:e.offsetX,y:e.offsetY})
  selectTool('')
  $('#quickTitle').textContent=stock.name+(p?' · '+fmt(p.price):'')
+ for(const [id,side] of [['ptQBuy','buy'],['ptQSell','sell']]){
+   const b=$('#'+id)
+   b.disabled=!p||!stock.remote||stock.index||!!replay||(!Number.isInteger(mode)&&basis.value!=='close')
+   b.onclick=()=>globalThis.paperDesk.ticket(stock.name,side,p.price)
+ }
  $('#quickReplay').hidden=!!replay
  $('#quickReplay').disabled=!p
  $('#quickReplay').onclick=()=>startReplay(p.date)

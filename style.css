@@ -1346,7 +1346,7 @@ body[data-theme=light] #factValues b{color:#142b44}
 #workbar #fullView{margin-left:auto}
 body:not(.trendMode) #trendTop{display:none}
 main>#sideToggle{position:absolute;z-index:5;top:50%;right:var(--side,310px);transform:translate(50%,-50%);width:18px;height:48px;padding:0;display:grid;place-items:center;background:var(--panel-ui);color:var(--subtle-ui);border:1px solid var(--edge-ui);border-radius:8px;box-shadow:0 2px 6px #0002}
-main>#sideToggle svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main>#sideToggle svg,#ptFold svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 main>#sideToggle:is(:hover,:focus-visible){color:var(--accent-ui);border-color:currentColor}
 body.sideOff main>#sideToggle{right:0;transform:translateY(-50%);border-radius:8px 0 0 8px}
 #sideToggle[aria-expanded=false] svg{transform:rotate(180deg)}
@@ -1967,3 +1967,140 @@ body[data-theme=light] #journal .jPnl{color:color-mix(in srgb,var(--pnl) 57%,#12
 
 #mxResCount{font-size:12px;color:var(--accent-ui)}
 #simExport[hidden]{display:none!important}
+
+/* Paper workspace */
+#ptTabs,#ticket,#paperDock,.ptOrder.ptActive #watchSidebar>:not(#ptTabs,#ticket),body.replaying #paperDock,body.replaying #ticket,body.replaying #ptTabs{display:none!important}
+body.ptActive:not(.replaying) #watchSidebar #ptTabs{display:flex!important}
+body.ptOrder.ptActive:not(.replaying) #watchSidebar #ticket{display:block!important}
+body.ptActive:not(.replaying) #paperDock{display:flex!important}
+body.ptActive #studio{min-height:220px!important;flex:1 1 auto}
+body.ptActive #studio #boards{min-height:0!important}
+body.ptActive #watchSidebar{min-height:0;overflow:hidden}
+#paperOpen[data-count]::after{content:attr(data-count);font-size:11px;color:var(--warn-ui);background:var(--hover-ui);padding:2px 5px;border-radius:6px}
+#appActions #paperOpen[aria-pressed=true]{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--edge-ui)}
+#appActions #paperOpen[aria-pressed=true] svg{color:inherit}
+#ptQSell{border-bottom:1px solid var(--edge-ui)}
+.ptTabs,.ptRow,.ptSeg,.ptStep,#ptRatios{display:flex;gap:6px;align-items:center}
+.ptRow{justify-content:space-between;min-width:0}
+.ptTabs{gap:16px;border-bottom:1px solid var(--edge-ui);flex:none}
+.ptTabs button,#ticket button,#paperDock button{font-size:12px;background:transparent;border:1px solid transparent;color:var(--subtle-ui);height:26px;padding:0 6px;white-space:nowrap}
+#paperDock button:hover,#ticket button:hover{color:var(--accent-ui);border-color:var(--accent-ui)}
+.ptTabs button,#paperDock .ptTabs button{padding:0 3px;height:32px;line-height:30px;border:0;border-radius:0;border-bottom:2px solid transparent}
+.ptTabs button[aria-pressed=true],#paperDock .ptTabs button[aria-pressed=true]{color:var(--accent-ui);border-bottom-color:currentColor;font-weight:650}
+#ptTabs{padding:4px 12px 0}
+#ptTabs button{flex:1}
+#ticket,#paperDock,#paperAccount{font-variant-numeric:tabular-nums;font-size:12px}
+#ticket{flex:1;min-height:0;overflow:auto;padding:10px 12px 18px;scrollbar-width:thin}
+#ticket>*+*{margin-top:9px}
+#ticket #ptHint{display:block}
+#ticket small,#ptBar small{font-size:11px;color:var(--subtle-ui)}
+#ticket #ptMax,.ptBadge{color:var(--warn-ui)}
+.ptBadge{background:color-mix(in srgb,var(--warn-ui) 9%,transparent);border:1px solid color-mix(in srgb,var(--warn-ui) 26%,transparent);border-radius:12px;font-size:11px;padding:3px 8px;white-space:nowrap}
+#ptName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:72%;font-size:15px}
+#ptLast{font-size:17px;color:var(--accent-ui)}
+#ticket #ptCode{margin-top:-6px}
+.ptSeg,.ptStep,#ptBill,#ptProtect{background:var(--hover-ui);border-radius:8px;border:1px solid var(--edge-ui);padding:3px}
+#ticket .ptSeg button,#ticket #ptRatios button{flex:1}
+#ticket #ptSides button{height:34px;font-size:14px;font-weight:650}
+#ticket #ptBuy[aria-pressed=true],#ticket #ptSend[data-side=buy]{background:var(--paper-buy);color:var(--pt-buy-ink)}
+#ticket #ptSell[aria-pressed=true],#ticket #ptSend[data-side=sell]{background:var(--paper-sell);color:var(--pt-sell-ink)}
+#ticket #ptKinds button{padding:0 4px;height:30px}
+#ticket #ptKinds #ptDaily{flex:2;color:var(--accent-ui);font-weight:600}
+#ticket #ptKinds button[aria-pressed=true]{border-color:var(--accent-ui)}
+#ticket #ptNow[hidden]{display:none}
+#ticket #ptKinds button[aria-pressed=true]{background:var(--panel-ui);color:var(--accent-ui)}
+#ticket #ptUpper{color:var(--paper-buy)}
+#ticket #ptLower{color:var(--paper-sell)}
+#ticket #ptCaps[hidden],#ticket #ptProtect[hidden],#ticket #ptDepth[hidden],#ptRules[hidden],#ptStats[hidden],#ptFile[hidden]{display:none}
+#ticket .ptStep input{width:100%;min-width:0;background:none;border:0;text-align:center;font:600 16px Consolas,monospace;appearance:textfield;color:inherit;padding:0}
+#ticket .ptStep input::-webkit-inner-spin-button{appearance:none}
+#ticket .ptStep button{font-size:19px;width:34px}
+#ticket #ptRatios button{min-width:0;border:1px solid var(--edge-ui);background:var(--hover-ui)}
+#ticket #ptRatios button:hover{border-color:var(--accent-ui)}
+#ptProtect,#ptBill{padding:9px}
+#ptStops{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:0;overflow:hidden;transition:max-height .18s}
+#ptProtect:has(:checked) #ptStops{max-height:132px}
+#ptProtect:not(:has(:checked)) #ptStops{visibility:hidden}
+#ptStops label{display:grid;min-width:0;padding-top:7px}
+#ptStops input,#ptTag{width:100%;min-width:0}
+#ptStops>small{grid-column:1/-1}
+#ptBill div,#ptLevels button{display:flex;justify-content:space-between;align-items:center;line-height:1.8}
+#ptBill b,#ptLevels b{font-size:12px}
+#ptBill span{color:var(--subtle-ui)}
+#ptError,#ptMessage{color:var(--danger-ui)}
+#ticket #ptSend{width:100%;height:38px;font-size:14px;font-weight:700}
+#ticket #ptSend:disabled{opacity:.55;cursor:not-allowed}
+#ticket details{border-top:1px solid var(--edge-ui);padding-top:8px}
+#ticket summary{cursor:pointer;margin-bottom:6px}
+#ticket #ptLevels button{width:100%;height:21px;background:linear-gradient(to left,color-mix(in srgb,var(--direction) 14%,transparent) var(--depth),transparent var(--depth))}
+#ptLevels b{color:var(--direction)}
+#paperDock{position:relative;box-sizing:border-box;flex:0 0 min(var(--ptHeight,210px),40%);min-height:0;flex-direction:column;border-top:1px solid var(--edge-ui);background:var(--panel-ui);padding:0 10px}
+#paperDock.ptFold{flex-basis:49px}
+#paperDock.ptFold :is(#ptViews,#ptScroll){display:none}
+#ptGrip{position:absolute;top:-4px;height:8px;left:0;right:0;cursor:ns-resize;z-index:7;touch-action:none}
+#paperDock>#ptFold{position:absolute;top:-12px;left:50%;transform:translateX(-50%);z-index:8;width:48px;height:18px;padding:0;display:grid;place-items:center;background:var(--panel-ui);color:var(--subtle-ui);border:1px solid var(--edge-ui);border-radius:8px;box-shadow:0 2px 6px #0002}
+#paperDock>#ptFold:is(:hover,:focus-visible){color:var(--accent-ui);border-color:currentColor}
+#ptFold[aria-expanded=false] svg{transform:rotate(180deg)}
+#ptGrip:hover{background:var(--edge-ui)}
+#ptBar{flex:none;height:48px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
+#ptSummary{display:flex;align-items:center;flex:none}
+#ptSummary strong{display:grid;gap:2px;padding:0 clamp(10px,1.25vw,24px);line-height:1.15}
+#ptSummary strong+strong{border-left:1px solid var(--edge-ui)}
+#ptSummary small{font-weight:500}
+#ptSummary b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+#ptBar button,#ptBar .ptBadge{flex:none}
+#ptBar #ptToast{margin-right:auto;color:var(--accent-ui);text-overflow:ellipsis;overflow:hidden}
+#ptScroll{overflow:auto;min-height:0}
+:is(#ptTable,#ptHoldings){width:100%;font-size:12px;border-spacing:0;white-space:nowrap}
+:is(#ptTable,#ptHoldings) :is(td,th){text-align:right;border-bottom:1px solid var(--edge-ui);padding:4px 8px}
+:is(#ptTable,#ptHoldings) :is(td,th):first-child{text-align:left}
+:is(#ptTable,#ptHoldings) th{position:sticky;top:0;background:var(--panel-ui);color:var(--subtle-ui);font-weight:500}
+:is(#ptTable,#ptHoldings) .ptEmpty:first-child{text-align:center;color:var(--subtle-ui);padding:16px}
+#paperDock #ptTable button{border:1px solid var(--edge-ui);margin-left:5px;color:var(--accent-ui)}
+#paperDock #ptTable td>button{color:var(--danger-ui)}
+#ptLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
+#plot #readings{z-index:5}
+.ptLine{position:absolute;width:100%;border-top:1.5px solid}
+.ptCost{border-top-style:dashed}
+.ptExit{border-top:1px dashed}
+.ptLine>div,#ptLayer>b{position:absolute;white-space:nowrap;font-size:11px;border-radius:5px;background:var(--panel-ui);line-height:18px}
+.ptLine>div{left:5px;border:1px solid;padding:0 5px}
+.ptExit>div{left:auto;right:5px}
+.ptLine button{pointer-events:auto;padding:0 4px;height:17px;border:none;color:inherit}
+.ptLine button:hover{background:var(--danger-ui);color:var(--panel-ui)}
+#ptLayer>b{display:block;width:18px;text-align:center}
+#ptCards,#ptSettings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px;margin:16px 0}
+#ptCards>div,#ptSettings section{background:var(--hover-ui);padding:14px;border:1px solid var(--edge-ui);border-radius:9px}
+#ptCards b{font-size:16px;margin-top:6px}
+#ptChart{width:100%;background:var(--hover-ui);border-radius:7px;margin:10px 0}
+#ptStats h4{margin:18px 0 10px}
+#ptStack{display:flex;height:12px;border-radius:8px;overflow:hidden}
+#ptLegend{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+#ptLegend span{padding-left:6px}
+#ptSettings label{margin:10px 0;gap:6px}
+#ptSettings input[type=number],#ptSeed{width:112px;margin-left:auto}
+#ptRules>.ptRow{flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--edge-ui)}
+#ptReset{color:var(--danger-ui);border:1px solid currentColor}
+@media(max-width:1380px){#paperDock{--ptHeight:190px}#appActions button svg{display:none}#appActions button{padding-inline:5px}#ptSummary b{font-size:15px}}
+@media(max-width:1180px){#ptSummary strong{padding-inline:8px}#ptSummary b{font-size:14px}#ptBar{gap:2px}}
+@media(max-width:850px){body.ptActive #watchSidebar{display:flex;flex-direction:column;max-height:75vh}#ptBar{overflow:auto}#paperDock{max-width:100%}body.ptActive #studio{flex:none}}
+
+#ptHoldWrap{overflow:auto;max-height:230px;border:1px solid var(--edge-ui);border-radius:8px}
+#ptHoldings :is(td,th){padding:8px 10px}
+#ptHoldings small{display:block;margin-top:2px}
+#ptHoldings td:first-child small{color:var(--subtle-ui)}
+#ptHoldings td:last-child small{color:inherit}
+#ptHoldings tbody tr:hover{background:var(--hover-ui)}
+#ptHoldings tbody tr:last-child td{border-bottom:none}
+
+#ptCards b span{font-size:14px}
+@media(min-width:851px) and (max-width:1180px){#ptBar button{padding-inline:3px}}
+
+#ptBar button{display:inline-flex;align-items:center;gap:5px}
+#ptBar button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#ptMarks[aria-pressed=false] .ptSlash{display:none}
+@media(max-width:1180px){#ptBar button{gap:3px}}
+
+#featureItems button strong{display:flex;align-items:center;gap:7px}
+#featureItems strong svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--subtle-ui)}
+#featureItems button:is(:hover,:focus-visible) svg{color:var(--accent-ui)}

@@ -433,6 +433,36 @@ $('#moreTools').addEventListener('toggle',e=>{
 })
 // Shared entry points for the header and searchable feature directory.
 ;(()=>{
+ const icons={
+   reviewOpen:'M3 20V4M3 20h18M7 16v-5m5 5V6m5 10V9',
+   pulseOpen:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l8-8',
+   cnMarket:'M3 17l6-7 4 4 8-9m-6 0h6v6',
+   labOpen:'M3 4h18l-7 8v6l-4 2v-8Z',
+   planImport:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+   strategiesOpen:'M4 4v16m5-16v16m4-15 5-1 3 15-5 1Z',
+   sizeOpen:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 14l3 3 5-6',
+   paperOpen:'M3 4h18v13H3zM8 21h8m-4-4v4M7 13l4-5 3 3 3-3',
+   simLog:'M5 3h15v18H5zM3 8h4m-4 8h4m4-8h5m-5 5h5',
+   positionsOpen:'M10 3a9 9 0 1 0 11 11H10ZM14 3v7h7a8 8 0 0 0-7-7Z',
+   journalOpen:'M4 4h16v16H4zM8 4v16m4-11h4m-4 5h3',
+   backtestOpen:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2',
+   alarmBtn:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4ZM10 21h4',
+   settings:'M3 12h4l3-8 4 16 3-8h4',
+   formula:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 3l-4 18',
+   rulesButton:'M3 7h4m4 0h10M7 5h4v4H7ZM3 17h10m4 0h4m-8-2h4v4h-4Z',
+   markButton:'M12 3l3 6 6 1-5 5 1 6-5-3-5 3 1-6-5-5 6-1Z',
+   paneMenu:'M3 4h18v16H3zM3 14h18',
+   quickCombos:'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+   manageGroups:'M3 5h7l2 3h9v12H3z',
+   columns:'M3 4h18v16H3zM9 4v16m6-16v16',
+   upload:'M4 8V3h16v18H4v-5M2 12h12m-4-4 4 4-4 4',
+   replay:'M5 5v14M10 5l11 7-11 7Z',
+   objects:'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
+   appearanceBtn:'M12 3a9 9 0 1 0 0 18c5 0-2-7 5-7s5-11-5-11ZM7 12h1m2-5h1m4 1h1',
+   fullView:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+   sideToggle:'M3 4h18v16H3zM15 4v16M7 9l3 3-3 3',
+   resetSplit:'M3 12h18M9 6l3-3 3 3m-3-3v6m-3 9 3 3 3-3m-3 3v-6'
+ }
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
  const groups=[
   ['行情与研究',[
@@ -482,7 +512,10 @@ $('#moreTools').addEventListener('toggle',e=>{
        if((id==='cnMarket'||id==='reviewOpen'||id==='pulseOpen')&&!chinaMarket)continue
        if(!normalize(category+title+desc).includes(term))continue
        const btn=document.createElement('button'),label=document.createElement('strong'),hint=document.createElement('small')
-       label.textContent=title;hint.textContent=desc;btn.append(label,hint)
+       const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path')
+       icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
+       path.setAttribute('d',icons[id]);icon.append(path)
+       label.append(icon,title);hint.textContent=desc;btn.append(label,hint)
        btn.dataset.target=id
        btn.disabled=$('#'+id).disabled
        btn.onclick=()=>{dialog.close();$('#'+id).click()}

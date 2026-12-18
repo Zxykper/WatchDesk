@@ -18,7 +18,21 @@ function ledger(state,cn){
 function fresh(t,ms){
  return t&&Number.isFinite(t.time)&&ms>=t.time&&ms-t.time<=90000&&Number.isFinite(t.price)&&t.price>0?t.price:null
 }
+function fees(amount,side,r){
+ return Math.round((Math.max(r.min,amount*r.rate/10000)+(side==='sell'?amount*r.tax/100:0))*100)/100
+}
+function maxBuy(cash,price,r,step){
+ if(!(price>0))return 0
+ let lo=0,hi=Math.floor(Math.min(1e9,cash/price)/step)
+ while(lo<hi){
+   const mid=Math.ceil((hi+lo)/2),v=mid*price*step
+   if(round(v+fees(v,'buy',r))<=cash)lo=mid
+   else hi=mid-1
+ }
+ return lo*step
+}
 function execute(s,o,price,time,stamp){
+ if(o.rates)o.fee=fees(price*o.qty,o.side,o.rates)
  o.status='filled';o.price=price
  s.fills.push({name:o.name,time,side:o.side,price,qty:o.qty,fee:o.fee,tag:o.tag,note:({daily:'日线练习',limit:'限价成交',market:'最新报价'})[o.type]+' · '+stamp})
 }
@@ -48,9 +62,9 @@ function submit(state,cn,o,price,stamp){
  if(!limit||price!=null&&(o.side==='buy'?price<=v:price>=v))execute(state,order,price,o.time,stamp)
  return order.status
 }
-if(typeof module!=='undefined'){module.exports={ledger,fresh,match,submit};return}
-const cn=chinaMarket,key='watchdesk.paper.v1',unit=cn?'CNY':'USD',panel=$('#paper'),symbol=$('#simSymbol'),msg=$('#simMsg')
-const type=$('#simType'),side=$('#simSide'),qty=$('#simQty'),fee=$('#simFee'),limit=$('#simLimit')
+if(typeof module!=='undefined'){module.exports={fees,maxBuy,ledger,fresh,match,submit};return}
+const cn=chinaMarket,key='watchdesk.paper.v1',unit=cn?'CNY':'USD',msg=$('#ptToast')
+
 const fmt=n=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6})
 const local=ms=>etStamp(ms).slice(0,16).replace(' ','T')
 const stamp=t=>etStamp(t.time)
@@ -88,128 +102,467 @@ function quote(name,daily=false){
  const bar=item?.data.at(-1)
  return {price:bar?.c,source:bar?bar.date+' 日线'+(item.stale?' · 旧缓存':''):'请先加载该股日线'}
 }
-function preview(){
- const pending=type.value==='limit'
- $('#simLimitBox').hidden=limit.disabled=!pending
- const {price,source}=quote(symbol.value,type.value==='daily')
- const v=pending?limit.valueAsNumber:price
- const available=ledger(state,cn).available.get(symbol.value)||0
- const amount=v*qty.valueAsNumber+(side.value==='buy'?1:-1)*fee.valueAsNumber
- $('#simPreview').textContent=source+' · '+fmt(price)+'　可卖 '+available+' 股　'+(pending?'限价金额':'预计金额')+' '+fmt(v&&Number.isFinite(amount)?amount:null)
- $('#simSend').disabled=!symbol.value||!!replay||(!pending&&!price)
+const panel=$('#paperAccount'),dock=$('#paperDock'),ticketPane=$('#ticket'),price=$('#ptPrice'),qty=$('#ptQty')
+const defaults={rate:cn?2.5:0,min:cn?5:0,tax:cn?.05:0,t1:cn,lots:cn}
+const rules=()=>state.rules||defaults
+const today=()=>local(Date.now()).slice(0,10)
+const money=n=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+const pct=n=>n==null?'—':(n*100).toFixed(2)+'%'
+const button=(title,click)=>{const b=node('button',title);b.onclick=click;return b}
+const pressed=(id,on)=>$('#'+id).setAttribute('aria-pressed',String(on))
+let enabled=false,side='buy',marketOrder=false,name='',marks=true,toastTimer,benchmark=[],lastFrame='',points=[]
+let dailyMode=false
+const daily=()=>dailyMode
+const getItem=n=>[stock,...stocks].find(s=>s.remote&&s.name===n)
+function toast(str){
+ $('#ptToast').textContent=str;clearTimeout(toastTimer)
+ toastTimer=setTimeout(()=>$('#ptToast').textContent='',3000)
+}
+function profitLabel(value,basis){
+ const el=node('span','—')
+ if(!Number.isFinite(value))return el
+ const gain=round(value),sign=gain>0?'+':''
+ const rate=basis>0?gain/basis*100:null
+ const percent=rate==null?'—':sign+rate.toFixed(rate&&Math.abs(rate)<.01?3:2)+'%'
+ el.textContent=sign+money(gain)+' ('+percent+')'
+ if(gain)el.style.color=contrast(gain>0?up:down)
+ return el
+}
+function accountView(){
+ const a=ledger(state,cn)
+ let value=0,complete=true
+ a.positions=a.book.positions.map(p=>{
+   const q=quote(p.name),v=q.price||quote(p.name,true).price
+   const amount=v?p.qty*v:null
+   if(amount==null)complete=false
+   value+=amount||0
+   const frozen=rules().t1?Math.min(p.qty,a.book.events.filter(t=>t.side==='buy'&&t.name===p.name&&t.time.slice(0,10)===today()).reduce((s,t)=>s+t.qty,0)):0
+   return {...p,amount,v,frozen,free:Math.max(0,a.available.get(p.name)-frozen)}
+ })
+ a.total=complete?value+a.cash:null
+ return a
+}
+function activate(on){
+ enabled=on;document.body.classList.toggle('ptActive',on)
+ pressed('paperOpen',on)
+ if(on){
+   if(document.body.classList.contains('sideOff'))$('#sideToggle').click()
+   tab(true);selectStock()
+ }
+ render();scheduleDraw()
+}
+function tab(order){
+ document.body.classList.toggle('ptOrder',order)
+ pressed('ptWatch',!order);pressed('ptTrade',order)
+}
+function selectStock(){
+ name=stock.name
+ price.value=quote(name).price||quote(name,true).price||''
+ qty.value=rules().lots?100:1
+ $('#ptAttach').checked=false
+ $('#ptTp').value=$('#ptSl').value=$('#ptTag').value=''
+ side='buy';marketOrder=false;dailyMode=false
+}
+function ticket(n,d,v,amount){
+ if(replay)return
+ const item=getItem(n)
+ if(!item||item.index){toast('请先搜索并加载 '+n);return}
+ if(item!==stock){
+   $('#calendarPeriods [data-mode="D"]').click()
+   choose(item)
+ }
+ if(!enabled)activate(true)
+ if(document.body.classList.contains('sideOff'))$('#sideToggle').click()
+ tab(true)
+ if(name!==n)selectStock()
+ if(v!=null)dailyMode=false
+ side=d;marketOrder=daily()
+ price.value=v?.toFixed(2)||quote(n).price||quote(n,true).price||''
+ qty.value=amount??(rules().lots?100:1)
+ ticketPane.scrollTop=0
+ render();flash()
+}
+function flash(){price.animate([{boxShadow:'0 0 0 2px var(--accent-ui)'},{boxShadow:'none'}],650)}
+function setPrice(v){if(!v)return;dailyMode=false;marketOrder=false;price.value=v.toFixed(2);flash();preview()}
+function calculate(a){
+ const buying=side==='buy',r=rules(),t=ticks.get(name),pos=a.positions.find(p=>p.name===name)
+ const q=quote(name,daily()),v=marketOrder?q.price:price.valueAsNumber,n=qty.valueAsNumber
+ const step=buying&&r.lots?100:1
+ const maximum=buying?maxBuy(a.free,v,r,step):pos?.free||0
+ const amount=v*n,fee=fees(amount,side,r)
+ const attach=buying&&$('#ptAttach').checked
+ const tp=attach?+$('#ptTp').value:0,sl=attach?+$('#ptSl').value:0
+ const caps=cn&&t?.upper&&stamp(t).slice(0,10)===today()?t:null
+ let error=''
+ if(!stock.remote||stock.index||name!==stock.name)error='请选择可交易个股'
+ else if(replay)error='回放中暂停模拟交易'
+ else if(!buying&&!maximum)error=pos?.frozen?'T+1 冻结，今日无可卖股份':pos?'可卖数量已被委托冻结':'暂无持仓，无法卖出'
+ else if(!v||v<=0)error=daily()?'请先加载该股日线':marketOrder?'暂无有效报价，可选择日线练习':'请输入有效委托价'
+ else if(!marketOrder&&caps&&(v>caps.upper||v<caps.lower))error='委托价格超出涨跌停范围'
+ else if(!Number.isSafeInteger(n)||n<=0)error='请输入正整数股数'
+ else if(n%step)error='买入数量应为 100 股的整数倍'
+ else if(n>maximum)error=buying?'可用资金不足':'超过可卖数量'
+ else if(!buying&&fee>amount)error='费用超过卖出金额'
+ else if(attach&&(!tp&&!sl||tp&&tp<=v||sl&&(sl<0||sl>=v)))error='止盈应高于买价，止损应低于买价'
+ return {buying,t,q,v,n,maximum,amount,step,fee,tp,sl,error,caps,pos}
+}
+function preview(a=accountView()){
+ if(!enabled)return
+ if(name!==stock.name)selectStock()
+ const {buying,t,q,v,n,maximum,amount,step,fee,error,caps,pos}=calculate(a)
+ const buy=contrast(up),sell=contrast(down)
+ for(const [k,c] of [['buy',buy],['sell',sell]]){
+   document.body.style.setProperty('--paper-'+k,c)
+   document.body.style.setProperty('--pt-'+k+'-ink',priceInk(c))
+ }
+ $('#ptName').textContent=stock.title||name;$('#ptCode').textContent=name
+ $('#ptLast').textContent=money(q.price||quote(name,true).price)
+ $('#ptStamp').textContent=daily()?q.source:q.price?q.source.slice(5):'日线参考 · 等待报价'
+ pressed('ptBuy',buying);pressed('ptSell',!buying);pressed('ptLimit',!marketOrder);pressed('ptMarket',marketOrder&&!daily());pressed('ptDaily',daily())
+ $('#ptPriceLabel').textContent=daily()?'日线收盘价':marketOrder?'最新报价':'委托价'
+ $('#ptNow').hidden=marketOrder
+ $('#ptCaps').hidden=!caps||marketOrder
+ if(caps){$('#ptLower').textContent='跌停 '+caps.lower;$('#ptUpper').textContent='涨停 '+caps.upper}
+ $('#ptNow').disabled=!q.price
+ price.disabled=marketOrder
+ for(const el of document.querySelectorAll('#ticket [data-step]'))el.disabled=marketOrder
+ if(marketOrder)price.value=q.price||''
+ $('#ptHint').textContent=daily()?'日线练习 · 按所示收盘价模拟成交':marketOrder?'按 90 秒内有效报价模拟成交':'限价单未成交时冻结资金或股数'
+ $('#ptMax').textContent=(buying?'最多可买 ':'可卖 ')+maximum+' 股'+(!buying&&pos?.frozen?' · T+1 冻结 '+pos.frozen:'')
+ qty.step=step
+ $('#ptProtect').hidden=!buying
+ for(const el of [$('#ptTp'),$('#ptSl')])el.nextElementSibling.textContent=+el.value&&v?pct(el.value/v-1):'—'
+ const bill=$('#ptBill')
+ bill.replaceChildren()
+ for(const [label,val] of [['预计金额',amount],['预估费税',fee],['可用资金',a.free]]){
+   const line=node('div','');line.append(node('span',label),node('b',Number.isFinite(val)?money(val):'—'));bill.append(line)
+ }
+ $('#ptError').textContent=error
+ const send=$('#ptSend')
+ send.disabled=!!error;send.dataset.side=side
+ send.textContent=(daily()?'日线':marketOrder?'市价':'限价')+'模拟'+(buying?'买入 ':'卖出 ')+(n>0?n:0)+' 股'
+ $('#ptDepth').hidden=!cn
+ const levels=$('#ptLevels')
+ if(cn&&(!levels.textContent||levels.tick!==t)){
+   levels.tick=t;levels.textContent=t?.book?'':'暂无盘口快照'
+   if(t?.book){
+     const max=Math.max(1,...[...t.book.asks,...t.book.bids].map(l=>l?.lots||0))
+     for(const k of ['asks','bids'])for(let j=0;j<3;j++){
+       const ask=k==='asks',i=ask?2-j:j,l=t.book[k][i]
+       const b=button('',()=>setPrice(l.price))
+       b.disabled=!l;b.style.setProperty('--depth',(l?.lots||0)/max*100+'%')
+       b.style.setProperty('--direction',ask?sell:buy)
+       b.append(node('span',(ask?'卖':'买')+(i+1)),node('b',money(l?.price)),node('span',l?.lots??'—'))
+       levels.append(b)
+     }
+   }
+ }
+}
+function setView(v){view=v;dock.classList.remove('ptFold');render()}
+function cancel(id){
+ try{change(s=>{if(s.orders[id].status!=='pending')throw Error('委托状态已改变');s.orders[id].status='cancelled'});sync();toast('已撤单');render();scheduleDraw()}catch(e){toast(e.message)}
 }
 function render(){
- const {cash,free,realized,book}=ledger(state,cn)
- let value=0,missing=0
- const table=$('#simTable')
+ const count=state.orders.filter(o=>o.status==='pending').length
+ if(count)$('#paperOpen').dataset.count=count;else delete $('#paperOpen').dataset.count
+ if(!enabled)return
+ const a=accountView()
+ preview(a)
+ for(const el of document.querySelectorAll('.ptBadge'))el.textContent='模拟盘 · '+(cn?'A 股':'美股')+(rules().t1?' T+1':' T+0')
+ const metrics=[['总资产 · '+unit,money(a.total)],['可用资金',money(a.free)],['累计盈亏',profitLabel(a.total==null?null:a.total-state.seed,state.seed)]]
+ $('#ptSummary').replaceChildren(...metrics.map(([label,value])=>{
+   const group=node('strong',''),amount=node('b','')
+   amount.append(value);group.append(node('small',label),amount)
+   return group
+ }))
+ const folded=dock.classList.contains('ptFold')
+ $('#ptFold').setAttribute('aria-expanded',String(!folded))
+ $('#ptFold').setAttribute('aria-label',folded?'展开模拟盘':'收起模拟盘')
+ const table=$('#ptTable')
  table.replaceChildren()
  function row(list,head=false){
    const tr=table.insertRow()
    for(const v of list){const td=node(head?'th':'td','');td.append(v);tr.append(td)}
  }
- if(view==='hold')row(['股票','股数','均价','估值价','价格来源','市值','浮动盈亏','操作'],true)
- for(const p of book.positions){
-   let q=quote(p.name)
-   if(!q.price)q=quote(p.name,true)
-   const amount=q.price?q.price*p.qty:null
-   if(amount==null)missing++;else value+=amount
-   if(view==='hold'){
-     const sell=node('button','卖出')
-     sell.onclick=()=>{symbol.value=p.name;side.value='sell';qty.value=ledger(state,cn).available.get(p.name)||0;preview()}
-     row([p.name,String(p.qty),fmt(p.cost/p.qty),fmt(q.price),q.source+(q.price&&q.source.slice(0,10)<p.date?' · 较早日线':''),fmt(amount),fmt(amount==null?null:amount-p.cost),sell])
+ ;[...$('#ptViews').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(view===['hold','orders','fills','cash'][i])))
+ if(view==='hold'){
+   row(['股票','持仓','可卖','成本','估值价','市值','浮动盈亏','操作'],true)
+   for(const p of a.positions){
+     const actions=node('div','')
+     actions.append(button('平仓',()=>ticket(p.name,'sell',null,p.free)),button('加仓',()=>ticket(p.name,'buy')))
+     row([p.name,String(p.qty),String(p.free),money(p.cost/p.qty),money(p.v),money(p.amount),profitLabel(p.amount==null?null:p.amount-p.cost,p.cost),actions])
    }
- }
- const cards=$('#simMetrics')
- cards.replaceChildren()
- for(const [k,v] of [['模拟总资产',missing?null:cash+value],['可用资金',free],['委托冻结',round(cash-free)],['已实现盈亏',realized],['累计收益',missing?null:cash+value-state.seed]]){
-   const tile=node('div','');tile.append(node('small',k),node('b',fmt(v)));cards.append(tile)
- }
- for(const b of $('#simTabs').children)b.classList.toggle('on',b.dataset.view===view)
- if(view==='orders'){
+ }else if(view==='orders'){
    row(['委托时间','股票','方向','数量','限价','成交价','状态'],true)
    for(const o of state.orders.slice().reverse()){
-     const status=node('span',o.status==='filled'?'已成交':'已撤单')
-     if(o.status==='pending'){
-       const cancel=node('button','撤单')
-       cancel.onclick=()=>act(()=>{change(s=>{s.orders[o.id].status='cancelled'});sync();return '已撤单'})
-       status.textContent=quoteCoverage().missing.includes(o.name)?'订阅已满，暂停 ':'待成交 '
-       status.append(cancel)
-     }
-     row([o.time.replace('T',' '),o.name,o.side==='buy'?'买入':'卖出',String(o.qty),fmt(o.limit),fmt(o.price),status])
+     row([o.time.replace('T',' '),o.name,o.side==='buy'?'买入':'卖出',String(o.qty),money(o.limit),money(o.price),o.status==='pending'?button('撤单',()=>cancel(o.id)):o.status==='filled'?'已成交':'已撤单'])
    }
+ }else if(view==='fills'){
+   row(['成交时间','股票','方向','数量','成交价','费用','已实现盈亏'],true)
+   for(const t of a.book.events.slice().reverse())row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',String(t.qty),money(t.price),money(t.fee),profitLabel(t.pnl,t.basis)])
+ }else{
+   row(['时间','股票','摘要','费用','资金变动','余额'],true)
+   let balance=state.seed
+   const list=a.book.events.map(t=>{
+     const delta=(t.side==='buy'?-1:1)*t.qty*t.price-t.fee
+     balance+=delta
+     return [t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',money(t.fee),money(delta),money(balance)]
+   })
+   for(const r of list.reverse())row(r)
+   row(['—','—','初始资金','—',money(state.seed),money(state.seed)])
  }
- if(view==='fills'){
-   row(['时间','股票','方向','数量','价格','费用','已实现盈亏'],true)
-   for(const t of book.events.slice(-30).reverse())row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',String(t.qty),fmt(t.price),fmt(t.fee),fmt(t.pnl)])
- }
- if(table.rows.length===1)row(['暂无记录'])
- preview()
-}
-function act(fn){
- try{msg.textContent=fn();render()}catch(e){msg.textContent=e.message}
+ if(table.rows.length===1){const c=table.insertRow().insertCell();c.colSpan=8;c.className='ptEmpty';c.textContent='暂无记录 · 可在右侧下单或右键 K 线快速填价'}
 }
 function check(){
  if(busy||replay||!names().length)return
  busy=true
  try{
    read()
-   const ms=Date.now()
-   const eligible=new Map(ticks)
+   const ms=Date.now(),eligible=new Map(ticks)
    for(const n of quoteCoverage().missing)eligible.delete(n)
-   if(!state.orders.some(o=>{
-     const price=fresh(eligible.get(o.name),ms)
-     return o.status==='pending'&&price!=null&&(o.side==='buy'?price<=o.limit:price>=o.limit)
-   }))return
    if(change(s=>match(s,eligible,ms,local(ms),stamp))){
-     sync()
-     if(panel.open)act(()=> '模拟限价单已成交，已写入模拟日志')
-     else notice('模拟限价单已成交，已写入模拟日志')
-     globalThis.refreshPaperLog?.()
+     sync();render();scheduleDraw();globalThis.refreshPaperLog?.()
+     if(enabled)toast('模拟限价单已成交');else notice('模拟限价单已成交')
    }
- }catch(e){if(panel.open)msg.textContent=e.message}
- finally{busy=false}
+ }catch(e){toast(e.message)}finally{busy=false}
 }
-function open(){
- try{read()}catch{notice('模拟账户数据读取失败，已保留原记录');return}
- const names=new Set([stock,...stocks].filter(s=>s.remote&&!s.index).map(s=>s.name))
- for(const p of ledger(state,cn).book.positions)names.add(p.name)
- symbol.replaceChildren(...[...names].map(n=>new Option(n,n)))
- $('#simSeed').value=state.seed
- $('#simMarket').textContent=cn?'A 股 · CNY':'美股 · USD'
- type.value='market';side.value='buy';qty.value=cn?100:1;fee.value=0;limit.value='';$('#simTag').value=''
- msg.textContent=replay?'回放中暂停模拟交易':names.size?'仅模拟成交，不发送真实订单':'请先加载股票行情'
- view='hold';render();panel.showModal()
-}
-$('#paperOpen').onclick=open
-$('#simClose').onclick=()=>panel.close()
+$('#paperOpen').onclick=()=>activate(!enabled)
+$('#ptWatch').onclick=()=>tab(false)
+$('#ptTrade').onclick=()=>{tab(true);preview()}
 $('#simLog').onclick=()=>globalThis.openPaperLog()
-$('#simOrder').oninput=preview
-$('#simOrder').onsubmit=e=>{
- e.preventDefault()
- act(()=>{
-   if(replay||!symbol.value)throw Error('当前不可交易')
-   const ms=Date.now(),name=symbol.value
-   const q=quote(name,type.value==='daily')
-   const order={id:state.orders.length,created:ms,time:local(ms),name,type:type.value,side:side.value,qty:qty.valueAsNumber,fee:fee.valueAsNumber,limit:limit.disabled?null:limit.valueAsNumber,tag:$('#simTag').value.trim()}
-   const status=change(s=>submit(s,cn,order,q.price,q.source))
-   view=status==='pending'?'orders':'fills'
-   sync()
-   return status==='pending'?'模拟限价单已挂出，已冻结对应资金或股数':'模拟成交成功，已写入模拟盘交易日志'
- })
+$('#ptBuy').onclick=()=>{side='buy';qty.value=rules().lots?100:1;preview()}
+$('#ptSell').onclick=()=>{side='sell';qty.value=calculate(accountView()).maximum;preview()}
+$('#ptLimit').onclick=()=>{dailyMode=false;marketOrder=false;preview()}
+$('#ptMarket').onclick=()=>{dailyMode=false;marketOrder=true;preview()}
+$('#ptDaily').onclick=()=>{dailyMode=true;marketOrder=true;preview()}
+$('#ptNow').onclick=()=>setPrice(quote(name,daily()).price)
+$('#ptLower').onclick=()=>setPrice(ticks.get(name)?.lower)
+$('#ptUpper').onclick=()=>setPrice(ticks.get(name)?.upper)
+ticketPane.oninput=()=>preview()
+for(const b of ticketPane.querySelectorAll('[data-step]'))b.onclick=()=>setPrice(Math.max(.01,+price.value+.01*b.dataset.step))
+for(const b of ticketPane.querySelectorAll('[data-qty]'))b.onclick=()=>{
+ const step=calculate(accountView()).step
+ qty.value=Math.max(0,+qty.value+step*b.dataset.qty);preview()
 }
-$('#simTabs').onclick=e=>{if(e.target.dataset.view){view=e.target.dataset.view;render()}}
-$('#simReset').onclick=()=>{
- const seed=$('#simSeed').valueAsNumber
- if(!$('#simSeed').checkValidity()||!Number.isFinite(seed)){msg.textContent='初始资金须在 1 至 10 亿之间';return}
- if(confirm('清空本市场全部模拟持仓、委托和模拟日志，重置为 '+fmt(seed)+' '+unit+'？真实交易日志不受影响。'))act(()=>{
-   change(s=>Object.assign(s,{seed,orders:[],fills:[]}));sync();view='hold';return '模拟账户已重置'
- })
+;[...$('#ptRatios').children].forEach((b,i)=>b.onclick=()=>{
+ const {step,maximum}=calculate(accountView())
+ qty.value=Math.floor(maximum*(i+1)/4/step)*step;preview()
+})
+$('#ptSend').onclick=()=>{
+ try{
+   const {q,v,n,fee,tp,sl,error}=calculate(accountView())
+   if(error){preview();return}
+   const ms=Date.now()
+   const order={id:state.orders.length,created:ms,time:local(ms),name,type:marketOrder?(daily()?'daily':'market'):'limit',side,qty:n,fee,limit:marketOrder?null:v,tag:$('#ptTag').value.trim(),tp,sl,rates:rules()}
+   const status=change(s=>submit(s,cn,order,q.price,q.source))
+   sync();setView(status==='pending'?'orders':'hold');toast(status==='pending'?'模拟委托已挂出':'模拟成交成功')
+   scheduleDraw()
+ }catch(e){toast(e.message)}
+}
+;[...$('#ptViews').children].forEach((b,i)=>b.onclick=()=>setView(['hold','orders','fills','cash'][i]))
+$('#ptMarks').onclick=()=>{marks=!marks;pressed('ptMarks',marks);$('#ptMarks span').textContent=marks?'隐藏标记':'显示标记';scheduleDraw()}
+$('#ptFold').onclick=()=>{dock.classList.toggle('ptFold');render()}
+const compactDock=matchMedia('(max-width:1180px)')
+dock.classList.toggle('ptFold',compactDock.matches)
+compactDock.addEventListener('change',e=>{dock.classList.toggle('ptFold',e.matches);if(enabled)render()})
+const grip=$('#ptGrip')
+grip.onpointerdown=e=>{
+ const base=dock.offsetHeight,start=e.clientY
+ grip.setPointerCapture(e.pointerId)
+ grip.onpointermove=m=>{
+   const h=Math.min(innerHeight*.42,base+start-m.clientY)
+   dock.classList.toggle('ptFold',h<90)
+   dock.style.setProperty('--ptHeight',Math.max(110,h)+'px')
+ }
+}
+grip.onlostpointercapture=()=>{grip.onpointermove=null;render()}
+let mapCache
+function overlay({start,end,x,y,width,A}){
+ const layer=$('#ptLayer')
+ if(enabled&&stock.name!==name){selectStock();render()}
+ if(!enabled||!marks||replay||!stock.remote||stock.index||A<85||!Number.isInteger(mode)&&basis.value!=='close'){
+   layer.replaceChildren();lastFrame='';return
+ }
+ if(mapCache?.rows!==rows||mapCache.state!==state||mapCache.name!==name){
+   mapCache={rows,state,name,position:ledger(state,cn).book.positions.find(i=>i.name===name),groups:paperBars(state.fills,name,rows,mode,stock.data)}
+   lastFrame=''
+ }
+ const p=mapCache.position,valuation=p&&(quote(name).price||quote(name,true).price)
+ const frame=[start,end,width,A,y(0),y(1),valuation,up,down,themeName,x(0),x(end-start-1)].join('/')
+ if(lastFrame===frame)return
+ lastFrame=frame
+ layer.style.width=width+'px';layer.style.height=A+'px'
+ const items=[]
+ const used=[[],[]]
+ function line(v,label,color,kind,id){
+   const height=y(v)
+   if(height<0||height>A)return
+   const l=node('div','')
+   l.className='ptLine '+kind
+   l.style.top=height+'px';l.style.color=color
+   const pill=node('div',label)
+   const right=kind==='ptExit'
+   const busy=used[+right]
+   let top=Math.min(A-21,Math.max(30,height-10))
+   for(let i=0;i<busy.length+1&&busy.some(h=>Math.abs(h-top)<21);i++)top=top+22>A-21?30:top+22
+   if(!busy.some(h=>Math.abs(h-top)<21)){
+     busy.push(top);pill.style.top=top-height+'px'
+     if(id!=null){const close=button('×',()=>cancel(id));close.title='撤销模拟挂单';pill.append(close)}
+     l.append(pill)
+   }
+   items.push(l)
+ }
+ if(p){
+   const cost=p.cost/p.qty
+   line(cost,'持仓 '+p.qty+' · 均价 '+money(cost)+(valuation?' · '+pct(valuation/cost-1):''),'var(--accent-ui)','ptCost')
+   const last=state.orders.findLast(o=>o.name===name&&o.side==='buy'&&o.status==='filled')
+   for(const [v,k,c] of [[last?.tp,'TP',up],[last?.sl,'SL',down]])if(v)line(v,k+' '+money(v)+' · '+pct(v/cost-1),contrast(c),'ptExit')
+ }
+ for(const o of state.orders)if(o.name===name&&o.status==='pending')line(o.limit,'限价'+(o.side==='buy'?'买':'卖')+' '+o.qty+' @ '+money(o.limit),contrast(o.side==='buy'?up:down),'ptPending',o.id)
+ for(let i=start;i<end;i++){
+   const list=mapCache.groups.get(i)
+   if(!list)continue
+   for(const buy of [true,false])if(list.some(t=>(t.side==='buy')===buy)){
+     const el=node('b',buy?'B':'S')
+     const color=contrast(buy?up:down)
+     Object.assign(el.style,{left:x(i-start)-9+'px',top:Math.min(A-19,Math.max(30,y(buy?rows[i].l:rows[i].h)+(buy?21:-39)))+'px',background:color,color:priceInk(color)})
+     items.push(el)
+   }
+ }
+ layer.replaceChildren(...items)
+}
+function stats(){
+ const a=accountView(),cards=$('#ptCards'),sales=a.book.events.filter(t=>t.side==='sell')
+ cards.replaceChildren()
+ for(const [k,v] of [['总资产 · '+unit,money(a.total)],['累计盈亏',profitLabel(a.total==null?null:a.total-state.seed,state.seed)],['仓位占比',a.total?pct(1-a.cash/a.total):'—'],['已实现盈亏 · 胜率 '+(sales.length?pct(sales.filter(s=>s.pnl>0).length/sales.length):'—'),profitLabel(a.realized,sales.reduce((sum,t)=>sum+t.basis,0))]]){
+   const tile=node('div',''),value=node('b','');value.append(v);tile.append(node('small',k),value);cards.append(tile)
+ }
+ const stack=$('#ptStack'),legend=$('#ptLegend')
+ stack.replaceChildren();legend.replaceChildren()
+ if(a.total){
+   const weights=[['现金',a.cash],...a.positions.sort((a,b)=>b.amount-a.amount).map(p=>[p.name,p.amount])]
+   if(weights.length>6)weights.splice(6,Infinity,['其他',weights.slice(6).reduce((v,r)=>v+r[1],0)])
+   weights.forEach(([name,value],i)=>{
+     const color=['#8396ac','#35c6b2','#739aff','#ffc16a','#c794fa','#f57891','#9aaf63'][i]
+     const bar=node('span','');bar.style.cssText='background:'+color+';width:'+value/a.total*100+'%';stack.append(bar)
+     const label=node('span',name+' '+pct(value/a.total));label.style.borderLeft='8px solid '+color;legend.append(label)
+   })
+ }else legend.textContent='部分持仓缺少行情，暂不计算总资产与仓位。'
+ const body=$('#ptHoldings tbody')
+ $('#ptHoldTitle').textContent='当前持仓（'+a.positions.length+'）'
+ body.replaceChildren()
+ if(!a.positions.length){
+   const empty=body.insertRow().insertCell()
+   empty.colSpan=7;empty.className='ptEmpty';empty.textContent='暂无模拟持仓'
+ }
+ for(const p of a.positions){
+   const row=body.insertRow(),title=getItem(p.name)?.title
+   const symbol=row.insertCell()
+   symbol.textContent=title||p.name
+   if(title&&title!==p.name)symbol.append(node('small',p.name))
+   for(const value of [p.qty+' / '+p.free,money(p.cost/p.qty),money(p.v),money(p.amount),a.total?pct(p.amount/a.total):'—'])row.insertCell().textContent=value
+   row.insertCell().append(profitLabel(p.amount==null?null:p.amount-p.cost,p.cost))
+ }
+ chart()
+}
+const benchName=cn?'000001.SH':'SPY'
+function chart(){
+ const svg=$('#ptChart'),range=+$('#ptRange').value
+ const all=Object.entries(state.nav||{}).sort()
+ const start=Date.parse(today())-(range-1)*86400000
+ const data=all.filter(([d])=>!range||Date.parse(d)>=start)
+ $('#ptRead').textContent=''
+ if(!data.length){points=[];svg.replaceChildren();$('#ptBench').textContent='暂无完整估值记录';return}
+ const base=benchmark.findLast(b=>b.date<=data[0][0])?.c
+ points=data.map(([date,v])=>[date,v/state.seed,base?benchmark.findLast(b=>b.date<=date)?.c/base:null])
+ const values=points.flatMap(r=>r.slice(1)).filter(Number.isFinite)
+ const lo=Math.min(.998,...values),hi=Math.max(1.002,...values)
+ const x=i=>10+i*720/Math.max(1,points.length-1),y=v=>142-(v-lo)*130/(hi-lo)
+ svg.replaceChildren()
+ for(const [k,col] of [[2,'var(--subtle-ui)'],[1,'var(--accent-ui)']]){
+   const path=document.createElementNS(svg.namespaceURI,'polyline')
+   path.setAttribute('points',points.map((p,i)=>p[k]==null?'':x(i)+','+y(p[k])).join(' '))
+   path.setAttribute('fill','none');path.setAttribute('stroke',col);path.setAttribute('stroke-width',k===1?3:2)
+   if(k===2)path.setAttribute('stroke-dasharray','5 4')
+   svg.append(path)
+   const dot=document.createElementNS(svg.namespaceURI,'circle')
+   dot.setAttribute('r',4);dot.setAttribute('fill',col);svg.append(dot)
+   dot.id='ptDot'+k
+ }
+ const read=i=>{
+   const p=points[i]
+   $('#ptRead').textContent=p[0]+' · '+p[1].toFixed(4)+' / '+(p[2]?.toFixed(4)||'—')
+   for(const k of [1,2]){
+     const dot=$('#ptDot'+k);dot.setAttribute('cx',x(i));dot.setAttribute('cy',p[k]?y(p[k]):-10)
+   }
+ }
+ read(points.length-1)
+ svg.onpointermove=e=>read(Math.max(0,Math.min(points.length-1,Math.round((e.clientX-svg.getBoundingClientRect().left)/svg.clientWidth*(points.length-1)))))
+ $('#ptBench').textContent='实线 · 每日最后一次模拟估值　虚线 · '+benchName+(base?' 区间归一化':' 暂无基准行情')+(points.length===1?'　仅有一天记录':'')
+}
+function snapshot(){
+ const a=accountView()
+ if(a.total==null||state.nav?.[today()]===a.total)return
+ change(s=>{s.nav??={};s.nav[today()]=a.total})
+}
+function config(on){
+ pressed('ptOverview',!on);pressed('ptConfig',on)
+ $('#ptStats').hidden=on;$('#ptRules').hidden=!on
+ const r=rules()
+ for(const k of ['rate','min','tax'])$('#pt'+k[0].toUpperCase()+k.slice(1)).value=r[k]
+ $('#ptLock').checked=r.t1;$('#ptLots').checked=r.lots;$('#ptSeed').value=state.seed
+}
+$('#ptCenter').onclick=$('#ptAccount').onclick=async()=>{
+ snapshot();config(false);stats();panel.showModal();$('#ptMessage').textContent=''
+ try{const result=await api('history?q='+benchName);if(result.name===benchName){benchmark=result.data;chart()}}catch{}
+}
+$('#ptClose').onclick=()=>panel.close()
+$('#ptOverview').onclick=()=>{config(false);stats()}
+$('#ptConfig').onclick=()=>config(true)
+$('#ptRange').onchange=chart
+$('#ptSettings').onsubmit=e=>{
+ e.preventDefault()
+ try{
+   const r={rate:+$('#ptRate').value,min:+$('#ptMin').value,tax:+$('#ptTax').value,t1:$('#ptLock').checked,lots:$('#ptLots').checked}
+   if(state.orders.some(o=>o.status==='pending')&&r.t1!==rules().t1)throw Error('变更 T+1 前请先撤销挂单')
+   change(s=>{s.rules=r});render();$('#ptMessage').textContent='模拟规则已保存'
+ }catch(e){$('#ptMessage').textContent=e.message}
+}
+$('#ptExport').onclick=()=>{
+ const link=node('a','')
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({unit,state})],{type:'application/json'}))
+ link.download='WatchDesk-simulation-'+unit+'-'+today()+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+function restore(next){
+ change(s=>{for(const k of Object.keys(s))delete s[k];Object.assign(s,next)})
+ sync();config(true);render();scheduleDraw();$('#ptMessage').textContent='模拟账户已更新'
+}
+$('#ptReset').onclick=()=>{
+ const input=$('#ptSeed')
+ if(!input.value||!input.checkValidity()){input.reportValidity();return}
+ if(confirm('清空当前市场全部模拟持仓、委托和模拟日志？'))restore({seed:+input.value,orders:[],fills:[],rules:rules()})
+}
+$('#ptImport').onclick=()=>$('#ptFile').click()
+$('#ptFile').onchange=async e=>{
+ const file=e.target.files[0];e.target.value=''
+ if(!file)return
+ try{
+   if(file.size>5000000)throw Error()
+   const {unit:u,state:s}=JSON.parse(await file.text())
+   if(u!==unit||!Number.isFinite(s.seed)||s.seed<=0||!Array.isArray(s.fills)||!Array.isArray(s.orders)||Object.hasOwn(s,'__proto__'))throw Error()
+   if(s.orders.some((o,i)=>o.id!==i||!['pending','filled','cancelled'].includes(o.status)||!['buy','sell'].includes(o.side)||!(cn?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9-]{0,10}$/).test(o.name)||!Number.isSafeInteger(o.qty)||o.qty<=0||!Number.isFinite(o.fee)||o.fee<0||o.status==='pending'&&!(o.limit>0)))throw Error()
+   if(s.rules&&![s.rules.rate,s.rules.min,s.rules.tax].every(v=>Number.isFinite(v)&&v>=0))throw Error()
+   const a=ledger(s,cn)
+   if(a.free<0||[...a.available.values()].some(n=>n<0))throw Error()
+   if(confirm('使用备份替换当前市场的模拟账户？'))restore(s)
+ }catch{$('#ptMessage').textContent='无法恢复，请检查备份内容及市场'}
 }
 try{read()}catch{}
-globalThis.paperDesk={names,check,book(){read();return ledger(state,cn).book}}
+globalThis.paperDesk={names,check,book(){read();return ledger(state,cn).book},ticket,overlay}
 if(names().length)sync()
-setInterval(()=>{if(panel.open&&!$('#journal').open){if(view==='hold'&&!$('#simTable').contains(document.activeElement))render();else preview()}},3000)
+render()
+setInterval(()=>{if(enabled&&!replay){render();scheduleDraw();if(state.fills.length)snapshot();if(panel.open&&!$("#ptCards").parentElement.hidden)stats()}},5000)
 window.addEventListener('storage',e=>{
- if(e.key===(cn?'cn:':'')+key||e.key===null){read();sync();if(panel.open)render();globalThis.refreshPaperLog?.()}
+ if(e.key===(cn?'cn:':'')+key||e.key===null){read();sync();render();scheduleDraw();globalThis.refreshPaperLog?.()}
 })
 })()
