@@ -186,7 +186,7 @@ cv.addEventListener('dblclick',e=>{
  if(s)maximize(s.panel)
  else deskTools.zoomBoard($('#plot'))
 })
-const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:'日涨跌',spark:'走势'}
+const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'走势'}
 const cols=prefs.cols??={live:true,close:true,change:true,spark:false}
 function score(s,k){
  const close=s.data.at(-1).c,base=s.data.at(-2)?.c

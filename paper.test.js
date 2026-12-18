@@ -56,3 +56,12 @@ test('improved limit fill recalculates the fee on the actual amount',()=>{
  assert.equal(s.fills[0].fee,20)
  assert.equal(ledger(s,false).cash,119980)
 })
+
+test('T+1 uses simulated execution day even when practice price is from an older bar',()=>{
+ const s=empty()
+ submit(s,true,{...buy,name:'600519.SH',type:'daily'},10,'2025-12-17 日线')
+ const {events,positions}=ledger(s,true).book
+ const {frozenShares}=require('./paper')
+ assert.equal(frozenShares(events,positions[0],'2026-01-02'),10)
+ assert.equal(frozenShares(events,positions[0],'2026-01-03'),0)
+})

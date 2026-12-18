@@ -133,6 +133,13 @@ function chinaStatus(){
  else $('#tickTime').textContent=''
  $('#minuteStatus').textContent=minuteMode()?rows.length+' 根 · 末根起点 '+rows.at(-1).date.slice(5,16)+(stock.minutes.stale?' · 旧数据':''):''
 }
+const autoRepair=$('#autoRepair')
+autoRepair.checked=true
+try{autoRepair.checked=localStorage.getItem('watchdesk.autoRepair')!=='off'}catch{}
+autoRepair.onchange=()=>{
+ try{localStorage.setItem('watchdesk.autoRepair',autoRepair.checked?'on':'off')}catch{}
+ updateQuality()
+}
 const qualityPanel=$('#qualityPanel'),qualityBtn=$('#qualityBtn')
 let refreshingQuality=false,snapshotFailed=false
 let gapPage=0,shownGaps=null
@@ -200,6 +207,11 @@ function updateQuality(){
  $('#qualityAge').textContent=age===null||age<0?'—':age<60?age+' 秒':age<3600?Math.floor(age/60)+' 分钟':Math.floor(age/3600)+' 小时'
  $('#qualityFetch').textContent=snap?.fetched?etStamp(snap.fetched)+(stale?' · 旧缓存':''):'—'
  $('#qualityLast').textContent=(rows.at(-1)?.date||'—')+' · '+rows.length+' 根'
+ $('#guideRow').hidden=!chinaMarket||!minuteMode()
+ $('#dayRepair').hidden=!chinaMarket||minuteMode()||stock.index||basis.value!=='close'
+ const report=stock.stale?'旧缓存，暂未复查':stock.missing==null?'可点击重新获取行情以核查':
+   '对照上证指数缺少 '+stock.missing+' 日，联网补回 '+stock.recovered+' 根'+(stock.retryFailed?'（复查失败）':'')
+ $('#repairInfo').textContent=(autoRepair.checked?'':'自动复查已关闭 · ')+'本地补回 '+(stock.restored||0)+' 根 · '+report+'。停牌也可能无记录，不生成虚拟日线。'
  $('#qualityCoverage').hidden=!coverage
  if(coverage){
    const gaps=minuteProjection().gaps
@@ -549,10 +561,10 @@ async function load(name,force=false,background=false){
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
  try{
-   const item=await api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':''))
+   const item=await api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':'')+(chinaMarket&&!background&&(autoRepair.checked||force)?'&repair=1':''))
    item.remote=true
    item.stale=!!item.stale
-   if(chinaMarket){item.forward=null;item.forceForward=force}
+   if(chinaMarket){item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background)return
    if(existing)Object.assign(existing,item)

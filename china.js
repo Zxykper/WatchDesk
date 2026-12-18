@@ -399,7 +399,23 @@ async function pulse(route,q,force){
  pending.set(key,task)
  return task
 }
-async function api(route,q,force,scale=1,more=false){
+async function repairDaily(item,calendar,fetchRange){
+ const dates=new Set(item.data.map(b=>b.date))
+ const missing=calendar.filter(b=>b.date>item.data[0].date&&b.date<item.data.at(-1).date&&!dates.has(b.date))
+ const result={...item,missing:missing.length,recovered:0}
+ if(!missing.length)return result
+ try{
+   const end=missing.at(-1).date
+   const retry=await fetchRange(end)
+   if(retry.name!==item.name)throw Error('标的不一致')
+   const wanted=new Set(missing.map(b=>b.date))
+   const extra=retry.data.filter(b=>wanted.has(b.date))
+   result.data=item.data.concat(extra).sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
+   result.recovered=extra.length
+ }catch{result.retryFailed=true}
+ return result
+}
+async function api(route,q,force,scale=1,more=false,repair=false){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'&&q==='capital'){
@@ -444,7 +460,8 @@ async function api(route,q,force,scale=1,more=false){
  if(route==='sync'&&indexNames.has(q))throw Error('仅支持个股')
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
- const key=route+q+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
+ const inspect=repair&&route==='history'&&!indexNames.has(q)
+ const key=route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
@@ -460,10 +477,22 @@ async function api(route,q,force,scale=1,more=false){
    try{
      const raw=JSON.parse(await request(url))
      let item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+     if(stored)item=require('./cnstore').merge(stored,item)
+     if(inspect){
+       try{
+         const reference=await Promise.race([api('history','000001.SH',false),new Promise((_,reject)=>setTimeout(reject,2300).unref())])
+         item=await repairDaily(item,reference.data,async end=>{
+           const target=url.replace('end=20500101','end='+end.replaceAll('-',''))
+           const response=await fetch(target,{signal:AbortSignal.timeout(3000),redirect:'error'})
+           if(!response.ok)throw Error()
+           return daily(q,await response.json())
+         })
+       }catch{item.missing=null}
+     }
      if(db){
-       if(stored)item=require('./cnstore').merge(stored,item)
        try{db.put(item)}catch{if(route==='sync')throw Error('本地库写入失败')}
-       if(route==='sync')cache.delete('history'+q)
+       if(route==='sync'||inspect)cache.delete('history'+q)
+       if(route==='sync'||route==='history'&&!inspect)cache.delete('history'+q+'/repair')
      }
      if(route==='minutes')item.expanded=more
      if(cache.size>=120)cache.delete(cache.keys().next().value)
@@ -479,4 +508,4 @@ async function api(route,q,force,scale=1,more=false){
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

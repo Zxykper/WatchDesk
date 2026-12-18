@@ -24,8 +24,12 @@ function open(file){
 function merge(old,next){
  if(!old||old.name!==next.name)return next
  if(next.data.at(-1).date<old.data.at(-1).date)throw Error('返回日线早于本地记录')
- const data=old.data.filter(b=>b.date<next.data[0].date).concat(next.data).slice(-1250)
- return {...next,data}
+ const dates=new Map(old.data.map(b=>[b.date,b]))
+ for(const bar of next.data)dates.set(bar.date,bar)
+ const data=[...dates.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
+ const nextDates=new Set(next.data.map(b=>b.date))
+ const restored=data.filter(b=>b.date>=next.data[0].date&&!nextDates.has(b.date)).length
+ return {...next,data,restored}
 }
 let instance
 function store(){
