@@ -102,7 +102,10 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    }
    await page.waitForSelector('#tour[open]',{state:'detached'})
    await page.waitForFunction(id=>window.localStorage.getItem('watchdesk.featureGuide.1.'+id)==='seen',id)
-   if(id==='paperDock')await click('ptWatch')
+   if(id==='paperDock'){
+     assert.equal(await page.locator('#ptBar .ptBadge + .featureHelp + #ptSummary').count(),1)
+     await click('ptWatch')
+   }
    await page.locator('#'+id+' .featureHelp').click()
    assert.ok(await page.isVisible('#tour'))
    if(id==='paperDock')assert.equal(await page.locator('#tourDots i').count(),5)
