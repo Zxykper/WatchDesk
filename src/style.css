@@ -3482,3 +3482,6 @@ body:not([data-theme=light]) #ticket #ptSend:disabled{
 #tour #welcomeColors:not([hidden]){display:grid;gap:8px;margin:0 0 18px}
 #tour #appearanceBtn{background:var(--wash-ui);border:1px solid var(--accent-ui);color:var(--accent-ui);font-weight:600}
 #welcomeColors small{font-size:12px;line-height:1.6;color:var(--subtle-ui)}
+
+body #appearance[open]{width:min(456px,95vw);max-height:94dvh;overflow:auto}
+#appearance #themePreview{display:block;position:static;width:100%;height:auto;aspect-ratio:400/166;border:1px solid var(--edge-ui);border-radius:9px;cursor:default;margin:12px 0}
