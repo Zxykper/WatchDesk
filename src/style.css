@@ -2035,6 +2035,7 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 #ptStops input,#ptTag{width:100%;min-width:0}
 #ptStops>small{grid-column:1/-1}
 #ptBill div,#ptLevels button{display:flex;justify-content:space-between;align-items:center;line-height:1.8}
+#ptBill div{flex-wrap:wrap;column-gap:5px}
 #ptBill b,#ptLevels b{font-size:12px}
 #ptBill span{color:var(--subtle-ui)}
 #ptError,#ptMessage{color:var(--danger-ui)}
@@ -2406,7 +2407,17 @@ body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
 #scanInfo{margin:5px 0;color:var(--subtle-ui)}
 
 #deskOpen svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
-#deskPanel{width:min(640px,94vw);max-height:86dvh;overflow:auto;padding:20px;color:var(--text-ui);background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:14px}
+#deskPanel[open]{max-height:94dvh}
+.deskColumns{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
+.deskColumns>div{min-width:0}
+.deskColumns>div+div{border-left:1px solid var(--edge-ui);padding-left:22px}
+#deskPanel #deskMsg:empty{display:none}
+#deskPanel .deskSaveRow:has(#deskName){margin-bottom:16px}
+@media(max-width:960px){
+ .deskColumns{display:block}
+ .deskColumns>div+div{border:0;padding:0}
+}
+#deskPanel{width:min(1080px,95vw);max-height:94dvh;overflow:auto;padding:20px;color:var(--text-ui);background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:14px}
 #deskPanel .rvHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #deskPanel :is(h3,h4){margin:8px 0}
 #deskOverview{margin:10px 0 14px;background:var(--wash-ui);color:var(--accent-ui);padding:12px;border-radius:8px;font-size:13px}
@@ -2755,7 +2766,7 @@ body[data-theme=light] label:has(:disabled){color:#5b6f86;opacity:.82}
 body #alarmTabs{overflow-y:hidden}
 #alarmDialog #alarmCreate{overflow:visible}
 #alarmDialog .notificationPrefs{padding:10px 0;margin:10px 0}
-#alarmDialog .alarmActions,#sizing #sizeActions,#deskPanel .deskUtilities{position:sticky;bottom:0;background:var(--panel-ui);padding-top:10px;padding-bottom:6px;z-index:2;border-top:1px solid var(--edge-ui)}
+#alarmDialog .alarmActions,#sizing #sizeActions{position:sticky;bottom:0;background:var(--panel-ui);padding-top:10px;padding-bottom:6px;z-index:2;border-top:1px solid var(--edge-ui)}
 
 #pulseScores,#patternList{display:grid;gap:6px;padding:8px 0;max-height:220px;overflow:auto}
 #pulseScores button,#patternList button{text-align:left;white-space:normal}
