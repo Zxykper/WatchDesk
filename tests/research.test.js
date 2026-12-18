@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-require('./tdx')
-const {scan,condition,entrySeries,simulate,benchmark,presets}=require('./research')
+require('../src/tdx')
+const {scan,condition,entrySeries,simulate,benchmark,presets}=require('../src/research')
 const bars=[10,15,12,25,18].map((c,i)=>({o:[9,10,14,20,21][i],c,l:c-1,h:c+1,date:'D'+i}))
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-10)
 test('screen returns latest nonzero date and enforces a single expression',()=>{
@@ -39,7 +39,7 @@ test('benchmark uses the same trading dates and preserves missing days',()=>{
  assert.throws(()=>benchmark(bars,bars.slice(1)),/首日/)
 })
 
-const {parsePlan,suggestion}=require('./plans')
+const {parsePlan,suggestion}=require('../src/plans')
 function examplePlan(...refs){
  const n=Buffer.alloc(4)
  n.writeUInt32LE(refs.length)
@@ -83,8 +83,8 @@ test('conditions are evaluated independently and joined per bar',()=>{
  assert.equal(scan(bars,p,1),'D4')
 })
 
-require('./market')
-const {volumeSignal,screenPresets}=require('./research')
+require('../src/market')
+const {volumeSignal,screenPresets}=require('../src/research')
 const high={period:'M',window:2,level:'h',hold:1,confirmed:false}
 const sample=[
  ['01-01',9,10,9,7],['01-02',9,12,10,6],['02-01',11,11,10,12],
@@ -118,7 +118,7 @@ test('daily screening presets compile and breakout ignores current high and volu
 })
 
 test('universe restricts boards, ST labels and excludes stale intraday refresh after close',()=>{
- const {cnUniverse,reusable}=require('./research')
+ const {cnUniverse,reusable}=require('../src/research')
  const rows=['600001.SH','000001.SZ','688001.SH','300001.SZ','920001.BJ'].map((name,i)=>({name,title:i?'正常':'*ST 示例'}))
  assert.equal(cnUniverse(rows,'all',true).length,4)
  for(const [i,key] of ['sh','sz','star','growth','bj'].entries())assert.deepEqual(cnUniverse(rows,key,false),[rows[i]])
@@ -128,7 +128,7 @@ test('universe restricts boards, ST labels and excludes stale intraday refresh a
  assert.ok(!reusable({fetched},fetched+86400000))
 })
 
-const kit=require('./strategy')
+const kit=require('../src/strategy')
 const combo=(rules,join='AND')=>({join:'AND',groups:[{join,rules}]})
 test('strategy library templates are unique, validated and executable',()=>{
  const series=market.demo(53,80)
@@ -202,14 +202,14 @@ test('scan compiles marker dependencies separately and blocks repainting branche
  assert.throws(()=>condition(lines[2].scanSource,bars),/CONST/)
 })
 test('batch scan counts each signal independently and uses only the available prefix',async()=>{
- const {multiResult}=require('./research')
+ const {multiResult}=require('../src/research')
  const src={period:'D',window:3,times:2,join:'any',batch:[{name:'强',code:'C>15'},{name:'弱',code:'C<11'}]}
  assert.deepEqual(multiResult(bars,src),{date:'D4',detail:'强 × 2'})
  assert.deepEqual(await entrySeries(src,bars,0),[0,0,0,0,1])
  assert.equal(scan(bars,{...src,join:'all'},1),'')
 })
 test('exits require a successful observation and CSV safely quotes user supplied names',()=>{
- const {compareHits,scanCSV}=require('./research')
+ const {compareHits,scanCSV}=require('../src/research')
  const row=name=>({name})
  const previous={hits:['A','B','C'].map(row),evaluated:['A','B','C','D']}
  const result=compareHits(['A','D','E'].map(row),previous,['A','C','D','E'])
@@ -220,7 +220,7 @@ test('exits require a successful observation and CSV safely quotes user supplied
 })
 
 test('ranking uses configurable weights and never reads future data for scoring',()=>{
- const {strength,forwardMove,byScore}=require('./research')
+ const {strength,forwardMove,byScore}=require('../src/research')
  const data=Array.from({length:41},(_,i)=>({date:String(i),c:80+i,v:1}))
  assert.equal(strength(data.slice(0,20)),null)
  assert.equal(strength(data.slice(0,21)),75)
@@ -228,7 +228,7 @@ test('ranking uses configurable weights and never reads future data for scoring'
  assert.deepEqual(forwardMove({last:'20',close:100},data).map(x=>Math.round(x*100)),[1,5,20])
  assert.equal(forwardMove({last:'40',close:120},data)[0],null)
  assert.ok(byScore({score:25},{score:null})<0)
- assert.ok(require('./strategy').templates.length>=33)
+ assert.ok(require('../src/strategy').templates.length>=33)
 })
 
 test('incremental weekly and monthly bars match prefix-only signals across boundaries',async()=>{

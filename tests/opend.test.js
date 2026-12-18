@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const net=require('node:net'),{once}=require('node:events')
-const {probe,history,bars,packet,stream}=require('./opend')
+const {probe,history,bars,packet,stream}=require('../src/opend')
 async function mock(t,respond){
  const listener=net.createServer(socket=>{
    let buf=Buffer.alloc(0)

@@ -1,7 +1,7 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const cn=require('./china')
-require('./market')
+const cn=require('../src/china')
+require('../src/market')
 test('A share symbols keep leading zeros and only route to their own exchange',async()=>{
  for(const [input,id] of [['600519','600519.SH'],['sh600519','600519.SH'],['000001','000001.SZ'],['BJ.920001','920001.BJ'],['688981','688981.SH'],['300750','300750.SZ']])assert.equal(cn.code(input),id)
  for(const input of ['AAPL','SPY','600519.SZ','600519.US','600519&klt=1','00001',''])assert.equal(cn.code(input),'')
@@ -34,7 +34,7 @@ test('snapshots only include requested instruments and use Beijing timestamps',(
  assert.deepEqual(cn.quotes(['000001.SZ'],line),[])
 })
 test('startup serves the market selector before loading any chart scripts',async t=>{
- const {server}=require('./server')
+ const {server}=require('../server')
  server.listen(0,'127.0.0.1')
  await require('node:events').once(server,'listening')
  t.after(()=>server.close())
@@ -249,7 +249,7 @@ test('Tencent turnover fields preserve zero and omit missing or invalid values',
 test('local daily store survives restart and rejects stale or regressing snapshots',t=>{
  const fs=require('node:fs'),path=require('node:path')
  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'wd-sql-'))
- const {open,merge}=require('./cnstore'),file=path.join(dir,'db')
+ const {open,merge}=require('../src/cnstore'),file=path.join(dir,'db')
  let db=open(file)
  t.after(()=>{db.close();fs.rmSync(dir,{recursive:true,force:true})})
  const a={name:'600000.SH',fetched:1,data:[{date:'2026-01-01',c:4},{date:'2026-01-02',c:5}]}
@@ -413,7 +413,7 @@ test('radar parses recognized signals once and rejects invalid times and board i
 test('daily repair keeps real cached bars and only adds confirmed missing sessions',async()=>{
  const bars=[1,2,3,4,5].map(i=>({date:'2026-01-0'+i,c:i}))
  const a={name:'600000.SH',data:bars.slice(0,2)}
- const merged=require('./cnstore').merge(a,{name:a.name,data:[bars[0],bars[4]]})
+ const merged=require('../src/cnstore').merge(a,{name:a.name,data:[bars[0],bars[4]]})
  assert.equal(merged.restored,1)
  const r=await cn.repairDaily(merged,bars,async end=>{
    assert.equal(end,bars[3].date)
@@ -434,7 +434,7 @@ test('Tencent backup accepts only matching raw daily bars and keeps primary hist
  assert.equal(backup.data[0].v,10000)
  assert.throws(()=>cn.tencentDaily('600000.SH',raw))
  const primary={name:backup.name,data:[{date:data[0][0],turn:3,c:6}]}
- assert.equal(require('./cnstore').merge(primary,backup).data[0].turn,3)
+ assert.equal(require('../src/cnstore').merge(primary,backup).data[0].turn,3)
  delete raw.data.sh600519.day
  assert.throws(()=>cn.tencentDaily('600519.SH',raw))
 })
@@ -455,7 +455,7 @@ test('Sina fallback validates symbol and converts shares to lots',()=>{
  assert.equal(cn.sinaQuotes(['000001.SH'],raw).length,0)
 })
 test('raw local batches match parsed rows in requested order, skipping absent items',()=>{
- const db=require('./cnstore').open(':memory:')
+ const db=require('../src/cnstore').open(':memory:')
  try{
    const item={name:'600000.SH',title:'浦发银行',fetched:123,data:[{date:'2026-01-05',c:10}]}
    db.put(item)

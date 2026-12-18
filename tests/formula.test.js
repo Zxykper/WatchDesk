@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-require('./market')
-require('./tdx')
+require('../src/market')
+require('../src/tdx')
 const rows=[1,2,2,4,2,1,5].map(c=>({c,h:c+1,l:c-1,v:100,o:c}))
 const run=expr=>tdx('X:'+expr+';',rows)[0].values
 test('cross from equality, IF, comparison precedence and boolean operations',()=>{
@@ -36,7 +36,7 @@ test('invalid lines do not run JS and report a line number',()=>{
 })
 test('MACD and KDJ presets match independent values across 100 bars',()=>{
  const data=market.demo(37,70).slice(-250)
- const presets=require('node:fs').readFileSync('app.js','utf8')
+ const presets=require('node:fs').readFileSync('src/app.js','utf8')
  const example=k=>presets.split(k+':[')[1].split('\x60')[1]
  const [dif,dea,macd]=tdx(example('macd'),data)
  const [k,d,j]=tdx(example('kdj'),data)
@@ -64,7 +64,7 @@ test('MACD and KDJ presets match independent values across 100 bars',()=>{
  }
 })
 
-const editor=require('./editor')
+const editor=require('../src/editor')
 test('editor preserves Chinese source, comment blocks, literals and formatting',()=>{
  const source="{第一行\nMA(C,5)}\n快线:EMA(C,10),COLORRED;\nDRAWTEXT(C>O,L,'<金叉>');"
  const tokens=editor.lex(source)
@@ -114,7 +114,7 @@ test('only supported paste escapes are skipped and quoted content is untouched',
  assert.throws(()=>tdx('X:C\\Y;',rows),/反斜杠/)
 })
 test('drawing references serve as conditions, not price values',()=>{
- const {scan}=require('./research')
+ const {scan}=require('../src/research')
  for(const draw of ["DRAWTEXT(C>2,L,'a')","DRAWICON(C>2,L,1)","STICKLINE(C>2,H,L,1.8,0)"]){
    const src='A:='+draw+',COLORRED;选股:A;'
    assert.deepEqual(tdx(src,rows)[0].values,[0,0,0,1,0,0,1])

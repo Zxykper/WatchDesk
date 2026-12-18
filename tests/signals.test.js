@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-require('./market');require('./tdx')
-const s=globalThis.signals=require('./signals')
-const {simulate,scan}=require('./research')
-const {recentSignals}=require('./dashboard')
+require('../src/market');require('../src/tdx')
+const s=globalThis.signals=require('../src/signals')
+const {simulate,scan}=require('../src/research')
+const {recentSignals}=require('../src/dashboard')
 const cfg={...s.defaults(),type:'MACD',split:true}
 const bars=Array.from({length:300},(_,i)=>{
  const c=100+10*Math.sin(i/16)+4*Math.sin(i/3)
@@ -71,7 +71,7 @@ test('chart, recent signals, scanner and next open execution agree',()=>{
  assert.deepEqual(simulate(bars.slice(0,i+1),c,null,0,0).curve,result.curve.slice(0,i+1))
 })
 
-const hub=require('./indicators')
+const hub=require('../src/indicators')
 const linked=link=>({...s.defaults(),type:'LINK',link})
 test('all 40 indicator defaults produce valid independent links',()=>{
  for(const d of hub.catalog){

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-require('./market');require('./tdx')
-const {catalog,compute,validate,formula}=require('./indicators')
+require('../src/market');require('../src/tdx')
+const {catalog,compute,validate,formula}=require('../src/indicators')
 const data=market.demo(21,50).slice(0,180)
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,'expected '+y+' got '+x)
 test('40 distinct presets and 10 per category',()=>{
@@ -36,7 +36,7 @@ test('VWAP resets on new trading day, RVOL excludes current bar',()=>{
  assert.throws(()=>validate('MA',[2.5]))
 })
 
-const {recipes,preset,persist,named}=require('./indicators')
+const {recipes,preset,persist,named}=require('../src/indicators')
 test('six combinations use valid panes and preserve original settings',()=>{
  const base=[{n:20,on:true}],ids=[]
  for(const [i] of recipes.entries()){
@@ -72,7 +72,7 @@ test('failed chart switch rolls back all earlier storage writes',()=>{
 })
 
 test('live study passes match full history after edits, append, replay and period changes',()=>{
- const {createStudyCache,calculated}=require('./indicators'),begin=createStudyCache()
+ const {createStudyCache,calculated}=require('../src/indicators'),begin=createStudyCache()
  const bars=data.slice(0,145).map(r=>({...r}))
  function check(period='D'){
    const pass=begin(bars,period)
@@ -107,7 +107,7 @@ test('rolling channel handles equal highs, missing prices and long windows',()=>
  }
 })
 test('unchanged pass reuses studies but never caches a changed last candle',()=>{
- const {createStudyCache,calculated}=require('./indicators')
+ const {createStudyCache,calculated}=require('../src/indicators')
  const bars=data.map(r=>({...r})),begin=createStudyCache()
  const next=()=>calculated('KDJ',[9,3,3],bars,'D',begin(bars,'D'))
  const first=next()
@@ -119,7 +119,7 @@ test('unchanged pass reuses studies but never caches a changed last candle',()=>
 })
 
 test('live checkpoints preserve exact decimal windows, warm-up and old snapshots',()=>{
- const {createStudyCache,calculated}=require('./indicators')
+ const {createStudyCache,calculated}=require('../src/indicators')
  const begin=createStudyCache(),bars=[]
  const studies=[['MA',[1]],['MA',[17]],['VMA',[7]],['RVOL',[7]],['MACD',[3,9,4]],
    ['KDJ',[8,2,3]],['KDJ',[1,1,1]],['BOLL',[17,2.5]],['BBW',[17,2.5]],['%B',[17,2.5]]]

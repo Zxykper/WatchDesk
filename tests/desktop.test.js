@@ -5,7 +5,7 @@ const {once}=require('node:events')
 const net=require('node:net')
 const path=require('node:path')
 function launch(t,testMode){
- const p=spawn(process.execPath,[path.join(__dirname,'desktop','host.js'),...(testMode?['--test']:[])],{windowsHide:true})
+ const p=spawn(process.execPath,[path.join(__dirname,'..','desktop','host.js'),...(testMode?['--test']:[])],{windowsHide:true})
  t.after(()=>{if(p.exitCode===null)p.kill()})
  p.stdout.setEncoding('utf8')
  return p
@@ -39,12 +39,13 @@ test('desktop refuses to reuse a busy port',{timeout:10000},async t=>{
 })
 
 test('installer and uninstaller include every bundled web runtime file',()=>{
- const read=file=>require('node:fs').readFileSync(path.join(__dirname,'desktop',file),'utf8')
+ const read=file=>require('node:fs').readFileSync(path.join(__dirname,'..','desktop',file),'utf8')
  const build=read('build.ps1'),setup=read('Setup.nsi')
  const list=build.match(/foreach \(\$name in @\(([^)]+)\)/)
  assert.ok(list)
+ assert.deepEqual([...list[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).sort(),require('node:fs').readdirSync(path.join(__dirname,'..','src')).sort())
  for(const [,file] of list[1].matchAll(/'([^']+)'/g)){
-   assert.ok(setup.includes('File "${APP}\\runtime\\'+file+'"'),file)
-   assert.ok(setup.includes('Delete "$INSTDIR\\runtime\\'+file+'"'),file)
+   assert.ok(setup.includes('File "${APP}\\runtime\\src\\'+file+'"'),file)
+   assert.ok(setup.includes('Delete "$INSTDIR\\runtime\\src\\'+file+'"'),file)
  }
 })

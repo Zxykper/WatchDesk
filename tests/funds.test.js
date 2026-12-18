@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {estimate,totals}=require('./funds')
-const china=require('./china')
+const {estimate,totals}=require('../src/funds')
+const china=require('../src/china')
 test('daily turnover and flow order sizes preserve missing values',()=>{
  const r=china.daily('600519.SH',{data:{code:'600519',name:'茅台',klines:['2026-01-01,1,1,1,1,10','2026-01-02,1,1,1,1,10,1000,0,0,0,3.7']}})
  assert.equal(r.data[1].turn,3.7)
