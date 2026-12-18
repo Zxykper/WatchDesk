@@ -101,3 +101,55 @@ test('MA triggers use only completed prior bars and the live quote',()=>{
  assert.equal(crossAt(bars,'2026-01-21',9),'dead')
  assert.equal(crossAt(bars,'2026-01-20',11),'')
 })
+
+const {review,protectPosition,sellable}=require('./paper')
+test('existing shares accept a single paired exit, keeping current buys frozen',()=>{
+ const s={...empty(),seed:5000},rates={...zeroRates,t1:true},name='600519.SH'
+ const time='2026-01-05T10:00'
+ for(const day of [buy.time,time])submit(s,true,{...buy,name,time:day,fee:0,rates},90,'')
+ const protect=(n,tp=100,sl=80)=>protectPosition(s,true,name,n,tp,sl,rates,120,time)
+ assert.throws(()=>protect(11))
+ assert.throws(()=>protect(1,70,80))
+ assert.throws(()=>protect(1,0,0))
+ protect(6)
+ const a=ledger(s,true)
+ assert.equal(sellable(s,a,a.book.positions[0],time.slice(0,10),true),4)
+ assert.throws(()=>protect(5))
+ const run=t=>match(s,new Map([[name,{price:78,time:t}]]),125,time,()=>time)
+ assert.equal(run(120),false)
+ assert.equal(run(121),true)
+ assert.equal(run(122),false)
+ assert.equal(s.fills.at(-1).price,78)
+ assert.equal(s.fills.at(-1).qty,6)
+ assert.equal(ledger(s,true).book.positions[0].qty,14)
+})
+test('existing US exit reserves shares once and cancellation releases them',()=>{
+ const s=empty()
+ submit(s,false,buy,90,'')
+ protectPosition(s,false,buy.name,10,100,0,zeroRates,101,buy.time)
+ assert.equal(ledger(s,false).available.get(buy.name),0)
+ s.orders.at(-1).status='cancelled'
+ assert.equal(ledger(s,false).available.get(buy.name),10)
+})
+test('review keeps pre-period cost, partial fills, fees, flat sales and drawdown dates',()=>{
+ const s=empty()
+ submit(s,false,buy,90,'')
+ for(const [i,price] of [100.1,85.1,90.1].entries())submit(s,false,{...buy,type:'market',side:'sell',fee:0,qty:2,time:'2026-01-0'+(3+i)+'T10:00'},price,'')
+ const nav={'2026-01-02':2000,'2026-01-03':1000,'2026-01-04':800,'2026-01-05':1200}
+ const r=review(ledger(s,false).book.events,nav,'2026-01-03','2026-01-05')
+ assert.deepEqual([r.count,r.win,r.loss,r.pnl,r.groups[0].pnl,r.ratio,r.fees],[3,1,1,10,10,2,0])
+ assert.equal(r.from,'2026-01-03');assert.equal(r.to,'2026-01-04')
+ assert.ok(Math.abs(r.drawdown-.2)<1e-8)
+ assert.equal(review([],{},'','2026-01-05').drawdown,null)
+ assert.equal(review([],nav,'2026-01-05','2026-01-05').ratio,null)
+})
+
+test('benchmark and account start together and never extend a stale benchmark past its last bar',()=>{
+ const {compareNav}=require('./paper')
+ const series=[['2026-01-02',1200],['2026-01-05',1320],['2026-01-06',1150]]
+ const bars=[{date:'2026-01-01',c:10},{date:'2026-01-05',c:12}]
+ assert.deepEqual(compareNav(series,bars).map(row=>row[2]),[1,1.2,null])
+ assert.deepEqual(compareNav(series,bars).slice(0,2).map(row=>row[1]),[1,1.1])
+ assert.deepEqual(compareNav(series,[]).map(row=>row[2]),[null,null,null])
+ assert.deepEqual(compareNav(series.slice(1),bars)[0],['2026-01-05',1,1])
+})

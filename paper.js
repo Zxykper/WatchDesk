@@ -34,6 +34,58 @@ function maxBuy(cash,price,r,step){
 function frozenShares(events,position,day){
  return Math.min(position.qty,events.filter(t=>t.side==='buy'&&t.name===position.name&&t.time.slice(0,10)===day).reduce((s,t)=>s+t.qty,0))
 }
+// Only exits attached to today's buys overlap the T+1 lock.
+function sellable(s,a,p,day,t1,frozen=frozenShares(a.book.events,p,day)){
+ const free=a.available.get(p.name)||0
+ if(!t1)return Math.max(0,free)
+ const attached=s.orders.filter(o=>o.name===p.name&&o.status==='pending'&&o.trigger==='exit'&&!o.existing&&o.time.startsWith(day)).reduce((sum,o)=>sum+o.qty,0)
+ return Math.max(0,free-Math.max(0,frozen-attached))
+}
+function protectPosition(s,cn,name,qty,tp,sl,rates,created,time){
+ const a=ledger(s,cn),p=a.book.positions.find(p=>p.name===name)
+ if(!p||!Number.isSafeInteger(qty)||qty<1||qty>sellable(s,a,p,time.slice(0,10),rates.t1))throw Error('请检查可卖股数、T+1 冻结及其他挂单')
+ if(![tp,sl].every(n=>Number.isFinite(n)&&n>=0)||!(tp||sl))throw Error('请至少填写一个有效的保护价')
+ if(tp&&sl&&tp<=sl)throw Error('止盈价必须高于止损价')
+ return submit(s,cn,{id:s.orders.length,name,qty,tp,sl,rates,created,time,existing:true,trigger:'exit',side:'sell',type:'limit',limit:tp||sl,fee:0,tag:'持仓保护'},null,'')
+}
+function compareNav(series,bars){
+ const first=series[0]?.[1]
+ if(!(first>0))return []
+ let i=-1,base
+ return series.map(([date,v],index)=>{
+   while(i+1<bars.length&&bars[i+1].date<=date)i++
+   const close=date<=bars.at(-1)?.date?bars[i]?.c:null
+   if(!index)base=close
+   return [date,v/first,base>0&&close>0?close/base:null]
+ })
+}
+function review(events,nav,start,end,seed){
+ const groups=new Map()
+ let win=0,loss=0,count=0,profit=0,lost=0,fees=0,basis=0,fills=0
+ for(const t of events){
+   const day=t.time.slice(0,10)
+   if(day<start||day>end)continue
+   fills++;fees+=t.fee
+   if(t.side!=='sell')continue
+   count++;basis+=t.basis
+   const g=groups.get(t.name)||{name:t.name,count:0,pnl:0,basis:0}
+   g.count++;g.pnl=round(g.pnl+t.pnl);g.basis+=t.basis;groups.set(t.name,g)
+   const pnl=round(t.pnl)
+   if(pnl>0){win++;profit+=pnl}
+   if(pnl<0){loss++;lost-=pnl}
+ }
+ const series=Object.entries(nav||{}).filter(([d,v])=>d>=start&&d<=end&&Number.isFinite(v)&&v>=0).sort(([a],[b])=>a.localeCompare(b))
+ let peak=seed||0,drawdown=null,peakDay=seed?'初始资金':'',from='',to=''
+ for(const [d,v] of series){
+   if(v>peak){peak=v;peakDay=d}
+   if(!peak)continue
+   const drop=1-v/peak
+   if(drop>(drawdown||0)){drawdown=drop;from=peakDay;to=d}
+   else if(drawdown===null&&(seed||d!==series[0][0]))drawdown=0
+ }
+ return {win,loss,count,fees,basis,fills,pnl:round(profit-lost),ratio:win&&loss?(profit/win)/(lost/loss):null,
+   groups:[...groups.values()].sort((a,b)=>b.pnl-a.pnl),series,drawdown,from,to}
+}
 function execute(s,o,price,time,stamp){
  if(o.rates)o.fee=fees(price*o.qty,o.side,o.rates)
  o.status='filled';o.price=price
@@ -63,7 +115,7 @@ function match(state,ticks,ms,time,stamp,history=()=>[]){
    if(price==null||t.time<o.created||time<o.time)continue
    const k=o.trigger,day=time.slice(0,10)
    if(k&&t.time<=o.created)continue
-   if(k==='exit'&&o.rates?.t1&&(day<=o.time.slice(0,10)||stamp(t).slice(0,10)<=o.time.slice(0,10)))continue
+   if(k==='exit'&&!o.existing&&o.rates?.t1&&(day<=o.time.slice(0,10)||stamp(t).slice(0,10)<=o.time.slice(0,10)))continue
    const reason=k==='exit'?(o.tp&&price>=o.tp?'止盈':o.sl&&price<=o.sl?'止损':''):
      k==='ge'?price>=o.limit&&'价格达到上限':k==='le'?price<=o.limit&&'价格达到下限':
      k?crossAt(history(o.name),day,price)===k&&triggers[k]:o.side==='buy'?price<=o.limit:price>=o.limit
@@ -93,7 +145,7 @@ function submit(state,cn,o,price,stamp){
  if(!limit||!o.trigger&&price!=null&&(o.side==='buy'?price<=v:price>=v))execute(state,order,price,o.time,stamp)
  return order.status
 }
-if(typeof module!=='undefined'){module.exports={crossAt,frozenShares,fees,maxBuy,ledger,fresh,match,submit};return}
+if(typeof module!=='undefined'){module.exports={compareNav,protectPosition,sellable,review,crossAt,frozenShares,fees,maxBuy,ledger,fresh,match,submit};return}
 const cn=chinaMarket,key='watchdesk.paper.v1',unit=cn?'CNY':'USD',msg=$('#ptToast')
 
 const fmt=n=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6})
@@ -165,14 +217,15 @@ function profitLabel(value,basis){
 }
 function accountView(){
  const a=ledger(state,cn)
+ const day=today()
  let value=0,complete=true
  a.positions=a.book.positions.map(p=>{
    const q=quote(p.name),v=q.price||quote(p.name,true).price
    const amount=v?p.qty*v:null
    if(amount==null)complete=false
    value+=amount||0
-   const frozen=rules().t1?frozenShares(a.book.events,p,today()):0
-   return {...p,amount,v,frozen,free:Math.max(0,a.available.get(p.name)-frozen+Math.min(frozen,state.orders.filter(o=>o.status==='pending'&&o.trigger==='exit'&&o.name===p.name&&o.time.startsWith(today())).reduce((s,o)=>s+o.qty,0)))}
+   const frozen=rules().t1?frozenShares(a.book.events,p,day):0
+   return {...p,amount,v,frozen,free:sellable(state,a,p,day,rules().t1,frozen)}
  })
  a.total=complete?value+a.cash:null
  return a
@@ -374,7 +427,9 @@ function render(){
      link.append(stockCell(p.name))
      const half=button('半仓',()=>ticket(p.name,'sell',null,Math.floor(p.free/2)))
      half.disabled=p.free<2
-     actions.append(half,button('平仓',()=>ticket(p.name,'sell',null,p.free)),button('加仓',()=>ticket(p.name,'buy')))
+     const protect=button('止盈止损',()=>openProtection(p))
+     protect.disabled=!p.free;protect.title=p.free?'为可卖股份挂保护单':'暂无可卖股数，请检查 T+1 和挂单'
+     actions.append(protect,half,button('平仓',()=>ticket(p.name,'sell',null,p.free)),button('加仓',()=>ticket(p.name,'buy')))
      link.title='切换到该股 K 线'
      row([link,String(p.qty),String(p.free),String(p.days),money(p.cost/p.qty),money(p.v),money(p.amount),profitLabel(p.todayPL,p.dayBasis),profitLabel(p.floating,p.cost),profitLabel(p.totalPL,p.invested),actions])
    }
@@ -568,13 +623,75 @@ function overlay({start,end,x,y,width,A}){
    const list=mapCache.groups.get(i)
    if(!list)continue
    for(const buy of [true,false])if(list.some(t=>(t.side==='buy')===buy)){
-     const el=node('b',buy?'B':'S')
+     const entries=list.filter(t=>(t.side==='buy')===buy)
+     const el=node('b',(buy?'B':'S')+(entries.length>1?entries.length:''))
+     el.title=entries.map(t=>t.time.replace('T',' ')+'  '+(buy?'模拟买入':'模拟卖出')+' '+t.qty+' 股 @ '+fmt(t.price)+' · 费用 '+money(t.fee)+' '+t.note).join('\n')
+     el.style.pointerEvents='auto'
      const color=contrast(buy?up:down)
      Object.assign(el.style,{left:x(i-start)-9+'px',top:Math.min(A-19,Math.max(30,y(buy?rows[i].l:rows[i].h)+(buy?21:-39)))+'px',background:color,color:priceInk(color)})
      items.push(el)
    }
  }
  layer.replaceChildren(...items)
+}
+let protectionName=''
+function openProtection(p){
+ protectionName=p.name
+ $('#ptProtectionForm').reset()
+ $('#ptExitStock').textContent=p.name+' · 可卖 '+p.free+' 股 · 成本 '+money(p.cost/p.qty)+' · 估值 '+money(p.v)+' '+unit
+ $('#ptExitQty').value=$('#ptExitQty').max=p.free
+ $('#ptExitError').textContent=''
+ $('#ptProtection').showModal()
+}
+$('#ptExitClose').onclick=()=>$('#ptProtection').close()
+$('#ptProtectionForm').onsubmit=e=>{
+ e.preventDefault()
+ try{
+   if(replay)throw Error('回放时暂停模拟下单')
+   const ms=Date.now(),n=protectionName,tp=+$('#ptExitTp').value,sl=+$('#ptExitSl').value
+   const current=quote(n).price||quote(n,true).price
+   if(current&&(tp&&tp<=current||sl&&sl>=current))throw Error('止盈价应高于、止损价应低于参考价 '+fmt(current))
+   change(s=>protectPosition(s,cn,n,+$('#ptExitQty').value,tp,sl,rules(),ms,local(ms)))
+   $('#ptProtection').close();sync();setView('orders');scheduleDraw();toast('模拟保护单已提交')
+ }catch(err){$('#ptExitError').textContent=err.message}
+}
+function periodStart(days){
+ return days?new Date(Date.parse(today())-(days-1)*86400000).toISOString().slice(0,10):''
+}
+function report(){
+ const days=+$('#ptReviewRange').value,start=periodStart(days),end=today()
+ const r=review(ledger(state,cn).book.events,state.nav,start,end,days?null:state.seed)
+ const rows=[['已实现净盈亏',profitLabel(r.pnl,r.basis)],['卖出胜率',r.count?pct(r.win/r.count):'—'],['平均盈亏比',r.ratio==null?'—':money(r.ratio)],['最大回撤',pct(r.drawdown)],['总成交 / 卖出',r.fills+' / '+r.count+' 笔'],['盈利 / 亏损 / 保本',r.win+' / '+r.loss+' / '+(r.count-r.win-r.loss)],['成交费用合计',money(r.fees)],['估值记录',r.series.length+' 天']]
+ const lines=['WatchDesk 模拟交易复盘 · '+unit,(start||'起始')+' 至 '+end]
+ $('#ptReviewCards').replaceChildren(...rows.map(([label,value])=>{
+   const card=node('div',''),v=node('b','')
+   v.append(value);card.append(node('small',label),v);lines.push(label+'  '+v.textContent);return card
+ }))
+ const comparison=compareNav(r.series,benchmark)
+ const last=comparison.at(-1)
+ const relative=last?.[2]!=null&&comparison.length>1?'区间收益 '+pct(last[1]-1)+' · '+benchName+' '+pct(last[2]-1)+' · 相差 '+((last[1]-last[2])*100).toFixed(2)+' 个百分点。 ':''
+ const note=relative+'最大回撤按'+(days?'区间内首笔估值':'初始资金')+'及每日最后一次模拟估值计算，不含日内波动。'+(r.to?'回撤区间 '+r.from+' → '+r.to:r.drawdown==null?'估值记录不足。':'')
+ $('#ptReviewNote').textContent=note
+ lines.push(note,'','股票 / 卖出笔数 / 卖出对应成本 / 净盈亏（收益率）')
+ const body=$('#ptContribution tbody')
+ body.replaceChildren()
+ for(const g of r.groups){
+   const row=body.insertRow()
+   for(const v of [g.name,String(g.count),money(g.basis),profitLabel(g.pnl,g.basis)])row.insertCell().append(v)
+   lines.push([...row.cells].map(c=>c.textContent).join(' / '))
+ }
+ if(!r.groups.length){
+   const cell=body.insertRow().insertCell()
+   cell.colSpan=4;cell.textContent='该时段暂无卖出成交';lines.push(cell.textContent)
+ }
+ lines.push('',$('#ptReviewBody p:last-child').textContent)
+ return lines.join('\r\n')
+}
+$('#ptReportSave').onclick=()=>{
+ const link=node('a','')
+ link.href=URL.createObjectURL(new Blob(['\ufeff'+report()],{type:'text/plain;charset=utf-8'}))
+ link.download='WatchDesk-模拟复盘-'+unit+'-'+today()+'.txt'
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 function stats(){
  const a=accountView(),cards=$('#ptCards'),sales=a.book.events.filter(t=>t.side==='sell')
@@ -614,12 +731,14 @@ const benchName=cn?'000001.SH':'SPY'
 function chart(){
  const svg=$('#ptChart'),range=+$('#ptRange').value
  const all=Object.entries(state.nav||{}).sort()
- const start=Date.parse(today())-(range-1)*86400000
- const data=all.filter(([d])=>!range||Date.parse(d)>=start)
+ const start=periodStart(range),end=today()
+ const data=all.filter(([d,v])=>d>=start&&d<=end&&Number.isFinite(v)&&v>=0)
+ svg.onpointermove=null
  $('#ptRead').textContent=''
  if(!data.length){points=[];svg.replaceChildren();$('#ptBench').textContent='暂无完整估值记录';return}
- const base=benchmark.findLast(b=>b.date<=data[0][0])?.c
- points=data.map(([date,v])=>[date,v/state.seed,base?benchmark.findLast(b=>b.date<=date)?.c/base:null])
+ points=compareNav(data,benchmark)
+ if(!points.length){svg.replaceChildren();$('#ptBench').textContent='首日估值为零，无法归一化';return}
+ const base=points[0][2]
  const values=points.flatMap(r=>r.slice(1)).filter(Number.isFinite)
  const lo=Math.min(.998,...values),hi=Math.max(1.002,...values)
  const x=i=>points.length===1?395:58+i*666/Math.max(1,points.length-1),y=v=>138-(v-lo)*116/(hi-lo)
@@ -658,14 +777,14 @@ function chart(){
    const p=points[i]
    $('#ptRead').textContent=p[0]+' · 净值 '+p[1].toFixed(4)+' / 基准 '+(p[2]?.toFixed(4)||'—')
    for(const k of [1,2]){
-     const dot=$('#ptDot'+k);dot.setAttribute('cx',x(i));dot.setAttribute('cy',p[k]?y(p[k]):-10)
+     const dot=$('#ptDot'+k);dot.setAttribute('cx',x(i));dot.setAttribute('cy',p[k]!=null?y(p[k]):-10)
    }
  }
  read(points.length-1)
  svg.onpointermove=e=>read(Math.max(0,Math.min(points.length-1,Math.round((e.clientX-svg.getBoundingClientRect().left)/svg.clientWidth*(points.length-1)))))
  const benchEl=$('#ptBench')
  benchEl.replaceChildren()
- const s1=node('span','模拟净值（每日收盘估值）');s1.className='ptLegItem ptLegSolid'
+ const s1=node('span','模拟净值（区间首日为 1，每日最后一次估值）');s1.className='ptLegItem ptLegSolid'
  const s2=node('span',benchName+(base?' 基准归一化':' 暂无基准行情'));s2.className='ptLegItem ptLegDash'
  benchEl.append(s1,s2)
 }
@@ -675,22 +794,24 @@ function snapshot(){
  change(s=>{s.nav??={};s.nav[today()]=a.total})
 }
 function config(on){
- pressed('ptOverview',!on);pressed('ptConfig',on)
- $('#ptStats').hidden=on;$('#ptRules').hidden=!on
+ pressed('ptOverview',!on);pressed('ptConfig',on===true);pressed('ptReview',on==='review')
+ $('#ptStats').hidden=!!on;$('#ptRules').hidden=on!==true;$('#ptReviewBody').hidden=on!=='review'
  const r=rules()
  for(const k of ['rate','min','tax'])$('#pt'+k[0].toUpperCase()+k.slice(1)).value=r[k]
  const minUnit=$('#ptMinUnit');if(minUnit)minUnit.textContent=cn?'元':'USD'
  $('#ptLock').checked=r.t1;$('#ptLots').checked=r.lots;$('#ptSeed').value=state.seed
 }
 const openAccount=async()=>{
- snapshot();config(false);stats();panel.showModal();$('#ptMessage').textContent=''
- try{const result=await api('history?q='+benchName);if(result.name===benchName){benchmark=result.data;chart()}}catch{}
+ benchmark=[];snapshot();config(false);stats();panel.showModal();$('#ptMessage').textContent=''
+ try{const result=await api('history?q='+benchName);if(result.name===benchName){benchmark=result.data;chart();if(!$('#ptReviewBody').hidden)report()}}catch{}
 }
 if($('#ptCenter'))$('#ptCenter').onclick=openAccount
 $('#ptAccount').onclick=openAccount
 $('#ptClose').onclick=()=>panel.close()
 $('#ptOverview').onclick=()=>{config(false);stats()}
 $('#ptConfig').onclick=()=>config(true)
+$('#ptReview').onclick=()=>{config('review');report()}
+$('#ptReviewRange').onchange=report
 $('#ptRange').onchange=chart
 $('#ptSettings').onsubmit=e=>{
  e.preventDefault()
@@ -744,7 +865,7 @@ globalThis.paperDesk={
  names,check,book(){read();return ledger(state,cn).book},ticket,overlay}
 if(names().length)sync()
 render()
-setInterval(()=>{if(enabled&&!replay){render();scheduleDraw();if(state.fills.length)snapshot();if(panel.open&&!$("#ptCards").parentElement.hidden)stats()}},5000)
+setInterval(()=>{if(enabled&&!replay){render();scheduleDraw();if(state.fills.length)snapshot();if(panel.open&&!$("#ptCards").parentElement.hidden)stats();if(panel.open&&!$("#ptReviewBody").hidden)report()}},5000)
 window.addEventListener('storage',e=>{
  if(e.key===(cn?'cn:':'')+key||e.key===null){read();sync();render();scheduleDraw();globalThis.refreshPaperLog?.()}
 })
