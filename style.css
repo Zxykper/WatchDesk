@@ -1937,3 +1937,9 @@ body[data-theme=light] #journal .jPnl{color:color-mix(in srgb,var(--pnl) 57%,#12
 #sizeEdit{color:var(--accent-ui);white-space:normal;text-align:left}
 #sizeStrip[hidden],#sizeRemove[hidden],body.trendMode #sizeStrip{display:none!important}
 @media(max-width:690px){#sizeLayout{grid-template-columns:1fr}#sizeLayout section{padding:10px}#journal .rvHead{flex-wrap:wrap}}
+
+#sizeLinks{margin-top:12px;padding:10px;background:var(--hover-ui);border-radius:8px}
+#sizeFill{margin-left:auto;color:var(--accent-ui)}
+#jPlanHint{grid-column:1/-1;color:var(--accent-ui)}
+#jMetrics[hidden],#jPlanHint[hidden]{display:none!important}
+#journal:has([data-tab=execution].on) #jTable td{white-space:nowrap}

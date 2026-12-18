@@ -28,3 +28,15 @@ test('both caps hold for varied prices, risk and lot steps',()=>{
    assert.equal(s.qty%v.lot,0)
  }
 })
+
+test('one-shot price checks ignore stale, future, disabled and invalid quotes',()=>{
+ const {reached}=require('./sizing')
+ const hit=(alert,price,time=100000)=>reached({alert,entry:100},{price,time},100000)
+ assert.equal(hit('below',100),true)
+ assert.equal(hit('above',101),true)
+ assert.equal(hit('above',99),false)
+ assert.equal(hit('below',0),false)
+ assert.equal(hit('',100),false)
+ assert.equal(hit('below',99,9999),false)
+ assert.equal(hit('above',110,100001),false)
+})

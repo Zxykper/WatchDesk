@@ -123,3 +123,19 @@ test('alerts rearm only after a fresh recovery and missing weights cannot reset 
  r.enabled=false
  assert.deepEqual(check(80,100),[])
 })
+
+test('plan attribution consumes earlier non-plan lots and prorates fees across partial exits',()=>{
+ const plan={entry:11,stop:10,target:14,qty:120,fee:5}
+ const linked={...buy,time:'2026-01-05T10:00',plan,price:12,fee:2}
+ const first={...sell,qty:150,fee:3}
+ const result=account([linked,buy,first],true).executions[0]
+ assert.equal(result.left,50)
+ assert.equal(result.sold,50)
+ assert.equal(result.proceeds,750)
+ assert.ok(Math.abs(result.pnl-148)<1e-8)
+ const last={...sell,time:'2026-03-03T10:00',price:11,fee:1}
+ const all=account([linked,buy,first,last],true).executions[0]
+ assert.equal(all.left,0)
+ assert.ok(Math.abs(all.pnl-96)<1e-8)
+ assert.throws(()=>account([{...buy,plan:{...plan,qty:-1}}],true))
+})

@@ -1,5 +1,33 @@
 ;(function(){
 const epsilon=1e-8
+// Plan attribution only. The account ledger retains weighted-average cost.
+function executions(events){
+ const queues=new Map(),results=[]
+ for(const t of events){
+   const plan=t.plan
+   if(plan!=null){
+     if(t.side!=='buy'||![plan.entry,plan.stop,plan.target,plan.qty,plan.fee].every(Number.isFinite)||
+       !(plan.stop>0&&plan.stop<plan.entry&&plan.entry<plan.target&&plan.fee>=0&&plan.qty>0))throw Error('交易计划快照无效')
+   }
+   if(!queues.has(t.name))queues.set(t.name,{lots:[],head:0})
+   const q=queues.get(t.name)
+   if(t.side==='buy'){
+     const lot={buy:t,left:t.qty,sold:0,proceeds:0,pnl:0}
+     q.lots.push(lot)
+     if(plan)results.push(lot)
+     continue
+   }
+   let rest=t.qty
+   while(rest>epsilon&&q.head<q.lots.length){
+     const lot=q.lots[q.head],qty=Math.min(rest,lot.left)
+     lot.proceeds+=qty*t.price
+     lot.pnl+=qty*(t.price-lot.buy.price-t.fee/t.qty-lot.buy.fee/lot.buy.qty)
+     lot.sold+=qty;lot.left-=qty;rest-=qty
+     if(lot.left<epsilon){lot.left=0;q.head++}
+   }
+ }
+ return results
+}
 function account(records,cn){
  const positions=new Map(),events=[]
  const format=cn?/^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ|92\d{4}\.BJ)$/:/^[A-Z][A-Z0-9]{0,8}(-[A-Z]{1,2})?$/
@@ -24,7 +52,7 @@ function account(records,cn){
    positions.set(name,p)
    events.push({...t,pnl,basis})
  }
- return {events,positions:[...positions.values()].filter(p=>p.qty>0)}
+ return {events,executions:executions(events),positions:[...positions.values()].filter(p=>p.qty>0)}
 }
 function summary(events){
  const sales=events.filter(t=>t.side==='sell')
@@ -315,7 +343,7 @@ function riskSummary(){
 }
 function checkRisk(){
  if(!riskBook.length){$('#riskList').replaceChildren();$('#riskCapacity').textContent='';return}
- const {missing}=quoteCoverage()
+ const missing=quoteCoverage().missing.filter(name=>riskNames().includes(name))
  const available=replay?new Map():missing.length?new Map(ticks):ticks
  for(const name of missing)available.delete(name)
  const {values,hits}=assessRisk(riskBook,plans,available,Date.now())
@@ -505,9 +533,12 @@ function render(){
  const isOpen=tab==='open'
  holdings.hidden=!isOpen
  filter.hidden=month.hidden=$('#jAll').hidden=isOpen
- $('#jTrend').hidden=isCalendar||isOpen
+ const comparing=tab==='execution'
+ $('#jTrend').hidden=isCalendar||isOpen||comparing
+ $('#jMetrics').hidden=comparing
  const detail=isCalendar?paintMonth(events):events
- if(!isOpen){
+ if(comparing){$('#jCount').textContent='按买入月份筛选 · 跨月匹配卖出'}
+ else if(!isOpen){
  const stat=summary(events)
  $('#jCount').textContent=events.length+' 笔成交 · '+stat.sales+' 笔卖出'
  const metrics=$('#jMetrics')
@@ -544,8 +575,19 @@ function render(){
      jump.title='打开日线并启用成交标记'
      jump.onclick=()=>locateTrade(t)
      tools.append(edit,remove,jump)
-     row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.tag,t.note].filter(Boolean).join(' · ')||'—',tools])
+     row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.plan?'计划买入':'',t.tag,t.note].filter(Boolean).join(' · ')||'—',tools])
    }
+ }else if(comparing){
+   row(['买入时间','代码','计划 / 实际买价','买价偏差','计划 / 实买股数','已卖 / 剩余','卖出均价','计划止损 / 止盈','计划盈亏区间','实际已实现'],true)
+   for(const lot of book.executions.slice().reverse()){
+     const t=lot.buy,p=t.plan
+     if(!match(t)||!t.time.startsWith(month.value))continue
+     const delta=(t.price-p.entry)/p.entry
+     row([t.time.replace('T',' '),t.name,precise(p.entry)+' / '+precise(t.price),(delta>0?'+':'')+pct(delta),
+       precise(p.qty)+' / '+precise(t.qty),precise(lot.sold)+' / '+precise(lot.left),lot.sold?precise(lot.proceeds/lot.sold):'—',
+       precise(p.stop)+' / '+precise(p.target),num((p.stop-p.entry)*p.qty-p.fee)+' 至 '+num((p.target-p.entry)*p.qty-p.fee),lot.sold?num(lot.pnl):'未卖出'])
+   }
+   hint='从交易计划记录买入后，按同一股票全部买入的先后顺序匹配卖出，按股分摊税费。计划区间按计划股数估算，实际仅含已卖部分。与日志加权平均成本口径可能不同。'
  }else if(tab==='open'){
    hint=showPositions(row)
  }else{
@@ -571,13 +613,38 @@ function now(){
  const p=Object.fromEntries(parts.map(x=>[x.type,x.value]))
  return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute
 }
+let linkedPlan=null
 function editor(i){
+ linkedPlan=entries[i]?.plan||null
+ $('#jCode').readOnly=$('#jSide').disabled=!!linkedPlan
+ $('#jPlanHint').hidden=!linkedPlan
+ if(linkedPlan)$('#jPlanHint').textContent='关联计划 · 买入 '+linkedPlan.entry+' × '+linkedPlan.qty+' 股'
  editing=i
  const t=entries[i]||{name:(tab!=='open'&&filter.value)||(stock.remote&&!stock.index?stock.name:''),time:now(),side:'buy',fee:0}
  for(const [id,k] of Object.entries({Code:'name',Side:'side',Time:'time',Price:'price',Qty:'qty',Fee:'fee',Tag:'tag',Note:'note'}))$('#j'+id).value=t[k]??''
  form.hidden=false;error.textContent=''
  $('#jSave').textContent=i<0?'保存成交':'保存修改'
  $('#jPrice').focus()
+}
+globalThis.journalFill=(name,plan,note,source)=>{
+ if(dlg.open&&!form.hidden&&($('#jQty').value||$('#jPrice').value||$('#jNote').value||$('#jTag').value||Number($('#jFee').value)>0||$('#jSide').value==='sell'||editing>=0))return false
+ load()
+ source.close()
+ tab='history';filter.value='';month.value=''
+ render()
+ if(!dlg.open)dlg.showModal()
+ editor(-1)
+ linkedPlan=plan
+ $('#jCode').value=name;$('#jCode').readOnly=true
+ $('#jSide').value='buy';$('#jSide').disabled=true
+ $('#jPrice').value=plan.entry;$('#jQty').value=plan.qty
+ $('#jFee').value=''
+ $('#jNote').value=note
+ $('#jPlanHint').hidden=false
+ $('#jPlanHint').textContent='计划预填 · 请核对实际成交时间、价格、数量，填写本次税费（无费用填 0）。确认保存后计入日志。'
+ dlg.scrollTop=0
+ $('#jPrice').focus()
+ return true
 }
 form.onsubmit=e=>{
  e.preventDefault()
@@ -586,6 +653,7 @@ form.onsubmit=e=>{
  const t={name,time:val('Time'),side:val('Side'),qty:+val('Qty'),price:+val('Price'),fee:+val('Fee'),tag:val('Tag'),note:val('Note')}
  try{
    if(t.time>now())throw Error('成交时间不能晚于当前市场时间')
+   if(linkedPlan)t.plan=linkedPlan
    const data=entries.slice()
    data[editing<0?data.length:editing]=t
    save(data)
