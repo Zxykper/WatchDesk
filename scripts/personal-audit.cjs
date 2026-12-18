@@ -83,6 +83,35 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const left=await page.locator('#moreTools button:visible').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().left))
  assert.ok(left.length>=3&&new Set(left).size===1)
  await page.locator('#moreTools summary').click()
+ for(const [open,id,close] of [
+   ['paperOpen','paperDock','paperOpen'],['alarmBtn','alarmDialog','closeAlarm'],
+   ['settings','indicatorDialog','hubClose'],['labOpen','lab','labClose'],
+   ['journalOpen','journal','jClose'],['formula','editor','closeEditor']
+ ]){
+   const launch=()=>page.evaluate(id=>document.getElementById(id).click(),open)
+   await launch()
+   await page.waitForSelector('#tour[open]')
+   const count=await page.locator('#tourDots i').count()
+   console.log(market,id,count)
+   assert.ok(count>=2)
+   for(let i=0;i<count;i++){
+     await checkSpotlight()
+     const ring=await page.locator('#tourRing').boundingBox()
+     assert.ok(ring.y>=-5&&ring.y+ring.height<=773,JSON.stringify(ring))
+     await click('tourNext')
+   }
+   await page.waitForSelector('#tour[open]',{state:'detached'})
+   await page.waitForFunction(id=>window.localStorage.getItem('watchdesk.featureGuide.1.'+id)==='seen',id)
+   if(id==='paperDock')await click('ptWatch')
+   await page.locator('#'+id+' .featureHelp').click()
+   assert.ok(await page.isVisible('#tour'))
+   if(id==='paperDock')assert.equal(await page.locator('#tourDots i').count(),5)
+   await click('tourSkip')
+   await page.evaluate(id=>document.getElementById(id).click(),close)
+   await launch()
+   assert.equal(await page.locator('#tour[open]').count(),0)
+   await page.evaluate(id=>document.getElementById(id).click(),close)
+ }
  await click('formula')
  const source=Array.from({length:50},(_,i)=>'X'+i+':=MA(C,5);').join('\n')+'\nTEST:X49;'
  await page.setInputFiles('#txt',{name:'test.txt',mimeType:'text/plain',buffer:Buffer.from(source)})

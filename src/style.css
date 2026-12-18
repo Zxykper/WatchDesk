@@ -2790,3 +2790,13 @@ body #alarmTabs{overflow-y:hidden}
 #aiLab .aiActions{display:flex;align-items:center;gap:12px;margin-top:12px}
 #aiLab button{flex:none}
 #aiLab #aiApply,#aiLab #aiGenerate,#lab #aiOpen{color:var(--hilite);border-color:var(--hilite)}
+
+body :is(#ptBar,#indicatorDialog,#alarmDialog,#lab,#editor,#journal) button.featureHelp{
+ display:inline-flex;align-items:center;justify-content:center;flex:none;
+ width:25px;height:25px;padding:0;border-radius:50%;font-size:14px;font-weight:600;
+ background:transparent;color:var(--subtle-ui);border:1px solid var(--edge-ui)
+}
+body :is(#ptBar,#indicatorDialog,#alarmDialog,#lab,#editor,#journal) button.featureHelp:hover{
+ color:var(--accent-ui);border-color:currentColor
+}
+#journal.paperMode button.featureHelp{display:none}

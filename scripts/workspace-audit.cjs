@@ -21,6 +21,7 @@ await page.route('**/history?*',r=>r.fulfill({json:{name,title:cn?'贵州茅台'
  window.localStorage.setItem('watchdesk.guide.1','seen')
  window.localStorage.setItem((cn?'cn:':'')+'watchdesk.v2',JSON.stringify([name]))
  },{name,cn})
+ await page.addInitScript(ids=>{for(const id of ids)window.localStorage.setItem('watchdesk.featureGuide.1.'+id,'seen')},["paperDock","indicatorDialog","alarmDialog","lab","journal","editor"])
  await page.goto(url)
  const click=s=>page.click('#'+s)
 
