@@ -836,7 +836,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    ['groupbar','管理自选股','在右侧切换分组，点股票即可换图。点自选标题旁的放大镜，按名称或代码筛选本组股票。'],
    ['chartToolbar','在图表上方做分析','左侧切换分钟、日线和周月线。用指标中心叠加指标，或从公式编辑器导入通达信公式。'],
    ['labOpen','从选股到预警','打开选股，选择策略库中的条件，扫描后可查看记录。'+(chinaMarket?'给命中结果批量设置提醒，':'设置价格或交叉提醒，')+'在旁边的预警中管理。'],
-   ['featuresBtn','随时找回功能','按 Alt + L 调整侧栏模块和快捷键，↑ ↓ 切换自选股。按 Ctrl + K 搜索功能。点 ☆ 收藏，点图钉固定到工作台。开启「定位入口」可以找到原来的按钮。']
+   ['featuresBtn','随时找回功能','按 Alt + L 调整侧栏模块和快捷键，按 ? 打开快捷键教程。按 Ctrl + K 搜索功能。点 ☆ 收藏，点图钉固定到工作台。开启「定位入口」可以找到原来的按钮。']
  ]
  let index=0,single=null
  const observer=new ResizeObserver(place)
@@ -876,6 +876,7 @@ $('#moreTools').addEventListener('toggle',e=>{
      const dot=document.createElement('i')
      dot.classList.toggle('active',i===index);el('tourDots').append(dot)
    }
+   el('kgFromTour').hidden=!!single||index!==0
    el('tourPrev').hidden=!!single||index<2
    el('tourSkip').textContent=single?'关闭':'跳过'
    el('tourNext').textContent=single?'打开功能':index===5?'完成':index?'下一步':'开始了解'
@@ -937,6 +938,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  ]
  const defaults=Object.fromEntries(actions.map(([id,,k])=>[id,k]))
  let bindings=defaults,draft,record=''
+ const keyLabel=k=>k?.replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→')||'未设置'
  const valid=k=>typeof k==='string'&&/^(Shift\+)?([A-Z0-9]|Arrow(Up|Down|Right|Left))$/.test(k)
  try{
    const saved=JSON.parse(localStorage.getItem(storage))
@@ -946,7 +948,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  function draw(){
    $('#keyRows').replaceChildren(...actions.map(([id,label])=>{
      const row=document.createElement('div'),button=document.createElement('button')
-     button.textContent=record===id?'请按键…':draft[id]?.replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→')||'未设置'
+     button.textContent=record===id?'请按键…':keyLabel(draft[id])
      button.setAttribute('aria-label',label+' '+button.textContent)
      button.classList.toggle('on',record===id)
      button.onclick=()=>{record=id;status.textContent='';draw()}
@@ -957,6 +959,74 @@ $('#moreTools').addEventListener('toggle',e=>{
  }
  $('#keyboardSettings').onclick=()=>{draft={...bindings};record='';status.textContent='';draw();panel.showModal()}
  $('#keyClose').onclick=()=>panel.close()
+ const guide=$('#keyGuide'),feedback=$('#kgFeedback')
+ const chapters=[
+   ['找股票','在搜索框输入代码或名称。切换股票时会沿用当前自选分组、筛选和排序。',['search','prev','next']],
+   ['看趋势','从月线、周线看整体趋势，再切回日线查看单日走势。',['periodM','periodW','periodD']],
+   ['看分钟','联网股票可切换分钟周期。数字键使用键盘上方的数字行。',['period1','period5','period15','period30','period60']],
+   ['做分析','从选股开始，查看指标公式，再为关注的股票设置预警。',['labOpen','formula','alarmBtn','feedSummary']],
+   ['工作台','在「自定义工作台 → 键盘看盘」修改按键。输入文字、回放或打开弹窗时，看盘快捷键暂停。',['sideToggle','fullView','directory','workspace','tutorial']]
+ ]
+ const fixed={directory:'Ctrl+K',workspace:'Alt+L',tutorial:'Shift+/'}
+ const labels=new Map([...actions.map(([id,label])=>[id,label]),['directory','全部功能'],['workspace','自定义工作台'],['tutorial','快捷键教程（?）']])
+ let chapter=0,keys,practiced=new Set()
+ const tabs=$('#kgTabs'),list=$('#kgList')
+ function lesson(i){
+   chapter=i
+   const [,tip,ids]=chapters[i]
+   for(const [n,b] of [...tabs.children].entries())b.setAttribute('aria-pressed',String(i===n))
+   $('#kgTip').textContent=tip
+   $('#kgPrev').disabled=!i
+   $('#kgNext').textContent=i===chapters.length-1?'完成':'下一步'
+   $('#kgProgress').textContent='已练习 '+practiced.size+' / '+Object.values(keys).filter(Boolean).length
+   list.replaceChildren(...ids.map(id=>{
+     const row=document.createElement('div'),name=document.createElement('span'),mark=document.createElement('b')
+     name.textContent=labels.get(id)
+     mark.textContent=practiced.has(id)?'✓':''
+     if(mark.textContent)row.className='learned'
+     row.append(mark,name)
+     for(const part of keyLabel(keys[id]).split('+')){
+       const k=document.createElement('kbd')
+       k.textContent=part;row.append(k)
+     }
+     return row
+   }))
+   feedback.textContent=ids.some(id=>!keys[id])?'未设置的功能可在「工作台 → 键盘看盘」绑定，练习时可跳过。':'试按上面的快捷键。练习不会切换股票或打开工具。'
+ }
+ chapters.forEach(([title],i)=>{
+   const b=document.createElement('button')
+   b.textContent=title;b.onclick=()=>lesson(i);tabs.append(b)
+ })
+ function teach(){
+   keys={...bindings,...fixed}
+   practiced.clear();lesson(0);guide.showModal()
+ }
+ $('#kgFromTour').onclick=()=>{$('#tour').close();teach()}
+ $('#kgFromSettings').onclick=()=>{record='';draw();teach();feedback.textContent='按已保存的快捷键练习。未保存的改动会保留在设置中。'}
+ $('#kgPrev').onclick=()=>lesson(chapter-1)
+ $('#kgNext').onclick=()=>chapter===chapters.length-1?guide.close():lesson(chapter+1)
+ $('#kgReset').onclick=()=>{practiced.clear();lesson(0)}
+ $('#kgClose').onclick=()=>guide.close()
+ document.addEventListener('keydown',e=>{
+   if(e.isComposing||e.defaultPrevented)return
+   const base=e.code.replace(/^(Key|Digit)/,'').replace(/^Slash$/,'/')
+   const combo=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+base
+   if(!guide.open){
+     if(combo===fixed.tutorial&&!e.repeat&&!replay&&!document.querySelector('dialog[open]')&&!e.target.closest('input,textarea,select,[contenteditable]')){
+       e.preventDefault();teach()
+     }
+     return
+   }
+   if(!valid(base)&&base!=='/')return
+   if((e.ctrlKey||e.metaKey||e.altKey)&&!Object.values(fixed).includes(combo))return
+   e.preventDefault();e.stopImmediatePropagation()
+   if(e.repeat)return
+   const id=Object.keys(keys).find(id=>keys[id]===combo)
+   if(!id){feedback.textContent='这个按键尚未绑定。试试列表里的按键。';return}
+   const i=chapters.findIndex(([, ,ids])=>ids.includes(id))
+   practiced.add(id);lesson(i)
+   feedback.textContent='✓ '+keyLabel(combo)+' · '+labels.get(id)+(chapters[i][2].every(k=>!keys[k]||practiced.has(k))?'　本节已完成':'')
+ },true)
  $('#keyReset').onclick=()=>{draft={...defaults};record='';status.textContent='保存后恢复默认按键';draw()}
  $('#keyApply').onclick=()=>{
    try{localStorage.setItem(storage,JSON.stringify(draft))}catch{status.textContent='保存失败，请检查本地存储';return}

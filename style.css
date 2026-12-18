@@ -2629,3 +2629,18 @@ body:is(.focusMode,.replaying) #deskShortcuts{display:none}
 #providerCN select{margin-left:auto}
 #providers{max-height:90dvh;overflow:auto}
 #providers :is(#providerUS,#providerCN)[hidden]{display:none!important}
+
+#keyGuide{box-sizing:border-box;width:min(520px,94vw);max-height:90dvh;overflow:auto;padding:20px;border:1px solid var(--edge-ui);border-radius:14px;background:var(--panel-ui);color:var(--text-ui)}
+#keyGuide .rvHead,#kgTabs,#kgList>div,.kgFoot{display:flex;align-items:center;gap:7px}
+#keyGuide h3,#kgList span,#kgReset{margin:0 auto 0 0}
+#keyGuide #kgProgress{display:inline;font-size:12px}
+#kgProgress,#kgTip{color:var(--subtle-ui);line-height:1.65}
+#kgTabs{margin-top:18px;border-bottom:1px solid var(--edge-ui);gap:0}
+#kgTabs button{flex:1;padding:9px 0;font-size:12px;white-space:nowrap;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--subtle-ui)}
+#kgTabs [aria-pressed=true]{color:var(--accent-ui);border-color:currentColor}
+#kgList>div{padding:10px 12px;border:1px solid var(--edge-ui);border-radius:8px;margin:6px 0}
+#kgList kbd{padding:4px 8px;min-width:14px;border:1px solid var(--edge-ui);border-bottom-width:3px;border-radius:6px;background:var(--wash-ui);text-align:center;font:600 14px system-ui}
+#kgList b{width:14px}
+#kgList .learned{background:var(--wash-ui);color:var(--accent-ui)}
+#kgFeedback{margin:14px 0;font-size:12px;line-height:1.6;color:var(--subtle-ui)}
+@media(max-width:460px){#keyGuide{padding:12px}.kgFoot{flex-wrap:wrap}#tour .tourLine{flex-wrap:wrap}}
