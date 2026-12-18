@@ -1442,6 +1442,10 @@ body:not(.china) #tickerHero #quoteRow #company{max-width:300px}
 body:not(.focusMode) #chartToolbar #workbar #focusTools,body.replaying #chartToolbar #workbar :is(#focusTools,#appearanceBtn,#replay){display:none!important}
 body:has(#boards[data-size="1"]) #chartToolbar #workbar #linkTime{display:none!important}
 #chartToolbar #workbar #replay{margin-left:0}
+#chartViewActions{display:flex;align-items:center;gap:2px;margin-left:auto;flex:none}
+@media(min-width:1221px){
+ #chartToolbar #studyTools{padding-right:8px;border-right:1px solid var(--edge-ui)}
+}
 #chartToolbar #workbar #reset{margin-left:0}
 #chartToolbar #workbar #reset svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #chartToolbar #workbar #fullView{margin-left:0}
@@ -1726,7 +1730,7 @@ body[data-theme=light] button:disabled,body[data-theme=light] select:disabled{op
 /* 4. Tier 3 Chart Toolbar: Single-Row Compact Fit at 1100px & Clean Left-Aligned Wrap Below */
 #chartToolbar{flex-wrap:wrap;gap:4px 6px;padding:3px 10px;min-height:36px}
 #chartToolbar #studyTools button{display:inline-flex;align-items:center;line-height:1}
-#chartToolbar #workbar{margin-left:0;flex:0 0 max-content;max-width:100%;flex-wrap:wrap;gap:2px;align-items:center}
+#chartToolbar #workbar{margin-left:0;flex:1 0 max-content;max-width:100%;flex-wrap:wrap;gap:2px;align-items:center}
 #chartToolbar #workbar :is(button,select):not([hidden]){line-height:1}
 #chartToolbar #moreTools{display:inline-flex;align-items:center;height:27px}
 #chartToolbar #moreTools summary{height:27px;line-height:1;border:1px solid transparent;color:var(--subtle-ui);box-sizing:border-box}
