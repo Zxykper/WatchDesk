@@ -1,12 +1,37 @@
 # 观澜 WatchDesk
 
-面向 A 股与美股的本地看盘工作台。支持多周期 K 线、通达信公式、条件选股、行情预警、模拟交易与复盘。
+![版本 0.57.0](https://img.shields.io/badge/version-0.57.0-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
-[使用指南](docs/GUIDE.md) · [更新记录](docs/CHANGELOG.md) · [示例文件](examples/)
+在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。
+
+**[下载最新源码 ZIP](https://github.com/Zxykper/WatchDesk/archive/refs/heads/main.zip)**　·　[使用指南](docs/GUIDE.md)　·　[更新记录](docs/CHANGELOG.md)　·　[反馈问题](https://github.com/Zxykper/WatchDesk/issues)
+
+![WatchDesk A 股工作台，显示日线、均线、成交量和自选列表](docs/workspace.png)
+
+_截图使用模拟数据，仅用于展示界面。_
+
+## 从看盘到复盘
+
+| 任务 | 在哪里操作 |
+| --- | --- |
+| 看行情 | 顶部切换市场，按 **S** 搜索股票，用 **↑ ↓** 浏览当前自选组 |
+| 分析走势 | 在图表上方切换周期，打开指标中心或公式编辑器，试用[示例公式](examples/example.txt) |
+| 选股与预警 | 打开选股设置组合条件，在预警中心批量跟踪价格和指标信号 |
+| 练习交易 | 在模拟盘提交委托，为持仓设置止盈止损，在模拟账户中心查看回撤和盈亏贡献 |
+| 定制布局 | 按 **Alt + L** 排列侧栏模块、保存布局和调整快捷键 |
+
+<details>
+<summary>查看全部功能入口与快捷键</summary>
+
+按 **Ctrl + K** 搜索功能。选择图钉将常用工具固定在工作台，选择「定位入口」查看原按钮的位置。按 **?** 打开快捷键练习。
+
+![全部功能面板，按类别浏览工具并固定快捷入口](docs/features.png)
+
+</details>
 
 ## 快速启动
 
-安装 Node.js 22.13 或更新的 LTS 版本。Windows 用户可以双击 **Start-WatchDesk.cmd**，也可以在项目根目录运行 `npm start`。
+下载源码 ZIP 并解压，进入包含 package.json 的目录。安装 Node.js 22.13 或更新的 LTS 版本。Windows 用户可以双击 **Start-WatchDesk.cmd**，也可以在项目根目录运行 `npm start`。
 
 打开终端显示的地址，默认是 http://127.0.0.1:8765/ 。首次进入选择市场，按 **Ctrl + K** 查找功能，按 **?** 打开快捷键教程。
 
