@@ -1,0 +1,42 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const {ledger,submit,match,fresh}=require('./paper')
+const {resonance}=require('./workspace')
+const empty=()=>({seed:1000,orders:[],fills:[]})
+const buy={time:'2026-01-02T10:00',created:100,name:'AAPL',side:'buy',type:'limit',qty:10,fee:1,limit:90,tag:''}
+test('limit orders reserve buying power and execute once at a valid improved price',()=>{
+ const s=empty()
+ submit(s,false,buy,95,'')
+ assert.equal(ledger(s,false).free,99)
+ assert.throws(()=>submit(s,false,buy,95,''))
+ const ticks=new Map([['AAPL',{price:89,time:99}]])
+ assert.equal(match(s,ticks,100,buy.time,()=>''),false)
+ ticks.get('AAPL').time=101
+ assert.equal(match(s,ticks,102,buy.time,()=>''),true)
+ assert.equal(match(s,ticks,103,buy.time,()=>''),false)
+ assert.equal(ledger(s,false).cash,109)
+ const sell={...buy,side:'sell',limit:100}
+ submit(s,false,sell,90,'')
+ assert.equal(ledger(s,false).available.get('AAPL'),0)
+ assert.throws(()=>submit(s,false,sell,90,''))
+ s.orders[1].status='cancelled'
+ submit(s,false,sell,101,'')
+ assert.equal(ledger(s,false).realized,118)
+ assert.equal(ledger(s,false).cash,1118)
+ assert.equal(s.fills.length,2)
+})
+test('simulation rejects stale quotes, insufficient funds and shorts',()=>{
+ const s=empty()
+ assert.equal(fresh({price:2,time:0},91000),null)
+ assert.throws(()=>submit(s,false,{...buy,type:'market'},null,''))
+ assert.throws(()=>submit(s,false,{...buy,side:'sell'},110,''))
+ assert.throws(()=>submit(s,false,{...buy,type:'daily'},100,''))
+ assert.equal(s.fills.length,0)
+})
+test('resonance counts distinct periods of one indicator and direction only',()=>{
+ const a={name:'MACD',signal:'水上金叉'},b={...a,signal:'死叉'}
+ const groups=new Map([[15,[a,a]],[30,[b]],['D',[{name:'MA',signal:'金叉'}]],['W',[{...a,signal:'水下金叉'}]]])
+ assert.equal(resonance(groups,2).length,1)
+ assert.equal(resonance(groups,2,'死叉').length,0)
+ assert.equal(resonance(groups,3).length,0)
+ assert.deepEqual([...resonance(groups,2)[0].periods],[15,'W'])
+})

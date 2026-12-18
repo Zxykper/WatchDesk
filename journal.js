@@ -181,6 +181,7 @@ function mark(p,bar){
  return bar&&bar.date>=p.date&&Number.isFinite(bar.c)?bar.c*p.qty-p.cost:null
 }
 if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars,portfolio,riskPlan,assessRisk};return}
+globalThis.journalAccount=account
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
 const val=id=>$('#j'+id).value.trim()
@@ -196,6 +197,7 @@ function load(){
  entries=data
 }
 function save(data){
+ if(paperBook)throw Error('模拟日志只读')
  const next=account(data,cn),json=JSON.stringify(data)
  if(localStorage.getItem(key)!==snapshot)throw Error('日志已在其他窗口更新，请重新打开')
  localStorage.setItem(key,json)
@@ -520,12 +522,37 @@ update.onclick=async()=>{
  await Promise.all([worker(),worker(),worker()])
  if(batch===id){stopUpdate();if(tab==='open')render()}
 }
+let paperBook=null,previousView
+globalThis.openPaperLog=()=>{
+ if(dlg.open)return
+ paperBook=paperDesk.book()
+ previousView={tab,month:month.value,last:filter.value,selectedDay}
+ tab='history';month.value='';filter.value='';selectedDay=''
+ form.hidden=true;error.textContent=''
+ $('#simExport').hidden=false
+ dlg.classList.add('paperMode')
+ $('#journalTitle').textContent='模拟盘交易日志'
+ render();dlg.showModal()
+}
+globalThis.refreshPaperLog=()=>{
+ if(paperBook&&dlg.open){paperBook=paperDesk.book();render()}
+}
+dlg.addEventListener('close',()=>{
+ if(!paperBook)return
+ paperBook=null
+ $('#simExport').hidden=true
+ dlg.classList.remove('paperMode')
+ $('#journalTitle').textContent='交易日志'
+ tab=previousView.tab;month.value=previousView.month;selectedDay=previousView.selectedDay
+ filter.replaceChildren(new Option(previousView.last,previousView.last))
+})
 function render(){
+ const source=paperBook||book
  const last=filter.value
  filter.replaceChildren(new Option('全部股票',''))
- for(const name of [...new Set(entries.map(t=>t.name))].sort())filter.add(new Option(name,name,false,name===last))
+ for(const name of [...new Set(source.events.map(t=>t.name))].sort())filter.add(new Option(name,name,false,name===last))
  const match=t=>!filter.value||t.name===filter.value
- const scoped=book.events.filter(match)
+ const scoped=source.events.filter(match)
  const isCalendar=tab==='calendar'
  if(isCalendar&&!month.value)month.value=scoped.at(-1)?.time.slice(0,7)||now().slice(0,7)
  const events=scoped.filter(t=>t.time.startsWith(month.value))
@@ -562,7 +589,7 @@ function render(){
  for(const btn of $('#jTabs').children)btn.classList.toggle('on',btn.dataset.tab===tab)
  let hint=''
  if(tab==='history'||isCalendar){
-   row(['时间','代码','方向','数量','成交价','税费','已实现','策略 / 笔记','操作'],true)
+   row(['时间','代码','方向','数量','成交价','税费','已实现','策略 / 笔记',...(paperBook?[]:['操作'])],true)
    for(const t of detail.slice().reverse()){
      const tools=node('div','')
      const edit=node('button','编辑'),remove=node('button','删除')
@@ -575,7 +602,7 @@ function render(){
      jump.title='打开日线并启用成交标记'
      jump.onclick=()=>locateTrade(t)
      tools.append(edit,remove,jump)
-     row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.plan?'计划买入':'',t.tag,t.note].filter(Boolean).join(' · ')||'—',tools])
+     row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.plan?'计划买入':'',t.tag,t.note].filter(Boolean).join(' · ')||'—',...(paperBook?[]:[tools])])
    }
  }else if(comparing){
    row(['买入时间','代码','计划 / 实际买价','买价偏差','计划 / 实买股数','已卖 / 剩余','卖出均价','计划止损 / 止盈','计划盈亏区间','实际已实现'],true)
@@ -606,7 +633,7 @@ function render(){
    if(byTag)hint='盈亏按卖出时填写的策略归类，同一股票共用平均成本。'
  }
  if(table.rows.length===1)hint='暂无记录。'+hint
- $('#jHint').textContent=hint
+ $('#jHint').textContent=hint+(paperBook?' 模拟成交自动记账，只读。按加权平均成本计算，使用模拟成交时的市场时间。':'')
 }
 function now(){
  const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:cn?'Asia/Shanghai':'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts()
@@ -780,7 +807,16 @@ $('#journalOpen').onclick=()=>{
    if(!entries.length&&tab!=='open')editor(-1)
  }catch{notice('交易日志读取失败，原始记录已保留')}
 }
+$('#simExport').onclick=()=>{
+ if(!paperBook)return
+ const a=node('a','')
+ const data={type:'WatchDesk-paper',currency:unit,simulatedFills:paperBook.events}
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ a.download='WatchDesk-paper-'+unit+'-'+now().slice(0,10)+'.json'
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
 $('#jExport').onclick=()=>{
+ if(paperBook)return
  const a=node('a','')
  a.href=URL.createObjectURL(new Blob([JSON.stringify({unit,entries},null,2)],{type:'application/json'}))
  a.download='WatchDesk-'+unit+'-'+now().slice(0,10)+'.json'

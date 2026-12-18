@@ -182,6 +182,19 @@ function matrixSignals(bars,period,configs,windowSize,confirmed,evaluate){
  }
  return {hits,latest,short:short.join('、'),stamp:bars[cutoff].date}
 }
+function resonance(periods,min,direction=''){
+ const groups=new Map()
+ for(const [period,hits] of periods){
+   for(const h of hits){
+     const side=h.signal.slice(-2)
+     if(!['金叉','死叉'].includes(side)||direction&&direction!==side)continue
+     const key=h.name+' '+side
+     if(!groups.has(key))groups.set(key,{name:h.name,side,periods:new Set()})
+     groups.get(key).periods.add(period)
+   }
+ }
+ return [...groups.values()].filter(g=>g.periods.size>=min).sort((a,b)=>b.periods.size-a.periods.size)
+}
 function matrixChanges(seen,key,latest){
  const previous=seen.get(key)
  const ids=previous||new Set()
@@ -277,7 +290,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1442,7 +1455,7 @@ async function runMatrix(force=false){
  $('#mxPrev').disabled=!mxPage;$('#mxNext').disabled=mxPage===pages-1
  $('#mxPage').textContent=(mxPage+1)+' / '+pages
  const status=$('#mxStatus')
- mxBody.replaceChildren()
+ mxBody.replaceChildren();$('#mxResCount').textContent=''
  if(!visible.length||!types.length){status.textContent=!visible.length?'请先添加自选股':'至少选择一种指标';return}
  mxBusy=true;$('#mxRefresh').disabled=true
  const tasks=[],fresh=[],configs=types.map(type=>({name:type,config:type==='当前设置'?signals.snapshot():{...signals.defaults(),type}}))
@@ -1455,6 +1468,8 @@ async function runMatrix(force=false){
  }
  for(const item of visible){
    const row=mxBody.insertRow(),title=row.insertCell()
+   row.signalPeriods=new Map()
+   row.insertCell().textContent='…'
    title.textContent=item.title||item.name
    if(item.title){const code=document.createElement('small');code.textContent=item.name;title.append(code)}
    const groups=new Map()
@@ -1484,6 +1499,7 @@ async function runMatrix(force=false){
          if(issue)throw Error(issue)
          const bars=typeof p==='number'?market.intraday(snap,p,false):market.aggregate(snap.data,p)
          const result=matrixSignals(bars,p,configs,windowSize,confirmed,signals.evaluate)
+         row.signalPeriods.set(p,result.hits)
          const key=item.name+'/'+p
          const added=matrixChanges(mxSeen,key,result.latest)
          const stamp=result.stamp
@@ -1503,7 +1519,7 @@ async function runMatrix(force=false){
          if(result.short){b.title+=' · 样本不足：'+result.short;unavailable++;if(result.hits.length)b.append(' *')}
          if(added.length){
            b.classList.add('mxNew')
-           fresh.push(item.name+' '+tag(p)+' '+added.map(h=>h.name+h.signal).join('、'))
+           fresh.push({row,item,p,added})
          }
        }catch(e){
          unavailable++;b.textContent=e.message.length>10?'行情异常':e.message;b.title=e.message
@@ -1519,14 +1535,39 @@ async function runMatrix(force=false){
  if(!valid())return
  filterMatrix()
  status.textContent='检查于 '+new Date().toLocaleTimeString()+' · '+visible.length+' 只 · '+hits+' 格命中 · 新增 '+fresh.length+' · 缺数据或样本不足 '+unavailable
- if(fresh.length&&$('#mxNotify').checked)desktop.notify('观澜 · '+fresh.length+' 个新信号',fresh.slice(0,4).join('；')+(fresh.length>4?' 等':''))
+ if(fresh.length&&$('#mxNotify').checked){
+   const notices=[]
+   for(const {row,item,p,added} of fresh){
+     const hits=$('#mxOnly').checked?added.filter(h=>row.matchesNow.some(m=>m.name===h.name&&h.signal.endsWith(m.side)&&m.periods.has(p))):added
+     if(hits.length)notices.push(item.name+' '+tag(p)+' '+hits.map(h=>h.name+h.signal).join('、'))
+   }
+   if(notices.length)desktop.notify('观澜 · '+notices.length+' 个新信号',notices.slice(0,4).join('；')+(notices.length>4?' 等':''))
+ }
  mxBusy=false;$('#mxRefresh').disabled=false
  clearTimeout(mxTimer);mxTimer=setTimeout(()=>runMatrix(),60000)
 }
 function filterMatrix(){
- for(const row of mxBody.rows)row.hidden=$('#mxHits').checked&&!row.dataset.hit
+ let count=0
+ for(const row of mxBody.rows){
+   const matches=resonance(row.signalPeriods,Number($('#mxMin').value),$('#mxDirection').value)
+   row.matchesNow=matches
+   if(matches.length)count++
+   const cell=row.cells[1]
+   cell.replaceChildren()
+   for(const m of matches){
+     const line=document.createElement('span')
+     line.className=m.side==='金叉'?'mxUp':'mxDown'
+     line.textContent=m.name+' '+m.side+' ×'+m.periods.size
+     line.title=cnPeriods.filter(p=>m.periods.has(p)).map(p=>tag(p)).join('、')
+     const caption=document.createElement('small');caption.textContent=line.title;line.append(caption)
+     cell.append(line)
+   }
+   if(!matches.length)cell.textContent='—'
+   row.hidden=$('#mxHits').checked&&!row.dataset.hit||$('#mxOnly').checked&&!matches.length
+ }
+ $('#mxResCount').textContent='本页共振 '+count+' 只'
 }
-$('#mxHits').onchange=filterMatrix
+$('#mxMin').onchange=$('#mxDirection').onchange=$('#mxOnly').onchange=$('#mxHits').onchange=filterMatrix
 $('#mxNotify').onchange=async()=>{
  if($('#mxNotify').checked&&$('#desktopToggle').getAttribute('aria-pressed')!=='true'){
    if(!$('#desktopToggle').disabled)await desktop.toggle()

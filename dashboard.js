@@ -443,6 +443,8 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['planImport','导入选股方案','通达信 CZS / COS 文件'],
     ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
     ['sizeOpen','交易计划','仓位计算器、买入数量、风险收益区域'],
+    ['paperOpen','模拟盘','模拟买卖、委托、模拟持仓'],
+    ['simLog','模拟盘交易日志','模拟成交、模拟盈亏日历与收益统计'],
     ['positionsOpen','持仓中心','资产分布、持仓占比、浮动盈亏'],
     ['journalOpen','交易日志','记录成交、持仓、月度和策略收益分析'],
     ['backtestOpen','策略回测','买卖条件、收益与回撤'],
