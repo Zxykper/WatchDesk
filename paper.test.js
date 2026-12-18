@@ -40,3 +40,19 @@ test('resonance counts distinct periods of one indicator and direction only',()=
  assert.equal(resonance(groups,3).length,0)
  assert.deepEqual([...resonance(groups,2)[0].periods],[15,'W'])
 })
+
+test('simulated fees include minimum commission, sell tax and buy lot sizing',()=>{
+ const {fees,maxBuy}=require('./paper')
+ const r={min:5,rate:2.5,tax:.05}
+ assert.equal(fees(10000,'buy',r),5)
+ assert.equal(fees(10000,'sell',r),10)
+ assert.equal(maxBuy(10004.99,100,r,100),0)
+ assert.equal(maxBuy(10005,100,r,100),100)
+ assert.equal(maxBuy(0,0,r,1),0)
+})
+test('improved limit fill recalculates the fee on the actual amount',()=>{
+ const s={...empty(),seed:200000}
+ submit(s,false,{...buy,qty:1000,fee:22.5,rates:{min:5,rate:2.5,tax:0}},80,'')
+ assert.equal(s.fills[0].fee,20)
+ assert.equal(ledger(s,false).cash,119980)
+})

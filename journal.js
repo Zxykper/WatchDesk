@@ -181,6 +181,7 @@ function mark(p,bar){
  return bar&&bar.date>=p.date&&Number.isFinite(bar.c)?bar.c*p.qty-p.cost:null
 }
 if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars,portfolio,riskPlan,assessRisk};return}
+globalThis.paperBars=tradeBars
 globalThis.journalAccount=account
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
