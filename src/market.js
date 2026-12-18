@@ -186,7 +186,7 @@ function strengthSeries(stock,industry,benchmark,span){
  const base=common[0]
  return common.map(r=>({date:r.date,stock:(r.c/base.c-1)*100,board:(board.get(r.date)/board.get(base.date)-1)*100,index:(index.get(r.date)/index.get(base.date)-1)*100}))
 }
-function watchMove(samples,tick,threshold){
+function watchMove(samples,tick,threshold,ratio=3){
  const last=samples.at(-1)
  if(last&&tick.time<=last.time)return []
  while(samples.length&&tick.time-samples[0].time>60000)samples.shift()
@@ -197,6 +197,7 @@ function watchMove(samples,tick,threshold){
    return []
  }
  const events=[]
+ if(Number.isFinite(last.ratio)&&last.ratio<ratio&&tick.ratio>=ratio)events.push({type:'量比放大 '+tick.ratio.toFixed(2)+' 倍',positive:tick.price>=tick.prev})
  for(const key of ['upper','lower']){
    if(tick.price===tick[key]&&last.price!==tick.price)events.push({type:key==='upper'?'触及涨停':'触及跌停',positive:key==='upper'})
  }

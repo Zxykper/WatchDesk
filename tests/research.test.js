@@ -252,3 +252,13 @@ test('incremental weekly and monthly bars match prefix-only signals across bound
    assert.deepEqual((await entrySeries(src,rows,35)).slice(-35),expected.slice(-35))
  }
 })
+
+test('parameter search caps combinations and holds out the latest bars',()=>{
+ const {validationSplit,parameterGrid}=require('../src/research')
+ assert.equal(parameterGrid(['0，5,5','10,20','0 5']).length,8)
+ assert.throws(()=>parameterGrid(['0,1,2,3','0,1,2,3','0,1,2']))
+ assert.throws(()=>parameterGrid(['0','0','1.5']))
+ assert.throws(()=>validationSplit([1,2],0))
+ const split=validationSplit(Array.from({length:100},(_,i)=>i),60)
+ assert.deepEqual([split.train,split.test,split.first.at(-1),split.first.at(-split.train)],[42,18,81,40])
+})

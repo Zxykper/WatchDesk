@@ -224,3 +224,24 @@ test('unused columns are not read and all source aliases stay reserved',()=>{
  assert.deepEqual(run('DRAWNULL'),rows.map(()=>null))
  for(const name of ['OPEN','V','L','HIGH','DRAWNULL'])assert.throws(()=>tdx(name+':=1;X:1;',rows),/重复/)
 })
+
+test('extended math handles domains and rolling weighted windows',()=>{
+ assert.deepEqual(run('SIGN(C-2)'),[-1,0,0,1,0,-1,1])
+ assert.deepEqual(run('SQRT(POW(C,2))'),rows.map(r=>r.c))
+ assert.deepEqual(run('LN(C-2)').slice(0,3),[null,null,null])
+ assert.equal(run('LOG(100)')[0],2)
+ assert.equal(run('EXP(0)')[0],1)
+ assert.equal(run('INTPART(-2.4)+FLOOR(-2.4)+CEILING(2.4)+ROUND(1.6)')[0],0)
+ assert.equal(run('DMA(C,0.5)')[1],1.5)
+ assert.throws(()=>run('DMA(C,2)'))
+ assert.equal(run('WMA(C,3)')[3],3)
+ for(const fn of ['VAR','VARP','STD','STDP']){
+   const values=run(fn+'(C,3)')
+   assert.equal(values[1],null)
+   for(let i=2;i<rows.length;i++){
+     const w=rows.slice(i-2,i+1).map(r=>r.c),mean=w.reduce((s,x)=>s+x,0)/3
+     const v=w.reduce((s,x)=>s+(x-mean)**2,0)/(fn.endsWith('P')?3:2)
+     assert.ok(Math.abs(values[i]-(fn.startsWith('STD')?Math.sqrt(v):v))<1e-7)
+   }
+ }
+})

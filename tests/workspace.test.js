@@ -413,3 +413,12 @@ test('Windows tray bridge requires explicit opt-in and masks sensitive details',
  await service.toggle();service.notify('AAPL','124')
  assert.equal(calls.length,2)
 })
+
+test('patterns exclude empty bars and require a break of previous highs',()=>{
+ const {patterns}=require('../src/workspace')
+ const data=Array.from({length:21},(_,i)=>({date:String(i),o:3,h:4,l:1,c:2,v:100}))
+ data[20]={date:'20',o:2,h:6,l:1,c:5,v:10}
+ assert.match(patterns(data)[0].text,/看涨吞没.*突破/)
+ data[20].placeholder=true
+ assert.equal(patterns(data).length,0)
+})

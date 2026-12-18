@@ -737,13 +737,26 @@
  try{
    const v=JSON.parse(localStorage.getItem('cn.pulse.v1'))
    if([.5,1,2,3,5].includes(v?.threshold))threshold=v.threshold
+   if([2,3,5].includes(v?.ratio))$('#pulseRatio').value=String(v.ratio)
    paused=v?.paused===true
  }catch{}
+ const cooldown=new Map()
+ $('#smartWatch').onclick=()=>{panel.close();pulse.showModal();pulseTab(true);$('#pulseRank').open=true}
+ $('#smartMatrix').onclick=()=>{panel.close();$('#alarmBtn').click();$('[data-alarm="matrix"]').click()}
+ $('#pulseNotify').onchange=async()=>{
+   const toggle=$('#desktopToggle')
+   if($('#pulseNotify').checked&&toggle.getAttribute('aria-pressed')!=='true'){
+     if(!toggle.disabled)await deskTools.enableDesktop()
+     $('#pulseNotify').checked=toggle.getAttribute('aria-pressed')==='true'
+     if(!$('#pulseNotify').checked){$('#pulsePermission').textContent=$('#desktopHint').textContent;return}
+   }
+   $('#pulsePermission').textContent=$('#pulseNotify').checked?'同股同类冷却 5 分钟':''
+ }
  function radarSettings(){
    $('#moveLimit').value=String(threshold)
    $('#pauseWatch').textContent=paused?'恢复盯盘':'暂停盯盘'
    samples.clear()
-   try{localStorage.setItem('cn.pulse.v1',JSON.stringify({paused,threshold}))}catch{}
+   try{localStorage.setItem('cn.pulse.v1',JSON.stringify({paused,threshold,ratio:+$('#pulseRatio').value}))}catch{}
  }
  radarSettings()
  function scan(list){
@@ -754,7 +767,12 @@
    for(const t of list){
      if(!watchedNow.has(t.name)||Math.abs(Date.now()-t.time)>90000)continue
      if(!samples.has(t.name))samples.set(t.name,[])
-     for(const event of market.watchMove(samples.get(t.name),t,threshold)){
+     for(const event of market.watchMove(samples.get(t.name),t,threshold,+$('#pulseRatio').value)){
+       const k=t.name+event.type.split(' ')[0]
+       if(event.type.startsWith($('#notifyKind').value)&&$('#pulseNotify').checked&&$('#desktopToggle').getAttribute('aria-pressed')==='true'&&t.time-(cooldown.get(k)||0)>=300000){
+         cooldown.set(k,t.time)
+         deskTools.notify('自选异动 · '+watchedNow.get(t.name),event.type+' · '+etStamp(t.time))
+       }
        log.unshift({...event,title:watchedNow.get(t.name),name:t.name,time:etStamp(t.time).slice(5)})
        if(!pulse.open||!watchOnly)unread++
      }
@@ -766,7 +784,7 @@
  function paintPulse(){
    const q=$('#pulseSearch').value.trim().toUpperCase(),type=$('#pulseType').value
    const rows=(watchOnly?log:events).filter(r=>(r.name+r.title+r.type).toUpperCase().includes(q)&&
-    (!type||(type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
+    (!type||(type==='volume'?/量比/.test(r.type):type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
    const box=$('#pulseList'),scroll=box.scrollTop
    const fresh=[...samples.values()].filter(s=>Math.abs(Date.now()-s.at(-1).time)<=90000).length
    $('#pulseHint').textContent=watchOnly?(paused?'已暂停':'近 90 秒采样 '+fresh+' 只')+' · 页面可见时使用行情快照，优先当前股及自选前 30 个品种。仅记录本次会话最近 100 条，轮询可能漏报。':feedHint
@@ -797,7 +815,19 @@
    if(local){unread=0;$('#pulseOpen').dataset.count=''}
    $('#pulseWatch').setAttribute('aria-pressed',String(local))
    $('#pulseMarket').setAttribute('aria-pressed',String(!local))
-   $('#watchPrefs').hidden=!local
+   $('#watchPrefs').hidden=$('#pulseRank').hidden=!local
+   if(local){
+     const box=$('#pulseScores')
+     try{
+       const ranked=stocks.filter(s=>s.remote&&!s.index).map(s=>({s,...globalThis.watchStrength(s.data)})).sort((a,b)=>(b.score??-1)-(a.score??-1))
+       box.replaceChildren(...ranked.map(({s,score,why})=>{
+         const b=action((s.title||s.name)+' · '+(score??'—')+' 分',()=>{pulse.close();choose(s)})
+         b.append(node('small',(s.data.at(-1)?.date||'')+' · '+why));return b
+       }))
+       if(!ranked.length)box.textContent='暂无已加载的自选股'
+     }catch(e){box.textContent=e.message}
+   }
+   $('#pulseType option[value=volume]').hidden=!local
    $('#pulseSearch').value='';$('#pulseType').value=''
    $('#pulseList').scrollTop=0
    refreshPulse()
@@ -808,6 +838,7 @@
  $('#pulseWatch').onclick=()=>pulseTab(true)
  $('#pulseUpdate').onclick=()=>refreshPulse(true)
  $('#pulseClose').onclick=()=>pulse.close()
+ $('#pulseRatio').onchange=radarSettings
  $('#moveLimit').onchange=()=>{threshold=Number($('#moveLimit').value);radarSettings();paintPulse()}
  $('#pauseWatch').onclick=()=>{paused=!paused;radarSettings();paintPulse()}
  $('#pulseSearch').oninput=$('#pulseType').onchange=paintPulse

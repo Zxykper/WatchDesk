@@ -9,6 +9,8 @@ const functions={
  DRAWTEXT_FIX:["条件,X,Y,对齐,'文字'",'相对坐标固定文字'],
  EVERY:['条件,N','连续 N 根成立'],EXIST:['条件,N','最近 N 根内曾成立'],LONGCROSS:['A,B,N','连续低于后上穿'],
  VALUEWHEN:['条件,X','上次成立时的数值'],BARSCOUNT:['X','首个有效值以来的周期数'],BARSLASTCOUNT:['条件','连续成立次数'],
+ STD:['X,N','样本标准差'],STDP:['X,N','总体标准差'],VAR:['X,N','样本方差'],VARP:['X,N','总体方差'],WMA:['X,N','线性加权平均'],DMA:['X,A','动态移动平均，权重 0 至 1'],
+ SQRT:['X','平方根'],POW:['X,Y','乘方'],LN:['X','自然对数'],LOG:['X','常用对数'],EXP:['X','指数函数'],INTPART:['X','截取整数部分'],ROUND:['X','四舍五入'],CEILING:['X','向上取整'],FLOOR:['X','向下取整'],SIGN:['X','符号'],
  HHVBARS:['X,N','距最近最高值的周期数'],LLVBARS:['X,N','距最近最低值的周期数'],
  COUNT:['条件,N','条件成立次数'],BARSLAST:['条件','距上次成立的周期数'],CROSS:['A,B','A 上穿 B'],
  IF:['条件,A,B','条件选择'],ABS:['X','绝对值'],MIN:['A,B','较小值'],MAX:['A,B','较大值'],NOT:['条件','逻辑非'],

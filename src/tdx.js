@@ -53,8 +53,47 @@ function constant(a,low=0,high=10000){
   }
   throw Error('参数必须是 '+low+'–'+high+' 之间的固定整数')
 }
+const math={SQRT:Math.sqrt,LN:Math.log,LOG:Math.log10,EXP:Math.exp,INTPART:Math.trunc,ROUND:Math.round,CEILING:Math.ceil,FLOOR:Math.floor,SIGN:Math.sign}
 function calc(fn,args){
   const [a,b,c]=args
+  if(Object.hasOwn(math,fn)||fn==='POW'){
+    const n=fn==='POW'?2:1
+    if(args.length!==n)throw Error(fn+' 需要 '+n+' 个参数')
+    return a.map((v,i)=>{
+      if(v==null||n===2&&b[i]==null)return null
+      const result=n===2?Math.pow(v,b[i]):math[fn](v)
+      return Number.isFinite(result)?result:null
+    })
+  }
+  if(['STD','STDP','VAR','VARP','WMA','DMA'].includes(fn)){
+    if(args.length!==2)throw Error(fn+' 需要 2 个参数')
+    if(fn==='DMA'){
+      let value=null
+      return a.map((v,i)=>{
+        const alpha=b[i]
+        if(v==null||alpha==null)return null
+        if(alpha<0||alpha>1)throw Error('DMA 权重应在 0 到 1 之间')
+        return value=value==null?v:value+alpha*(v-value)
+      })
+    }
+    const sample=fn==='STD'||fn==='VAR',n=constant(b,sample?2:1)
+    let size=0,mean=0,m2=0,sum=0,weighted=0
+    return a.map((v,i)=>{
+      if(v==null){size=mean=m2=sum=weighted=0;return null}
+      if(size===n){
+        const old=a[i-n],delta=old-mean
+        weighted-=sum;sum-=old
+        if(--size){mean-=delta/size;m2-=delta*(old-mean)}
+        else mean=m2=0
+      }
+      const delta=v-mean
+      mean+=delta/++size;m2+=delta*(v-mean);sum+=v;weighted+=size*v
+      if(size<n)return null
+      if(fn==='WMA')return weighted*2/(n*(n+1))
+      const variance=Math.max(0,m2)/(sample?n-1:n)
+      return fn.startsWith('STD')?Math.sqrt(variance):variance
+    })
+  }
   if(['EVERY','EXIST','VALUEWHEN','LONGCROSS','BARSCOUNT','BARSLASTCOUNT','HHVBARS','LLVBARS'].includes(fn)){
     const nArgs=['BARSCOUNT','BARSLASTCOUNT'].includes(fn)?1:fn==='LONGCROSS'?3:2
     if(args.length!==nArgs)throw Error(fn+' 需要 '+nArgs+' 个参数')

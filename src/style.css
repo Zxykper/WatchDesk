@@ -2745,3 +2745,25 @@ body #alarmTabs{overflow-y:hidden}
 #alarmDialog #alarmCreate{overflow:visible}
 #alarmDialog .notificationPrefs{padding:10px 0;margin:10px 0}
 #alarmDialog .alarmActions,#sizing #sizeActions,#deskPanel .deskUtilities{position:sticky;bottom:0;background:var(--panel-ui);padding-top:10px;padding-bottom:6px;z-index:2;border-top:1px solid var(--edge-ui)}
+
+#pulseScores,#patternList{display:grid;gap:6px;padding:8px 0;max-height:220px;overflow:auto}
+#pulseScores button,#patternList button{text-align:left;white-space:normal}
+#pulseScores small{display:block;margin-top:4px;color:var(--subtle-ui)}
+#pulseRank,#patternBox,#optimizer,.financialSummary{margin:10px 0;border:1px solid var(--edge-ui);border-radius:9px;padding:10px;background:var(--hover-ui)}
+#pulseRank summary,#patternBox summary,#optimizer summary{cursor:pointer;color:var(--accent-ui)}
+#pulseRank:not([hidden]){flex:none}
+#watchPrefs,.marketOptions{flex-wrap:wrap}
+#optimizer input{width:105px}
+#optimizer p,.financialSummary small{font-size:12px;color:var(--subtle-ui)}
+.financialSummary>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.financialSummary>div:nth-child(2){display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;margin:12px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.financialSummary b,.financialSummary i{display:block;margin-top:5px}
+.financialSummary i{height:4px;border-radius:4px}
+
+#watchPrefs input[type=checkbox]{min-width:0;width:auto;flex:none}
+#watchPrefs label{display:inline-flex;align-items:center;gap:4px}
+#watchPrefs small:empty{display:none}
+#pulseRank[open] #pulseScores{max-height:min(210px,26dvh)}
+#pulsePanel[open] #pulseList{min-height:96px}
+#patternBox{margin-inline:18px}
+#gridRun,#smartWatch{border-color:var(--accent-ui);color:var(--accent-ui)}
