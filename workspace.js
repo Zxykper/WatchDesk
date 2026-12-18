@@ -1604,6 +1604,27 @@ $('#mxPrev').onclick=()=>{mxPage--;resetMatrix()}
 $('#mxScope').onchange=()=>{mxPage=0;resetMatrix()}
 mxTypes.onchange=$('#mxConfirmed').onchange=$('#mxWindow').onchange=resetMatrix
 panel.addEventListener('close',()=>{stopMatrix();$('#mxNotify').checked=false})
+const alertFind=$('#alertFind'),alertStatus=$('#alertStatus')
+function filterAlerts(){
+ const history=!$('#historyList').hidden
+ const empty=history?!historyLog.length:$('#ruleList').hidden||$('#ruleList').dataset.empty==='true'
+ $('#alertFilters').hidden=empty
+ $('#alertNoMatch').hidden=true
+ if(empty)return
+ const rows=$(history?'#historyList':'#ruleList').children
+ const term=alertFind.value.trim().toLowerCase()
+ let count=0
+ for(const row of rows){
+   const text=row.querySelector('span')?.textContent||row.textContent
+   const matches=!term||text.toLowerCase().includes(term)
+   const state=row.dataset.state||'enabled'
+   row.hidden=!matches||(!history&&!!alertStatus.value&&state!==alertStatus.value)
+   if(!row.hidden)count++
+ }
+ $('#alertMatches').textContent=count+' / '+rows.length
+ $('#alertNoMatch').hidden=!rows.length||!!count
+}
+alertFind.oninput=alertStatus.onchange=filterAlerts
 function alarmView(id){
  for(const button of document.querySelectorAll('#alarmTabs button')){
    const selected=button.dataset.alarm===id
@@ -1612,6 +1633,10 @@ function alarmView(id){
  }
  panel.scrollTop=0
  panel.classList.toggle('wideMatrix',id==='matrix')
+ alertFind.value='';alertStatus.value=''
+ alertStatus.hidden=id!=='ruleList'
+ alertFind.placeholder=id==='historyList'?'搜索触发时间或内容':'搜索股票或条件'
+ filterAlerts()
  resetMatrix()
 }
 for(const button of document.querySelectorAll('#alarmTabs button'))button.onclick=()=>alarmView(button.dataset.alarm)
@@ -1623,6 +1648,7 @@ function renderAlarms(){
  $('#ruleList').replaceChildren(...rules.map(r=>{
    const row=document.createElement('div'),txt=document.createElement('span'),toggle=document.createElement('button'),del=document.createElement('button')
    row.className='rule'
+   row.dataset.state=r.active?'enabled':'paused'
    const item=stocks.find(s=>s.remote&&s.name===r.name)
    const name=document.createElement('strong'),state=document.createElement('small'),condition=document.createElement('p')
    name.textContent=(cn&&item?item.title+'  ':'')+r.name
@@ -1667,6 +1693,8 @@ function renderAlarms(){
    return el
  }))
  if(!historyLog.length)$('#historyList').textContent='暂无触发记录 · 触发后会在这里保留最近 30 条提醒'
+ $('#ruleList').dataset.empty=String(!rules.length&&!riskNames.length&&!planned.length)
+ filterAlerts()
 }
 $('#alarmBtn').onclick=()=>{
  alarmView('alarmCreate')
@@ -1808,7 +1836,7 @@ async function reloadDaily(){
    try{
      const update=await api('history?q='+encodeURIComponent(item.name)+'&refresh=1')
      if(update.status.includes('失败')){item.issueDaily=true;continue}
-     Object.assign(item,update,{issueDaily:false})
+     Object.assign(item,update,{issueDaily:false,stale:!!update.stale,fallback:!!update.fallback})
      checkAlerts(item)
      if(item===stock&&!minuteMode())chartSync(true)
      else{renderList();draw()}
@@ -1881,7 +1909,7 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
  function snapshot(){
    return structuredClone({
      size:+layout.value,periods:independent,companions,linked,geometry,count,mode,extended:withExtended,
-     appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
+     personal:globalThis.deskPersonal?.snapshot(),appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
      studies:layoutStudies.snapshot()
    })
  }
@@ -1921,6 +1949,7 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
      store('linked',linked);store('geometry',geometry)
      paperDesk.applyLayout(s.paper)
      dashboard.applySidebar(s.sidebar)
+     if(!quick&&s.personal)globalThis.deskPersonal?.apply(s.personal)
      requestedPeriod=s.mode
      build();requestedPeriod=null
      if(s.mode!==mode)setPeriod(String(s.mode))
@@ -1995,7 +2024,7 @@ globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(
  }
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#deskSave').click()}
  document.addEventListener('keydown',e=>{
-   if(e.altKey&&e.code==='KeyL'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){e.preventDefault();open()}
+   if(!e.isComposing&&!e.target.closest('input,textarea,select,[contenteditable]')&&e.altKey&&e.code==='KeyL'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){e.preventDefault();open()}
  })
  window.addEventListener('pagehide',()=>{if(ready&&!replay){saveLayout();store('paperView',paperDesk.layout())}})
  window.addEventListener('DOMContentLoaded',()=>{

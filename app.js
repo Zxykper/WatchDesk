@@ -42,7 +42,7 @@ $('#applyTheme').onclick=()=>{
  const pref={theme:$('#theme').value,up:$('#rise').value,down:$('#fall').value}
  setAppearance(pref)
  try{localStorage.setItem('wd7.appearance',JSON.stringify(pref))}catch{}
- $('#appearance').close();recalculate();renderList();draw()
+ $('#appearance').close();recalculate();renderList();globalThis.paperDesk?.refreshAppearance?.();draw()
 }
 
 const defs=[

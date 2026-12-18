@@ -3,6 +3,8 @@ const {catalog}=require('./indicators')
 const {server}=require('./server')
 const {once}=require('node:events')
 const ids='MA EMA WMA SMA HMA MACD KDJ WR Stochastic ROC MOM CCI VOL VMA RVOL DC STD HV BBW %B'.split(' ')
+const stress=process.argv.includes('--stress')
+if(stress)ids.push('RSI','BOLL','ATR','OBV')
 async function run(){
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true})
  try{
@@ -13,6 +15,7 @@ async function run(){
  page.on('pageerror',err=>errors.push(err.message))
  await page.route('**/api/**',route=>route.abort())
  await page.addInitScript(studies=>{
+   localStorage.setItem('watchdesk.guide.1','seen')
    localStorage.setItem('watchdesk.v2','[]')
    localStorage.setItem('watchdesk.indicators.v1',JSON.stringify({active:studies,recent:[],stars:[]}))
  },ids.map((id,i)=>{
@@ -20,7 +23,7 @@ async function run(){
    return {id,p:d.params.map(x=>x[1]),panel:d.main?'main':['sub','sub2','sub3'][i%3],color:'#ffbf62',style:0,width:1.5}
  }))
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
- const result=await page.evaluate(async()=>{
+ const result=await page.evaluate(async stress=>{
    const data=Array.from({length:50000},(_,i)=>{
      const c=100+Math.sin(i*.01)*10+Math.sin(i)
      return {date:new Date(Date.UTC(1880,0,1+i)).toISOString().slice(0,10),o:c-.1,c,h:c+2,l:c-2,v:1000+i%19}
@@ -38,6 +41,23 @@ async function run(){
    const output={}
    output.full=measure(5,i=>{rows[1].c+=.001;recalculate()})
    output.tail=measure(7,i=>{rows.at(-1).c+=.001;recalculate()})
+   if(stress){
+     const timings=[]
+     for(let i=0;i<40;i++){
+       const t=performance.now()
+       rows.at(-1).c+=.001;rows.at(-1).v++;recalculate()
+       timings.push(performance.now()-t)
+     }
+     timings.sort((a,b)=>a-b)
+     output.refresh40={median:timings[19],p95:timings[37]}
+     output.unchanged=measure(7,()=>recalculate())
+     const before=lines.filter(l=>l.hub)
+     const originalClose=rows[1].c;rows[1].c-=1;recalculate()
+     rows[1].c=originalClose;recalculate()
+     const after=lines.filter(l=>l.hub)
+     if(before.length!==after.length||before.some((l,i)=>l.values.some((v,j)=>!Object.is(v,after[i].values[j]))))throw Error('Tail differs from full calculation')
+     output.verifiedLines=after.length
+   }
    for(const size of ['1','4']){
      $('#layout').value=size;$('#layout').onchange()
      await frame();await frame()
@@ -72,7 +92,7 @@ async function run(){
      if(changed>cached.length*0.001)throw Error('Stale chart layer at zoom '+zoom)
    }
    return output
- })
+ },stress)
  if(errors.length)throw Error(errors.join(', '))
  console.log(JSON.stringify(result))
  }finally{server.close();await browser.close()}

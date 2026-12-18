@@ -12,11 +12,13 @@ const operations = new Map(Object.entries({
 }))
 function combine(op,a,b){
   const f=operations.get(op)
-  return a.map((v,i)=>{
-    if(v==null||b[i]==null)return null
-    const value=Number(f(v,b[i]))
-    return Number.isFinite(value)?value:null
-  })
+  const out=new Array(a.length)
+  for(let i=0;i<a.length;i++){
+    if(a[i]==null||b[i]==null){out[i]=null;continue}
+    const value=Number(f(a[i],b[i]))
+    out[i]=Number.isFinite(value)?value:null
+  }
+  return out
 }
 // One pass per series. Extremes use a monotone queue of source indices.
 function rolling(fn,a,n){
@@ -24,7 +26,9 @@ function rolling(fn,a,n){
   let head=0,sum=0,missing=0
   const extreme=fn==='HHV'||fn==='LLV'
   const weight=x=>fn==='COUNT'?Number(!!x):x??0
-  return a.map((v,i)=>{
+  const out=new Array(a.length)
+  for(let i=0;i<a.length;i++){
+    const v=a[i]
     if(v==null)missing++
     sum+=weight(v)
     if(n&&i>=n){
@@ -36,15 +40,18 @@ function rolling(fn,a,n){
       while(queue.length>head&&(fn==='HHV'?v>=a[queue.at(-1)]:v<=a[queue.at(-1)]))queue.pop()
       queue.push(i)
     }
-    if(i+1<n||missing||!Number.isFinite(sum))return null
-    return extreme?a[queue[head]]:fn==='MA'?sum/n:sum
-  })
+    out[i]=i+1<n||missing||!Number.isFinite(sum)?null:extreme?a[queue[head]]:fn==='MA'?sum/n:sum
+  }
+  return out
 }
 function constant(a,low=0,high=10000){
   const n=a[0]
-  if(!Number.isInteger(n)||n<low||n>high||a.some(x=>x!==n))
-    throw Error('参数必须是 '+low+'–'+high+' 之间的固定整数')
-  return n
+  if(Number.isInteger(n)&&n>=low&&n<=high){
+    let i=1
+    while(i<a.length&&a[i]===n)i++
+    if(i===a.length)return n
+  }
+  throw Error('参数必须是 '+low+'–'+high+' 之间的固定整数')
 }
 function calc(fn,args){
   const [a,b,c]=args
@@ -88,7 +95,15 @@ function calc(fn,args){
   if(fn==='IF')return a.map((v,i)=>v==null?null:v?b[i]:c[i])
   if(fn==='ABS'||fn==='NOT')return a.map(v=>v==null?null:fn==='ABS'?Math.abs(v):Number(!v))
   if(fn==='MAX'||fn==='MIN')return combine(fn,a,b)
-  if(fn==='CROSS')return a.map((v,i)=>Number(i>0&&[v,b[i],a[i-1],b[i-1]].every(Number.isFinite)&&v>b[i]&&a[i-1]<=b[i-1]))
+  if(fn==='CROSS'){
+    const out=new Array(a.length)
+    if(a.length)out[0]=0
+    for(let i=1;i<a.length;i++){
+      out[i]=Number(Number.isFinite(a[i])&&Number.isFinite(b[i])&&Number.isFinite(a[i-1])&&
+        Number.isFinite(b[i-1])&&a[i]>b[i]&&a[i-1]<=b[i-1])
+    }
+    return out
+  }
   if(fn==='BARSLAST'){
     let last=-1
     return a.map((v,i)=>{if(v)last=i;return last<0?null:i-last})
@@ -100,7 +115,11 @@ function calc(fn,args){
   }
   if(fn==='FILTER'||fn==='BACKSET'||fn==='REF'){
     if(b.some(n=>n!=null&&(!Number.isInteger(n)||n<0)))throw Error(fn+' 周期必须为非负整数')
-    if(fn==='REF')return a.map((_,i)=>b[i]==null||i<b[i]?null:a[i-b[i]])
+    if(fn==='REF'){
+      const out=new Array(a.length)
+      for(let i=0;i<a.length;i++)out[i]=b[i]==null||i<b[i]?null:a[i-b[i]]
+      return out
+    }
     let until=-1
     if(fn==='FILTER')return a.map((v,i)=>{
       if(!v||i<=until||b[i]==null)return 0
@@ -160,10 +179,13 @@ function calc(fn,args){
   if(fn==='EMA'||fn==='SMA'){
     const n=constant(b,1),alpha=fn==='SMA'?constant(c,1,n)/n:2/(n+1)
     let prev=null
-    return a.map(v=>{
-      if(v==null)return prev=null
-      return prev=prev==null?v:prev+alpha*(v-prev)
-    })
+    const out=new Array(a.length)
+    for(let i=0;i<a.length;i++){
+      const v=a[i]
+      prev=v==null?null:prev==null?v:prev+alpha*(v-prev)
+      out[i]=prev
+    }
+    return out
   }
   if(['MA','SUM','COUNT','HHV','LLV'].includes(fn))return rolling(fn,a,constant(b,fn==='MA'?1:0))
   throw Error('暂不支持函数 '+fn)
@@ -176,15 +198,18 @@ function width(values){
     throw Error('STICKLINE 宽度需为 0–10 的固定数值，例如 1.8')
   return n
 }
-globalThis.tdx=function(src,rows,notes){
-  if(src.length>12000)throw Error('公式限 12000 字符')
-  const tokens=[]
+// Cache source metadata only. No price series or caller-owned notes survive a call.
+const parsed=new Map()
+function tokenize(src){
+  const prior=parsed.get(src)
+  if(prior)return prior
+  const tokens=[],escapes=[]
   let line=1
   for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
     const word=m[0]
     // Ignore pasted Markdown escapes only outside quoted text and brace comments.
     if(word==='\\'&&/^(?:\*|[ \t]*(?:\r?\n|$))/.test(src.slice(m.index+1))){
-      notes?.escapes?.push(m.index)
+      escapes.push(m.index)
       continue
     }
     if(!/^\s/.test(word)&&!(word.startsWith('{')&&word.endsWith('}')))
@@ -193,21 +218,38 @@ globalThis.tdx=function(src,rows,notes){
   }
   if(tokens.length>6000)throw Error('公式过长，请拆分使用')
   const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['CONST','BACKSET','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
+  if(tokens.length<=1200){
+    if(parsed.size>=32)parsed.delete(parsed.keys().next().value)
+    parsed.set(src,info)
+  }
+  return info
+}
+globalThis.tdx=function(src,rows,notes){
+  if(src.length>12000)throw Error('公式限 12000 字符')
+  const {tokens,escapes,risks,words}=tokenize(src)
+  if(escapes.length)notes?.escapes?.push(...escapes)
   if(risks.length&&notes?.analytical)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
   const warnings=new Set()
-  if(tokens.some(t=>t.word==='MACD')&&tokens.some(t=>t.word==='.'))warnings.add('MACD 跨指标引用采用 12、26、9')
-  if(tokens.some(t=>t.word==='DRAWLINE'))warnings.add('DRAWLINE 仅支持延长参数 0 或 1')
+  const hasMacd=words.has('MACD')&&words.has('.')
+  if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
+  if(words.has('DRAWLINE'))warnings.add('DRAWLINE 仅支持延长参数 0 或 1')
   if(risks.length)warnings.add('历史可能重绘：'+risks.join('、'))
   let i=0,at
   const vars=new Map(),out=[]
   for(const [name,key] of Object.entries({CLOSE:'c',OPEN:'o',HIGH:'h',LOW:'l',VOL:'v'})){
-    const values=rows.map(r=>r[key])
+    // Reserve all aliases even if no data is needed for this formula.
+    let values
+    if(words.has(name)||words.has(name[0])||(key==='c'&&hasMacd)||(key==='v'&&words.has('VOLUME'))){
+      values=new Array(rows.length)
+      for(let j=0;j<rows.length;j++)values[j]=rows[j][key]
+    }
     vars.set(name,values);vars.set(name[0],values)
   }
   vars.set('VOLUME',vars.get('V'))
-  vars.set('DRAWNULL',rows.map(()=>null))
-  if(tokens.some(t=>t.word==='CURRBARSCOUNT'))vars.set('CURRBARSCOUNT',rows.map((_,i)=>rows.length-i))
-  if(tokens.some(t=>t.word==='ISLASTBAR'))vars.set('ISLASTBAR',rows.map((_,i)=>+(i===rows.length-1)))
+  vars.set('DRAWNULL',words.has('DRAWNULL')?Array(rows.length).fill(null):undefined)
+  if(words.has('CURRBARSCOUNT'))vars.set('CURRBARSCOUNT',rows.map((_,i)=>rows.length-i))
+  if(words.has('ISLASTBAR'))vars.set('ISLASTBAR',rows.map((_,i)=>+(i===rows.length-1)))
   const peek=()=>tokens[i]?.word
   function next(){
     if(!tokens[i])throw Error('表达式不完整')
@@ -218,6 +260,14 @@ globalThis.tdx=function(src,rows,notes){
     if(peek()!==s){at=tokens[i]??at;throw Error('需要 '+s+'，遇到 '+(peek()||'结尾'))}
     next()
   }
+  const literals=new Map()
+  function literal(n){
+    if(literals.has(n))return literals.get(n)
+    const values=new Array(rows.length).fill(n)
+    if(literals.size<12)literals.set(n,values)
+    return values
+  }
+  let dif,dea,histogram
   function atom(){
     const s=next(),fnToken=at
     if(s.startsWith("'"))return rows.map(()=>s.slice(1,-1))
@@ -228,17 +278,18 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='MACD'&&peek()==='.'){
       next()
       const field=next(),close=vars.get('C')
-      const ema=(v,n)=>calc('EMA',[v,rows.map(()=>n)])
-      const dif=combine('-',ema(close,12),ema(close,26)),dea=ema(dif,9)
+      const ema=(v,n)=>calc('EMA',[v,literal(n)])
+      dif??=combine('-',ema(close,12),ema(close,26))
       if(field==='DIF'||field==='DIFF')return dif
+      dea??=ema(dif,9)
       if(field==='DEA')return dea
-      if(field==='MACD')return dif.map((v,j)=>2*(v-dea[j]))
+      if(field==='MACD')return histogram??=dif.map((v,j)=>2*(v-dea[j]))
       throw Error('未知 MACD 输出 '+field)
     }
     if(s==='('){const a=expr();take(')');return a}
     if(s==='-')return atom().map(x=>x==null?null:-x)
     if(s==='+')return atom()
-    if(/^[.\d]/.test(s)&&Number.isFinite(Number(s)))return rows.map(()=>Number(s))
+    if(/^[.\d]/.test(s)&&Number.isFinite(Number(s)))return literal(Number(s))
     if(peek()!=='('){
       if(!vars.has(s))throw Error('未知变量或符号 '+s)
       return vars.get(s)
@@ -387,7 +438,10 @@ globalThis.tdx=function(src,rows,notes){
     for(const [index,item] of out.entries()){
       const nextItem=out[index+1]
       if(item.kind==='fixed'&&/[:：]$/.test(item.text)&&nextItem?.kind==='fixed'&&item.y===nextItem.y&&nextItem.text==null)item.text=null
-      if(item.values.some(v=>v!=null&&!Number.isFinite(v)))throw Error('数值输出不能使用文字或颜色')
+      for(let j=0;j<item.values.length;j++){
+        const v=item.values[j]
+        if(v!=null&&!Number.isFinite(v))throw Error('数值输出不能使用文字或颜色')
+      }
     }
     if(notes)notes.warnings=[...warnings]
     return out

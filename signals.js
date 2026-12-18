@@ -106,6 +106,7 @@ const api={dailySummary,defaults,load,validate,title,classify,evaluate,markers,a
  snapshot:()=>current.type==='legacy'?{...defaults(),type:'MA'}:structuredClone(current)}
 if(typeof module!=='undefined'){module.exports=api;return}
 globalThis.signals=api
+if(typeof document==='undefined')return
 document.addEventListener('DOMContentLoaded',()=>{
  const dlg=$('#signalConfig'),form=$('#signalForm'),field=k=>form.elements.namedItem(k)
  const error=$('#signalError')

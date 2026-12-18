@@ -118,10 +118,37 @@ function validate(id,p){
  if(id==='HV'&&p[0]<2)throw Error('历史波动率至少需要 2 期')
  return def
 }
+// Keep scalar state immediately before the live bar, never retain a previous series.
+const checkpoints=new WeakMap()
+function checkpoint(line,state){
+ checkpoints.set(line,state)
+ return line
+}
 function compute(id,p,bars,mode='D',columns={}){
  validate(id,p)
- const [n,m,k]=p,C=columns.C??=bars.map(r=>r.c),H=columns.H??=bars.map(r=>r.h),L=columns.L??=bars.map(r=>r.l),V=columns.V??=bars.map(r=>r.v)
- const map=f=>C.map((v,i)=>f(i,v))
+ const [n,m,k]=p
+ const C=columns.C??=new Array(bars.length),H=columns.H??=new Array(bars.length)
+ const L=columns.L??=new Array(bars.length),V=columns.V??=new Array(bars.length)
+ if(!columns.ready){
+   for(let i=0;i<bars.length;i++){
+     const bar=bars[i]
+     C[i]=bar.c;H[i]=bar.h;L[i]=bar.l;V[i]=bar.v
+   }
+   columns.ready=true
+ }
+ const map=f=>{
+   const out=new Array(C.length)
+   for(let i=0;i<C.length;i++)out[i]=f(i,C[i])
+   return out
+ }
+ function average(volume=false){
+   const key=(volume?'vma':'ma')+n
+   if(!columns[key]){
+     const state={}
+     columns[key]=checkpoint(market.sma(volume?V:C,n,state),state)
+   }
+   return columns[key]
+ }
  const mid=i=>(H[i]+L[i])/2
  const tp=()=>map((i,c)=>(H[i]+L[i]+c)/3)
  const atr=t=>smooth(map((i,c)=>Math.max(H[i],C[i-1]??c)-Math.min(L[i],C[i-1]??c)),t,true)
@@ -134,7 +161,7 @@ function compute(id,p,bars,mode='D',columns={}){
    return x.map((v,i)=>lo[i]==null?null:hi[i]===lo[i]?50:100*(v-lo[i])/(hi[i]-lo[i]))
  }
  switch(id){
- case 'MA':return one(columns['ma'+n]??=market.sma(C,n))
+ case 'MA':return one(average())
  case 'EMA':return one(ema(C))
  case 'WMA':return one(wma(C,n))
  case 'SMA':return one(smooth(C,n))
@@ -148,6 +175,7 @@ function compute(id,p,bars,mode='D',columns={}){
  }
  case 'MACD':{
    const a=ema(C),b=ema(C,m),dif=map(i=>a[i]-b[i]),dea=ema(dif,k)
+   checkpoint(dif,{fast:a.at(-2),slow:b.at(-2)})
    return [...one(dif,'DIF'),...one(dea,'DEA'),...one(map(i=>2*(dif[i]-dea[i])),id,'hist')]
  }
  case 'DMI':case 'ADX':{
@@ -180,7 +208,7 @@ function compute(id,p,bars,mode='D',columns={}){
  case 'Stoch RSI':{const r=market.rsi(C,n);return one(position(r,r,r,m))}
  case 'BIAS':return one(market.sma(C,n).map((v,i)=>v?100*(C[i]/v-1):null))
  case 'VOL':return one(V,id,'bar')
- case 'VMA':return one(market.sma(V,n))
+ case 'VMA':return one(average(true))
  case 'VWAP':{
    let amt=0,vol=0
    return one(tp().map((v,i)=>{
@@ -207,7 +235,7 @@ function compute(id,p,bars,mode='D',columns={}){
    const vol=roll(V,n,sum)
    return one(roll(flow,n,sum).map((x,i)=>vol[i]?x/vol[i]:null))
  }
- case 'RVOL':{const a=market.sma(V,n);return one(map(i=>a[i-1]?V[i]/a[i-1]:null))}
+ case 'RVOL':{const a=average(true);return one(checkpoint(map(i=>a[i-1]?V[i]/a[i-1]:null),checkpoints.get(a)))}
  case 'EOM':return one(avg(map(i=>i&&V[i]?(mid(i)-mid(i-1))*(H[i]-L[i])*1e8/V[i]:null),n))
  case 'ATR':return one(atr(n))
  case 'DC':{const a=high(H,n),b=low(L,n);return trio(map(i=>a[i]==null?null:(a[i]+b[i])/2),a,b)}
@@ -245,9 +273,9 @@ function compute(id,p,bars,mode='D',columns={}){
  default:{
    const dist=id==='KC'?atr(k):(columns['std'+n]??=windowStats(C,n,'std'))
    if(id==='STD')return one(dist)
-   const center=id==='KC'?ema(C):(columns['ma'+n]??=market.sma(C,n))
-   if(id==='BBW')return one(map(i=>center[i]?200*m*dist[i]/center[i]:null))
-   if(id==='%B')return one(map((i,c)=>dist[i]?0.5+(c-center[i])/(2*m*dist[i]):null))
+   const center=id==='KC'?ema(C):average()
+   if(id==='BBW')return one(checkpoint(map(i=>center[i]?200*m*dist[i]/center[i]:null),checkpoints.get(center)))
+   if(id==='%B')return one(checkpoint(map((i,c)=>dist[i]?0.5+(c-center[i])/(2*m*dist[i]):null),checkpoints.get(center)))
    const band=sign=>map(i=>dist[i]==null?null:center[i]+sign*m*dist[i])
    return trio(center,band(1),band(-1))
  }
@@ -328,15 +356,74 @@ function createStudyCache(){
 }
 const bounded=new Set('WMA HMA WR Stochastic ROC MOM CCI VOL MFI CMF EOM DC STD HV'.split(' '))
 function updateTail(id,p,bars,period,old,start){
- const [n,m]=p
+ const [n,m,k]=p
+ // Append or replace without mutating older snapshots used by chart layers.
+ const copy=()=>old.map(line=>({...line,values:line.values.slice()}))
+ const state=checkpoints.get(old[0].values)
+ if(id==='MACD'&&state){
+   let {fast,slow}=state,dea=old[1].values[start-1]
+   const out=copy()
+   for(let i=start;i<bars.length;i++){
+     if(i===bars.length-1)checkpoint(out[0].values,{fast,slow})
+     fast+=(bars[i].c-fast)*2/(n+1)
+     slow+=(bars[i].c-slow)*2/(m+1)
+     const dif=fast-slow
+     dea+=(dif-dea)*2/(k+1)
+     out[0].values[i]=dif;out[1].values[i]=dea;out[2].values[i]=2*(dif-dea)
+   }
+   return out
+ }
+ if(id==='KDJ'&&start>=n&&bars.length-start<=32){
+   let a=old[0].values[start-1],b=old[1].values[start-1]
+   if(!finite(a)||!finite(b))return
+   const out=copy()
+   for(let i=start;i<bars.length;i++){
+     let lo=Infinity,hi=-Infinity
+     for(let j=i+1-n;j<=i;j++){
+       if(!finite(bars[j].l)||!finite(bars[j].h))return
+       lo=Math.min(lo,bars[j].l);hi=Math.max(hi,bars[j].h)
+     }
+     const r=hi===lo?50:100*(bars[i].c-lo)/(hi-lo)
+     if(!finite(r))return
+     a+=(r-a)/m;b+=(a-b)/k
+     out[0].values[i]=a;out[1].values[i]=b;out[2].values[i]=3*a-2*b
+   }
+   return out
+ }
+ if(state&&finite(state.sum)&&bars.length-start<=32){
+   const volume=id==='VMA'||id==='RVOL'
+   const out=copy()
+   let sum=state.sum
+   for(let i=start;i<bars.length;i++){
+     if(i===bars.length-1)checkpoint(out[0].values,{sum})
+     const prior=i>=n?sum/n:null
+     sum+=volume?bars[i].v:bars[i].c
+     if(i>=n)sum-=volume?bars[i-n].v:bars[i-n].c
+     const center=i>=n-1?sum/n:null
+     if(id==='RVOL')out[0].values[i]=prior?bars[i].v/prior:null
+     else if(id==='MA'||id==='VMA')out[0].values[i]=center
+     else{
+       // STD recomputes its window mean. The rolling center can differ by a few ulps.
+       const dist=center===null?null:windowStats(bars.slice(i+1-n,i+1).map(b=>b.c),n,'std')[n-1]
+       if(id==='BBW')out[0].values[i]=center?200*m*dist/center:null
+       else if(id==='%B')out[0].values[i]=dist?0.5+(bars[i].c-center)/(2*m*dist):null
+       else{
+         out[0].values[i]=center
+         out[1].values[i]=dist===null?null:center+m*dist
+         out[2].values[i]=dist===null?null:center-m*dist
+       }
+     }
+   }
+   return out
+ }
  if(id==='EMA'||id==='SMA'){
    let prev=old[0].values[start-1]
    if(!finite(prev))return
-   const values=old[0].values.slice(0,start)
+   const values=old[0].values.slice()
    for(let i=start;i<bars.length;i++){
      const diff=bars[i].c-prev
      prev+=id==='EMA'?diff*2/(n+1):diff/n
-     values.push(prev)
+     values[i]=prev
    }
    return [{...old[0],values}]
  }
@@ -344,7 +431,11 @@ function updateTail(id,p,bars,period,old,start){
  // HMA and Stochastic need both the inner and outer windows warmed up.
  const offset=Math.max(0,start-2*(n||1)-(m||0)-2)
  const tail=compute(id,p,bars.slice(offset),period)
- return tail.map((line,i)=>({...line,values:old[i].values.slice(0,start).concat(line.values.slice(start-offset))}))
+ return tail.map((line,i)=>{
+   const values=old[i].values.slice()
+   for(let j=start;j<bars.length;j++)values[j]=line.values[j-offset]
+   return {...line,values}
+ })
 }
 function calculated(id,p,bars,period,cache){
  const key=JSON.stringify([id,p,period])
@@ -386,6 +477,7 @@ function linkPair(link,bars,period='D',cache=new Map()){
 const api={createStudyCache,calculated,beginPass:createStudyCache(),linkFor,linkPair,catalog,groups,compute,validate,formula,recipes,preset,persist,named}
 if(typeof module!=='undefined'){module.exports=api;return}
 globalThis.indicatorHub=api
+if(typeof document==='undefined')return
 const key='watchdesk.indicators.v1',lookup=id=>catalog.find(d=>d.id===id)
 
 let active=[],stars=[],recent=[],category='全部指标',selected=catalog[0],edit=-1
@@ -449,7 +541,7 @@ function button(text,fn,title){
  return b
 }
 function chooseCategory(name){
- category=name;$('#hubList').scrollTop=0;$('#hubQuery').value='';notice.textContent=''
+ category=name;$('#hubPane').value='';$('#hubList').scrollTop=0;$('#hubQuery').value='';notice.textContent=''
  render()
  const first=results()[0]
  if(first)pick(first.d,first.index)
@@ -458,20 +550,25 @@ function results(){
  const q=$('#hubQuery').value.trim().toLowerCase()
  const list=category==='已添加'?active.map((x,index)=>({d:lookup(x.id),index})):
  (category==='最近使用'?recent.map(lookup):catalog.filter(d=>category==='全部指标'||d.group===category||category==='我的收藏'&&stars.includes(d.id))).map(d=>({d,index:-1}))
- return list.filter(({d})=>(d.id+d.name+d.group+d.desc).toLowerCase().includes(q))
+ const pane=$('#hubPane').value
+ return list.filter(({d,index})=>{
+   const main=index<0?d.main:active[index].panel==='main'
+   return (!pane||pane===(main?'main':'sub'))&&(d.id+d.name+d.group+d.desc).toLowerCase().includes(q)
+ })
 }
 function render(){
  const cats=$('#hubCats'),list=$('#hubList')
  cats.replaceChildren()
  for(const name of ['全部指标','我的收藏','最近使用','已添加',...groups]){
-   const count=name==='已添加'?active.length:name==='我的收藏'?stars.length:name==='最近使用'?recent.length:name==='全部指标'?catalog.length:10
+   const count=name==='已添加'?active.length:name==='我的收藏'?stars.length:name==='最近使用'?recent.length:name==='全部指标'?catalog.length:catalog.filter(d=>d.group===name).length
    const b=button(name,()=>chooseCategory(name),name==='已添加'?'通过指标中心添加的扩展指标；默认 MA / EMA / RSI 请在「基础指标设置」中调整':'')
    b.append(el('small',count));b.classList.toggle('on',category===name);cats.append(b)
  }
  list.replaceChildren()
  const items=results()
+ $('#hubCount').textContent=items.length+' 项'
  $('#hubDetail').hidden=!items.length
- if(!items.length)list.append(el('p',category==='已添加'?'还没有通过指标中心添加扩展指标。图表默认自带的基础指标（MA / EMA / RSI / VOL 等）可在右上角「基础指标设置」中调整。':'暂无匹配指标'))
+ if(!items.length)list.append(el('p',category==='已添加'&&!active.length?'还没有通过指标中心添加扩展指标。图表默认自带的基础指标（MA / EMA / RSI / VOL 等）可在右上角「基础指标设置」中调整。':'暂无匹配指标'))
  for(const {d,index} of items){
    const x=active[index],row=el('div','','hubItem')
    row.classList.toggle('chosen',selected===d&&index===edit)
@@ -555,7 +652,13 @@ api.open=panel=>{
 $('#settings').onclick=()=>api.open()
 $('#hubClose').onclick=()=>dialog.close()
 $('#hubClassic').onclick=()=>{dialog.close();studyOptions()}
+$('#hubPane').onchange=()=>{
+ $('#hubList').scrollTop=0
+ const first=results()[0]
+ if(first)pick(first.d,first.index);else render()
+}
 $('#hubQuery').oninput=()=>{
+ $('#hubList').scrollTop=0
  if(category!=='已添加')category='全部指标'
  const first=results()[0]
  if(first)pick(first.d,first.index);else render()

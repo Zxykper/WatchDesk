@@ -117,3 +117,32 @@ test('unchanged pass reuses studies but never caches a changed last candle',()=>
  assert.notEqual(updated,first)
  assert.deepEqual(updated,compute('KDJ',[9,3,3],bars))
 })
+
+test('live checkpoints preserve exact decimal windows, warm-up and old snapshots',()=>{
+ const {createStudyCache,calculated}=require('./indicators')
+ const begin=createStudyCache(),bars=[]
+ const studies=[['MA',[1]],['MA',[17]],['VMA',[7]],['RVOL',[7]],['MACD',[3,9,4]],
+   ['KDJ',[8,2,3]],['KDJ',[1,1,1]],['BOLL',[17,2.5]],['BBW',[17,2.5]],['%B',[17,2.5]]]
+ let previous=[]
+ function check(){
+   const pass=begin(bars,'D')
+   const next=studies.map(([id,p])=>{
+     const value=calculated(id,p,bars,'D',pass),reference=compute(id,p,bars)
+     assert.deepEqual(value,reference,id+' at '+bars.length)
+     return {value,reference}
+   })
+   for(const {value,reference} of previous)assert.deepEqual(value,reference)
+   previous=next
+ }
+ for(let i=0;i<65;i++){
+   const c=i<12?10.11:Math.sin(i*.2)+11.12
+   bars.push({date:String(i),c,o:c,h:c,l:c,v:i<18?0:i*10.75})
+   check()
+   if(i>=12){bars[i].c+=.001;bars[i].h+=.01;check()}
+ }
+ for(let i=0;i<30;i++){
+   bars.at(-1).v+=.5;bars.at(-1).c-=.0001
+   if(i===15)bars[3].c+=.01
+   check()
+ }
+})

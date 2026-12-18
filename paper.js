@@ -455,7 +455,7 @@ $('#ptSend').onclick=()=>{
  }catch(e){toast(e.message)}
 }
 ;[...$('#ptViews').children].forEach((b,i)=>b.onclick=()=>setView(['hold','orders','fills','cash'][i]))
-$('#ptMarks').onclick=()=>{marks=!marks;pressed('ptMarks',marks);$('#ptMarks span').textContent=marks?'隐藏标记':'显示标记';scheduleDraw()}
+$('#ptMarks').onclick=()=>{marks=!marks;pressed('ptMarks',marks);$('#ptMarks').title=$('#ptMarks span').textContent=marks?'隐藏标记':'显示标记';scheduleDraw()}
 $('#ptFold').onclick=()=>{dock.classList.toggle('ptFold');render()}
 const compactDock=matchMedia('(max-width:1180px),(max-height:820px)')
 dock.classList.toggle('ptFold',compactDock.matches)
@@ -732,6 +732,7 @@ $('#ptFile').onchange=async e=>{
 }
 try{read()}catch{}
 globalThis.paperDesk={
+ refreshAppearance(){if(enabled)render()},
  layout:()=>({enabled,order:document.body.classList.contains('ptOrder'),fold:dock.classList.contains('ptFold'),height:dock.style.getPropertyValue('--ptHeight')}),
  applyLayout(s){
    if(enabled!==s.enabled)activate(s.enabled)

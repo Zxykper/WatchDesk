@@ -3,11 +3,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>选择市场 · 观澜 WatchDesk</title>
 <script>
+const guideSuffix=new URLSearchParams(location.search).get('tour')==='1'?'&tour=1':''
 let restoring=false
 try{
  const saved=localStorage.getItem('watchdesk.lastMarket')
  if(saved==='us'||saved==='cn'){
-   location.replace('/?market='+saved)
+   location.replace('/?market='+saved+guideSuffix)
    restoring=true
    document.documentElement.hidden=true
  }
@@ -42,10 +43,11 @@ kbd{display:inline-block;margin-left:8px;padding:1px 6px;font:600 11px Consolas,
 <small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 可快速进入。</small>
 </main>
 <script>
+if(guideSuffix)for(const link of document.querySelectorAll('nav a'))link.href+=guideSuffix
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return
- if(e.key==='1')location.href='/?market=us'
- if(e.key==='2')location.href='/?market=cn'
+ if(e.key==='1')location.href='/?market=us'+guideSuffix
+ if(e.key==='2')location.href='/?market=cn'+guideSuffix
 })
 if(!restoring)window.chrome?.webview?.postMessage('watchdesk-ready')
 </script>

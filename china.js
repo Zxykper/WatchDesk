@@ -255,17 +255,23 @@ function sinaQuotes(names,text){
  }
  return found
 }
-async function snapshots(names){
- let primary=[]
- try{primary=quotes(names,await request('https://qt.gtimg.cn/q='+names.map(ticker).join(','),'gb18030',3000))}catch{}
- const missing=names.filter(n=>!primary.some(t=>t.name===n))
- if(!missing.length)return primary
- try{
-   const res=await fetch('https://hq.sinajs.cn/list='+missing.map(ticker).join(','),{headers:{Referer:'https://finance.sina.com.cn/'},redirect:'error',signal:AbortSignal.timeout(3000)})
-   if(res.ok)primary.push(...sinaQuotes(missing,new TextDecoder('gb18030').decode(await res.arrayBuffer())))
- }catch{}
- if(!primary.length)throw Error('腾讯及新浪快照均不可用')
- return primary
+async function snapshots(names,sinaFirst=false){
+ const providers=[
+   async list=>quotes(list,await request('https://qt.gtimg.cn/q='+list.map(ticker).join(','),'gb18030',3000)),
+   async list=>{
+     const res=await fetch('https://hq.sinajs.cn/list='+list.map(ticker).join(','),{headers:{Referer:'https://finance.sina.com.cn/'},redirect:'error',signal:AbortSignal.timeout(3000)})
+     return res.ok?sinaQuotes(list,new TextDecoder('gb18030').decode(await res.arrayBuffer())):[]
+   }
+ ]
+ if(sinaFirst)providers.reverse()
+ const result=new Map()
+ for(const get of providers){
+   const missing=names.filter(n=>!result.has(n))
+   if(!missing.length)break
+   try{for(const tick of await get(missing))if(missing.includes(tick.name))result.set(tick.name,tick)}catch{}
+ }
+ if(!result.size)throw Error('腾讯及新浪快照均不可用')
+ return [...result.values()]
 }
 const cache=new Map(),pending=new Map()
 function parseReview(q,raw,broken=false){
@@ -478,7 +484,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
  }
  return result
 }
-async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false){
+async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer=''){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'&&q==='capital'){
@@ -517,7 +523,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false)
  if(route==='snapshot'){
    const names=q.split(',')
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
-   return snapshots(names)
+   return snapshots(names,prefer==='sina')
  }
  if(!q||code(q)!==q||!['history','adjusted','minutes','trend','five','spark','sync'].includes(route))throw Error('无效的 A 股请求')
  const isDay=route==='history'||route==='adjusted'||route==='spark'||route==='sync'
@@ -525,7 +531,9 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false)
  if(route==='adjusted'&&indexNames.has(q))throw Error('指数无需复权')
  if(!isDay&&![1,5,15,30,60].includes(scale))throw Error('无效的分钟周期')
  const inspect=repair&&['history','sync'].includes(route)&&!indexNames.has(q)
- const key=route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
+ const dual=['history','sync'].includes(route)&&(!indexNames.has(q)||q==='000001.SH')
+ const tencentFirst=dual&&prefer==='tencent'
+ const key=(tencentFirst?'tencent/':'')+route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
@@ -539,15 +547,23 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false)
    const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
+     const primary=async()=>{
+       const raw=JSON.parse(await request(url,'utf8',db?5500:10000))
+       const item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+       if(dual)item.provider='东方财富'
+       return item
+     }
+     const backup=()=>alternateDay(q)
      let item
      try{
-       const raw=JSON.parse(await request(url,'utf8',db?5500:10000))
-       item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
-       if(db)item.provider='东方财富'
+       item=await (tencentFirst?backup:primary)()
+       if(tencentFirst)item.status='腾讯日线'
        if(stored&&item.data.at(-1).date<stored.data.at(-1).date)throw Error('日线更新落后')
      }catch(err){
-       if(!['history','sync'].includes(route)||indexNames.has(q)&&q!=='000001.SH')throw err
-       try{item=await alternateDay(q)}catch{throw err}
+       if(!dual)throw err
+       try{item=await (tencentFirst?primary:backup)()}catch{throw err}
+       item.status='备用源 · '+item.provider+'日线'
+       item.fallback=true
      }
      if(stored)item=require('./cnstore').merge(stored,item)
      if(inspect){
@@ -563,9 +579,12 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false)
      }
      if(db){
        try{db.put(item)}catch{if(route==='sync')throw Error('本地库写入失败')}
-       if(route==='sync'||inspect)cache.delete('history'+q)
-       if(route==='sync'&&inspect)cache.delete('sync'+q)
-       if(route==='sync'||route==='history'&&!inspect)cache.delete('history'+q+'/repair')
+       for(const prefix of ['','tencent/']){
+         for(const type of ['history','sync']){
+           cache.delete(prefix+type+q);cache.delete(prefix+type+q+'/repair')
+         }
+       }
+
      }
      if(route==='minutes')item.expanded=more
      if(cache.size>=120)cache.delete(cache.keys().next().value)

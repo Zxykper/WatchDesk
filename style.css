@@ -399,7 +399,7 @@ section footer{padding:4px 13px;font-size:11px;min-height:24px;color:var(--muted
 }
 /* Watchlist */
 aside>h3{margin:14px 12px;gap:6px}
-aside>h3 #columns{margin-left:auto}
+#watchCount{padding:2px 6px;border-radius:8px;background:var(--hover-ui)}
 aside>h3 #reload{margin-left:0}
 #watchGrid{overflow-x:auto;scrollbar-width:thin}
 #watchGrid .row{grid-template-columns:var(--watchCols);gap:1px;padding:9px 6px;min-width:100%;width:max-content;align-items:center;width:100%}
@@ -1836,7 +1836,7 @@ body #appActions :is(#cnMarket,#alarmBtn.monitoring):hover{border-color:var(--ac
 #fundInfo em{font-style:normal}
 body dialog:is(#journal,#capital,#alarmDialog,#lab,#reviewDesk,#signalConfig,#pulsePanel) h3{font-size:16px;line-height:1.4}
 @media(min-width:851px){
- aside#watchSidebar:has(#eventBox[hidden]) #watchGrid{max-height:none;flex-grow:1}
+ aside#watchSidebar:has(#eventBox:is([hidden],.moduleOff)) #watchGrid{max-height:none;flex-grow:1}
  aside#watchSidebar #eventBox{margin:6px 10px 8px;padding-top:6px}
 }
 
@@ -2444,3 +2444,188 @@ body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
 #mixPanel .ruleDrop{background:var(--wash-ui);box-shadow:inset 0 2px var(--accent-ui)}
 
 #scoreOptions input{width:60px}#scoreOptions{padding:6px 0}#scoreOptions summary{color:var(--accent-ui);cursor:pointer}
+
+/* Workspace preview */
+body header #finder{max-width:330px}
+body header #guideOpen{display:flex;align-items:center;gap:5px;padding:6px;color:var(--subtle-ui);background:transparent;border:1px solid transparent;white-space:nowrap}
+body header #guideOpen:hover,#locateMode[aria-pressed=true]{background:var(--wash-ui);color:var(--accent-ui);border-color:var(--edge-ui)}
+body header #appActions #journalOpen{border-left:1px solid var(--edge-ui);border-radius:0;padding-left:12px;margin-left:5px}
+body header #appActions #pulseOpen svg{display:inline-block}
+body header #featuresBtn{margin-left:4px}
+@media(min-width:1060px){body header #appActions button svg,body header #featuresBtn svg{display:block}}
+@media(max-width:1200px){body header #guideOpen{font-size:0;gap:0}body header #appActions #pulseOpen{display:none}}
+@media(max-width:960px){body header #appActions #journalOpen{display:none}}
+body.replaying header #guideOpen{display:none}
+#features #featuresTitle{margin-right:auto}
+#labTabs{flex-wrap:wrap}
+#labTabs #openMix[aria-pressed=true]{color:var(--accent-ui)}
+body #tour[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:transparent;padding:0;margin:0;border:0;box-shadow:none;overflow:hidden;transform:none;animation:none}
+#tour::backdrop{background:transparent;backdrop-filter:none}
+#tourRing{position:absolute;border:2px solid var(--accent-ui);border-radius:9px;box-shadow:0 0 0 150vmax rgb(2 7 16 / .67);pointer-events:none}
+#tour:has(#tourRing[hidden]){background:rgb(2 7 16 / .62)}
+#tourCard{box-sizing:border-box;position:absolute;width:min(362px,100vw - 20px);max-height:calc(100dvh - 20px);overflow:auto;padding:20px 22px;border-radius:15px;border:1px solid var(--edge-ui);background:var(--panel-ui);color:var(--text-ui);box-shadow:0 14px 46px #0005}
+#tourMap{display:block;margin-top:12px;color:var(--accent-ui);width:100%}
+#tourMap[hidden]{display:none}
+#tourTitle{font-size:20px;margin:16px 0 8px;letter-spacing:.02em;color:inherit}
+#tourText{font-size:14px;line-height:1.75;color:var(--subtle-ui);margin:0 0 22px}
+.tourLine,#tourDots{display:flex;gap:6px;align-items:center}
+#tourProgress,#tourDots{margin-right:auto;color:var(--accent-ui);font-size:12px}
+#tourDots i{height:5px;width:5px;border-radius:4px;background:var(--edge-ui)}
+#tourDots i.active{width:18px;background:var(--accent-ui)}
+#tour button{padding:7px 12px;border-radius:7px}
+#tour #tourSkip{background:transparent;border:0;color:var(--subtle-ui);padding:4px}
+#tour #tourNext{background:var(--accent-ui);color:var(--panel-ui);font-weight:700;border:0}
+
+/* Let the full workbar drop to a second row when the sidebar takes more room. */
+body #chartToolbar,body #chartToolbar #workbar{flex-wrap:wrap}
+
+/* Feature directory and watchlist */
+body #features{width:min(910px,95vw);overflow:auto}
+#featureLayout{display:grid;grid-template-columns:126px minmax(0,1fr);gap:18px;margin-top:8px}
+#features #featureNav{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:5px;padding:4px 10px 0 0;border:0;border-right:1px solid var(--edge-ui);background:none;height:auto}
+#featureNav button{background:none;text-align:left;border:1px solid transparent;padding:9px;color:var(--subtle-ui);font-size:13px}
+#featureNav button:hover,#featureNav button[aria-pressed=true]{color:var(--accent-ui);background:var(--wash-ui)}
+#featureItems{overflow:auto;height:min(520px,60dvh);padding:4px 6px 6px 0;scrollbar-width:thin}
+#featureItems h4:first-child{margin-top:0}
+#featureItems>div{gap:8px}
+@media(min-width:781px){#featureItems>div:has(>.featureTile:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+.featureTile{position:relative;min-width:0}
+#featureItems [data-target]{width:100%;height:100%;gap:7px;padding:12px}
+#featureItems strong{padding-right:20px}
+#featureItems .featureStar{display:grid;place-content:center;position:absolute;top:4px;right:4px;width:30px;height:30px;padding:0;border:none;color:var(--subtle-ui);font-size:17px}
+#featureItems .featureStar:is(:hover,[aria-pressed=true]){color:var(--warn-ui)}
+#watchSidebar>h3{white-space:nowrap;gap:4px}
+#watchSidebar #watchCount{margin-right:auto;font-weight:500;color:var(--subtle-ui)}
+body #watchSidebar>h3 button{display:grid;place-content:center;padding:4px;width:26px;height:26px;background:transparent;border:0;color:var(--subtle-ui)}
+body #watchSidebar>h3 button:is(:hover,[aria-expanded=true]){background:var(--wash-ui);color:var(--accent-ui)}
+body #watchSidebar #remove:hover{color:var(--danger-ui)}
+#watchSearch:not([hidden]){display:flex;align-items:center;gap:6px;padding:0 10px 8px}
+#watchTerm{flex:1;min-width:0;padding:5px 8px;font-size:12px;cursor:text}
+#watchMiss{text-align:center;padding:8px}
+#watchSidebar #list .row[hidden],#watchSidebar #groupbar[hidden]{display:none}
+@media(max-width:780px){
+ #featureLayout{display:block}
+ #features #featureNav{flex-direction:row;overflow:auto;border:none;padding:0;min-height:0;margin-bottom:10px}
+ #featureNav button{white-space:nowrap}
+ #featureItems{height:52dvh}
+}
+@media(max-width:520px){#featureItems>div{grid-template-columns:1fr}}
+
+/* Common navigation and filtering in the three workspaces */
+body :is(#lab,#alarmDialog,#indicatorDialog){border:1px solid var(--edge-ui);border-radius:14px;color:var(--text-ui);background:var(--panel-ui)}
+body :is(#lab,#alarmDialog):not(.wideMatrix){padding:18px 22px}
+body #alarmDialog:not(.wideMatrix){width:min(630px,95vw)}
+body :is(#alarmTabs,#labTabs){display:flex;flex-wrap:nowrap;overflow:auto;gap:18px;padding:0;margin:10px 0 14px;scrollbar-width:thin}
+body :is(#alarmTabs,#labTabs) button[aria-pressed=true]{color:var(--accent-ui);border-color:transparent;border-bottom-color:currentColor;background:transparent}
+#alarmTotal{color:inherit;font-size:12px}
+#alertFilters:not([hidden]),#hubFilter,#scanArchive:not([hidden]){display:flex;align-items:center;gap:10px;margin-bottom:10px}
+body :is(#alertFilters,#hubFilter,#scanArchive) :is(input,select){height:32px;font-size:13px;padding:5px 9px;margin:0;min-width:0}
+#alertFind,#archiveFind{flex:1;cursor:text}
+#alertMatches,#hubCount{margin-left:auto;white-space:nowrap;color:var(--subtle-ui)}
+body #alarmDialog :is(#ruleList,#historyList):not([hidden]){align-content:start;min-height:155px}
+body #alarmDialog :is(.rule,article){background:var(--panel-ui);padding:12px 14px;border:1px solid var(--edge-ui)}
+body #alarmDialog :is(.rule,article):hover{background:var(--hover-ui)}
+body #alarmDialog .rule{display:flex;align-items:center;gap:8px}
+body #alarmDialog .rule small{background:var(--wash-ui);padding:1px 6px;border-radius:5px}
+body #alarmDialog .rule small.waiting{color:var(--warn-ui)}
+body #alarmDialog .rule small.paused{color:var(--subtle-ui);background:var(--hover-ui)}
+body #alarmDialog .rule button:last-child{color:var(--danger-ui)}
+body #historyList article{display:grid;gap:5px;border-left:3px solid var(--accent-ui)}
+body #historyList time{margin:0;color:var(--subtle-ui);font-size:12px}
+body #alarmDialog :is(.rule,article) strong{color:var(--text-ui)}
+body #lab .archiveRow{display:flex;align-items:center;gap:14px;width:100%;margin:6px 0;padding:12px 14px;text-align:left;background:transparent;border:1px solid var(--edge-ui)}
+body #lab .archiveRow:hover{background:var(--hover-ui)}
+#lab .archiveRow span:first-child{flex:1;overflow-wrap:anywhere;white-space:normal}
+#lab .archiveRow strong{color:var(--accent-ui);font-size:13px;margin:0;white-space:nowrap}
+#lab .archiveRow span:last-child{font-size:20px;color:var(--subtle-ui)}
+#indicatorDialog #hubResults{display:flex;flex-direction:column;overflow:hidden;min-height:0;min-width:0}
+#hubList{overflow:auto;scrollbar-width:thin}
+#hubFilter{flex:none;padding:0 5px 10px;border-bottom:1px solid var(--edge-ui)}
+#hubList .hubItem small{display:inline-block;color:var(--subtle-ui);padding:2px 6px;border-radius:5px;background:var(--hover-ui)}
+#hubList .hubItem.chosen small{color:var(--accent-ui)}
+@media(max-width:640px){
+ body :is(#lab,#alarmDialog):not(.wideMatrix){padding:12px}
+ body :is(#alarmTabs,#labTabs){gap:9px}
+ body :is(#alarmTabs,#labTabs) button{font-size:12px}
+ #alertMatches,#hubCount{display:block}
+ #alertStatus{max-width:100px}
+}
+
+#alarmDialog #ruleList>[hidden],#alarmDialog #historyList>[hidden],#alarmDialog #alertStatus[hidden],#lab #labControls[hidden],#indicatorDialog #hubDetail[hidden]{display:none}
+
+#indicatorDialog #hubName{display:block;text-wrap:balance;line-height:1.45;margin-right:0}
+#indicatorDialog #hubFilter select{cursor:pointer}
+#lab #archiveFind[hidden]{display:none}
+
+/* Optional workspace shortcuts */
+body:not(.focusMode):not(.replaying) #deskShortcuts:not([hidden]){
+ display:flex;align-items:center;gap:6px;flex:none;min-width:0;padding:3px 9px;
+ background:var(--panel-ui);border-bottom:1px solid var(--edge-ui)
+}
+body:is(.focusMode,.replaying) #deskShortcuts{display:none}
+#shortcutList{display:flex;min-width:0;flex:1;overflow-x:auto;gap:3px;scrollbar-width:thin}
+#deskShortcuts button,#shortcutOrder button{
+ display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--subtle-ui);height:26px;white-space:nowrap;
+ background:transparent;border:1px solid transparent;padding:0 7px
+}
+#deskShortcuts button:hover,#shortcutOrder button:hover,#shortcutMode[aria-expanded=true],#featureItems .featurePin[aria-pressed=true]{
+ background:var(--wash-ui);color:var(--accent-ui)
+}
+#deskShortcuts #editShortcuts{color:var(--accent-ui);font-weight:600}
+#shortcutList{border-left:1px solid var(--edge-ui);padding-left:6px}
+#shortcutList svg,#featureItems .featurePin svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#deskShortcuts button.shortcutDrop,#shortcutOrder button.shortcutDrop{border-color:var(--accent-ui);background:var(--wash-ui)}
+#shortcutOrder{display:flex;flex-wrap:wrap;gap:6px;max-height:112px;overflow-y:auto}
+#shortcutOrder>div{display:flex;border:1px solid var(--edge-ui);border-radius:6px}
+#shortcutOrder [data-shortcut]{cursor:grab;color:var(--text-ui)}
+#shortcutOrder button:last-child{font-size:16px;padding-inline:5px}
+#shortcutEditor{padding:8px 12px;margin-top:5px;background:var(--hover-ui);border:1px solid var(--edge-ui);border-radius:9px}
+.shortcutHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.shortcutHead strong{font-size:13px}
+.shortcutHead label{padding:3px;gap:5px;font-size:12px}
+#shortcutEditor p{margin:5px 0 0;color:var(--subtle-ui)}
+#shortcutMessage:not(:empty){font-size:12px;color:var(--accent-ui);padding:6px 0}
+#features:has(#shortcutEditor:not([hidden])) #featureItems{height:min(380px,40dvh)}
+#featureItems .featurePin{display:grid;place-content:center;position:absolute;top:5px;right:33px;width:27px;height:27px;padding:0;border:none;color:var(--subtle-ui)}
+#featureItems .featurePin svg{transform:rotate(35deg)}
+#featureItems .featurePin[aria-pressed=true] svg{transform:none;fill:var(--accent-ui)}
+#featureItems .featurePin:hover{color:var(--accent-ui);background:var(--hover-ui)}
+#featureItems strong{padding-right:48px}
+@media(max-width:560px){#features>.labRow{flex-wrap:wrap;gap:4px}#features>.labRow button{padding-inline:6px}}
+
+#deskShortcuts :is(#shortcutLeft,#shortcutRight){font-size:19px;width:22px;justify-content:center}
+#deskShortcuts button[hidden]{display:none}
+#shortcutList{scrollbar-width:none}
+
+/* Compact paper controls follow the available chart width, including a resized sidebar. */
+#paperDock{container-type:inline-size;container-name:paper}
+@container paper (max-width:810px){
+ #paperDock #ptBar :is(#ptMarks,#simLog,#ptAccount){font-size:0;gap:0;width:28px;justify-content:center;padding:0}
+ #paperDock #ptBar{gap:3px}
+ #ptSummary strong{margin-right:0;padding-inline:7px}
+}
+@container paper (max-width:645px){
+ #ptSummary b{font-size:13px}
+ #ptSummary strong{padding-inline:5px}
+ #ptBar .ptBadge{font-size:10px;padding-inline:4px}
+}
+
+/* Personal workspace */
+#watchSidebar>.moduleOff{display:none!important}
+#personalDesk{padding:8px 12px;margin:12px 0;border:1px solid var(--edge-ui);border-radius:10px}
+#moduleRows>div,#keyRows>div,#keyPanel .rvHead{display:flex;align-items:center;gap:6px;justify-content:space-between}
+#moduleRows>div{padding:4px 0;border-top:1px solid var(--edge-ui)}
+#moduleRows label{display:flex;align-items:center;gap:8px;margin-right:auto}
+#personalDesk>.rvHead:last-of-type{margin:10px 0 4px}
+#keyPanel{width:min(560px,94vw);max-height:88dvh;overflow:auto;background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:14px;color:var(--text-ui);padding:18px}
+#keyPanel h3{margin:0}
+#keyPanel p{font-size:12px;line-height:1.6;color:var(--subtle-ui)}
+#keyRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(206px,1fr));column-gap:22px}
+#keyRows>div{padding:5px 0;border-bottom:1px solid var(--edge-ui)}
+#keyRows button{min-width:82px;font-variant-numeric:tabular-nums}
+#keyPanel #keyStatus{min-height:20px;color:var(--warn-ui)}
+
+#providerCN label,#providers #backupChoice{display:flex;align-items:center;gap:8px;margin:10px 0}
+#providerCN select{margin-left:auto}
+#providers{max-height:90dvh;overflow:auto}
+#providers :is(#providerUS,#providerCN)[hidden]{display:none!important}
