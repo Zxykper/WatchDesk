@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {account,summary,mark}=require('./journal')
+const {account,summary,mark}=require('../src/journal')
 const buy={name:'600519.SH',time:'2026-01-03T10:00',side:'buy',qty:100,price:10,fee:5,tag:'突破',note:''}
 const sell={...buy,side:'sell',price:15,qty:50,time:'2026-02-03T10:00'}
 test('cross-month partial sale uses weighted buy fees and deducts sell fees once',()=>{
@@ -27,7 +27,7 @@ test('invalid quantities, dates, fees and cross-market symbols are rejected',()=
  assert.equal(summary([buy]).rate,null)
 })
 
-const {calendar}=require('./journal')
+const {calendar}=require('../src/journal')
 test('calendar uses market dates, handles leap days and keeps purchases separate',()=>{
  const b={...buy,time:'2024-02-01T09:30'}
  const s={...sell,time:'2024-02-29T14:59'}
@@ -49,7 +49,7 @@ test('calendar drawdown is based on daily totals with a zero starting peak',()=>
  assert.equal(calendar(events.slice(0,1),'2026-02').drawdown,8)
 })
 
-const {tradeBars}=require('./journal')
+const {tradeBars}=require('../src/journal')
 test('trade markers preserve same-bar entries, symbol isolation and missing days',()=>{
  const daily=['2026-01-02','2026-01-05','2026-01-06'].map(date=>({date}))
  const orders=daily.map(b=>({...buy,time:b.date+'T10:00'}))
@@ -70,7 +70,7 @@ test('intraday markers exclude lunch, placeholders and missing intervals',()=>{
  assert.equal(tradeBars([us],'AAPL',bars,15,[]).size,0)
 })
 
-const {portfolio}=require('./journal')
+const {portfolio}=require('../src/journal')
 test('allocation weights use market value, exclude missing quotes and preserve all costs',()=>{
  const positions=['A','B','C','D','E','F'].map(name=>({name,date:'2025-01-01',qty:2,cost:100}))
  const quotes=new Map(positions.map((p,i)=>[p.name,{bar:{date:'2025-01-01',c:[10,40,100,50,60,0][i]}}]))
@@ -94,7 +94,7 @@ test('unpriced portfolio is not a total loss and empty positions have no weight'
  }
 })
 
-const {riskPlan,assessRisk}=require('./journal')
+const {riskPlan,assessRisk}=require('../src/journal')
 test('risk ratio uses average cost, permits protective stops above cost, rejects inverted targets',()=>{
  const p={cost:1000,qty:10}
  assert.deepEqual(riskPlan(p,{stop:90,target:120}),{cost:100,loss:100,gain:200,ratio:2})

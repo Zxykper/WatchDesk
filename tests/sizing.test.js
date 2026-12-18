@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {calculate}=require('./sizing')
+const {calculate}=require('../src/sizing')
 const p={capital:100000,budget:1000,entry:100,stop:98,target:106,lot:100,fee:0}
 test('fixed expenses reduce both budgets before lot rounding',()=>{
  const a=calculate({...p,fee:10})
@@ -30,7 +30,7 @@ test('both caps hold for varied prices, risk and lot steps',()=>{
 })
 
 test('one-shot price checks ignore stale, future, disabled and invalid quotes',()=>{
- const {reached}=require('./sizing')
+ const {reached}=require('../src/sizing')
  const hit=(alert,price,time=100000)=>reached({alert,entry:100},{price,time},100000)
  assert.equal(hit('below',100),true)
  assert.equal(hit('above',101),true)

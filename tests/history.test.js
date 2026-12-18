@@ -3,8 +3,8 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs/promises')
 const path=require('node:path')
 const os=require('node:os')
-const {normalize,history,server}=require('./server')
-require('./market')
+const {normalize,history,server}=require('../server')
+require('../src/market')
 const make=()=>({chart:{result:[{
  meta:{symbol:'TEST',currency:'USD',instrumentType:'EQUITY',exchangeName:'NMS'},
  timestamp:['2024-03-08T14:30Z','2024-03-11T13:30Z','2024-03-12T00:01Z'].map(x=>Date.parse(x)/1000),
@@ -61,7 +61,7 @@ test('only serve application files on loopback',async t=>{
 
 require('node:test')('annual statements exclude wrong symbols, mismatched units and quarter data',async()=>{
  const pt={asOfDate:'2025-09-30',periodType:'12M',currencyCode:'USD',reportedValue:{raw:123}}
- const rows=await require('./server').statements('AAPL',async()=>({timeseries:{result:[
+ const rows=await require('../server').statements('AAPL',async()=>({timeseries:{result:[
    {meta:{symbol:['AAPL']},annualOperatingRevenue:[pt],annualNetIncome:[{...pt,currencyCode:'EUR'}],annualGrossProfit:[{...pt,periodType:'3M'}]},
    {meta:{symbol:['MSFT']},annualDilutedEPS:[pt]}
  ]}}))

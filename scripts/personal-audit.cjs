@@ -1,6 +1,6 @@
 // Local Edge regression check. Isolated contexts and synthetic data, no account access.
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
-const {server}=require('./server')
+const {server}=require('../server')
 ;(async()=>{
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
 try{

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {ledger,submit,match,fresh}=require('./paper')
-const {resonance}=require('./workspace')
+const {ledger,submit,match,fresh}=require('../src/paper')
+const {resonance}=require('../src/workspace')
 const empty=()=>({seed:1000,orders:[],fills:[]})
 const buy={time:'2026-01-02T10:00',created:100,name:'AAPL',side:'buy',type:'limit',qty:10,fee:1,limit:90,tag:''}
 test('limit orders reserve buying power and execute once at a valid improved price',()=>{
@@ -42,7 +42,7 @@ test('resonance counts distinct periods of one indicator and direction only',()=
 })
 
 test('simulated fees include minimum commission, sell tax and buy lot sizing',()=>{
- const {fees,maxBuy}=require('./paper')
+ const {fees,maxBuy}=require('../src/paper')
  const r={min:5,rate:2.5,tax:.05}
  assert.equal(fees(10000,'buy',r),5)
  assert.equal(fees(10000,'sell',r),10)
@@ -61,7 +61,7 @@ test('T+1 uses simulated execution day even when practice price is from an older
  const s=empty()
  submit(s,true,{...buy,name:'600519.SH',type:'daily'},10,'2025-12-17 日线')
  const {events,positions}=ledger(s,true).book
- const {frozenShares}=require('./paper')
+ const {frozenShares}=require('../src/paper')
  assert.equal(frozenShares(events,positions[0],'2026-01-02'),10)
  assert.equal(frozenShares(events,positions[0],'2026-01-03'),0)
 })
@@ -95,14 +95,14 @@ test('breakout waits for new quote, protects cash and uses the actual fill for p
  assert.equal(ledger(s,false).available.get(o.name),10)
 })
 test('MA triggers use only completed prior bars and the live quote',()=>{
- const {crossAt}=require('./paper')
+ const {crossAt}=require('../src/paper')
  const bars=Array.from({length:20},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:10}))
  assert.equal(crossAt(bars,'2026-01-21',11),'gold')
  assert.equal(crossAt(bars,'2026-01-21',9),'dead')
  assert.equal(crossAt(bars,'2026-01-20',11),'')
 })
 
-const {review,protectPosition,sellable}=require('./paper')
+const {review,protectPosition,sellable}=require('../src/paper')
 test('existing shares accept a single paired exit, keeping current buys frozen',()=>{
  const s={...empty(),seed:5000},rates={...zeroRates,t1:true},name='600519.SH'
  const time='2026-01-05T10:00'
@@ -145,7 +145,7 @@ test('review keeps pre-period cost, partial fills, fees, flat sales and drawdown
 })
 
 test('benchmark and account start together and never extend a stale benchmark past its last bar',()=>{
- const {compareNav}=require('./paper')
+ const {compareNav}=require('../src/paper')
  const series=[['2026-01-02',1200],['2026-01-05',1320],['2026-01-06',1150]]
  const bars=[{date:'2026-01-01',c:10},{date:'2026-01-05',c:12}]
  assert.deepEqual(compareNav(series,bars).map(row=>row[2]),[1,1.2,null])

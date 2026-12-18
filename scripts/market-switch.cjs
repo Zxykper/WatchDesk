@@ -1,7 +1,7 @@
 // Optional browser regression test. Run with the same playwright-core setup as benchmark.cjs.
 const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
-const {server}=require('./server')
+const {server}=require('../server')
 const {once}=require('node:events')
 async function run(){
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})

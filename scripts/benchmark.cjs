@@ -1,6 +1,6 @@
 const {chromium}=require('playwright-core')
-const {catalog}=require('./indicators')
-const {server}=require('./server')
+const {catalog}=require('../src/indicators')
+const {server}=require('../server')
 const {once}=require('node:events')
 const ids='MA EMA WMA SMA HMA MACD KDJ WR Stochastic ROC MOM CCI VOL VMA RVOL DC STD HV BBW %B'.split(' ')
 const stress=process.argv.includes('--stress')

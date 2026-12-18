@@ -1,7 +1,7 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-require('./market');require('./tdx')
-const {evaluateRule,series,locate}=require('./workspace')
+require('../src/market');require('../src/tdx')
+const {evaluateRule,series,locate}=require('../src/workspace')
 test('price alerts trigger on threshold crossings only',()=>{
  const a={kind:'above',level:100},b={kind:'below',level:100}
  assert.deepEqual([101,99,100,103,104].map(v=>evaluateRule(a,v)),[false,false,true,false,false])
@@ -31,7 +31,7 @@ test('chart anchors use trading time and survive viewport changes',()=>{
  assert.equal(series({data},5,false,false).length,0)
 })
 
-const {orderedStocks,reorder,tileRange,alternate}=require('./workspace')
+const {orderedStocks,reorder,tileRange,alternate}=require('../src/workspace')
 test('custom watchlist order survives filtering without mutating source list',()=>{
  const stocks=['MSFT','AAPL','NVDA'].map(name=>({name,remote:true}))
  const sorted=reorder(stocks.map(s=>s.name),'MSFT','NVDA')
@@ -55,7 +55,7 @@ test('one US ticker can fill four panels with unique default periods',()=>{
  }
 })
 
-const {segmentDistance,difference}=require('./workspace')
+const {segmentDistance,difference}=require('../src/workspace')
 test('line hit testing clamps to finite segment and handles single point',()=>{
  assert.equal(segmentDistance(4,5,0,0,8,0),5)
  assert.equal(segmentDistance(12,3,0,0,8,0),5)
@@ -75,7 +75,7 @@ function loadChart(){
    ResizeObserver:class{observe(){}},document:{body:{classList:classes},documentElement:{style:{setProperty:noop}},
    querySelector(s){if(!els.has(s))els.set(s,el());return els.get(s)},createElement:el,querySelectorAll:()=>[],addEventListener:noop}})
  const run=s=>vm.runInContext(s,context)
- run(fs.readFileSync('app.js','utf8'))
+ run(fs.readFileSync('src/app.js','utf8'))
  run("formulas={main:examples.cross[1],sub:examples.macd[1],sub2:examples.kdj[1],sub3:'动量:C-REF(C,5);'};refresh()")
  return run
 }
@@ -113,7 +113,7 @@ test('app replay isolates signals, preserves source and restores live data',()=>
  assert.equal(run('rows.at(-1).c'),endValue)
 })
 
-const {geometry,matchTime}=require('./dashboard')
+const {geometry,matchTime}=require('../src/dashboard')
 test('panes respect order, minimum price space, folded height and saved ratios',()=>{
  const sequence=['sub','vol','rsi']
  const layout=geometry(500,sequence,{vol:'fold',subSize:30})
@@ -151,13 +151,13 @@ test('crosshair matches dates, Monday-based weeks and calendar months',()=>{
  assert.equal(matchTime(data.slice(-1),'M','2026-12-02'),0)
 })
 test('chart navigation and alert forms have unique IDs',()=>{
- const html=require('node:fs').readFileSync('index.html','utf8')
+ const html=require('node:fs').readFileSync('src/index.html','utf8')
  const ids=Array.from(html.matchAll(/\sid="([^"]+)"/g),m=>m[1])
  assert.equal(ids.length,new Set(ids).size)
  assert.ok(ids.includes('alertPeriods')&&ids.includes('periods'))
 })
 test('signal feed filters before limiting, displays bar close and keeps custom signals',()=>{
- const {recentSignals}=require('./dashboard')
+ const {recentSignals}=require('../src/dashboard')
  const bars=Array.from({length:16},(_,i)=>({date:'2026-12-'+String(i+1).padStart(2,'0'),c:100+i}))
  const markers=[
   {text:'金叉',panel:'main',values:bars.map((_,i)=>i===0?0:null)},
@@ -182,7 +182,7 @@ function notificationFixture(permission='default'){
    close(){calls.closed=true}
  }
  const host={Notification,isSecureContext:true,focus(){calls.focus++}}
- const control=require('./workspace').desktopAlerts(host,{enabled:false,details:false},
+ const control=require('../src/workspace').desktopAlerts(host,{enabled:false,details:false},
    value=>calls.saved.push({...value}),state=>calls.state=state)
  return {control,host,calls}
 }
@@ -236,7 +236,7 @@ test('revoked permissions and delivery errors do not break an alert',async()=>{
  assert.match(calls.state.hint,/不可用/)
 })
 
-const {rayEnd,channelGap,snapPrice,drawingHistory}=require('./workspace')
+const {rayEnd,channelGap,snapPrice,drawingHistory}=require('../src/workspace')
 test('rays extend in the indicated direction including vertical and leftward lines',()=>{
  const a={x:50,y:40}
  assert.deepEqual(rayEnd(a,{x:40,y:40},100,80),{x:0,y:40})
@@ -269,7 +269,7 @@ test('drawing edits have deep snapshots, redo branching and bounded history',()=
  assert.equal(h.can(false),false)
 })
 
-const {cnTasks,alertBars,evaluateCN}=require('./workspace')
+const {cnTasks,alertBars,evaluateCN}=require('../src/workspace')
 test('A-share alert groups share daily data and isolate each native minute scale',()=>{
  const rules=[15,30,60,'D','W','M',15].map(period=>({period,name:'000002.SZ',active:true}))
  const tasks=cnTasks([...rules,{...rules[0],active:false},{...rules[1],name:'600519.SH'}],new Set(['000002.SZ']))
@@ -297,7 +297,7 @@ test('formula alerts only trigger on transition for all six market periods',()=>
  }
 })
 
-const {cnBatch}=require('./workspace')
+const {cnBatch}=require('../src/workspace')
 test('batch creates independent period rules and skips paused or active duplicates',()=>{
  const templates=[15,30,'D'].map(period=>({period,kind:'formula',source:'X:C>10;',active:true}))
  const result=cnBatch([],['A','B','B'],templates,new Map(),0)
@@ -328,7 +328,7 @@ test('batch checks capacity after deduplication without partial writes',()=>{
 })
 
 test('two-session review joins by exchange symbol and separates missing listings',()=>{
- const {comparePools}=require('./workspace')
+ const {comparePools}=require('../src/workspace')
  const old=[{name:'000001.SZ',streak:1},{name:'600376.SH',streak:3}]
  const latest=[{name:'600376.SH',streak:4},{name:'000001.SH',streak:1}]
  const groups=comparePools(old,latest)
@@ -339,7 +339,7 @@ test('two-session review joins by exchange symbol and separates missing listings
 })
 
 test('mood counts actual streak advances and disjoint broken limits',()=>{
- const {moodPoint}=require('./workspace')
+ const {moodPoint}=require('../src/workspace')
  const pool=(...streaks)=>({rows:streaks.map((streak,name)=>({name,streak})),total:streaks.length})
  const broken={rows:[{name:3}],total:1}
  const p=moodPoint('d',pool(1,2),pool(2,1,3),broken)
@@ -358,7 +358,7 @@ test('mood counts actual streak advances and disjoint broken limits',()=>{
 })
 
 test('review import deduplicates, skips existing symbols, limits concurrency and retries failures',async()=>{
- const {importReview}=require('./workspace')
+ const {importReview}=require('../src/workspace')
  const active=new Set(['A']),calls=[],progress=[]
  let running=0,peak=0
  const failed=await importReview(['A','B','B','C','D','E'],s=>active.has(s),async s=>{
@@ -376,7 +376,7 @@ test('review import deduplicates, skips existing symbols, limits concurrency and
 })
 
 test('stopping a review import finishes in-flight additions and retains unstarted symbols',async()=>{
- const {importReview}=require('./workspace')
+ const {importReview}=require('../src/workspace')
  const saved=new Set()
  let stop=false
  const remaining=await importReview(['a','b','c','d','e','e'],s=>saved.has(s),async s=>saved.add(s),()=>{stop=true},()=>stop)
@@ -385,7 +385,7 @@ test('stopping a review import finishes in-flight additions and retains unstarte
 })
 
 test('matrix separates stale history from new signals and suppresses repeat triggers',()=>{
- const {matrixSignals,matrixChanges}=require('./workspace'),seen=new Map()
+ const {matrixSignals,matrixChanges}=require('../src/workspace'),seen=new Map()
  const bars=[1,2,3,4].map(n=>({date:'d'+n}))
  const configs=[{name:'A',config:{type:'TDX'}},{name:'B',config:{type:'MA',slow:20}}]
  const run=confirmed=>matrixSignals(bars,'D',configs,3,confirmed,()=>['','','金叉','死叉'])
@@ -402,7 +402,7 @@ test('matrix separates stale history from new signals and suppresses repeat trig
 })
 test('Windows tray bridge requires explicit opt-in and masks sensitive details',async()=>{
  const calls=[],webview={postMessage:m=>calls.push(m),addEventListener:()=>{}}
- const service=require('./workspace').desktopAlerts({watchDeskNativeNotifications:true,chrome:{webview}},{enabled:false,details:false},()=>{},()=>{})
+ const service=require('../src/workspace').desktopAlerts({watchDeskNativeNotifications:true,chrome:{webview}},{enabled:false,details:false},()=>{},()=>{})
  service.notify('AAPL','123')
  assert.equal(calls.length,0)
  await service.toggle()

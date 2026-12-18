@@ -49,7 +49,7 @@ function merge(old,next){
 let instance
 function store(){
  if(!instance){
-   const dir=process.env.WATCHDESK_DATA||path.join(__dirname,'private')
+   const dir=process.env.WATCHDESK_DATA||path.join(__dirname,'..','private')
    fs.mkdirSync(dir,{recursive:true})
    instance=open(process.env.NODE_TEST_CONTEXT?':memory:':path.join(dir,'cn-daily.sqlite'))
  }

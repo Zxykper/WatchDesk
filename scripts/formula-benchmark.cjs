@@ -1,7 +1,7 @@
 // Synthetic bars only, isolated browser. Usage: node formula-benchmark.cjs [rounds]
 const {chromium}=require('playwright-core')
 const {once}=require('node:events')
-const {server}=require('./server')
+const {server}=require('../server')
 const rounds=Number(process.argv[2]||10)
 const fixture={
  main:"DIFF:=EMA(CLOSE,12)-EMA(CLOSE,26);DEA:=EMA(DIFF,9);MACD:=(DIFF-DEA)*2;A:=REF(MACD,1)<0 AND MACD>=0.01;STICKLINE(A,C,O,2,0),COLORFF66E0;DRAWTEXT(A,C*0.93,'↑飞'),COLORYELLOW;",

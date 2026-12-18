@@ -2,7 +2,7 @@
 const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
 const {once}=require('node:events')
-const {server}=require('./server')
+const {server}=require('../server')
 async function run(){
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
  try{

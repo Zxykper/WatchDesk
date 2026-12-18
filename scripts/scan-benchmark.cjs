@@ -1,6 +1,6 @@
 // Synthetic, deterministic workload; no user data or network.
-require('./market')
-const {open}=require('./cnstore'),kit=require('./strategy')
+require('../src/market')
+const {open}=require('../src/cnstore'),kit=require('../src/strategy')
 const db=open(':memory:'),names=[],items=[]
 for(let i=0;i<240;i++){
  const name=(600000+i)+'.SH'

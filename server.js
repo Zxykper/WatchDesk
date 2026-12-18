@@ -1,4 +1,4 @@
-const {minutes,stream}=require('./intraday')
+const {minutes,stream}=require('./src/intraday')
 const http = require('node:http')
 const fs = require('node:fs/promises')
 const path = require('node:path')
@@ -108,15 +108,15 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://127.0.0.1')
     const entry=['/','/index.html'].includes(url.pathname)
     const route=entry?(['us','cn'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
-    if(entry&&url.searchParams.get('market')==='cn')void require('./china').getDirectory()
+    if(entry&&url.searchParams.get('market')==='cn')void require('./src/china').getDirectory()
     if(Object.hasOwn(assets,route)){
-      const file=await fs.readFile(path.join(__dirname,route))
+      const file=await fs.readFile(path.join(__dirname,'src',route))
       res.writeHead(200,{'Content-Type':assets[route]+'; charset=utf-8'})
       return res.end(file)
     }
     const q=(url.searchParams.get('q')||'').trim()
     if(route.startsWith('/api/opend/')){
-      const client=require('./opend'),port=Number(process.env.WATCHDESK_OPEND_PORT||11111)
+      const client=require('./src/opend'),port=Number(process.env.WATCHDESK_OPEND_PORT||11111)
       if(!Number.isInteger(port)||port<1024||port>65535)return send(400,{error:'OpenD 端口配置无效'})
       if(route==='/api/opend/probe')return send(200,{...await client.probe(port),port})
       if(route==='/api/opend/live'){
@@ -128,11 +128,11 @@ const server=http.createServer(async(req,res)=>{
       return send(400,{error:'无效的富途行情请求'})
     }
     if(route==='/api/cn/local'&&q&&q.length<=320){
-      const data=await require('./china').api('local',q,false,1,false,false,true)
+      const data=await require('./src/china').api('local',q,false,1,false,false,true)
       res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'})
       return res.end(data)
     }
-    if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair'),false,url.searchParams.get('prefer')))
+    if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./src/china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair'),false,url.searchParams.get('prefer')))
     if(route==='/api/minutes'&&ticker.test(q))return send(200,await minutes(q,request,url.searchParams.has('refresh')))
     if(route==='/api/live'){
       const names=[...new Set(q.split(','))]

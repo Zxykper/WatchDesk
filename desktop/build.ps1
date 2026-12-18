@@ -27,11 +27,13 @@ Copy-Item "$SdkCache\LICENSE.txt" "$Output\WebView2-LICENSE.txt"
 Copy-Item "$SdkCache\NOTICE.txt" "$Output\WebView2-NOTICE.txt"
 Copy-Item "$SdkCache\build\native\x64\WebView2Loader.dll" $Output
 foreach ($part in @('Core','WinForms')) { Copy-Item "$SdkCache\lib\net462\Microsoft.Web.WebView2.$part.dll" $Output }
-foreach ($name in @('app.js','opend.js','paper.js','sizing.js','journal.js','funds.js','dashboard.js','editor.js','index.html','welcome.html','china.js','cnview.js','intraday.js','market.js','indicators.js','quotes.js','cnstore.js','strategy.js','plans.js','research.js','server.js','signals.js','style.css','tdx.js','workspace.js')) {
-    Copy-Item -LiteralPath (Join-Path $project $name) -Destination $runtime
+Copy-Item "$project\server.js" $runtime
+New-Item -ItemType Directory -Force -Path "$runtime\src" | Out-Null
+foreach ($name in @('app.js','china.js','cnstore.js','cnview.js','dashboard.js','editor.js','funds.js','index.html','indicators.js','intraday.js','journal.js','market.js','opend.js','paper.js','plans.js','quotes.js','research.js','signals.js','sizing.js','strategy.js','style.css','tdx.js','welcome.html','workspace.js')) {
+    Copy-Item -LiteralPath (Join-Path "$project\src" $name) -Destination "$runtime\src"
 }
 Copy-Item "$PSScriptRoot\host.js" "$runtime\desktop"
-Copy-Item "$project\README.md","$project\example.csv","$project\example.txt" $Output
+Copy-Item "$project\README.md","$project\examples\example.csv","$project\examples\example.txt" $Output
 Add-Type -AssemblyName System.Drawing
 $icon = Join-Path $SdkCache 'WatchDesk.ico'
 $img = New-Object System.Drawing.Bitmap 128,128

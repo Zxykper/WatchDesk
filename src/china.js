@@ -72,7 +72,7 @@ function createDirectory(file,fetcher=request){
    return index||directory
  }
 }
-const getDirectory=createDirectory(path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'cn-stocks.json'))
+const getDirectory=createDirectory(path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'..','private'),'cn-stocks.json'))
 const nicknames=new Map(Object.entries({
  格力:'格力电器',茅台:'贵州茅台',平安:'中国平安',宁德:'宁德时代',招行:'招商银行',
  工行:'工商银行',农行:'农业银行',中行:'中国银行',建行:'建设银行',交行:'交通银行',

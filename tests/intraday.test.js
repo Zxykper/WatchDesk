@@ -1,7 +1,7 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {minutes,parseMinutes,decode}=require('./intraday')
-require('./market')
+const {minutes,parseMinutes,decode}=require('../src/intraday')
+require('../src/market')
 const epoch=s=>Date.parse(s)/1000
 const open=epoch('2026-11-27T14:30:00Z'), close=open+210*60
 function raw(){
