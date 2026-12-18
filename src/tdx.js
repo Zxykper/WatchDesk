@@ -53,9 +53,150 @@ function constant(a,low=0,high=10000){
   }
   throw Error('参数必须是 '+low+'–'+high+' 之间的固定整数')
 }
-const math={SQRT:Math.sqrt,LN:Math.log,LOG:Math.log10,EXP:Math.exp,INTPART:Math.trunc,ROUND:Math.round,CEILING:Math.ceil,FLOOR:Math.floor,SIGN:Math.sign}
+// Window lengths can grow again, so keep all prefix candidates, including older highs.
+function variableWindow(fn,a,period){
+ const high=fn.startsWith('HHV'),extreme=high||fn.startsWith('LLV')
+ const stack=[],sums=[0]
+ let missing=-1
+ return a.map((v,i)=>{
+   if(!Number.isFinite(v))missing=i
+   if(extreme){
+     if(Number.isFinite(v)){
+       while(stack.length&&(high?a[stack.at(-1)]<=v:a[stack.at(-1)]>=v))stack.pop()
+       stack.push(i)
+     }
+   }else sums.push(sums[i]+(fn==='EVERY'?Number(!!v):Number.isFinite(v)?v:0))
+   const n=period[i]
+   if(n==null)return null
+   if(!Number.isInteger(n)||n<0||(!n&&(fn==='MA'||fn==='EVERY')))throw Error(fn+' 周期无效，请使用整数')
+   const start=n?i+1-n:0
+   if(start<=missing)return null
+   if(extreme){
+     let lo=0,hi=stack.length
+     while(lo<hi){
+       const mid=(lo+hi)>>1
+       if(stack[mid]<start)lo=mid+1
+       else hi=mid
+     }
+     return fn.endsWith('BARS')?i-stack[lo]:a[stack[lo]]
+   }
+   const sum=sums[i+1]-sums[start]
+   return fn==='EVERY'?Number(sum===n):fn==='MA'?sum/n:sum
+ })
+}
+// Rolling statistics on prefixes. A missing observation invalidates only its window.
+function statistics(fn,x,y,period){
+ const paired=fn==='RELATE'||fn==='COVAR'
+ const sums=[0],squares=[0],products=[0],other=[0],otherSq=[0]
+ let lastMissing=-1,work=0
+ const base=x.find(Number.isFinite)??0,offset=paired?y.find(Number.isFinite)??0:0
+ return x.map((value,i)=>{
+   const valid=Number.isFinite(value)&&(!paired||Number.isFinite(y[i]))
+   if(!valid)lastMissing=i
+   const a=valid?value-base:0,b=paired?(valid?y[i]-offset:0):i
+   sums.push(sums[i]+a);squares.push(squares[i]+a*a);products.push(products[i]+a*b)
+   if(paired){other.push(other[i]+b);otherSq.push(otherSq[i]+b*b)}
+   const n=period[i]
+   if(n==null)return null
+   if(!Number.isInteger(n)||n<1)throw Error(fn+' 周期必须为正整数')
+   const end=i+1,start=end-n
+   if(start<=lastMissing)return null
+   const total=sums[end]-sums[start],mean=total/n
+   const xx=Math.max(0,squares[end]-squares[start]-total*mean)
+   if(fn==='DEVSQ')return xx
+   if(fn==='AVEDEV'){
+     if((work+=n)>10000000)throw Error('AVEDEV 计算量过大，请缩短周期')
+     let sum=0
+     for(let j=start;j<end;j++)sum+=Math.abs(x[j]-base-mean)
+     return sum/n
+   }
+   if(n===1)return null
+   const sy=paired?other[end]-other[start]:n*(start+i)/2
+   const xy=products[end]-products[start]-mean*sy
+   if(fn==='COVAR')return xy/n
+   if(fn==='RELATE'){
+     const yy=otherSq[end]-otherSq[start]-sy*sy/n
+     return xx>0&&yy>0?Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy))):null
+   }
+   const slope=12*xy/(n*(n*n-1))
+   return fn==='SLOPE'?slope:base+mean+slope*(n-1)/2
+ })
+}
+const extraArity={
+ EXPMA:2,MEMA:2,TMA:3,IFF:3,IFN:3,ISVALID:1,UPDOWN:1,UPNDAY:2,DOWNNDAY:2,NDAY:3,
+ EXISTR:3,LAST:3,BARSLASTS:2,BARSSINCEN:2,BETWEEN:3,RANGE:3,MAX6:6,MIN6:6,
+ ROUND2:2,MOD:2,ZTPRICE:2,DTPRICE:2,SLOPE:2,FORCAST:2,DEVSQ:2,AVEDEV:2,COVAR:3,RELATE:3
+}
+function extended(fn,args){
+ const [a,b,c]=args
+ if(args.length!==extraArity[fn])throw Error(fn+' 需要 '+extraArity[fn]+' 个参数')
+ if(fn==='EXPMA')return calc('EMA',args)
+ if(fn==='MEMA')return calc('SMA',[a,b,a.map(()=>1)])
+ if(fn==='TMA'){
+   let prev=null
+   return a.map((v,i)=>{
+     if(v==null||b[i]==null||c[i]==null)return prev=null
+     if(b[i]>=1||c[i]>=1)throw Error('TMA 权重必须小于 1')
+     return prev=prev==null?v:prev*b[i]+c[i]*v
+   })
+ }
+ if(fn==='IFF'||fn==='IFN')return calc('IF',fn==='IFF'?args:[a,c,b])
+ if(fn==='ISVALID')return a.map(v=>Number(Number.isFinite(v)))
+ if(fn==='UPDOWN')return a.map((v,i)=>v==null||a[i-1]==null?null:Math.sign(v-a[i-1]))
+ if(['UPNDAY','DOWNNDAY','NDAY'].includes(fn)){
+   const n=constant(fn==='NDAY'?c:b,1)
+   let streak=0
+   return a.map((v,i)=>{
+     const ref=fn==='NDAY'?b[i]:a[i-1]
+     streak=v!=null&&ref!=null&&(fn==='DOWNNDAY'?v<ref:v>ref)?streak+1:0
+     return Number(streak>=n)
+   })
+ }
+ if(fn==='LAST'||fn==='EXISTR'){
+   const from=constant(b),to=constant(c),sums=[0]
+   if(from&&from<to)throw Error(fn+' 起始偏移必须大于或等于结束偏移')
+   return a.map((v,i)=>{
+     sums.push(sums[i]+Number(!!v))
+     const start=from?i-from:0,end=i-to+1
+     if(start<0||end<=start)return null
+     const hits=sums[end]-sums[start]
+     return Number(fn==='LAST'?hits===end-start:hits>0)
+   })
+ }
+ if(fn==='BARSLASTS'||fn==='BARSSINCEN'){
+   const hits=[],window=fn==='BARSSINCEN'?constant(b,1):0
+   let head=0
+   return a.map((v,i)=>{
+     if(v)hits.push(i)
+     if(window)while(hits[head]<=i-window)head++
+     if(b[i]==null)return null
+     if(!Number.isInteger(b[i])||b[i]<1)throw Error(fn+' 周期必须为正整数')
+     const hit=hits[window?head:hits.length-b[i]]
+     return hit==null?null:i-hit
+   })
+ }
+ if(['SLOPE','FORCAST','DEVSQ','AVEDEV','COVAR','RELATE'].includes(fn))return statistics(fn,a,b,c||b)
+ return a.map((v,i)=>{
+   if(args.some(x=>!Number.isFinite(x[i])))return null
+   const m=b[i]
+   if(fn==='BETWEEN')return Number(v>=Math.min(m,c[i])&&v<=Math.max(m,c[i]))
+   if(fn==='RANGE')return Number(m<v&&v<c[i])
+   if(fn==='MAX6'||fn==='MIN6')return (fn==='MAX6'?Math.max:Math.min)(...args.map(x=>x[i]))
+   if(fn==='MOD')return m===0?null:v%m
+   if(fn==='ROUND2'){
+     if(!Number.isInteger(m)||Math.abs(m)>12)throw Error('ROUND2 小数位必须为 -12 至 12 的整数')
+     const scale=10**m
+     return Math.sign(v)*Math.round((Math.abs(v)+Number.EPSILON)*scale)/scale
+   }
+   const price=v*(1+(fn==='ZTPRICE'?m:-m))
+   return Math.round(price*100+1e-9)/100
+ })
+}
+const math={REVERSE:x=>-x,FRACPART:x=>x-Math.trunc(x),SIN:Math.sin,COS:Math.cos,TAN:Math.tan,ASIN:Math.asin,ACOS:Math.acos,ATAN:Math.atan,SQRT:Math.sqrt,LN:Math.log,LOG:Math.log10,EXP:Math.exp,INTPART:Math.trunc,ROUND:Math.round,CEILING:Math.ceil,FLOOR:Math.floor,SIGN:Math.sign}
 function calc(fn,args){
   const [a,b,c]=args
+  if(args.length===2&&['MA','SUM','EVERY','HHV','LLV','HHVBARS','LLVBARS'].includes(fn)&&b.some(n=>n==null||n!==b[0]))return variableWindow(fn,a,b)
+  if(Object.hasOwn(extraArity,fn))return extended(fn,args)
   if(Object.hasOwn(math,fn)||fn==='POW'){
     const n=fn==='POW'?2:1
     if(args.length!==n)throw Error(fn+' 需要 '+n+' 个参数')
@@ -328,9 +469,24 @@ globalThis.tdx=function(src,rows,notes){
     return values
   }
   const periods=new Map()
-  if(words.has('MONTH')||tokens.some(t=>t.word.startsWith('"'))){
+  if(words.has('TR'))vars.set('TR',rows.map((r,i)=>{
+    const prev=rows[i-1]?.c
+    return prev==null?r.h-r.l:Math.max(r.h,prev)-Math.min(r.l,prev)
+  }))
+  const dateFields=['MONTH','DATE','YEAR','DAY','WEEKDAY','HOUR','MINUTE','TIME','TIME2'].filter(k=>words.has(k))
+  if(dateFields.length||tokens.some(t=>t.word.startsWith('"'))){
     if(rows.some(r=>!/^\d{4}-\d{2}-\d{2}/.test(r.date)||!Number.isFinite(Date.parse(r.date.slice(0,10)))))throw Error('跨周期引用需要带日期的 K 线')
-    if(words.has('MONTH'))vars.set('MONTH',rows.map(r=>Number(r.date.slice(5,7))))
+    for(const field of dateFields)vars.set(field,rows.map(({date})=>{
+      const d=date.slice(0,10)
+      if(field==='MONTH')return +d.slice(5,7)
+      if(field==='YEAR')return +d.slice(0,4)
+      if(field==='DAY')return +d.slice(8,10)
+      if(field==='DATE')return +d.replaceAll('-','')-19000000
+      if(field==='WEEKDAY')return new Date(d).getUTCDay()
+      if(!/[T ]\d\d:\d\d/.test(date)){warnings.add('时分字段需要分钟线');return null}
+      const h=+date.slice(11,13),m=+date.slice(14,16)
+      return field==='HOUR'?h:field==='MINUTE'?m:field==='TIME'?h*100+m:h*10000+m*100+(+date.slice(17,19)||0)
+    }))
   }
   let dif,dea,histogram
   function atom(){
@@ -369,6 +525,7 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='+')return atom()
     if(/^[.\d]/.test(s)&&Number.isFinite(Number(s)))return literal(Number(s))
     if(peek()!=='('){
+      if(!vars.has(s)&&['AMOUNT','AMO','CAPITAL','TOTALCAPITAL','INDEXC','INDEXH','INDEXL','INDEXO','INDEXV'].includes(s))throw Error(s+' 缺少对应的逐周期行情数据，不能用当前快照代替')
       if(!vars.has(s))throw Error('未知变量或符号 '+s)
       return vars.get(s)
     }
@@ -379,6 +536,9 @@ globalThis.tdx=function(src,rows,notes){
     at=fnToken
     if(drawings.has(s))throw Error('绘图函数请单独使用，或用 A:='+s+'(...) 保存条件')
     if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
+    if(s==='ZTPRICE'||s==='DTPRICE')warnings.add('限价按 0.01 取整，请核对涨跌幅及复权口径')
+    if(['WINNER','COST','COSTEX','LWINNER','PWINNER'].includes(s))throw Error(s+' 需要筹码分布数据，当前公式引擎未接入')
+    if(s.startsWith('L2_'))throw Error(s+' 需要 Level-2 行情，当前公式引擎未接入')
     return calc(s,args)
   }
   function expr(p=1){

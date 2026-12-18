@@ -1,5 +1,14 @@
 # 更新记录
 
+## v0.64.3 · 通达信公式兼容性
+
+- 对照[通达信函数列表](https://help.tdx.com.cn/gspt/docs/markdown/redword/functionlist.html)，公式编辑器补全从 53 项扩展到 99 项。包含原已支持的 MONTH 和 45 个新增计算项。Ctrl + 空格可查阅用法。
+- 新增趋势与条件 UPDOWN、UPNDAY、DOWNNDAY、NDAY、EXISTR、LAST、BARSLASTS、BARSSINCEN、IFF、IFN、ISVALID、BETWEEN、RANGE。MA、SUM、EVERY、HHV、LLV、HHVBARS、LLVBARS 支持动态周期。
+- 新增 EXPMA、MEMA、TMA、TR、SLOPE、FORCAST、AVEDEV、DEVSQ、COVAR、RELATE，支持 CCI、ATR 等组合计算。FORCAST 取当前回归拟合值，COVAR 按总体口径。单次 AVEDEV 最多扫描 1000 万个窗口元素。
+- 新增 DATE、YEAR、DAY、WEEKDAY、HOUR、MINUTE、TIME、TIME2，按行情记录的时间计算，日线没有时分值。ZTPRICE、DTPRICE 按输入比例及 0.01 价格间隔计算，不自动判断板块规则。
+- 新增 MAX6、MIN6、MOD、ROUND2、FRACPART、REVERSE 和六个三角函数。筹码分布、Level-2 等依赖额外数据的函数尚未实现。
+
+
 ## v0.64.2 · 实时主题预览
 
 - 图表外观中切换主题、修改或互换涨跌色、恢复默认时同步更新示例 K 线、均线和成交量。仅应用后保存。

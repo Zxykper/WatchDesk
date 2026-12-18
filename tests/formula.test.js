@@ -32,7 +32,7 @@ test('labels, arrows, histogram, BGR colors and sticks',()=>{
 })
 test('invalid lines do not run JS and report a line number',()=>{
  assert.throws(()=>tdx('A:=1;\nX:BAD(C,2);',rows),/第 2 行/)
- for(const expr of ['C.constructor','SMA(C,2,3)','REF(C,-1)','MA(C,C)','MA(C,0)','IF(C,2)'])assert.throws(()=>run(expr))
+ for(const expr of ['C.constructor','SMA(C,2,3)','REF(C,-1)','MA(C,C/2)','MA(C,0)','IF(C,2)'])assert.throws(()=>run(expr))
 })
 test('MACD and KDJ presets match independent values across 100 bars',()=>{
  const data=market.demo(37,70).slice(-250)
