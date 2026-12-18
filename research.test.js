@@ -230,3 +230,25 @@ test('ranking uses configurable weights and never reads future data for scoring'
  assert.ok(byScore({score:25},{score:null})<0)
  assert.ok(require('./strategy').templates.length>=33)
 })
+
+test('incremental weekly and monthly bars match prefix-only signals across boundaries',async()=>{
+ const rows=market.demo(32,60).slice(0,210)
+ const plans=[false,true].map(confirmed=>({
+   ...combo([kit.rule('above','W',3),kit.rule('above','M',2),kit.rule('above','D',5)],'OR'),confirmed
+ }))
+ const batch={period:'W',window:2,times:1,join:'all',batch:plans.map((plan,i)=>({name:'test'+i,plan}))}
+ batch.batch.push({name:'weekly',code:'C>O'})
+ const sources=[...plans,batch]
+ for(const period of ['D','W','M'])for(const confirmed of [false,true]){
+   sources.push({hv:{period,window:3,level:'h',hold:1,confirmed}})
+ }
+ for(const src of sources){
+   const expected=rows.map((_,i)=>{
+     const prefix=rows.slice(0,i+1)
+     try{return src.hv?+volumeSignal(prefix,src.hv).hit:+!!scan(prefix,src,1)}
+     catch(e){if(e.message.endsWith('历史不足或条件无有效值')||e.message==='历史不足')return null;throw e}
+   })
+   assert.deepEqual(await entrySeries(src,rows,0),expected)
+   assert.deepEqual((await entrySeries(src,rows,35)).slice(-35),expected.slice(-35))
+ }
+})

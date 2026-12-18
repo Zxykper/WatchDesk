@@ -189,3 +189,38 @@ test('signal captions follow conditions, including reused icons and symbolic DRA
  assert.deepEqual(signals.map(l=>l.meaning),['EMA3上穿EMA21','收盘价跌破88','C>O'])
  assert.notEqual(signals[0].trigger,signals[1].trigger)
 })
+
+test('cached token metadata keeps diagnostics independent from bar data and mode',()=>{
+ const code="快:=EMA(C,3);慢:=EMA(C,5);DRAWICON(CROSS(快,慢),L\\*0.97,9);"
+ const a={escapes:[],collectSignals:true},b={escapes:[],collectSignals:true}
+ const first=tdx(code,rows,a),expected=structuredClone(first)
+ first[0].values[0]=111
+ const second=tdx(code,rows,b)
+ assert.deepEqual(second,expected)
+ assert.deepEqual(a,b)
+ assert.deepEqual(b.escapes,[code.indexOf('\\')])
+ assert.match(second[0].scanSource,/EMA/)
+ const chart='X:CONST(C);'
+ tdx(chart,rows)
+ assert.throws(()=>tdx(chart,rows,{analytical:true}),/仅供图表/)
+ for(let i=1;i<=50;i++)tdx('X:MA(C,'+i+');',rows)
+ assert.deepEqual(tdx(code,rows,{collectSignals:true}),expected)
+})
+test('MACD fields share work only inside one evaluation and read the current symbol',()=>{
+ const src='快:MACD.DIF;慢:MACD.DEA;柱:MACD.MACD;别名:MACD.DIFF;'
+ const copy=rows.map(r=>({...r}))
+ const first=tdx(src,copy)
+ copy.at(-1).c+=4
+ const second=tdx(src,copy)
+ const ref=tdx('快:EMA(C,12)-EMA(C,26);慢:EMA(快,9);柱:2*(快-慢);别名:快;',copy)
+ assert.deepEqual(second,ref)
+ assert.notEqual(first[2].values.at(-1),second[2].values.at(-1))
+ assert.deepEqual(tdx(src,rows),first)
+})
+test('unused columns are not read and all source aliases stay reserved',()=>{
+ const data=rows.map(r=>({c:r.c,get v(){throw Error('unexpected volume read')}}))
+ assert.deepEqual(tdx('X:CLOSE;',data)[0].values,rows.map(r=>r.c))
+ assert.deepEqual(run('VOLUME+VOL+V'),rows.map(()=>300))
+ assert.deepEqual(run('DRAWNULL'),rows.map(()=>null))
+ for(const name of ['OPEN','V','L','HIGH','DRAWNULL'])assert.throws(()=>tdx(name+':=1;X:1;',rows),/重复/)
+})

@@ -1,20 +1,31 @@
 (function(root){
-function sma(a,n){
+function sma(a,n,state){
+ const result=new Array(a.length)
  let sum=0
- return a.map((v,i)=>{sum+=v;if(i>=n)sum-=a[i-n];return i>=n-1?sum/n:null})
+ for(let i=0;i<a.length;i++){
+   if(state&&i===a.length-1)state.sum=sum
+   sum+=a[i]
+   if(i>=n)sum-=a[i-n]
+   result[i]=i>=n-1?sum/n:null
+ }
+ return result
 }
 function ema(a,n){
+ const result=new Array(a.length)
  let p=a[0]
- return a.map(v=>p+=(v-p)*2/(n+1))
+ for(let i=0;i<a.length;i++)result[i]=p+=(a[i]-p)*2/(n+1)
+ return result
 }
 function rsi(a,n){
+ const result=new Array(a.length)
  let u=0,d=0
- return a.map((x,i)=>{
- if(!i)return null
- const v=x-a[i-1],k=i<=n?1:(n-1)/n
- u=u*k+Math.max(v,0);d=d*k+Math.max(-v,0)
- return i<n?null:u+d===0?50:100*u/(u+d)
- })
+ if(a.length)result[0]=null
+ for(let i=1;i<a.length;i++){
+   const v=a[i]-a[i-1],k=i<=n?1:(n-1)/n
+   u=u*k+Math.max(v,0);d=d*k+Math.max(-v,0)
+   result[i]=i<n?null:u+d===0?50:100*u/(u+d)
+ }
+ return result
 }
 function bands(a,n){
  let m=sma(a,n)
@@ -32,15 +43,22 @@ function parseCSV(src){
  last=date;return {date,o,h,l,c,v}
  })
 }
+function rollup(mode){
+ const bars=[]
+ let key
+ function push(r){
+   if(mode==='D'){bars.push(r);return}
+   const t=mode==='W'?Math.floor((Date.parse(r.date)/86400000+3)/7):r.date.slice(0,7)
+   if(key!==t){bars.push({...r});key=t}
+   else{const b=bars.at(-1);b.date=r.date;b.c=r.c;b.h=Math.max(b.h,r.h);b.l=Math.min(b.l,r.l);b.v+=r.v}
+ }
+ return {bars,push}
+}
 function aggregate(rows,mode){
  if(mode==='D')return rows
- let out=[],key
- for(let r of rows){
- let t=mode==='W'?Math.floor((Date.parse(r.date)/86400000+3)/7):r.date.slice(0,7)
- if(key!==t){out.push({...r});key=t}
- else{let b=out.at(-1);b.date=r.date;b.c=r.c;b.h=Math.max(b.h,r.h);b.l=Math.min(b.l,r.l);b.v+=r.v}
- }
- return out
+ const stream=rollup(mode)
+ for(const r of rows)stream.push(r)
+ return stream.bars
 }
 function demo(seed,start){
  let rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -189,5 +207,5 @@ function watchMove(samples,tick,threshold){
  }
  return events
 }
-root.market={strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

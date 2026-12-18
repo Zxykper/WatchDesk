@@ -24,8 +24,10 @@ async function run(){
      localStorage.setItem('watchdesk.v2','[]')
      localStorage.setItem('cn:watchdesk.v2','[]')
    })
-   await page.click('a[href="?market=cn"]')
+   await page.click('a[href="/?market=cn"]')
    await active('cn')
+   await page.click('#tourSkip')
+   await page.waitForFunction(()=>window.localStorage.getItem('watchdesk.guide.1')==='seen')
    await page.reload({waitUntil:'commit'})
    await active('cn')
    for(const market of ['us','cn']){

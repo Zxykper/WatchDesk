@@ -219,6 +219,37 @@ function spark(s){
  line.setAttribute('stroke',contrast(v.at(-1)>=v[0]?up:down));line.setAttribute('fill','none');line.setAttribute('stroke-width','1.6')
  svg.append(line);return svg
 }
+const watchTerm=$('#watchTerm')
+function filterWatch(){
+ const rows=$('#list').children,term=watchTerm.value.trim().toLowerCase()
+ let matches=0
+ for(const row of rows){
+   const s=row.item
+   row.hidden=!!term&&![s.name,s.title].some(v=>v?.toLowerCase().includes(term))
+   if(!row.hidden)matches++
+ }
+ $('#watchCount').textContent=term?matches+'/'+rows.length:rows.length
+ $('#watchMiss').hidden=!term||matches>0
+}
+function watchSearch(show){
+ $('#findWatch').setAttribute('aria-expanded',String(show))
+ $('#watchSearch').hidden=!show
+ $('#remove').hidden=show
+ $('#groupbar').hidden=show
+ if(show)watchTerm.focus()
+ else{watchTerm.value='';filterWatch();$('#findWatch').focus()}
+}
+$('#findWatch').onclick=()=>watchSearch($('#watchSearch').hidden)
+$('#endWatchSearch').onclick=()=>watchSearch(false)
+watchTerm.oninput=filterWatch
+watchTerm.onkeydown=e=>{
+ if(e.isComposing)return
+ if(e.key==='Escape'){e.preventDefault();watchSearch(false)}
+ if(e.key==='Enter'){
+   const first=$('#list .row:not([hidden])')
+   if(first){watchSearch(false);first.click()}
+ }
+}
 function watch(){
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
@@ -255,7 +286,7 @@ function watch(){
    }
    list.append(row)
  }
- resort()
+ resort();filterWatch()
 }
 function columnDialog(){
  const list=$('#columnList');list.replaceChildren()
@@ -475,20 +506,25 @@ $('#moreTools').addEventListener('toggle',e=>{
  }
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
  const groups=[
-  ['行情与研究',[
+  ['行情与预警',[
     ['reviewOpen','A 股复盘','涨停 连板 行业热力图 自选管理 智能预警 市场情绪 晋级率 炸板率'],
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
     ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],
+    ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
+  ]],
+  ['选股与回测',[
     ['labOpen','条件选股','自选扫描'+(chinaMarket?'、全市场选股':'')],
     ['planImport','导入选股方案','通达信 CZS / COS 文件'],
     ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
+    ['backtestOpen','策略回测','买卖条件、收益与回撤']
+  ]],
+  ['交易与记录',[
     ['sizeOpen','交易计划','仓位计算器、买入数量、风险收益区域'],
     ['paperOpen','模拟盘','模拟买卖、委托、模拟持仓'],
     ['simLog','模拟盘交易日志','模拟成交、模拟盈亏日历与收益统计'],
     ['positionsOpen','持仓中心','资产分布、持仓占比、浮动盈亏'],
     ['journalOpen','交易日志','记录成交、持仓、月度和策略收益分析'],
-    ['backtestOpen','策略回测','买卖条件、收益与回撤'],
-    ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
+
   ]],
   ['指标与公式',[
     ['settings','指标中心','添加指标、参数、主图和副图'],
@@ -510,45 +546,277 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['feedSummary','行情数据源','富途 OpenD、Yahoo Finance、连接检测'],
-    ['deskOpen','自定义工作台','保存、切换布局和分屏 · Alt+L'],
+    ['deskOpen','自定义工作台','侧栏模块、快捷键、保存布局和分屏 · Alt+L'],
     ['resetSplit','重置比例','恢复图表分区比例']
   ]]
  ]
  const normalize=s=>s.toLowerCase().replace(/\s/g,'')
+ const nav=$('#featureNav'),storageKey='watchdesk.favoriteFeatures'
+ let categoryFilter='',saved=[]
+ try{const v=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(v))saved=v}catch{}
+ const favorites=new Set(saved)
+ const available=id=>chinaMarket||!['cnMarket','reviewOpen','pulseOpen'].includes(id)
+ const titles=new Map(groups.flatMap(([,entries])=>entries.filter(([id])=>available(id)).map(([id,title])=>[id,title])))
+ const shortcutKey='watchdesk.shortcuts.v1',bar=$('#deskShortcuts'),strip=$('#shortcutList'),editor=$('#shortcutEditor')
+ const display=$('#showShortcuts'),mode=$('#shortcutMode'),order=$('#shortcutOrder'),message=$('#shortcutMessage')
+ let shortcuts=[],dragId=''
+ display.checked=true
+ try{
+   const value=JSON.parse(localStorage.getItem(shortcutKey))
+   if(Array.isArray(value?.ids)){
+     shortcuts=[...new Set(value.ids)].filter(id=>titles.has(id))
+     display.checked=value.visible!==false
+   }
+ }catch{}
+ function glyph(d){
+   const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path')
+   icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
+   path.setAttribute('d',d);icon.append(path)
+   return icon
+ }
+ function saveBar(text){
+   message.textContent=text
+   try{localStorage.setItem(shortcutKey,JSON.stringify({ids:shortcuts,visible:display.checked}))}
+   catch{message.textContent='本次更改仅在当前页面生效，无法保存到浏览器。'}
+   drawBar()
+ }
+ function move(id,to,container){
+   const from=shortcuts.indexOf(id)
+   if(from<0||to<0||to>=shortcuts.length||to===from)return
+   shortcuts.splice(from,1);shortcuts.splice(to,0,id)
+   saveBar(titles.get(id)+' 已移到第 '+(to+1)+' 位')
+   container.querySelectorAll('[data-shortcut]')[to].focus()
+ }
+ function reorder(button,id,container){
+   button.dataset.shortcut=id
+   button.draggable=true
+   button.onkeydown=e=>{
+     if(!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+     e.preventDefault();e.stopPropagation()
+     move(id,shortcuts.indexOf(id)+(e.key==='ArrowLeft'?-1:1),container)
+   }
+   button.ondragstart=e=>{
+     dragId=id;e.dataTransfer.effectAllowed='move'
+     e.dataTransfer.setData('text/plain',titles.get(id))
+   }
+   button.ondragover=e=>{
+     if(!dragId)return
+     e.preventDefault();button.classList.toggle('shortcutDrop',id!==dragId)
+   }
+   button.ondragleave=()=>button.classList.remove('shortcutDrop')
+   button.ondragend=()=>{dragId='';button.classList.remove('shortcutDrop')}
+   button.ondrop=e=>{
+     if(!dragId)return
+     e.preventDefault();button.classList.remove('shortcutDrop')
+     const source=dragId;dragId='';move(source,shortcuts.indexOf(id),container)
+   }
+ }
+ function setPin(id){
+   const added=!shortcuts.includes(id)
+   if(added){shortcuts.push(id);display.checked=true}
+   else shortcuts=shortcuts.filter(key=>key!==id)
+   saveBar((added?'已固定 · ':'已取消固定 · ')+titles.get(id))
+   for(const b of items.querySelectorAll('.featurePin'))updatePin(b,b.dataset.pin)
+ }
+ function updatePin(b,id){
+   const selected=shortcuts.includes(id)
+   b.title=(selected?'取消固定':'固定到快捷栏')+' · '+titles.get(id)
+   b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(selected))
+ }
+ const syncDisabled=()=>{
+   for(const b of strip.children)b.disabled=!!document.getElementById(b.dataset.shortcut).disabled
+ }
+ const disabledObserver=new MutationObserver(syncDisabled)
+ const left=$('#shortcutLeft'),right=$('#shortcutRight')
+ function overflow(){
+   const available=strip.clientWidth+(left.hidden?0:left.offsetWidth+right.offsetWidth+12)
+   const fits=!strip.clientWidth||strip.scrollWidth<=available+1
+   left.hidden=right.hidden=fits
+   left.disabled=strip.scrollLeft<1
+   right.disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1
+ }
+ left.onclick=()=>strip.scrollBy({left:-strip.clientWidth*.8})
+ right.onclick=()=>strip.scrollBy({left:strip.clientWidth*.8})
+ strip.onscroll=overflow
+ new ResizeObserver(overflow).observe(strip)
+ function drawBar(){
+   disabledObserver.disconnect()
+   bar.hidden=!display.checked||!shortcuts.length
+   mode.textContent='快捷栏'+(shortcuts.length?' · '+shortcuts.length:'')
+   display.disabled=!shortcuts.length
+   strip.replaceChildren();order.replaceChildren()
+   for(const id of shortcuts){
+     const label=titles.get(id),target=document.getElementById(id)
+     const b=document.createElement('button')
+     b.append(glyph(icons[id]),label)
+     b.title=label+' · 拖动排序，或按 Alt + ← / →'
+     b.onclick=()=>target.click()
+     reorder(b,id,strip);strip.append(b)
+     disabledObserver.observe(target,{attributes:true,attributeFilter:['disabled']})
+     const chip=document.createElement('div'),handle=document.createElement('button'),remove=document.createElement('button')
+     handle.textContent=label;handle.title='拖动排序，或按 Alt + ← / →'
+     reorder(handle,id,order)
+     remove.textContent='×';remove.setAttribute('aria-label','取消固定 '+label)
+     remove.onclick=()=>{
+       const i=shortcuts.indexOf(id);setPin(id)
+       const next=order.children[Math.min(i,order.children.length-1)]
+       if(next)next.lastChild.focus();else mode.focus()
+     }
+     chip.append(handle,remove);order.append(chip)
+   }
+   syncDisabled();overflow()
+ }
+ globalThis.deskPersonal={
+   snapshot:()=>({modules:moduleState,ids:[...shortcuts],visible:display.checked}),
+   apply(value){
+     if(!Array.isArray(value?.ids))return
+     shortcuts=[...new Set(value.ids)].filter(id=>titles.has(id))
+     display.checked=value.visible!==false
+     saveBar('')
+     applyModules(value.modules)
+   }
+ }
+ const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{}),dataInfo:'数据与时段说明',eventBox:'近期信号'}
+ const baseModules=Object.keys(moduleNames).map(id=>({id,visible:true}))
+ let moduleState
+ function applyModules(items){
+   const ids=new Set(Object.keys(moduleNames))
+   moduleState=(Array.isArray(items)?items:[]).filter(x=>ids.delete(x?.id)).map(x=>({id:x.id,visible:x.visible!==false}))
+   for(const id of ids)moduleState.push({id,visible:true})
+   const rows=$('#moduleRows')
+   rows.replaceChildren()
+   moduleState.forEach(({id,visible},i)=>{
+     const target=document.getElementById(id)
+     target.parentNode.append(target)
+     target.classList.toggle('moduleOff',!visible)
+     const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input')
+     check.type='checkbox';check.checked=visible
+     check.onchange=()=>{moduleState[i].visible=check.checked;applyModules(moduleState);rows.children[i].querySelector('input').focus()}
+     label.append(check,moduleNames[id]);row.append(label)
+     for(const d of [-1,1]){
+       const b=document.createElement('button')
+       b.textContent=d<0?'↑':'↓';b.disabled=!moduleState[i+d]
+       b.setAttribute('aria-label',(d<0?'上移':'下移')+moduleNames[id])
+       b.onclick=()=>{
+         moduleState.splice(i+d,0,...moduleState.splice(i,1))
+         applyModules(moduleState)
+         rows.children[i+d].querySelector('input').focus()
+       }
+       row.append(b)
+     }
+     rows.append(row)
+   })
+   try{localStorage.setItem('watchdesk.modules',JSON.stringify(moduleState))}catch{$('#deskMsg').textContent='模块设置仅本次有效'}
+ }
+ let storedModules
+ try{storedModules=JSON.parse(localStorage.getItem('watchdesk.modules'))}catch{}
+ applyModules(storedModules)
+ $('#moduleReset').onclick=()=>applyModules(baseModules)
+ $('#pinSettings').onclick=()=>{$('#deskPanel').close();$('#editShortcuts').click()}
+ function editBar(on){
+   editor.hidden=!on;mode.setAttribute('aria-expanded',String(on))
+   message.textContent=''
+ }
+ display.onchange=()=>saveBar(display.checked?'快捷栏已显示':'快捷栏已收起')
+ mode.onclick=()=>editBar(editor.hidden)
+ $('#hideShortcuts').onclick=()=>{display.checked=false;saveBar('');$('#featuresBtn').focus()}
+ $('#editShortcuts').onclick=()=>{open();editBar(true)}
+ drawBar()
+ const alias={alarmBtn:'条件预警 股价提醒',formula:'公式管理 导入指标',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
+ for(const label of ['', '我的常用',...groups.map(g=>g[0])]){
+   const tab=document.createElement('button')
+   tab.textContent=label||'全部';tab.dataset.category=label
+   tab.onclick=()=>{categoryFilter=label;query.value='';render();items.scrollTop=0}
+   nav.append(tab)
+ }
+ const tiles=new Map()
+ function createTile(id,title,desc,category){
+   const btn=document.createElement('button'),label=document.createElement('strong'),hint=document.createElement('small')
+   const icon=glyph(icons[id])
+   label.append(icon,title);hint.textContent=desc;btn.append(label,hint)
+   btn.dataset.target=id
+   btn.onclick=()=>{
+     if(locate.getAttribute('aria-pressed')==='true'){
+       const anchor=document.getElementById(id)
+       if(anchor.offsetWidth&&!anchor.closest('dialog')){
+         dialog.close()
+         window.showDeskGuide(anchor,title,anchor.closest('header')?'顶部导航':anchor.closest('aside')?'右侧自选栏':'图表工作区')
+       }else{
+         query.value=title;render()
+         const target=items.querySelector('[data-target="'+id+'"]')
+         toggle(false)
+         target?.focus()
+         if(target)target.querySelector('small').textContent='全部功能 › '+category+' › 点击打开'
+       }
+     }else{dialog.close();$('#'+id).click()}
+   }
+   const tile=document.createElement('div'),pin=document.createElement('button')
+   tile.className='featureTile';pin.className='featureStar'
+   function updateStar(){
+     const on=favorites.has(id)
+     pin.setAttribute('aria-pressed',String(on))
+     pin.title=(on?'取消常用 · ':'加入常用 · ')+title
+     pin.setAttribute('aria-label',pin.title)
+     pin.textContent=on?'★':'☆'
+   }
+   pin.onclick=()=>{
+     if(favorites.has(id))favorites.delete(id);else favorites.add(id)
+     try{localStorage.setItem(storageKey,JSON.stringify([...favorites]))}catch{}
+     if(categoryFilter==='我的常用'&&!query.value.trim()){render();nav.children[1].focus()}
+     else updateStar()
+   }
+   const tack=document.createElement('button')
+   tack.className='featurePin';tack.dataset.pin=id
+   tack.append(glyph('M9 3h10l-2 3v6l3 3H8l3-3V6zM14 15v6'))
+   tack.onclick=()=>setPin(id)
+   tile.append(btn,pin,tack)
+   function refreshTile(){
+     btn.disabled=document.getElementById(id).disabled
+     if(hint.textContent!==desc)hint.textContent=desc
+     if(pin.getAttribute('aria-pressed')!==String(favorites.has(id)))updateStar()
+     if(tack.getAttribute('aria-pressed')!==String(shortcuts.includes(id)))updatePin(tack,id)
+   }
+   return {tile,refreshTile}
+ }
  function render(){
    const term=normalize(query.value)
    items.replaceChildren()
+   for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab.dataset.category===(term?'':categoryFilter)))
    for(const [category,entries] of groups){
+     if(!term&&categoryFilter&&categoryFilter!=='我的常用'&&category!==categoryFilter)continue
      const group=document.createElement('div')
      for(const [id,title,desc] of entries){
-       if((id==='cnMarket'||id==='reviewOpen'||id==='pulseOpen')&&!chinaMarket)continue
-       if(!normalize(category+title+desc).includes(term))continue
-       const btn=document.createElement('button'),label=document.createElement('strong'),hint=document.createElement('small')
-       const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path')
-       icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
-       path.setAttribute('d',icons[id]);icon.append(path)
-       label.append(icon,title);hint.textContent=desc;btn.append(label,hint)
-       btn.dataset.target=id
-       btn.disabled=$('#'+id).disabled
-       btn.onclick=()=>{dialog.close();$('#'+id).click()}
-       group.append(btn)
+       if(!available(id))continue
+       if(!term&&categoryFilter==='我的常用'&&!favorites.has(id))continue
+       if(!normalize(category+title+desc+(alias[id]||'')).includes(term))continue
+       if(!tiles.has(id))tiles.set(id,createTile(id,title,desc,category))
+       const card=tiles.get(id)
+       card.refreshTile()
+       group.append(card.tile)
      }
      if(group.childElementCount){
        const heading=document.createElement('h4')
        heading.textContent=category;items.append(heading,group)
      }
    }
-   if(!items.childElementCount)items.textContent='未找到功能，试试「选股」「预警」或「画线」'
+   if(!items.childElementCount)items.textContent=!term&&categoryFilter==='我的常用'?'点击功能右上角的 ☆，把常用工具放到这里。':'未找到功能，试试「选股」「预警」或「画线」'
  }
+ const locate=$('#locateMode')
+ function toggle(on){
+   locate.setAttribute('aria-pressed',String(on))
+   locate.textContent=on?'定位中 · 选择功能':'定位入口'
+ }
+ locate.onclick=()=>{toggle(locate.getAttribute('aria-pressed')!=='true');render()}
  function open(){
    if(replay||document.querySelector('dialog[open]'))return
-   query.value='';render();dialog.showModal();dialog.scrollTop=0;query.focus()
+   toggle(false);editBar(false)
+   categoryFilter='';query.value='';render();dialog.showModal();dialog.scrollTop=items.scrollTop=0;query.focus()
  }
  $('#featuresBtn').onclick=$('#focusTools').onclick=open
  $('#featuresClose').onclick=()=>dialog.close()
- query.oninput=render
+ query.oninput=()=>{categoryFilter='';render();items.scrollTop=0}
  query.onkeydown=e=>{
-   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();items.querySelector('button:enabled')?.click()}
+   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();items.querySelector('button[data-target]:enabled')?.click()}
  }
  document.addEventListener('keydown',e=>{
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.isComposing&&!replay&&!document.querySelector('dialog[open]')){
@@ -557,3 +825,156 @@ $('#moreTools').addEventListener('toggle',e=>{
  })
 })()
 }
+
+;(()=>{
+ if(typeof document==='undefined')return
+ const el=id=>document.getElementById(id)
+ const modal=el('tour'),card=el('tourCard'),ring=el('tourRing'),key='watchdesk.guide.1'
+ const steps=[
+   [null,'用 30 秒认识工作台','跟着高亮区域，找到看盘、选股和预警入口。随时可以跳过，点顶部「帮助」就能重看。'],
+   ['finder','从一只股票开始','左侧切换市场，在搜索框输入代码或名称。'+(chinaMarket?'也可以输入拼音首字母。':'例如输入 AAPL。')],
+   ['groupbar','管理自选股','在右侧切换分组，点股票即可换图。点自选标题旁的放大镜，按名称或代码筛选本组股票。'],
+   ['chartToolbar','在图表上方做分析','左侧切换分钟、日线和周月线。用指标中心叠加指标，或从公式编辑器导入通达信公式。'],
+   ['labOpen','从选股到预警','打开选股，选择策略库中的条件，扫描后可查看记录。'+(chinaMarket?'给命中结果批量设置提醒，':'设置价格或交叉提醒，')+'在旁边的预警中管理。'],
+   ['featuresBtn','随时找回功能','按 Alt + L 调整侧栏模块和快捷键，↑ ↓ 切换自选股。按 Ctrl + K 搜索功能。点 ☆ 收藏，点图钉固定到工作台。开启「定位入口」可以找到原来的按钮。']
+ ]
+ let index=0,single=null
+ const observer=new ResizeObserver(place)
+ const visible=node=>node&&node.offsetWidth&&node.offsetHeight
+ function place(){
+   if(!modal.open)return
+   let [id,,desc]=single||steps[index]
+   let target=typeof id==='string'?el(id):id
+   if(id&&!visible(target)){
+     if(id==='groupbar'&&visible(el('sideToggle'))){
+       target=el('sideToggle');desc='点击图表边缘的箭头展开自选栏，再切换分组或查看股票。'
+     }else{
+       target=visible(el('featuresBtn'))?el('featuresBtn'):el('focusTools')
+       desc='当前布局已收起此入口。打开全部功能或按 Ctrl + K 搜索。'
+     }
+   }
+   if(el('tourText').textContent!==desc)el('tourText').textContent=desc
+   ring.hidden=!visible(target)
+   let x=(innerWidth-card.offsetWidth)/2,y=(innerHeight-card.offsetHeight)/2
+   if(!ring.hidden){
+     const r=target.getBoundingClientRect()
+     Object.assign(ring.style,{left:r.left-3+'px',top:r.top-3+'px',width:r.width+6+'px',height:r.height+6+'px'})
+     x=r.left+r.width/2-card.offsetWidth/2
+     y=r.bottom+16
+     if(y+card.offsetHeight>innerHeight-10)y=r.top-card.offsetHeight-16
+   }
+   card.style.left=Math.max(10,Math.min(x,innerWidth-card.offsetWidth-10))+'px'
+   card.style.top=Math.max(10,Math.min(y,innerHeight-card.offsetHeight-10))+'px'
+ }
+ function render(){
+   const [id,title]=single||steps[index]
+   el('tourMap').toggleAttribute('hidden',!!single||index!==0)
+   el('tourTitle').textContent=title
+   el('tourProgress').textContent=single?'入口位置':index?'工作台导览  ·  '+index+' / 5':'观澜  /  WatchDesk'
+   el('tourDots').replaceChildren()
+   if(index&&!single)for(let i=1;i<steps.length;i++){
+     const dot=document.createElement('i')
+     dot.classList.toggle('active',i===index);el('tourDots').append(dot)
+   }
+   el('tourPrev').hidden=!!single||index<2
+   el('tourSkip').textContent=single?'关闭':'跳过'
+   el('tourNext').textContent=single?'打开功能':index===5?'完成':index?'下一步':'开始了解'
+   observer.disconnect()
+   for(const n of [card,el('finder'),el('chartToolbar'),el('watchSidebar'),typeof id==='string'?el(id):id])if(n)observer.observe(n)
+   place()
+ }
+ function start(one=null){
+   if(document.querySelector('dialog[open]'))return
+   single=one;index=0
+   modal.showModal();render()
+ }
+ window.showDeskGuide=(node,title,path)=>start([node,title,path+' › '+(node.textContent.trim()||title)])
+ el('guideOpen').onclick=()=>start()
+ el('tourPrev').onclick=()=>{index--;render();if(index===1)el('tourNext').focus()}
+ el('tourSkip').onclick=()=>modal.close()
+ el('tourNext').onclick=()=>{
+   if(single){const node=single[0];modal.close();node.click()}
+   else if(index===steps.length-1)modal.close()
+   else{index++;render()}
+ }
+ modal.addEventListener('click',e=>{if(e.target===modal)modal.close()})
+ modal.addEventListener('close',()=>{
+   observer.disconnect()
+   if(!single)try{window.localStorage.setItem(key,'seen')}catch{}
+ })
+ window.addEventListener('resize',place)
+ function offerGuide(){
+   try{if(!replayGuide&&window.localStorage.getItem(key)==='seen')return}catch{}
+   const busy=document.querySelector('dialog[open]')
+   if(busy){
+     if(busy!==modal)busy.addEventListener('close',offerGuide,{once:true})
+     return
+   }
+   start()
+ }
+ document.addEventListener('DOMContentLoaded',offerGuide,{once:true})
+})()
+
+;(()=>{
+ if(typeof document==='undefined')return
+ const panel=$('#keyPanel'),status=$('#keyStatus'),storage='watchdesk.keys.1'
+ function step(delta){
+   const rows=[...document.querySelectorAll('#list .row:not([hidden])')]
+   if(!rows.length)return
+   const i=rows.findIndex(r=>r.classList.contains('active'))
+   const row=rows[i<0?(delta>0?0:rows.length-1):(i+delta+rows.length)%rows.length]
+   row.click()
+   $('#list .active')?.scrollIntoView({block:'nearest'})
+ }
+ const actions=[
+   ['prev','上一只','ArrowUp',()=>step(-1)],['next','下一只','ArrowDown',()=>step(1)],
+   ['search','搜索股票','S',()=>$('#query').select()],
+   ...['1','5','15','30','60','D','W','M'].map((value,i)=>['period'+value,({D:'日线',W:'周线',M:'月线'})[value]||value+' 分钟',['1','2','3','4','5','D','W','M'][i],()=>{
+     const b=$('[data-mode="'+value+'"]')
+     if(b?.getClientRects().length)b.click()
+   }]),
+   ...[['labOpen','选股','F'],['alarmBtn','预警','A'],['formula','公式编辑器','E'],['sideToggle','切换自选栏','B'],['fullView','切换全屏','Shift+F'],['feedSummary','数据源','Shift+S']].map(([id,title,k])=>[id,title,k,()=>document.getElementById(id).click()])
+ ]
+ const defaults=Object.fromEntries(actions.map(([id,,k])=>[id,k]))
+ let bindings=defaults,draft,record=''
+ const valid=k=>typeof k==='string'&&/^(Shift\+)?([A-Z0-9]|Arrow(Up|Down|Right|Left))$/.test(k)
+ try{
+   const saved=JSON.parse(localStorage.getItem(storage))
+   const keys=Object.keys(defaults).map(id=>saved?.[id]).filter(k=>k!=='')
+   if(keys.every(valid)&&new Set(keys).size===keys.length)bindings=Object.fromEntries(Object.keys(defaults).map(id=>[id,saved[id]]))
+ }catch{}
+ function draw(){
+   $('#keyRows').replaceChildren(...actions.map(([id,label])=>{
+     const row=document.createElement('div'),button=document.createElement('button')
+     button.textContent=record===id?'请按键…':draft[id]?.replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→')||'未设置'
+     button.setAttribute('aria-label',label+' '+button.textContent)
+     button.classList.toggle('on',record===id)
+     button.onclick=()=>{record=id;status.textContent='';draw()}
+     row.append(label,button)
+     return row
+   }))
+   if(record)$('#keyRows .on').focus({preventScroll:true})
+ }
+ $('#keyboardSettings').onclick=()=>{draft={...bindings};record='';status.textContent='';draw();panel.showModal()}
+ $('#keyClose').onclick=()=>panel.close()
+ $('#keyReset').onclick=()=>{draft={...defaults};record='';status.textContent='保存后恢复默认按键';draw()}
+ $('#keyApply').onclick=()=>{
+   try{localStorage.setItem(storage,JSON.stringify(draft))}catch{status.textContent='保存失败，请检查本地存储';return}
+   bindings=draft;panel.close()
+ }
+ document.addEventListener('keydown',e=>{
+   if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return
+   const k=(e.shiftKey?'Shift+':'')+e.code.replace(/^(Key|Digit)/,'')
+   if(panel.open&&record){
+     if(!valid(k)&&!['Escape','Backspace'].includes(e.key))return
+     e.preventDefault()
+     const used=actions.find(([id])=>id!==record&&draft[id]===k)
+     if(used){status.textContent='该键已用于「'+used[1]+'」，请先清除原绑定';return}
+     if(e.key!=='Escape')draft[record]=e.key==='Backspace'?'':k
+     record='';status.textContent='';draw();return
+   }
+   if(!valid(k)||replay||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable],[role="separator"],[role="slider"],#hits'))return
+   const action=actions.find(([id])=>bindings[id]===k)
+   if(action){e.preventDefault();action[3]()}
+ })
+})()

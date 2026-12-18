@@ -1,4 +1,7 @@
 ;(function(){
+// The worker loads the same analysis functions as the UI, without mounting dialogs.
+const background=typeof importScripts==='function'&&typeof document==='undefined'
+if(background)importScripts('market.js','tdx.js','strategy.js','plans.js','indicators.js','signals.js')
 const presets={
  ma:['CROSS(MA(C,5),MA(C,20))','CROSS(MA(C,20),MA(C,5))'],
  macd:['CROSS(DIF,DEA)','CROSS(DEA,DIF)'].map(x=>'DIF:=EMA(C,12)-EMA(C,26);DEA:=EMA(DIF,9);条件:'+x+';'),
@@ -35,9 +38,9 @@ function condition(src,bars){
 }
 const kit=typeof module!=='undefined'?require('./strategy'):globalThis.strategyKit
 const planEngine=typeof module!=='undefined'?require('./plans'):globalThis.selectionPlans
-function multiResult(data,src){
- const bars=market.aggregate(data,src.period),matched=[],invalid=[],cache=new Map()
- const grouped=[new Map([[src.period,bars]]),new Map()]
+function multiResult(data,src,grouped=[new Map(),new Map()]){
+ const bars=grouped[0].get(src.period)??market.aggregate(data,src.period),matched=[],invalid=[],cache=new Map()
+ grouped[0].set(src.period,bars)
  for(const item of src.batch){
    try{
      if(item.plan){
@@ -118,18 +121,36 @@ async function entrySeries(src,bars,period,current=()=>true){
  if(src.config)return globalThis.signals.evaluate(src.config,bars).map(n=>+n.endsWith(src.side))
  // Aggregate only through this close, including partial weeks and months.
  const flags=Array(bars.length).fill(null)
+ const periods=new Set(['D'])
+ if(src.hv)periods.add(src.hv.period)
+ if(src.batch)periods.add(src.period)
+ const plans=src.batch?src.batch.map(x=>x.plan).filter(Boolean):src.groups?[src]:[]
+ for(const plan of plans)for(const group of plan.groups)for(const rule of group.rules)periods.add(rule.period)
+ const streams=[...periods].map(p=>[p,market.rollup(p)])
+ const grouped=[new Map(),new Map()]
+ for(const [p,s] of streams){grouped[0].set(p,s.bars);grouped[1].set(p,[])}
+ const first=period?Math.max(0,bars.length-period):0
+ // volumeSignal receives already aggregated bars; the D path passes them through.
+ const volume=src.hv&&{...src.hv,period:'D'}
  let last=performance.now()
- for(let i=period?Math.max(0,bars.length-period):0;i<bars.length;i++){
-   if(performance.now()-last>24){
+ for(let i=0;i<bars.length;i++){
+   if(!background&&performance.now()-last>24){
      await new Promise(resolve=>setTimeout(resolve,0))
      last=performance.now()
    }
    if(!current())throw Error('已取消')
-   const prefix=bars.slice(0,i+1)
+   // Keep the forming candle out of confirmed strategies until the next period starts.
+   for(const [p,stream] of streams){
+     const size=stream.bars.length
+     stream.push(bars[i])
+     if(size&&stream.bars.length>size)grouped[1].get(p).push(stream.bars[size-1])
+   }
+   if(i<first)continue
+   const prefix=grouped[0].get('D')
    try{
-     flags[i]=src.batch?+!!multiResult(prefix,src).date:src.hv?+volumeSignal(prefix,src.hv).hit:+!!kit.evaluate(src,prefix,condition)
+     flags[i]=src.batch?+!!multiResult(prefix,src,grouped).date:src.hv?+volumeSignal(grouped[0].get(src.hv.period),volume).hit:+!!kit.evaluate(src,prefix,condition,grouped[src.confirmed?1:0])
    }catch(e){
-     if(!['历史不足','历史不足或条件无有效值'].includes(e.message))throw e
+     if(!/(?:^| · )历史不足(?:或条件无有效值)?$/.test(e.message))throw e
    }
  }
  return flags
@@ -191,6 +212,131 @@ function reusable(row,now){
  return now-row.fetched<3600000
 }
 if(typeof module!=='undefined'){module.exports={strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+// Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
+function packBars(bars,buffers){
+ if(bars.length<500)return bars
+ const prices=new Float64Array(bars.length*5),dates=new Array(bars.length)
+ for(let i=0;i<bars.length;i++){
+   const {date,o,h,l,c,v}=bars[i],j=i*5
+   if(typeof o!=='number'||typeof h!=='number'||typeof l!=='number'||typeof c!=='number'||typeof v!=='number')return bars
+   if(typeof date!=='string'||date.length!==10)return bars
+   dates[i]=date
+   prices[j]=o;prices[j+1]=h;prices[j+2]=l;prices[j+3]=c;prices[j+4]=v
+ }
+ buffers.push(prices.buffer)
+ return {prices,dates:dates.join('')}
+}
+function unpackBars(value){
+ if(Array.isArray(value))return value
+ const {prices,dates}=value
+ const bars=new Array(prices.length/5)
+ for(let i=0;i<bars.length;i++){
+   const j=i*5
+   bars[i]={date:dates.slice(i*10,i*10+10),o:prices[j],h:prices[j+1],l:prices[j+2],c:prices[j+3],v:prices[j+4]}
+ }
+ return bars
+}
+async function analyze(request,current=()=>true){
+ const {type,src,hv,days,period,weights,filters}=request
+ if(type==='validate'){
+   if(src?.parts)planEngine.combine(src,request.bars,condition)
+   else if(typeof src==='string')condition(src,request.bars)
+   return
+ }
+ if(type==='test'){
+   const {bars,carried,exit,fee,options}=request
+   const entry=carried?await entrySeries(src,bars,period,current):src
+   return simulate(bars,entry,exit,period,fee,options)
+ }
+ const items=request.buffer?JSON.parse(new TextDecoder().decode(request.buffer)):request.items
+ const out=[]
+ for(const {name,title,data} of items){
+   if(!current())throw Error('已取消')
+   try{
+     if(type==='watch'){
+       if(hv)out.push(volumeSignal(data,hv))
+       else if(src?.batch){
+         const {date,detail}=multiResult(data,src)
+         out.push({hit:date,detail})
+       }else out.push({hit:scan(data,src,days)})
+     }else{
+       const {long,floor,since,volume}=filters,last=data.at(-1)
+       if(long&&data.length<60||last.c<floor||last.date<since||volume&&!last.v)out.push({excluded:true})
+       else out.push({name,hit:screenHit({name,title,data},src,days,hv,weights)})
+     }
+   }catch(e){out.push({error:e.message})}
+ }
+ return out
+}
+if(background){
+ self.onmessage=async({data})=>{
+   globalThis.chinaMarket=data.cn
+   try{
+     if(data.bars)data.bars=unpackBars(data.bars)
+     if(data.items)for(const item of data.items)item.data=unpackBars(item.data)
+     self.postMessage({value:await analyze(data)})
+   }
+   catch(error){self.postMessage({error:error.message})}
+ }
+ return
+}
+// Keep at most one warm worker between jobs. Never reuse a worker with a pending result.
+let idleWorker,idleTimer
+function releaseWorker(worker){
+ if(idleWorker){worker.terminate();return}
+ idleWorker=worker
+ const discard=()=>{worker.terminate();if(idleWorker===worker)idleWorker=null}
+ worker.onmessage=null;worker.onerror=discard;worker.onmessageerror=discard
+ idleTimer=setTimeout(discard,60000)
+}
+function analysisClient(){
+ let worker,pending,closed=false
+ if(typeof Worker==='function'){
+   clearTimeout(idleTimer)
+   try{worker=idleWorker||new Worker('research.js')}catch{}
+   idleWorker=null
+ }
+ if(worker){
+   worker.onmessage=({data})=>{
+     const task=pending;pending=null
+     if(!task)return
+     if(data.error)task.reject(Error(data.error))
+     else task.resolve(data.value)
+   }
+   worker.onerror=worker.onmessageerror=event=>{
+     event.preventDefault()
+     worker?.terminate();worker=null
+     const task=pending;pending=null
+     if(task)task.fallback()
+   }
+ }
+ return {
+   run(request){
+     if(closed)return Promise.reject(Error('已取消'))
+     if(pending)return Promise.reject(Error('计算任务仍在运行'))
+     if(!worker)return analyze(request,()=>!closed)
+     return new Promise((resolve,reject)=>{
+       pending={resolve,reject,fallback:()=>analyze(request,()=>!closed).then(resolve,reject)}
+       try{
+         const message={...request,cn:!!globalThis.chinaMarket},buffers=[]
+         if(request.bars)message.bars=packBars(request.bars,buffers)
+         if(request.items)message.items=request.items.map(item=>({...item,data:packBars(item.data,buffers)}))
+         worker.postMessage(message,buffers)
+       }
+       catch(e){pending=null;reject(e)}
+     })
+   },
+   get threaded(){return !!worker},
+   stop(){
+     closed=true
+     if(worker&&!pending)releaseWorker(worker)
+     else worker?.terminate()
+     worker=null
+     pending?.reject(Error('已取消'));pending=null
+   }
+ }
+}
+let foreground
 const modal=$('#lab'),status=$('#labStatus'),results=$('#labResults')
 const pct=x=>x==null?'—':(x>0?'+':'')+(x*100).toFixed(2)+'%'
 let ticket=0,tab='screen',target
@@ -234,6 +380,7 @@ function checkMix(plan){
 }
 const readMix=kit.mount($('#mixPanel'),clear,checkMix)
 $('#openMix').onclick=()=>{
+ if(tab!=='screen'||$('#labControls').hidden)select('screen')
  pick.value='';displayPlan()
  $('#strategy').value='mix';fill()
 }
@@ -260,12 +407,8 @@ for(const field of hvFields)field.onchange=()=>{
  clear();describeVolume()
  try{localStorage.setItem('watchdesk.highVolume',JSON.stringify(Object.fromEntries(hvFields.map(f=>[f.id,f.value]))))}catch{}
 }
-function volumeScreen(items){
- const config=hvSettings()
- const list=items.map(item=>{
-   try{return {item,...volumeSignal(item.data,config)}}
-   catch(e){return {item,error:e.message}}
- }).sort((a,b)=>Number(!!b.hit)-Number(!!a.hit)||(b.gap??-Infinity)-(a.gap??-Infinity))
+function volumeScreen(items,config,list){
+ list.sort((a,b)=>Number(!!b.hit)-Number(!!a.hit)||(b.gap??-Infinity)-(a.gap??-Infinity))
  status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 日期为该周期最后一条日线'
  const changes=watchRecord(list,{hv:config},0)
  table(['股票','结果','变化','判定截至','收盘价','高量柱截至','基准价','距基准'],list.map(({item,hit,error,ref,price,last,gap})=>{
@@ -337,7 +480,7 @@ function planMode(){
  const mix=!active&&key==='mix'
  $('#mixPanel').hidden=!mix
  $('#planActions').hidden=mix||multi
- $('#openMix').hidden=mix||tab!=='screen'
+ labView(tab==='test'?'testTab':mix?'openMix':'screenTab')
  group.hidden=tab!=='screen'
  group.disabled=group.hidden
  $('#highVolume').hidden=!volume
@@ -443,10 +586,11 @@ async function updateRange(){
  }catch(e){if(id===directoryId)$('#cnCoverage').textContent=e.message}
 }
 $('#cnScope').hidden=!globalThis.chinaMarket
-if(!globalThis.chinaMarket)$('#screenOptions').prepend($('#cnHistory'))
+
 range.onchange=()=>{clear();updateRange()}
 $('#cnNoST').onchange=coverage
 function endJob(){
+ foreground?.stop();foreground=null
  job=null
  $('#btCancel').hidden=true
  $('#cnProgress').hidden=true
@@ -460,8 +604,11 @@ pauseBtn.onclick=()=>{
 }
 $('#cnStop').onclick=()=>{
  if(!job)return
- job.cancel=true;job.paused=false
- status.textContent='正在取消，等待当前请求结束…'
+ const task=job
+ task.cancel=true;task.paused=false
+ clear()
+ if(task.partial)task.partial()
+ else status.textContent='已取消选股，未保存本次结果'
 }
 const logKey='watchdesk.cn.scans'
 function logs(){
@@ -645,14 +792,40 @@ function report(record){
  $('#dbPrev').onclick=()=>{page--;render()}
  $('#dbNext').onclick=()=>{page++;render()}
 }
+function showArchive(){
+ const term=$('#archiveFind').value.trim().toLowerCase()
+ const history=logs()
+ results.replaceChildren()
+ $('#archiveBack').hidden=true
+ $('#archiveFind').hidden=false
+ const matches=history.filter(r=>!term||r.label.toLowerCase().includes(term)||r.hits.some(h=>[h.name,h.title].some(v=>v?.toLowerCase().includes(term))))
+ status.textContent=!history.length?'尚无扫描记录，运行一次选股后可在这里查看。':!matches.length?'没有匹配的扫描记录':'最近扫描 · '+matches.length+' 条'
+ for(const record of matches){
+   const b=node('button',null,'archiveRow')
+   b.append(node('span',record.label),node('strong',record.hits.length+' 只命中'),node('span','›'))
+   b.onclick=()=>{
+     $('#archiveBack').hidden=false;$('#archiveFind').hidden=true
+     report(record);modal.scrollTop=0
+   }
+   results.append(b)
+ }
+ modal.scrollTop=0
+}
+$('#archiveBack').onclick=showArchive
+$('#archiveFind').oninput=showArchive
 $('#cnHistory').onclick=()=>{
  clear()
- const history=logs()
- status.textContent=history.length?'最近扫描 · 点击查看当时的命中结果':'尚无扫描记录'
- for(const record of history){
-   const b=node('button',record.label+' · '+record.hits.length+' 只命中')
-   b.onclick=()=>report(record)
-   const line=node('div',null,'labRow');line.append(b);results.append(line)
+ $('#labControls').hidden=true
+ $('#scanArchive').hidden=false
+ $('#labScope').textContent='本机最多保留最近 8 次扫描'
+ $('#archiveFind').value=''
+ labView('cnHistory')
+ showArchive()
+}
+function labView(id){
+ for(const button of document.querySelectorAll('#labTabs button')){
+   button.classList.toggle('on',button.id===id)
+   button.setAttribute('aria-pressed',String(button.id===id))
  }
 }
 function screenSource(){
@@ -665,8 +838,8 @@ function screenSource(){
  return templates.screen==='engine'?{config:signals.snapshot(),side:+$('#direction').value?'死叉':'金叉'}:$('#screenRule').value
 }
 // Overlap the next local read with evaluation, keeping at most one extra page in memory.
-async function localPages(list,ready,consume){
- const fetchPage=i=>api('local?q='+list.slice(i,i+24).map(x=>x.name).join(',')).then(items=>({items}),error=>({error}))
+async function localPages(list,ready,consume,format){
+ const fetchPage=i=>api('local?q='+list.slice(i,i+24).map(x=>x.name).join(','),format).then(items=>({items}),error=>({error}))
  if(!list.length||!await ready())return
  let page=fetchPage(0)
  for(let i=0;i<list.length;i+=24){
@@ -682,7 +855,7 @@ function screenHit(item,src,days,hv,weights){
  const data=item.data,last=data.at(-1),r=hv?volumeSignal(data,hv):null
  const multi=src?.batch?multiResult(data,src):null
  const hit=hv?(r.hit?r.last.date:''):multi?.date??scan(data,src,days)
- return hit?{score:strength(data,weights),name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+fmt(r.price):multi?.detail||''}:null
+ return hit?{score:strength(data,weights),name:item.name,title:item.title,hit,last:last.date,close:last.c,ref:r?r.ref.date+' / '+r.price.toFixed(2):multi?.detail||''}:null
 }
 const scheduleKey='watchdesk.cn.timed.v1'
 const scanInfo=$('#scanInfo')
@@ -716,6 +889,7 @@ async function timedScan(manual=false){
  const stamp=now.toISOString().slice(11,16)
  if(!manual&&([0,6].includes(now.getUTCDay())||s.last===day||stamp<s.time||Date.parse(day+'T'+s.time+':00Z')<s.id+28800000-60000))return
  timedBusy=true
+ const client=analysisClient()
  const active=()=>readTimer()?.id===s.id
  try{
    if(!manual)s.last=day
@@ -725,23 +899,21 @@ async function timedScan(manual=false){
    const pool=universeRows.filter(r=>r.last)
    const hits=[],evaluated=[]
    let bad=0
-   await localPages(pool,active,items=>{
-     for(const item of items){
-       const last=item.data.at(-1)
-       if(long&&item.data.length<60||last.c<floor||last.date<since||volume&&!last.v)continue
-       try{
-         const hit=screenHit(item,s.src,s.days,s.hv,s.weights)
-         if(hit)hits.push(hit)
-         evaluated.push(item.name)
-       }catch{bad++}
+   await localPages(pool,active,async buffer=>{
+     const output=await client.run({type:'market',buffer,src:s.src,days:s.days,hv:s.hv,weights:s.weights,filters:{long,floor,since,volume}})
+     for(const r of output){
+       if(r.excluded)continue
+       if(r.error){bad++;continue}
+       if(r.hit)hits.push(r.hit)
+       evaluated.push(r.name)
      }
-   })
+   },'buffer')
    if(!active())return
    s.result=day+' · 命中 '+hits.length+' / 实算 '+evaluated.length+' · 未缓存 '+(universeRows.length-pool.length)+' · 无法计算 '+bad
    if(evaluated.length)saveRecord(makeRecord(day+' 定时 · '+s.label,s.result,hits,evaluated,s.hv?{hv:s.hv}:s.src,s.days,s.filters,s.label,s.weights),s.follow)
    globalThis.deskTools?.notify('定时选股 · '+s.label,s.result)
  }catch(e){s.result=day+' · '+e.message}
- finally{timedBusy=false;if(active()){localStorage.setItem(scheduleKey,JSON.stringify(s));showTimer()}}
+ finally{client.stop();timedBusy=false;if(active()){localStorage.setItem(scheduleKey,JSON.stringify(s));showTimer()}}
 }
 $('#scanNow').onclick=()=>timedScan(true)
 if(globalThis.chinaMarket){showTimer();setInterval(()=>timedScan(),15000);setTimeout(()=>timedScan(),1500)}
@@ -755,13 +927,16 @@ async function runMarket(){
  const src=imported[pick.value]??screenSource()
  const days=Number($('#lookback').value)
  const example=target.data
- if(!hv&&src?.parts)planEngine.combine(src,example,condition)
- else if(!hv&&typeof src==='string')condition(src,example)
+
  const label=new Date().toLocaleString('zh-CN')+' · '+range.selectedOptions[0].text+' · '+(src?.filename||src?.name||$('#strategy').selectedOptions[0].text)+' · '+$('#cnFetch').selectedOptions[0].text
  $('#labRun').disabled=true
  $('#cnProgress').hidden=false
  meter.removeAttribute('value')
  status.textContent='正在读取本地日线库…'
+ if(!hv&&(src?.parts||typeof src==='string')){
+   await foreground.run({type:'validate',src,bars:example})
+   if(id!==ticket)return
+ }
  directoryId++
  const rows=await api('universe?q=all')
  if(id!==ticket)return
@@ -777,31 +952,35 @@ async function runMarket(){
    meter.value=done
    status.textContent='已处理 '+done+' / '+all.length+' · 命中 '+hits.length+' · 获取失败 '+failed+' · 无法计算 '+invalid
  }
- function evaluate(item){
-   const data=item.data,last=data.at(-1)
-   if((long&&data.length<60)||last.c<floor||last.date<since||(needVolume&&!last.v)){excluded++;return}
-   try{
-     const hit=screenHit(item,src,days,hv,weights)
-     evaluated.push(item.name)
-     if(hit)hits.push(hit)
-   }catch(e){invalid++;reason=e.message}
+ async function evaluate(input){
+   const output=await foreground.run({type:'market',...input,src,days,hv,weights,filters:{long,floor,since,volume:needVolume}})
+   for(const r of output){
+     if(r.excluded){excluded++;continue}
+     if(r.error){invalid++;reason=r.error;continue}
+     evaluated.push(r.name)
+     if(r.hit)hits.push(r.hit)
+   }
+   return output.length
  }
  async function ready(){
    while(id===ticket&&task.paused&&!task.cancel)await sleep(150)
    return id===ticket&&!task.cancel
  }
+ task.partial=finish
  progress()
- await localPages(cached,ready,(items,count)=>{
-   items.forEach(evaluate)
-   done+=count;failed+=count-items.length;progress()
- })
+ await localPages(cached,ready,async(buffer,count)=>{
+   const size=await evaluate({buffer})
+   if(id!==ticket)return
+   done+=count;failed+=count-size;progress()
+ },'buffer')
  if(id!==ticket)return
  for(const row of missing){
    if(!await ready())break
    try{
      const item=await api('sync?q='+row.name+'&refresh=1')
      if(id!==ticket)return
-     evaluate(item)
+     await evaluate({items:[{name:item.name,title:item.title,data:item.data}]})
+     if(id!==ticket)return
      row.last=item.data.at(-1).date;row.fetched=item.fetched
      streak=0
    }catch(e){
@@ -813,25 +992,29 @@ async function runMarket(){
    await sleep(500)
  }
  if(id!==ticket)return
- coverage()
- hits.sort((a,b)=>b.hit.localeCompare(a.hit)||a.name.localeCompare(b.name))
- const summary=(task.cancel?'已取消 · ':streak>=5?'已中止 · ':'')+'命中 '+hits.length+' / 实算 '+(done-failed-invalid-excluded)+' · 范围 '+all.length+' · 未扫描 '+(all.length-done)+' · 过滤 '+excluded+' · 获取失败 '+failed+' · 无法计算 '+invalid+(reason?' · '+reason:'')
- const rule=src?.description|| (src?.groups?kit.describe(src):hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value)
- const record=makeRecord(label,summary,hits,evaluated,hv?{hv}:src,days,[range.value,$('#cnNoST').checked,floor,long,since,needVolume],rule,weights)
- report(record)
- if(evaluated.length&&!task.cancel&&streak<5)saveRecord(record,follow)
+ finish()
+ function finish(){
+   coverage()
+   hits.sort((a,b)=>b.hit.localeCompare(a.hit)||a.name.localeCompare(b.name))
+   const summary=(task.cancel?'已取消 · ':streak>=5?'已中止 · ':'')+'命中 '+hits.length+' / 实算 '+(done-failed-invalid-excluded)+' · 范围 '+all.length+' · 未扫描 '+(all.length-done)+' · 过滤 '+excluded+' · 获取失败 '+failed+' · 无法计算 '+invalid+(reason?' · '+reason:'')
+   const rule=src?.description|| (src?.groups?kit.describe(src):hv?$('#presetNote').textContent:src?.filename||$('#screenRule').value)
+   const record=makeRecord(label,summary,hits,evaluated,hv?{hv}:src,days,[range.value,$('#cnNoST').checked,floor,long,since,needVolume],rule,weights)
+   report(record)
+   if(evaluated.length&&!task.cancel&&streak<5)saveRecord(record,follow)
+ }
 }
 const screenHelp=$('#labHelp').textContent
 const templates={screen:'ma',test:'ma'}
+let lastSimple='ma'
 function select(page){
  clear()
+ $('#labControls').hidden=false;$('#scanArchive').hidden=true
  tab=page
  planMode()
  $('#strategy').value=templates[page]
  syncEngine()
  const screening=tab==='screen'
- $('#screenTab').classList.toggle('on',screening)
- $('#testTab').classList.toggle('on',!screening)
+
  $('#screenOptions').hidden=!screening
  $('#testOptions').hidden=screening
  $('#labScope').textContent=screening?'当前分组 · 已加载 '+deskTools.listItems().length+' 只':target.name+' · '+target.data.at(-1).date
@@ -859,6 +1042,7 @@ function syncEngine(){
 function fill(){
  if(tab==='test')setSource(null)
  const key=templates[tab]=$('#strategy').value
+ if(tab==='screen'&&key!=='mix')lastSimple=key
  const pair=presets[key]
  syncEngine()
  planMode()
@@ -876,6 +1060,7 @@ $('#sellRule').value=presets.ma[1]
 function openLab(page){
  if(replay)return
  target=stock
+ if(!idleWorker)analysisClient().stop()
  select(page)
  modal.showModal()
  modal.scrollTop=0
@@ -889,7 +1074,10 @@ $('#strategiesOpen').onclick=()=>{
 $('#backtestOpen').onclick=()=>openLab('test')
 $('#labClose').onclick=()=>modal.close()
 modal.onclose=clear
-$('#screenTab').onclick=()=>select('screen')
+$('#screenTab').onclick=()=>{
+ if(templates.screen==='mix')templates.screen=lastSimple
+ select('screen')
+}
 $('#testTab').onclick=()=>select('test')
 $('#strategy').onchange=()=>{clear();fill()}
 $('#direction').onchange=()=>{syncEngine();const p=presets[$('#strategy').value];if(p)$('#screenRule').value=p[$('#direction').value]}
@@ -897,7 +1085,7 @@ $('#labControls').oninput=e=>{
  clear()
  if(e.target.tagName==='TEXTAREA'&&!e.target.closest('#planParts,#mixPanel')){
    $('#strategy').value=templates[tab]='custom'
-   if(tab==='screen')$('#direction').disabled=true
+   if(tab==='screen'){lastSimple='custom';$('#direction').disabled=true}
    planMode()
  }
 }
@@ -913,20 +1101,28 @@ function table(headers,body){
  wrap.append(grid)
  results.append(wrap)
 }
-function screen(){
- const items=deskTools.listItems()
+async function screen(id){
+ const items=deskTools.listItems().slice()
  if(!items.length)throw Error('分组为空，请先添加自选股')
- if(!pick.value&&templates.screen==='highVolume')return volumeScreen(items)
- const src=imported[pick.value]??screenSource(),days=Number($('#lookback').value)
- if(src?.parts)planEngine.combine(src,items[0].data,condition)
- if(typeof src==='string')condition(src,items[0].data)
- const list=items.map(item=>{
-   try{
-     if(src?.batch){const {date,detail}=multiResult(item.data,src);return {item,hit:date,detail}}
-     return {item,hit:scan(item.data,src,days)}
+ const hv=!pick.value&&templates.screen==='highVolume'?hvSettings():null
+ const src=hv?null:imported[pick.value]??screenSource(),days=Number($('#lookback').value)
+ $('#labRun').disabled=true
+ $('#btCancel').hidden=false
+ const list=[]
+ for(let i=0;i<items.length;){
+   const batch=[]
+   let size=0
+   while(i<items.length&&size<12000&&batch.length<24){
+     const {data}=items[i++];batch.push({data});size+=data.length
    }
-   catch(e){return {item,error:e.message}}
- }).sort((a,b)=>(b.hit||'').localeCompare(a.hit||''))
+   status.textContent='扫描自选 · '+list.length+' / '+items.length
+   const output=await foreground.run({type:'watch',items:batch,src,hv,days})
+   if(ticket!==id)return
+   for(const result of output)list.push({item:items[list.length],...result})
+ }
+ if(hv)return volumeScreen(items,hv,list)
+ if(list.every(r=>r.error)&&new Set(list.map(r=>r.error)).size===1)throw Error(list[0].error)
+ list.sort((a,b)=>(b.hit||'').localeCompare(a.hit||''))
  status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 点击代码切换图表'
  const changes=watchRecord(list,src,days)
  table(['代码',src?.groups?'命中 · 截至':'最近命中','变化','最新收盘','数据截至',src?.batch?'命中明细':'来源'],list.map(({item,hit,error,detail})=>{
@@ -1012,7 +1208,7 @@ function updateScope(){
  $('#labHelp').textContent=batch?'逐只独立回测，不合并资金。实际区间取决于各股已加载的日线，点击股票查看交易。':'使用已加载日线。盘中末根可能变化。'
 }
 $('#testScope').onchange=updateScope
-$('#btCancel').onclick=()=>{clear();status.textContent='已取消回测'}
+$('#btCancel').onclick=()=>{clear();status.textContent=tab==='test'?'已取消回测':'已取消选股'}
 function comparison(rows){
  results.replaceChildren()
  const good=rows.filter(r=>r.result).sort((a,b)=>b.result.gain-a.result.gain)
@@ -1048,14 +1244,14 @@ async function backtest(id){
  for(const item of items){
    const name=[item.title,item.name].filter(Boolean).join(' ')
    status.textContent='回测 '+(rows.length+1)+' / '+items.length+' · '+name
-   await new Promise(resolve=>setTimeout(resolve,0))
+   if(ticket!==id)return
+   if(!foreground.threaded)await sleep(0)
    if(ticket!==id)return
    try{
      const bars=adjusted&&item.remote&&!item.index?await loadForward(item):item.data
      if(ticket!==id)return
-     const entry=carried?await entrySeries(src,bars,period,()=>ticket===id):src
+     const result=await foreground.run({type:'test',bars,src,carried:!!carried,period,exit,fee,options})
      if(ticket!==id)return
-     const result=simulate(bars,entry,exit,period,fee,options)
      let note=name+' · '+result.curve.length+' 个交易日 · '+(item.status||(item.local?'CSV':'模拟'))+' · 实线为策略'
      let ref
      if(online&&item.remote){
@@ -1080,7 +1276,9 @@ async function backtest(id){
 $('#labRun').onclick=async()=>{
  clear()
  const id=ticket
- try{if(whole())await runMarket();else if(tab==='screen')screen();else await backtest(id)}
+ foreground=analysisClient()
+ $('#btCancel').textContent=tab==='test'?'取消回测':'取消选股'
+ try{if(whole())await runMarket();else if(tab==='screen')await screen(id);else await backtest(id)}
  catch(e){if(ticket===id)status.textContent=e.message}
  finally{if(ticket===id)endJob()}
 }

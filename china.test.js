@@ -463,3 +463,37 @@ test('raw local batches match parsed rows in requested order, skipping absent it
    assert.deepEqual(JSON.parse(db.jsonBatch([])),[])
  }finally{db.close()}
 })
+
+test('preferred daily source retries the other provider, then recovers on refresh',async t=>{
+ const name='600000.SH',calls=[]
+ const day=[['2026-03-02','5','6','7','4','100'],['2026-03-03','6','7','8','5','120']]
+ let offline=true
+ t.mock.method(global,'fetch',async url=>{
+   const host=new URL(url).hostname
+   calls.push(host)
+   if(host==='web.ifzq.gtimg.cn'){
+     if(offline)throw Error('offline')
+     return Response.json({data:{sh600000:{qt:{sh600000:['1','stock','600000']},day}}})
+   }
+   return Response.json({data:{name:'stock',code:'600000',klines:day.map(r=>r.join(','))}})
+ })
+ const get=()=>cn.api('history',name,true,1,false,false,false,'tencent')
+ const first=await get()
+ assert.equal(first.provider,'东方财富')
+ assert.equal(first.fallback,true)
+ assert.deepEqual(calls,['web.ifzq.gtimg.cn','push2his.eastmoney.com'])
+ offline=false
+ assert.equal((await get()).provider,'腾讯')
+ assert.equal((await cn.api('history',name)).provider,'东方财富')
+})
+test('Sina priority only retries symbols missing from the first snapshot',async t=>{
+ const row=Array(33).fill('0'),urls=[]
+ Object.assign(row,{1:'10',2:'11',3:'12',30:'2026-01-05',31:'09:35:00'})
+ t.mock.method(global,'fetch',async url=>{
+   urls.push(url)
+   return new Response('var hq_str_sz000001="'+row.join(',')+'";')
+ })
+ const result=await cn.api('snapshot','000001.SZ,600000.SH',false,1,false,false,false,'sina')
+ assert.equal(result[0].provider,'新浪')
+ assert.equal(urls[1],'https://qt.gtimg.cn/q=sh600000')
+})
