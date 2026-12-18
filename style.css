@@ -2393,3 +2393,31 @@ body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
 #timedScan{padding:8px 12px;border:1px solid var(--edge-ui);border-radius:8px}
 #timedScan summary{cursor:pointer;color:var(--accent-ui)}
 #scanInfo{margin:5px 0;color:var(--subtle-ui)}
+
+#deskOpen svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+#deskPanel{width:min(640px,94vw);max-height:86dvh;overflow:auto;padding:20px;color:var(--text-ui);background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:14px}
+#deskPanel .rvHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#deskPanel :is(h3,h4){margin:8px 0}
+#deskOverview{margin:10px 0 14px;background:var(--wash-ui);color:var(--accent-ui);padding:12px;border-radius:8px;font-size:13px}
+#deskPanel :is(.deskSaveRow,#deskPresets,#deskList>div){display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#deskName{flex:1;min-width:120px;padding:8px}
+#deskPanel #deskMsg{min-height:22px;color:var(--warn-ui);margin:5px 0}
+#deskPanel :is(p,small),#deskList,#deskMsg{font-size:12px;line-height:1.65;color:var(--subtle-ui)}
+#deskList{margin:6px 0 16px}
+#deskList>div{padding:8px 0;border-bottom:1px solid var(--edge-ui)}
+#deskList>div>button:first-child{flex:1 1 190px;text-align:left;padding:5px;background:transparent;border:none;height:auto;white-space:normal;overflow-wrap:anywhere}
+#deskList small{display:block;margin-top:3px}
+#deskList>div>button:nth-child(2){color:var(--accent-ui)}
+#deskPresets button{flex:1 0 100px}
+@media(max-width:1560px){#deskOpen span{display:none}}
+
+#deskControls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:12px 0 16px;font-size:13px}
+#deskControls label{display:flex;align-items:center;gap:5px}
+#deskControls input{accent-color:var(--accent-ui)}
+#deskCancelName[hidden]{display:none}
+#deskPanel .rvHead h3{flex:1}
+#deskPresets button:before{display:block;content:'';width:34px;height:20px;margin:4px auto 7px;border:1px solid currentColor;border-radius:3px;color:var(--accent-ui);opacity:.85}
+#deskPresets button:nth-child(2):before{background:linear-gradient(90deg,transparent 48%,currentColor 48% 52%,transparent 52%)}
+#deskPresets button:nth-child(3):before{background:linear-gradient(90deg,transparent 48%,currentColor 48% 52%,transparent 52%),linear-gradient(transparent 47%,currentColor 47% 53%,transparent 53%)}
+#deskPresets button:nth-child(4):before{background:linear-gradient(90deg,transparent 68%,currentColor 68% 72%,transparent 72%),linear-gradient(transparent 68%,currentColor 68% 74%,transparent 74%)}
+#deskPanel #deskPresets button{height:auto;padding:9px 4px;display:block}

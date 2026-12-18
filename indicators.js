@@ -681,8 +681,9 @@ function attempt(fn){
  message.textContent=''
  try{fn()}catch(e){message.textContent=e.message}
 }
-function switchTo(source){
- attempt(()=>{
+globalThis.layoutStudies={snapshot,checked,summary,apply:applyStudies}
+function switchTo(source){attempt(()=>applyStudies(source))}
+function applyStudies(source){
    if(!checked(source))throw Error('模板内容不完整')
    const s=structuredClone(source),before=snapshot()
    const layout=JSON.parse(localStorage.getItem('wd5.layout')||'{}')
@@ -697,9 +698,8 @@ function switchTo(source){
    s.base.forEach((b,i)=>{defs[i][1]=b.n;defs[i][2]=b.on;colors[i]=b.color;studyWidths[i]=b.width})
    dashboard.restorePanes(s.panes)
    recalculate();draw()
-   combos.close()
+   if(combos.open)combos.close()
    if(dialog.open)dialog.close()
- })
 }
 function commit(list,text){
  persist(localStorage,{[templateKey]:list})
