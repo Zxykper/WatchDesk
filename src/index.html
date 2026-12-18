@@ -394,6 +394,7 @@
 <dialog id="deskPanel" aria-labelledby="deskTitle">
 <div class="rvHead"><h3 id="deskTitle">自定义工作台</h3><button id="deskClose" class="dlgClose" aria-label="关闭工作台">×</button></div>
 <div id="deskOverview"></div>
+<div class="deskColumns"><div>
 <h4>快捷布局</h4><div id="deskPresets"></div>
 <div id="deskControls"><select id="deskSize" aria-label="工作台分屏"><option value="1">单图</option><option value="2">双图</option><option value="3">三图</option><option value="4">四图</option></select><label><input type="checkbox" id="deskSide">自选栏</label><label><input type="checkbox" id="deskLink">光标联动</label><label><input type="checkbox" id="deskPaper">模拟盘</label></div>
 <details class="deskOptions"><summary>自由布局 · 停靠与分屏比例</summary>
@@ -404,6 +405,7 @@
 <small>桌面端可左右停靠，分割比例在对应多图模式下生效。窄屏自动限制尺寸。</small></details>
 <div id="personalDesk"><div class="rvHead"><h4>侧栏模块</h4><button id="moduleReset">恢复默认</button></div>
 <div id="moduleRows"></div><small>调整即时生效。保存布局时会同时记录模块和快捷栏。</small></div>
+</div><div><h4>保存布局</h4>
 <div class="deskSaveRow"><input id="deskName" maxlength="24" placeholder="布局名称，例如 盘中盯盘" aria-label="布局名称"><button id="deskSave" class="on">保存当前布局</button><button id="deskCancelName" hidden>取消改名</button></div>
 <div id="deskMsg" role="status"></div>
 <div class="rvHead"><h4>我的布局</h4><button id="deskUndo">撤销切换</button></div>
@@ -413,6 +415,7 @@
 <div id="backupItems"></div><p id="backupStatus" role="status"></p>
 <div class="deskSaveRow"><button id="backupSave">导出所选</button><button id="backupLoad">打开备份</button><input type="file" accept=".json" hidden id="backupFile"><button hidden id="backupCancel">取消恢复</button><button hidden class="on" id="backupApply">覆盖所选并刷新</button></div></details>
 <p>快捷布局只调整分屏、侧栏和模拟盘。自定义布局还保存周期、图表比例、联动、主题、指标公式及自选列。切换保留当前股票，未提交的下单参数不保存。</p>
+</div></div>
 <div class="deskUtilities"><button id="pinSettings">管理快捷栏</button><button id="keyboardSettings">键盘看盘 · 快捷键</button></div>
 </dialog>
 <dialog id="keyPanel" aria-labelledby="keyHeading"><div class="rvHead"><h3 id="keyHeading">键盘看盘</h3><button id="kgFromSettings">快捷键教程</button><button class="dlgClose" id="keyClose" aria-label="关闭快捷键设置">×</button></div>

@@ -342,7 +342,8 @@ function preview(a=accountView()){
  }
  const bill=$('#ptBill')
  bill.replaceChildren()
- for(const [label,val] of [['预计金额',amount],['预估费税',fee],['可用资金',a.free]]){
+ const rate=amount>0&&Number.isFinite(fee)?(fee/amount*100).toFixed(4).replace(/0{1,2}$/,'')+'%':'—'
+ for(const [label,val] of [['预计金额',amount],['预估税费（'+rate+'）',fee],['可用资金',a.free]]){
    const line=node('div','');line.append(node('span',label),node('b',Number.isFinite(val)?cashFmt(val):'—'));bill.append(line)
  }
  $('#ptError').textContent=error
