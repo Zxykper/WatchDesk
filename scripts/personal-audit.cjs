@@ -19,6 +19,21 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.addInitScript(({key,name,other})=>window.localStorage.setItem(key,JSON.stringify([name,other])),{key,name,other})
  const click=s=>page.click('#'+s),press=k=>page.keyboard.press(k)
  await page.goto(url)
+ const checkSpotlight=async()=>{
+   const colors=await page.locator('#tour[open]').evaluate(t=>{
+     const original=document.body.dataset.theme
+     try{
+       return [original,'carbon','light'].map(theme=>{
+         document.body.dataset.theme=theme
+         return [getComputedStyle(t).backgroundColor,getComputedStyle(t,'::backdrop').backgroundColor]
+       })
+     }finally{document.body.dataset.theme=original}
+   })
+   assert.ok(colors.flat().every(color=>color==='rgba(0, 0, 0, 0)'))
+   assert.ok(await page.isVisible('#tourRing'))
+ }
+ await click('tourNext')
+ await checkSpotlight()
  await click('tourSkip')
  await page.waitForSelector('#list .row:nth-child(2)')
  if(cn){
@@ -54,7 +69,10 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.match(await page.textContent('#kgFeedback'),/全部功能/)
  await click('kgNext')
  await click('guideOpen')
- await click('tourNext')
+ for(let step=1;step<=5;step++){
+   await click('tourNext')
+   await checkSpotlight()
+ }
  await click('tourSkip')
 
  const before=await page.evaluate(()=>stock.name)
