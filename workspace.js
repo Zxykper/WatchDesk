@@ -1310,7 +1310,7 @@ function alarmForm(){
 kind.onchange=snapshotChoice.onchange=alarmForm
 function saveRules(saved=false){
  if(!saved)store('rules',rules)
- const active=rules.filter(r=>r.active).length
+ const active=rules.filter(r=>r.active).length+(globalThis.positionRisk?.active().length||0)
  $('#alarmLabel').textContent='预警'+(active?' · '+active:'')
  $('#alarmBtn').classList.toggle('monitoring',active>0)
  $('#alarmBtn').title=active?'已启用 '+active+' 条预警':'预警中心 · 暂无已启用规则'
@@ -1554,7 +1554,8 @@ function alarmView(id){
 }
 for(const button of document.querySelectorAll('#alarmTabs button'))button.onclick=()=>alarmView(button.dataset.alarm)
 function renderAlarms(){
- $('#alarmTotal').textContent=rules.length
+ const riskNames=globalThis.positionRisk?.active()||[]
+ $('#alarmTotal').textContent=rules.length+riskNames.length
 
  $('#ruleList').replaceChildren(...rules.map(r=>{
    const row=document.createElement('div'),txt=document.createElement('span'),toggle=document.createElement('button'),del=document.createElement('button')
@@ -1576,7 +1577,13 @@ function renderAlarms(){
    del.onclick=()=>{if(confirm('删除预警「'+description(r)+'」？')){rules.splice(rules.indexOf(r),1);saveRules();renderAlarms()}}
    row.append(txt,toggle,del);return row
  }))
- if(!rules.length){
+ if(riskNames.length){
+   const risk=document.createElement('button')
+   risk.textContent='持仓风险 · '+riskNames.join('、')+' · 管理'
+   risk.onclick=()=>{panel.close();$('#positionsOpen').click();$('#riskPanel').open=true}
+   $('#ruleList').prepend(risk)
+ }
+ if(!rules.length&&!riskNames.length){
    const create=document.createElement('button')
    create.textContent='＋ 新建预警'
    create.onclick=()=>alarmView('alarmCreate')
@@ -1748,7 +1755,14 @@ if(cn){
 }else setInterval(syncMonitoring,60000)
 setInterval(()=>{if(panel.open)renderAlarms()},10000)
 if(!cn)setInterval(reloadDaily,300000)
-globalThis.deskTools={zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+function riskAlert(name,text){
+ const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+name+' · 持仓风险 · '+text
+ historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
+ store('alarms',historyLog);showAlarm(entry)
+ desktop.notify('观澜 · '+name,'持仓风险 · '+text)
+ if(panel.open)renderAlarms()
+}
+globalThis.deskTools={riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   usScanAlerts(items,rule){
     $('#alarmBtn').click()

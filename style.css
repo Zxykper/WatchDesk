@@ -1899,3 +1899,17 @@ body[data-theme=light] #journal .jPnl{color:color-mix(in srgb,var(--pnl) 57%,#12
 #jBreadth{font-size:14px}
 
 @media(min-width:961px) and (max-width:1180px){#heroMain{gap:5px;padding-inline:8px}#heroMain #info{flex-shrink:1;min-width:0}#heroMain #info select{flex-shrink:0}}
+
+#riskPanel{padding:10px 12px;border-radius:8px;background:var(--panel-ui);border:1px solid var(--edge-ui);margin-bottom:10px}
+#riskPanel summary{cursor:pointer;font-weight:600}
+#riskCount{float:right;font-size:12px;color:var(--accent-ui)}
+#riskForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}
+#riskForm>label{display:grid;gap:5px;min-width:0;font-size:12px;color:var(--subtle-ui)}
+#riskForm>label :is(select,input){margin:0;width:100%;min-width:0;height:32px}
+#riskForm .ledgerLine,#riskCalc{grid-column:1/-1}
+#riskCalc{font-size:13px;line-height:1.65}
+#riskMsg{color:var(--warn-ui)}
+#riskList button{display:block;width:100%;white-space:normal;height:auto;text-align:left;padding:8px 10px;margin-bottom:8px;font-size:12px}
+#riskList .riskHit{color:var(--warn-ui);border-color:currentColor}
+
+#riskCapacity:not(:empty){color:var(--warn-ui);font-size:12px;overflow-wrap:anywhere;margin:8px 0}

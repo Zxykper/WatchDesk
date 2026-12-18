@@ -94,6 +94,45 @@ function tradeBars(events,name,bars,period,daily){
  }
  return groups
 }
+function riskPlan(p,rule){
+ const cost=p.cost/p.qty
+ const {stop,target,limit}=rule
+ if([stop,target,limit].every(v=>v==null))throw Error('请至少填写一个阈值')
+ if([stop,target,limit].some(v=>v!=null&&(!Number.isFinite(v)||v<=0)))throw Error('阈值必须是正数')
+ if(limit>100)throw Error('仓位上限不能超过 100%')
+ if(stop!=null&&target!=null&&stop>=target)throw Error('止盈价须高于止损价')
+ const loss=stop==null?null:(cost-stop)*p.qty
+ const gain=target==null?null:(target-cost)*p.qty
+ return {cost,loss,gain,ratio:loss>epsilon&&gain>epsilon?gain/loss:null}
+}
+function assessRisk(positions,plans,ticks,now){
+ const values=new Map()
+ let total=0
+ for(const p of positions){
+   const tick=ticks.get(p.name)
+   if(!tick||!Number.isFinite(tick.time)||tick.time>now||now-tick.time>90000||!Number.isFinite(tick.price)||tick.price<=0)continue
+   total+=p.qty*tick.price
+   values.set(p.name,{price:tick.price,weight:null})
+ }
+ const hits=[]
+ for(const p of positions){
+   const v=values.get(p.name),r=plans[p.name]
+   if(!v)continue
+   if(values.size===positions.length)v.weight=p.qty*v.price/total*100
+   if(!r?.enabled)continue
+   const flags={...r.flags}
+   for(const key of ['stop','target','limit']){
+     if(r[key]==null)continue
+     const n=key==='limit'?v.weight:v.price
+     if(n==null)continue
+     const on=key==='stop'?n<=r[key]:n>=r[key]
+     if(on&&!flags[key])hits.push({name:p.name,key,value:n,threshold:r[key]})
+     flags[key]=on
+   }
+   v.flags=flags
+ }
+ return {values,hits}
+}
 function portfolio(positions,quotes){
  let cost=0,covered=0,value=0,priced=0
  const items=positions.map(p=>{
@@ -113,7 +152,7 @@ function portfolio(positions,quotes){
 function mark(p,bar){
  return bar&&bar.date>=p.date&&Number.isFinite(bar.c)?bar.c*p.qty-p.cost:null
 }
-if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars,portfolio};return}
+if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars,portfolio,riskPlan,assessRisk};return}
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
 const val=id=>$('#j'+id).value.trim()
@@ -133,6 +172,7 @@ function save(data){
  if(localStorage.getItem(key)!==snapshot)throw Error('日志已在其他窗口更新，请重新打开')
  localStorage.setItem(key,json)
  snapshot=json;entries=data;book=next
+ bindRisk(next.positions)
  error.textContent='';form.hidden=true
  render()
 }
@@ -218,7 +258,154 @@ function rememberQuote(item){
 function inspect(name){
  filter.value=name;month.value='';selectedDay='';tab='history';render()
 }
+const riskKey='watchdesk.risk.v1',riskSelect=$('#riskSymbol'),riskMsg=$('#riskMsg')
+let plans={},riskBook=[],lastStatus='',riskTimer
+function riskNames(){
+ const active=riskBook.filter(p=>plans[p.name]?.enabled)
+ return (active.some(p=>plans[p.name].limit!=null)?riskBook:active).map(p=>p.name)
+}
+function bindRisk(positions){
+ riskBook=positions
+ const held=new Set(positions.map(p=>p.name))
+ for(const name of Object.keys(plans))if(!held.has(name))delete plans[name]
+ try{localStorage.setItem(riskKey,JSON.stringify(plans))}catch{riskMsg.textContent='设置保存失败'}
+ deskTools.refreshRisk()
+ if(cn&&online&&Object.keys(plans).length)queueSnapshot()
+ else subscribe()
+}
+function riskSettings(){
+ const read=id=>$(id).value===''?null:Number($(id).value)
+ return {stop:read('#riskStop'),target:read('#riskTarget'),limit:read('#riskLimit'),enabled:$('#riskEnabled').checked}
+}
+function riskPreview(){
+ const p=riskBook.find(p=>p.name===riskSelect.value)
+ if(!p)return
+ const line=$('#riskCalc'),cost=p.cost/p.qty
+ const base='均价 '+precise(cost)+' · '+precise(p.qty)+' 股'
+ try{
+   const {loss,gain,ratio}=riskPlan(p,riskSettings())
+   line.textContent=base+'　止损位盈亏 '+num(loss==null?null:-loss)+'　止盈位盈亏 '+num(gain)+'　风险∶收益 '+(ratio==null?'—':'1 ∶ '+ratio.toFixed(2))
+   if(ratio==null&&loss!=null&&gain!=null)line.textContent+='（需止损价 < 均价 < 止盈价）'
+ }catch(e){line.textContent=base+'　'+e.message}
+}
+function selectRisk(){
+ const saved=plans[riskSelect.value]
+ $('#riskStop').value=saved?.stop??''
+ $('#riskTarget').value=saved?.target??''
+ $('#riskLimit').value=saved?.limit??''
+ $('#riskEnabled').checked=saved?.enabled??true
+ $('#riskClear').disabled=!saved
+ riskMsg.textContent=''
+ riskPreview()
+}
+function showRisk(){
+ const name=riskSelect.value
+ const names=riskBook.map(p=>p.name)
+ if(names.join(',')!==riskSelect.dataset.names){
+   riskSelect.dataset.names=names.join(',')
+   riskSelect.replaceChildren(...names.map(n=>new Option(n,n,false,n===name)))
+   selectRisk()
+ }
+ $('#riskPanel').hidden=!names.length
+ lastStatus=''
+ checkRisk()
+}
+function riskSummary(){
+ return Object.entries(plans).filter(([,r])=>r.enabled).map(([name])=>name)
+}
+function checkRisk(){
+ if(!riskBook.length){$('#riskList').replaceChildren();$('#riskCapacity').textContent='';return}
+ const {missing}=quoteCoverage()
+ const available=replay?new Map():missing.length?new Map(ticks):ticks
+ for(const name of missing)available.delete(name)
+ const {values,hits}=assessRisk(riskBook,plans,available,Date.now())
+ let changed=false
+ for(const [name,v] of values){
+   if(v.flags&&JSON.stringify(v.flags)!==JSON.stringify(plans[name].flags)){
+     plans[name].flags=v.flags;changed=true
+   }
+ }
+ if(changed)try{localStorage.setItem(riskKey,JSON.stringify(plans))}catch{}
+ for(const h of hits){
+   const label={stop:'止损价',target:'止盈价',limit:'仓位上限'}[h.key]
+   const value=h.key==='limit'?pct(h.value/100):precise(h.value)
+   deskTools.riskAlert(h.name,label+' '+h.threshold+(h.key==='limit'?'%':'')+' · 当前 '+value)
+ }
+ if(!dlg.open||tab!=='open')return
+ $('#riskCapacity').textContent=missing.length?'行情订阅已满，以下持仓未监测，涉及的仓位提醒暂停。'+missing.join('、'):''
+ const lines=[]
+ for(const p of riskBook){
+   const r=plans[p.name],v=values.get(p.name)
+   if(!r)continue
+   const state=!r.enabled?'已暂停':replay?'回放暂停':missing.includes(p.name)?'未订阅':!v?'等待新报价':r.limit!=null&&v.weight==null?'等待完整仓位报价':'监测中'
+   const parts=[p.name,state]
+   if(v)parts.push('报价 '+precise(v.price))
+   for(const [k,label] of [['stop','止损'],['target','止盈'],['limit','仓位上限']]){
+     if(r[k]!=null)parts.push(label+' '+r[k]+(k==='limit'?'%':'')+(v?.flags?.[k]&&(k!=='limit'||v.weight!=null)?' 已达':''))
+   }
+   if(v?.weight!=null&&r.limit!=null)parts.push('当前 '+pct(v.weight/100))
+   lines.push([p.name,parts.join(' · ')])
+ }
+ $('#riskCount').textContent='已启用 '+riskSummary().length+' 只'
+ const status=JSON.stringify(lines)
+ if(lastStatus===status)return
+ lastStatus=status
+ $('#riskList').replaceChildren(...lines.map(([name,label])=>{
+   const button=node('button',label)
+   if(label.includes('已达'))button.className='riskHit'
+   button.onclick=()=>{$('#riskPanel').open=true;riskSelect.value=name;selectRisk();riskSelect.focus()}
+   return button
+ }))
+}
+function updatePlan(next){
+ if(localStorage.getItem(key)!==snapshot){riskMsg.textContent='成交已变更，请重新打开日志';return}
+ const name=riskSelect.value,old=plans[name]
+ if(next){
+   riskPlan(riskBook.find(p=>p.name===name),next)
+   if(old?.enabled&&next.enabled){
+     next.flags={}
+     for(const k of ['stop','target','limit'])if(old[k]===next[k])next.flags[k]=old.flags?.[k]
+   }
+ }
+ const updated={...plans}
+ if(next)updated[name]=next
+ else delete updated[name]
+ localStorage.setItem(riskKey,JSON.stringify(updated))
+ plans=updated
+ bindRisk(book.positions)
+ selectRisk();showRisk()
+ riskMsg.textContent=next?'已保存':'已移除'
+}
+riskSelect.onchange=selectRisk
+$('#riskForm').oninput=()=>{riskMsg.textContent='';riskPreview()}
+$('#riskForm').onsubmit=e=>{e.preventDefault();try{updatePlan(riskSettings())}catch(e){riskMsg.textContent=e.message}}
+$('#riskClear').onclick=()=>{try{updatePlan(null)}catch(e){riskMsg.textContent=e.message}}
+function reloadRisk(){
+ try{
+   plans=JSON.parse(localStorage.getItem(riskKey)||'{}')
+   const data=JSON.parse(localStorage.getItem(key)||'[]')
+   riskBook=account(data,cn).positions
+   for(const name of Object.keys(plans)){
+     const p=riskBook.find(p=>p.name===name)
+     if(!p)delete plans[name]
+     else riskPlan(p,plans[name])
+   }
+ }catch{plans={};riskBook=[]}
+ deskTools.refreshRisk()
+ if(!cn&&riskSummary().length)subscribe()
+}
+globalThis.positionRisk={names:riskNames,active:riskSummary,quote(){
+ if(riskTimer||!riskSummary().length)return
+ riskTimer=setTimeout(()=>{riskTimer=null;checkRisk()},250)
+}}
+reloadRisk()
+window.addEventListener('storage',e=>{
+ const prefix=cn?'cn:':''
+ if(!e.key||e.key===prefix+key||e.key===prefix+riskKey){reloadRisk();if(dlg.open&&tab==='open')checkRisk()}
+})
+setInterval(()=>{if(riskSummary().length)checkRisk()},15000)
 function showPositions(row){
+ showRisk()
  for(const s of stocks)if(s.remote&&!s.index)rememberQuote(s)
  const {items,cost,covered,priced,value,profit,rate,top3}=portfolio(book.positions,quotes)
  const partial=priced<items.length
@@ -521,6 +708,7 @@ $('#journalOpen').onclick=()=>{
  try{
    load();form.hidden=true;error.textContent=''
    render();dlg.showModal()
+   if(tab==='open'){selectRisk();checkRisk()}
    if(!entries.length&&tab!=='open')editor(-1)
  }catch{notice('交易日志读取失败，原始记录已保留')}
 }

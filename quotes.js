@@ -36,16 +36,21 @@ function cnTradingWindow(){
  return new Date(now.slice(0,10)).getUTCDay()%6!==0&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))
 }
 let snapshotTimer,snapshotId=0,snapshotBusy=false,retrySnapshotAt=0,snapshotFailures=0
+function quoteCoverage(){
+ const base=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
+ const risk=globalThis.positionRisk?.names()||[]
+ const extra=[...new Set([...(chinaMarket?globalThis.deskTools?.livePrices()||[]:[]),...risk])].filter(n=>!base.includes(n)).slice(0,chinaMarket?30:30-base.length)
+ return {base,extra,missing:risk.filter(n=>!base.includes(n)&&!extra.includes(n))}
+}
 function queueSnapshot(){
  snapshotBusy=true
  const id=++snapshotId
  clearTimeout(snapshotTimer)
  snapshotTimer=setTimeout(async()=>{
-   const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
-   if(!names.length){snapshotBusy=false;return}
+   const {base:names,extra}=quoteCoverage()
+   if(!names.length&&!extra.length){snapshotBusy=false;return}
    try{
-     const extra=(globalThis.deskTools?.livePrices()||[]).filter(name=>!names.includes(name))
-     const list=await api('snapshot?q='+names.join(','))
+     const list=names.length?await api('snapshot?q='+names.join(',')):[]
      if(extra.length)list.push(...await api('snapshot?q='+extra.join(',')).catch(()=>[]))
      if(id!==snapshotId)return
      if(!list.length)throw Error('未返回快照')
@@ -53,6 +58,7 @@ function queueSnapshot(){
      snapshotFailed=false
      ticks.clear()
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
+     globalThis.positionRisk?.quote()
      globalThis.cnView?.scan(list)
      renderList()
    }catch{
@@ -266,7 +272,8 @@ function queuePaint(){
 function subscribe(){
  if(chinaMarket)return
  if(!online||!window.EventSource)return
- const names=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30).sort().join(',')
+ const {base,extra}=quoteCoverage()
+ const names=base.concat(extra).sort().join(',')
  if(names===subscribed)return
  subscribed=names
  feed?.close()
@@ -288,6 +295,7 @@ function subscribe(){
    }
    if(ticks.get(msg.name)?.time>msg.time)return
    ticks.set(msg.name,msg)
+   globalThis.positionRisk?.quote()
    if(msg.name===stock.name){
      quoteStatus()
      if(minuteMode()&&market.addTick(stock.minutes,msg)&&(withExtended||sessionName(msg.time)==='常规'))queuePaint()
@@ -723,7 +731,7 @@ if(online){
    function pollCN(includeViews){
      if(document.hidden||replay||!navigator.onLine)return
      const trading=cnTradingWindow()
-     if(stock.remote&&!snapshotBusy&&Date.now()>=retrySnapshotAt&&(trading||snapshotFailed&&snapshotFailures<4))queueSnapshot()
+     if((stock.remote||globalThis.positionRisk?.names().length)&&!snapshotBusy&&Date.now()>=retrySnapshotAt&&(trading||snapshotFailed&&snapshotFailures<4))queueSnapshot()
      if(!trading)return
      if(includeViews)globalThis.cnView?.poll()
    }
