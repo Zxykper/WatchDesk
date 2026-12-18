@@ -94,8 +94,8 @@
 <div id="ptRatios"><button>1/4</button><button>1/2</button><button>3/4</button><button>全仓</button></div>
 <label id="ptTriggerRow">触发条件 <select id="ptTrigger"><option value="">普通限价</option><option value="ge">价格达到或高于</option><option value="le">价格达到或低于</option><option value="gold">日线 MA5 上穿 MA20</option><option value="dead">日线 MA5 下穿 MA20</option></select></label>
 <small id="ptTriggerHelp" hidden>按下一笔满足条件的有效报价模拟成交。均线按昨日与当前报价试算。买单按填写价格预留资金，超出可用资金时等待。</small>
-<div id="ptProtect"><label><input id="ptAttach" type="checkbox">附带止盈 / 止损参考线</label>
-<div id="ptStops"><select id="ptUnit"><option value="price">价格</option><option value="pct">幅度 %（填正数）</option></select><label>止盈价 <input id="ptTp" type="number" step=".01"><small></small></label><label>止损价 <input id="ptSl" type="number" step=".01"><small></small></label><label><input type="checkbox" id="ptAuto">自动卖出（锁定本笔股数，遵守 T+1，任一触发即结束）</label><small>默认仅标注。仅程序运行且报价有效时检查，可能跳价。委托页可撤销。</small></div></div>
+<div id="ptProtect"><div class="ptRow"><label><input id="ptAttach" type="checkbox">附带止盈 / 止损参考线</label><select id="ptUnit" aria-label="止盈止损单位"><option value="price">按价格</option><option value="pct">按幅度 %</option></select></div>
+<div id="ptStops"><label>止盈 <input id="ptTp" type="number" step=".01"><small></small></label><label>止损 <input id="ptSl" type="number" step=".01"><small></small></label><label class="ptAutoRow"><input type="checkbox" id="ptAuto">自动卖出（锁仓 · 遵守 T+1）</label><small>默认仅画参考线；自动单在有效报价触发，委托页可撤。</small></div></div>
 <div id="ptBill"></div><div id="ptError" role="status"></div><button id="ptSend"></button>
 <details id="ptDepth" open><summary>三档盘口 · 点价</summary><div id="ptLevels"></div></details>
 <details><summary>策略备注</summary><input id="ptTag" placeholder="策略标签（可选）" maxlength="32"></details>
@@ -112,7 +112,7 @@
 <div id="ptExitError" role="alert"></div><button class="on" type="submit">提交模拟保护单</button>
 </form></dialog>
 <dialog class="ledger" id="paperAccount"><div class="rvHead"><h3>模拟盘账户中心</h3><span class="ptBadge"></span><button id="ptClose" class="dlgClose">×</button></div>
-<div class="ptTabs"><button id="ptOverview">收益概览</button><button id="ptReview">交易复盘</button><button id="ptConfig">账户与规则</button></div>
+<div class="ptTabs" role="tablist" aria-label="模拟账户中心视图"><button id="ptOverview" role="tab">收益概览</button><button id="ptReview" role="tab">交易复盘</button><button id="ptConfig" role="tab">账户与规则</button></div>
 <div id="ptStats"><div id="ptCards"></div>
 <div class="ptRow"><b>区间净值对比</b><small id="ptRead"></small><select id="ptRange"><option value="7">近 7 日</option><option value="30">近 30 日</option><option value="0" selected>全部</option></select></div>
 <svg id="ptChart" viewBox="0 0 740 155"></svg><small id="ptBench"></small><h4>资产分布</h4><div id="ptStack"></div><div id="ptLegend"></div>
@@ -127,7 +127,7 @@
 <p>按每笔卖出统计，含部分减仓，保本计入总笔数。成本采用含买入费用的移动加权均价，盈亏已扣卖出费用。盈亏比为平均盈利除以平均亏损绝对值，缺任一方时显示 —。</p>
 </section>
 <div id="ptRules" hidden><form id="ptSettings"><section><h4>模拟费率</h4><label>佣金（万分之）<input id="ptRate" type="number" min="0" max="100" step="any" required></label><label>最低佣金（<span id="ptMinUnit">元</span>）<input id="ptMin" type="number" min="0" max="10000" step="any" required></label><label>卖出税率（%）<input id="ptTax" type="number" min="0" max="10" step="any" required></label></section><section><h4>交易规则</h4><label><input id="ptLock" type="checkbox">启用 T+1（当日买入冻结）</label><label><input id="ptLots" type="checkbox">按 100 股整手买入</label><p>仅模拟交易。限价单按有效报价检查，不模拟滑点及排队。止盈止损线仅供参考。费率调整只适用于新委托。</p></section><div class="ptFormFooter"><button class="on">保存规则</button></div></form>
-<div class="ptFootActions"><div class="ptFootGroup"><button id="ptExport">导出备份</button><button id="ptImport">恢复备份</button><input type="file" id="ptFile" accept=".json" hidden></div><div class="ptFootGroup ptDangerGroup"><label>初始资金<input id="ptSeed" type="number" min="1" max="1000000000" value="100000"></label><button id="ptReset">重置模拟账户</button></div></div><p id="ptMessage" role="status"></p></div></dialog>
+<div class="ptFootActions"><div class="ptFootGroup"><button id="ptExport">导出备份</button><button id="ptImport">恢复备份</button><input type="file" id="ptFile" accept=".json" hidden></div><div class="ptFootGroup ptDangerGroup"><label>初始资金<input id="ptSeed" type="number" min="1" max="1000000000" value="500000"></label><button id="ptReset">重置模拟账户</button></div></div><p id="ptMessage" role="status"></p></div></dialog>
 <dialog id="sizing" class="ledger" aria-labelledby="sizeTitle">
 <div class="rvHead"><h3 id="sizeTitle">交易计划 <small id="sizeUnit"></small></h3><button id="sizeClose" class="dlgClose" aria-label="关闭交易计划">×</button></div>
 <form id="sizeForm">
@@ -216,8 +216,8 @@
 <div class="qualityLine"><button id="providerProbe">检测本机 OpenD</button></div><label id="backupChoice"><input type="checkbox" id="usBackup">OpenD 的 K 线请求失败时使用 Yahoo</label>
 <p>仅切换不复权历史 K 线。推送仍来自 OpenD。启用后，备用源会收到请求的美股代码。</p></div>
 <span id="probeResult" role="status"></span>
-<p>切换将重载工作台，请先保存编辑内容。未保存的 CSV 和下单草稿会丢失。原有预警和模拟挂单将按新报价继续运行。</p>
-<button id="providerSave" class="on">应用并重新载入</button>
+<div class="providerWarn" role="note">⚠ 切换将重载工作台，请先保存编辑内容。未保存的 CSV 和下单草稿会丢失。原有预警和模拟挂单将按新报价继续运行。</div>
+<div class="providerActions"><button type="button" id="providerCancel">取消</button><button id="providerSave" class="on" disabled>应用并重新载入</button></div>
 </dialog>
 <dialog id="dbPanel" aria-labelledby="dbHeading"><div class="rvHead"><h3 id="dbHeading">A 股日线管理</h3><button id="dbClose" class="dlgClose">×</button></div>
 <div class="labRow"><input id="dbSearch" placeholder="按股票代码筛选"><select id="dbSort"><option value="last">日线最早优先</option><option value="fetched">最近更新优先</option></select><button id="dbRead">刷新列表</button></div><p id="dbSummary" role="status"></p><div id="dbRows"></div><div class="labRow"><button id="dbPrev">上一页</button><span id="dbPage"></span><button id="dbNext">下一页</button></div></dialog>
@@ -388,26 +388,26 @@
 <div id="kgFeedback" role="status"></div>
 <div class="kgFoot"><button id="kgReset">重新练习</button><button id="kgPrev">上一步</button><button id="kgNext" class="on">下一步</button></div>
 </dialog>
-<dialog id="keyPanel" aria-labelledby="keyHeading"><div class="rvHead"><h3 id="keyHeading">键盘看盘</h3><button id="kgFromSettings">快捷键教程</button><button class="dlgClose" id="keyClose" aria-label="关闭快捷键设置">×</button></div>
-<p>选择右侧按键，再按字母、数字或方向键，可搭配 Shift。退格清除，Esc 取消录入。输入文字或弹窗打开时暂停。</p>
-<div id="keyRows"></div><p id="keyStatus" role="status"></p><div class="rvHead"><button id="keyReset">恢复默认</button><button id="keyApply" class="on">保存快捷键</button></div></dialog>
 <dialog id="deskPanel" aria-labelledby="deskTitle">
 <div class="rvHead"><h3 id="deskTitle">自定义工作台</h3><button id="deskClose" class="dlgClose" aria-label="关闭工作台">×</button></div>
 <div id="deskOverview"></div>
+<h4>快捷布局</h4><div id="deskPresets"></div>
 <div id="deskControls"><select id="deskSize" aria-label="工作台分屏"><option value="1">单图</option><option value="2">双图</option><option value="3">三图</option><option value="4">四图</option></select><label><input type="checkbox" id="deskSide">右侧栏</label><label><input type="checkbox" id="deskLink">光标联动</label><label><input type="checkbox" id="deskPaper">模拟盘</label></div>
 <div id="personalDesk"><div class="rvHead"><h4>侧栏模块</h4><button id="moduleReset">恢复默认</button></div>
-<div id="moduleRows"></div><div class="rvHead"><button id="pinSettings">管理快捷栏</button><button id="keyboardSettings">键盘看盘 · 快捷键</button></div>
-<small>调整即时生效。保存布局时会同时记录模块和快捷栏。</small></div>
+<div id="moduleRows"></div><small>调整即时生效。保存布局时会同时记录模块和快捷栏。</small></div>
 <div class="deskSaveRow"><input id="deskName" maxlength="24" placeholder="布局名称，例如 盘中盯盘" aria-label="布局名称"><button id="deskSave" class="on">保存当前布局</button><button id="deskCancelName" hidden>取消改名</button></div>
 <div id="deskMsg" role="status"></div>
 <div class="rvHead"><h4>我的布局</h4><button id="deskUndo">撤销切换</button></div>
 <div id="deskList"></div>
-<h4>快捷布局</h4><div id="deskPresets"></div>
 <p>快捷布局只调整分屏、侧栏和模拟盘。自定义布局还保存周期、图表比例、联动、主题、指标公式及自选列。切换保留当前股票，未提交的下单参数不保存。</p>
+<div class="deskUtilities"><button id="pinSettings">管理快捷栏</button><button id="keyboardSettings">键盘看盘 · 快捷键</button></div>
 </dialog>
+<dialog id="keyPanel" aria-labelledby="keyHeading"><div class="rvHead"><h3 id="keyHeading">键盘看盘</h3><button id="kgFromSettings">快捷键教程</button><button class="dlgClose" id="keyClose" aria-label="关闭快捷键设置">×</button></div>
+<p>选择右侧按键，再按字母、数字或方向键，可搭配 Shift。退格清除，Esc 取消录入。输入文字或弹窗打开时暂停。</p>
+<div id="keyRows"></div><p id="keyStatus" role="status"></p><div class="rvHead"><button id="keyReset">恢复默认</button><button id="keyApply" class="on">保存快捷键</button></div></dialog>
 <dialog id="features" aria-labelledby="featuresTitle"><div class="labRow"><h3 id="featuresTitle">全部功能</h3><button id="shortcutMode" aria-controls="shortcutEditor" aria-expanded="false">快捷栏</button><button id="locateMode" aria-pressed="false" title="选择功能后高亮入口">定位入口</button><button id="featuresClose" class="dlgClose" aria-label="关闭全部功能">×</button></div>
 <input type="search" id="featureQuery" aria-label="搜索功能" placeholder="搜索功能，例如 金叉、选股、导入…" autocomplete="off"><div id="shortcutEditor" hidden>
-<div class="shortcutHead"><strong>工作台快捷栏</strong><label><input type="checkbox" id="showShortcuts">显示快捷栏</label></div>
+<div class="shortcutHead"><strong>工作台快捷栏</strong><label><input type="checkbox" id="showShortcuts">显示快捷栏</label><small id="shortcutEmptyHint" hidden>固定至少 1 个功能后可开启</small></div>
 <div id="shortcutOrder"></div>
 <p>点卡片上的图钉固定功能。拖动调整顺序，或选中后按 Alt + ← / →。点 × 取消固定。</p>
 </div><div id="shortcutMessage" role="status"></div><div id="featureLayout"><nav id="featureNav" aria-label="功能分类"></nav><div id="featureItems"></div></div></dialog>
@@ -469,7 +469,7 @@
 <p>仅在本页打开并收到数据时监测，行情可能延迟。后台标签页可能暂停执行。每条预警触发一次后暂停。</p>
 </dialog>
 <dialog id="groupDialog">
-<h3>管理自选分组</h3>
+<div class="rvHead"><h3>管理自选分组</h3><button type="button" id="groupClose" class="dlgClose" aria-label="关闭管理分组">×</button></div>
 <p>选择已有分组或输入新名称，勾选要包含的股票。同一只股票可加入多个分组。</p>
 <select id="editGroup" aria-label="编辑分组"></select>
 <input id="groupName" aria-label="分组名称" placeholder="分组名称" maxlength="18">
@@ -500,8 +500,8 @@
 <label>起点价格<input type="number" id="priceA" step="any"></label><label id="endPrice">终点价格<input type="number" id="priceB" step="any"></label>
 <p id="shapeError"></p><button id="cancelShape">取消</button> <button class="on" id="applyShape">保存修改</button>
 </dialog>
-<dialog id="appearance">
-<h3>图表外观</h3>
+<dialog id="appearance" aria-labelledby="themeHeading">
+<div class="rvHead"><h3 id="themeHeading">图表外观</h3><button type="button" id="themeClose" class="dlgClose" aria-label="关闭图表外观">×</button></div>
 <label>主题<select id="theme"><option value="night">深海蓝</option><option value="carbon">石墨黑</option><option value="light">浅色</option></select></label>
 <label>上涨颜色<input type="color" id="rise"></label>
 <label>下跌颜色<input type="color" id="fall"></label>

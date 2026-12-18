@@ -397,7 +397,8 @@ function hvSettings(){
 function describeVolume(){
  const {period,window,hold,confirmed}=hvSettings()
  const unit={D:'日',W:'周',M:'月'}[period]
- group.firstElementChild.textContent=unit+'线站在高量上'
+ const hvOpt=group.querySelector('[value=highVolume]')
+ if(hvOpt)hvOpt.textContent=unit+'线站在高量上'
  const level=$('#hvLevel').selectedOptions[0].text
  const test=hold===0?'前一根收盘不高于基准，本根收盘高于基准。':'最近 '+hold+' 根收盘均高于基准。'
  $('#presetNote').textContent='取判定区间之前 '+window+' 根'+unit+'线中成交量最大的一根，以其'+level+'为基准，同量取最近。'+test+(confirmed?'已跳过最后一根。':'末根可能尚未收盘。')
@@ -1125,8 +1126,8 @@ async function screen(id){
  list.sort((a,b)=>(b.hit||'').localeCompare(a.hit||''))
  status.textContent='命中 '+list.filter(r=>r.hit).length+' / '+items.length+' 只 · 无法计算 '+list.filter(r=>r.error).length+' 只 · 点击代码切换图表'
  const changes=watchRecord(list,src,days)
- table(['代码',src?.groups?'命中 · 截至':'最近命中','变化','最新收盘','数据截至',src?.batch?'命中明细':'来源'],list.map(({item,hit,error,detail})=>{
-   const link=node('button',item.name)
+ table(['股票',src?.groups?'命中 · 截至':'最近命中','变化','最新收盘','数据截至',src?.batch?'命中明细':'来源'],list.map(({item,hit,error,detail})=>{
+   const link=node('button',item.title&&item.title!==item.name?item.title+' · '+item.name:item.name)
    link.onclick=()=>{modal.close();if(item.fromScan)load(item.name);else choose(item)}
    const bar=item.data.at(-1)
    return [link,node('span',hit||error||'未命中',hit?'hit':''),changes.get(item.name)||'—',fmt(bar.c),bar.date,detail||item.status||(item.local?'CSV':'模拟')]

@@ -925,9 +925,11 @@ function fillGroup(){
  const names=[...new Set([...stocks.filter(s=>s.remote).map(s=>s.name),...(group?.names||[])])]
  $('#members').replaceChildren(...names.map(name=>{
    const label=document.createElement('label'),box=document.createElement('input')
+   const item=stocks.find(s=>s.name===name)
+   const text=item?.title&&item.title!==name?item.title+' · '+name:name
    box.type='checkbox';box.value=name
    box.checked=group?group.names.includes(name):name===stock.name
-   label.append(box,document.createTextNode(name));return label
+   label.append(box,document.createTextNode(text));return label
  }))
 }
 editGroup.onchange=fillGroup
@@ -958,6 +960,8 @@ $('#deleteGroup').onclick=()=>{
  commitGroups('')
 }
 $('#groupCancel').onclick=()=>$('#groupDialog').close()
+if($('#groupClose'))$('#groupClose').onclick=()=>$('#groupDialog').close()
+if($('#themeClose'))$('#themeClose').onclick=()=>$('#appearance').close()
 showGroups()
 
 let linked=read('linked',true),sourceTile=null,zoomed=null

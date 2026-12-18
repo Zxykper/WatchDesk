@@ -502,6 +502,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    sideToggle:'M3 4h18v16H3zM15 4v16M7 9l3 3-3 3',
    feedSummary:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
    deskOpen:'M3 4h18v16H3zM16 4v16M3 14h13',
+   keyboardSettings:'M2 6h20v12H2zM6 10h2m3 0h2m3 0h2M6 14h12',
    resetSplit:'M3 12h18M9 6l3-3 3 3m-3-3v6m-3 9 3 3 3-3m-3 3v-6'
  }
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
@@ -545,8 +546,9 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
-    ['feedSummary','行情数据源','富途 OpenD、Yahoo Finance、连接检测'],
+    ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','侧栏模块、快捷键、保存布局和分屏 · Alt+L'],
+    ['keyboardSettings','键盘看盘','自定义 K 线周期、导航与常用面板快捷键'],
     ['resetSplit','重置比例','恢复图表分区比例']
   ]]
  ]
@@ -644,6 +646,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    bar.hidden=!display.checked||!shortcuts.length
    mode.textContent='快捷栏'+(shortcuts.length?' · '+shortcuts.length:'')
    display.disabled=!shortcuts.length
+   if($('#shortcutEmptyHint'))$('#shortcutEmptyHint').hidden=shortcuts.length>0
    strip.replaceChildren();order.replaceChildren()
    for(const id of shortcuts){
      const label=titles.get(id),target=document.getElementById(id)
@@ -877,7 +880,8 @@ $('#moreTools').addEventListener('toggle',e=>{
      dot.classList.toggle('active',i===index);el('tourDots').append(dot)
    }
    el('kgFromTour').hidden=!!single||index!==0
-   el('tourPrev').hidden=!!single||index<2
+   el('tourPrev').hidden=!!single||index===0
+   el('tourPrev').disabled=index<2
    el('tourSkip').textContent=single?'关闭':'跳过'
    el('tourNext').textContent=single?'打开功能':index===5?'完成':index?'下一步':'开始了解'
    observer.disconnect()
@@ -946,18 +950,34 @@ $('#moreTools').addEventListener('toggle',e=>{
    if(keys.every(valid)&&new Set(keys).size===keys.length)bindings=Object.fromEntries(Object.keys(defaults).map(id=>[id,saved[id]]))
  }catch{}
  function draw(){
-   $('#keyRows').replaceChildren(...actions.map(([id,label])=>{
-     const row=document.createElement('div'),button=document.createElement('button')
-     button.textContent=record===id?'请按键…':keyLabel(draft[id])
-     button.setAttribute('aria-label',label+' '+button.textContent)
-     button.classList.toggle('on',record===id)
-     button.onclick=()=>{record=id;status.textContent='';draw()}
-     row.append(label,button)
-     return row
-   }))
+   const sections=[
+     ['图表导航',['prev','next','search']],
+     ['K 线周期',['period1','period5','period15','period30','period60','periodD','periodW','periodM']],
+     ['界面与面板',['labOpen','alarmBtn','formula','sideToggle','fullView','feedSummary']]
+   ]
+   const byId=new Map(actions.map(a=>[a[0],a]))
+   const nodes=[]
+   for(const [head,ids] of sections){
+     const h=document.createElement('div')
+     h.className='keyGroupHead';h.textContent=head
+     nodes.push(h)
+     for(const id of ids){
+       const item=byId.get(id)
+       if(!item)continue
+       const [,label]=item
+       const row=document.createElement('div'),button=document.createElement('button')
+       button.textContent=record===id?'请按键…':keyLabel(draft[id])
+       button.setAttribute('aria-label',label+' '+button.textContent)
+       button.classList.toggle('on',record===id)
+       button.onclick=()=>{record=id;status.textContent='';draw()}
+       row.append(label,button)
+       nodes.push(row)
+     }
+   }
+   $('#keyRows').replaceChildren(...nodes)
    if(record)$('#keyRows .on').focus({preventScroll:true})
  }
- $('#keyboardSettings').onclick=()=>{draft={...bindings};record='';status.textContent='';draw();panel.showModal()}
+ $('#keyboardSettings').onclick=()=>{draft={...bindings};record='';status.textContent='';draw();panel.showModal();$('#keyClose').focus({preventScroll:true})}
  $('#keyClose').onclick=()=>panel.close()
  const guide=$('#keyGuide'),feedback=$('#kgFeedback')
  const chapters=[

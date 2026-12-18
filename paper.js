@@ -156,7 +156,7 @@ let state,view='hold',version,busy=false
 function read(){
  const raw=localStorage.getItem(key)
  if(state&&version===raw)return
- const data=JSON.parse(raw||'{"seed":100000,"fills":[],"orders":[]}')
+ const data=JSON.parse(raw||JSON.stringify({seed:cn?500000:100000,fills:[],orders:[]}))
  ledger(data,cn)
  state=data;version=raw
 }
@@ -242,6 +242,7 @@ function activate(on){
 function tab(order){
  document.body.classList.toggle('ptOrder',order)
  pressed('ptWatch',!order);pressed('ptTrade',order)
+ if(order)ticketPane.scrollTop=0
 }
 function selectStock(){
  name=stock.name
@@ -311,7 +312,7 @@ function preview(a=accountView()){
  const lastPx=q.price||quote(name,true).price,prevPx=t?.prev||stock.data.at(-2)?.c
  $('#ptLast').textContent=money(lastPx)
  $('#ptLast').style.color=prevPx&&lastPx&&lastPx!==prevPx?contrast(lastPx>prevPx?up:down):'var(--subtle-ui)'
- $('#ptStamp').textContent=daily()?q.source:q.price?q.source.slice(5):'日线参考 · 等待报价'
+ $('#ptStamp').textContent=daily()?q.source:q.price?q.source.slice(5):t?.book&&t?.time?'盘口快照 · '+stamp(t).slice(5):'日线参考 · 等待报价'
  pressed('ptBuy',buying);pressed('ptSell',!buying);pressed('ptLimit',!marketOrder);pressed('ptMarket',marketOrder&&!daily());pressed('ptDaily',daily())
  $('#ptPriceLabel').textContent=daily()?'日线收盘价':marketOrder?'最新报价':'委托价'
  $('#ptNow').hidden=marketOrder
@@ -329,7 +330,10 @@ function preview(a=accountView()){
  $('#ptProtect').hidden=!buying
  $('#ptTriggerRow').hidden=marketOrder
  $('#ptTriggerHelp').hidden=marketOrder||!$('#ptTrigger').value
- if(!$('#ptTriggerHelp').hidden)$('#ptPriceLabel').textContent=['gold','dead'].includes($('#ptTrigger').value)?'预估价':'触发价'
+ if(!$('#ptTriggerHelp').hidden){
+   $('#ptPriceLabel').textContent=['gold','dead'].includes($('#ptTrigger').value)?'预估价':'触发价'
+   $('#ptTriggerHelp').textContent=error==='可用资金不足'?'当前预估金额超过可用资金，请减少股数或调整价格后再提交。':'按下一笔满足条件的有效报价模拟成交。均线按昨日与当前报价试算，买单按填写价格预留资金。'
+ }
  const percent=$('#ptUnit').value==='pct'
  for(const [el,d] of [[$('#ptTp'),1],[$('#ptSl'),-1]]){
    el.placeholder=percent?'幅度 %':'价格'

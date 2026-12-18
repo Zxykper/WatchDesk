@@ -7,6 +7,11 @@ const notice=text=>$('#message').textContent=text
 const useFutu=!chinaMarket&&(()=>{try{return localStorage.getItem('watchdesk.feed')==='futu'}catch{return false}})()
 const feedPrefs=(()=>{try{return JSON.parse(localStorage.getItem('watchdesk.sources'))||{}}catch{return {}}})()
 const sourceDialog=$('#providers'),probeResult=$('#probeResult')
+let providerInit=null
+function syncProviderDirty(){
+ const cur=chinaMarket?{day:$('#dayFirst').value,tick:$('#tickFirst').value}:{choice:sourceDialog.querySelector('input[type=radio]:checked')?.value||'default',backup:$('#usBackup').checked}
+ $('#providerSave').disabled=JSON.stringify(cur)===JSON.stringify(providerInit)
+}
 function openProviders(){
  $('#providerMarket').textContent=chinaMarket?'A 股 · 当前日线 '+(stock.provider||'—')+' · 快照 '+(ticks.has(stock.name)?ticks.get(stock.name).provider||'腾讯':'—'):'美股 · 当前使用 '+(useFutu?'富途 OpenD':'Yahoo Finance')
  $('#providerUS').hidden=chinaMarket
@@ -15,13 +20,17 @@ function openProviders(){
  $('#tickFirst').value=feedPrefs.tick==='sina'?'sina':'tencent'
  $('#usBackup').checked=feedPrefs.backup===true
  for(const radio of sourceDialog.querySelectorAll('input[type=radio]'))radio.checked=radio.value===(useFutu?'futu':'default')
+ providerInit=chinaMarket?{day:$('#dayFirst').value,tick:$('#tickFirst').value}:{choice:useFutu?'futu':'default',backup:$('#usBackup').checked}
+ $('#providerSave').disabled=true
  probeResult.textContent=''
  sourceDialog.showModal()
 }
+sourceDialog.addEventListener('change',syncProviderDirty)
 $('#feedSummary').onclick=openProviders
 $('#feedSummary').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();openProviders()}}
 $('#chooseProvider').onclick=()=>{$('#qualityPanel').close();openProviders()}
 $('#providerClose').onclick=()=>sourceDialog.close()
+if($('#providerCancel'))$('#providerCancel').onclick=()=>sourceDialog.close()
 async function probeOpenD(){
  $('#providerProbe').disabled=$('#providerSave').disabled=true
  probeResult.textContent='正在检测本机 OpenD…'
@@ -30,7 +39,7 @@ async function probeOpenD(){
    probeResult.textContent='已连接 · 127.0.0.1:'+result.port+' · 版本 '+result.version
    return true
  }catch(e){probeResult.textContent=e.message;return false}
- finally{$('#providerProbe').disabled=$('#providerSave').disabled=false}
+ finally{$('#providerProbe').disabled=false;syncProviderDirty()}
 }
 $('#providerProbe').onclick=probeOpenD
 $('#providerSave').onclick=async()=>{
@@ -331,14 +340,17 @@ function quoteStatus(){
  const stale=tick&&market.quoteHealth(etStamp(Date.now()),false,(Date.now()-tick.time)/1000).issue==='报价较早'
  $('#feedState').textContent=useFutu?'富途 · '+state:state
  $('#feedState').className=state==='推送已连接'?'connected':'waiting'
- $('#tickPrice').hidden=!tick
- $('#tickPrice').textContent=tick?fmt(tick.price):''
- const ref=stock.data.at(-1),diff=tick?tick.price-ref.c:null
+ const ref=stock.data.at(-1),prevBar=stock.data.at(-2)
+ const showPx=tick?tick.price:ref?.c
+ const diff=tick?(ref?.c?tick.price-ref.c:null):(ref?.c&&prevBar?.c?ref.c-prevBar.c:null)
+ const baseC=tick?ref?.c:prevBar?.c
+ $('#tickPrice').hidden=showPx==null
+ $('#tickPrice').textContent=showPx!=null?fmt(showPx):''
  const delta=$('#tickMove')
- delta.textContent=tick&&ref.c?(diff>0?'+':'')+fmt(diff)+'  ('+(diff>0?'+':'')+fmt(diff/ref.c*100)+'%) · 较 '+ref.date.slice(5)+' 日收':''
- delta.title='推送价与 '+ref.date+' 日线收盘价 '+fmt(ref.c)+' 比较'
- delta.style.color=$('#tickPrice').style.color=stale?'#c48c37':!diff?'':contrast(diff>0?up:down)
- $('#tickTime').textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):'等待 '+stock.name+' 报价'
+ delta.textContent=diff!=null&&baseC?(diff>0?'+':'')+fmt(diff)+'  ('+(diff>0?'+':'')+fmt(diff/baseC*100)+'%) · '+(tick?'较 '+ref.date.slice(5)+' 日收':'日线收盘'):''
+ delta.title=tick?'推送价与 '+ref.date+' 日线收盘价 '+fmt(ref.c)+' 比较':'最近日线收盘价（实时推送暂不可用）'
+ delta.style.color=$('#tickPrice').style.color=stale?'var(--warn-ui,#c48c37)':!diff?'':contrast(diff>0?up:down)
+ $('#tickTime').textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):ref?ref.date.slice(5)+' 日线参考 · 等待推送':'等待 '+stock.name+' 报价'
  $('#tickTime').classList.toggle('warning',!!stale)
  $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
 }
@@ -514,6 +526,8 @@ if(online){
 function getTick(name){return ticks.get(name)}
 let reportGeneration=0
 function compareReports(el,rows,cn,selected){
+ const wrap=document.createElement('div')
+ wrap.className='reportScroll'
  const table=document.createElement('table')
  function line(values){
    const row=table.insertRow()
@@ -522,17 +536,23 @@ function compareReports(el,rows,cn,selected){
  }
  const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—'
  const growth=(v,base)=>Number.isFinite(v)&&base>0?fmt(100*(v/base-1))+'%':'—'
- line(['报告期','币种','营收 / 亿','同比','归母净利 / 亿','同比','毛利率','EPS',cn?'每股经营现金流':'经营现金流 / 亿'])
- if(!cn){table.rows[0].cells[4].textContent='净利润 / 亿';table.rows[0].cells[2].textContent='营业收入 / 亿'}
+ const hasEps=cn||rows.some(r=>Number.isFinite(r.eps))
+ if(cn)line(['报告期','营收 / 亿','同比','归母净利 / 亿','同比','加权 ROE','毛利率','EPS','每股经营现金流'])
+ else line(['报告期','币种','营业收入 / 亿','同比','净利润 / 亿','同比','毛利率',...(hasEps?['EPS']:[]),'经营现金流 / 亿'])
  for(const r of rows){
    const prior=rows.find(p=>p.unit===r.unit&&+p.date.slice(0,4)===+r.date.slice(0,4)-1&&p.date.slice(5,7)===r.date.slice(5,7))
    const amount=v=>Number.isFinite(v)?fmt(v/1e8):'—'
    const percent=v=>Number.isFinite(v)?fmt(v)+'%':'—'
-   const tr=line([r.date,cn?'CNY':r.unit,amount(r.revenue),cn?percent(r.salesGrowth):growth(r.revenue,prior?.revenue),amount(r.profit),cn?percent(r.profitGrowth):growth(r.profit,prior?.profit),percent(cn?r.margin:r.revenue>0?r.gross/r.revenue*100:null),fmt(r.eps),cn?fmt(r.cash):amount(r.cash)])
+   const tr=cn
+     ?line([r.date,amount(r.revenue),percent(r.salesGrowth),amount(r.profit),percent(r.profitGrowth),percent(r.roe),percent(r.margin),fmt(r.eps),fmt(r.cash)])
+     :line([r.date,r.unit,amount(r.revenue),growth(r.revenue,prior?.revenue),amount(r.profit),growth(r.profit,prior?.profit),percent(r.revenue>0?r.gross/r.revenue*100:null),...(hasEps?[fmt(r.eps)]:[]),amount(r.cash)])
    if(selected===r.date)tr.className='selectedPeriod'
  }
- el.replaceChildren(table)
- if(!cn)el.append('按报告币种列示，稀释 EPS 按每股计。同比基数非正或缺少可比期时显示 —。')
+ wrap.append(table)
+ const note=document.createElement('small')
+ note.className='reportNote'
+ note.textContent=cn?'币种：CNY · 营收与归母净利润为年初至报告期末累计值，单位亿元。':'按报告币种列示'+(hasEps?'，稀释 EPS 按每股计':'')+'。同比基数非正或缺少可比期时显示 —。'
+ el.replaceChildren(wrap,note)
 }
 function showUSProfile(){
  const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
