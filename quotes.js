@@ -38,7 +38,7 @@ function cnTradingWindow(){
 let snapshotTimer,snapshotId=0,snapshotBusy=false,retrySnapshotAt=0,snapshotFailures=0
 function quoteCoverage(){
  const base=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
- const risk=[...new Set([...(globalThis.positionRisk?.names()||[]),...(globalThis.planAlerts?.active()||[])])]
+ const risk=[...new Set([...(globalThis.positionRisk?.names()||[]),...(globalThis.planAlerts?.active()||[]),...(globalThis.paperDesk?.names()||[])])]
  const extra=[...new Set([...(chinaMarket?globalThis.deskTools?.livePrices()||[]:[]),...risk])].filter(n=>!base.includes(n)).slice(0,chinaMarket?30:30-base.length)
  return {base,extra,missing:risk.filter(n=>!base.includes(n)&&!extra.includes(n))}
 }
@@ -58,7 +58,7 @@ function queueSnapshot(){
      snapshotFailed=false
      ticks.clear()
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
-     globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts()
+     globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
      globalThis.cnView?.scan(list)
      renderList()
    }catch{
@@ -295,7 +295,7 @@ function subscribe(){
    }
    if(ticks.get(msg.name)?.time>msg.time)return
    ticks.set(msg.name,msg)
-   globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts()
+   globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
    if(msg.name===stock.name){
      quoteStatus()
      if(minuteMode()&&market.addTick(stock.minutes,msg)&&(withExtended||sessionName(msg.time)==='常规'))queuePaint()
@@ -731,7 +731,7 @@ if(online){
    function pollCN(includeViews){
      if(document.hidden||replay||!navigator.onLine)return
      const trading=cnTradingWindow()
-     if((stock.remote||globalThis.positionRisk?.names().length||globalThis.planAlerts?.active().length)&&!snapshotBusy&&Date.now()>=retrySnapshotAt&&(trading||snapshotFailed&&snapshotFailures<4))queueSnapshot()
+     if((stock.remote||globalThis.positionRisk?.names().length||globalThis.planAlerts?.active().length||globalThis.paperDesk?.names().length)&&!snapshotBusy&&Date.now()>=retrySnapshotAt&&(trading||snapshotFailed&&snapshotFailures<4))queueSnapshot()
      if(!trading)return
      if(includeViews)globalThis.cnView?.poll()
    }

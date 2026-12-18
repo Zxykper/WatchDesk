@@ -1943,3 +1943,27 @@ body[data-theme=light] #journal .jPnl{color:color-mix(in srgb,var(--pnl) 57%,#12
 #jPlanHint{grid-column:1/-1;color:var(--accent-ui)}
 #jMetrics[hidden],#jPlanHint[hidden]{display:none!important}
 #journal:has([data-tab=execution].on) #jTable td{white-space:nowrap}
+
+#journal.paperMode :is(#sizeJournal,#jNew,#jMarkerOption,#jExport,#jRestore,#positionsOpen,[data-tab=execution],#jHint+small){display:none!important}
+#journal.paperMode #journalTitle,#paperOpen,#paper #paperTitle{color:var(--accent-ui)}
+#simMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:6px}
+#simMetrics div,#simOrder{padding:12px;background:var(--hover-ui);border-radius:8px;border:1px solid var(--edge-ui)}
+#simMetrics b{font-size:16px;margin-top:6px;overflow-wrap:anywhere}
+#simOrder{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px;margin:12px 0;align-items:end}
+#simOrder label:not([hidden]){display:grid;gap:4px;color:var(--subtle-ui);font-size:12px}
+#simOrder label[hidden]{display:none!important}
+#simOrder :is(select,input,button){min-width:0;width:100%;margin:0;height:32px}
+#simPreview{grid-column:1/-1;line-height:1.6}
+#paper #simMsg{color:var(--accent-ui)}
+#simScroll{overflow:auto;max-height:29vh}
+#simTable{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+#simTable :is(td,th){border-bottom:1px solid var(--edge-ui);padding:9px 6px;text-align:right}
+#simTable :is(td,th):first-child{text-align:left}
+#simTable th{color:var(--subtle-ui)}
+#paper summary{cursor:pointer}
+#paper details .ledgerLine{margin-top:10px}
+#mxGrid table{min-width:980px}
+#mxGrid td:nth-child(2){background:var(--hover-ui);font-weight:600}
+
+#mxResCount{font-size:12px;color:var(--accent-ui)}
+#simExport[hidden]{display:none!important}
