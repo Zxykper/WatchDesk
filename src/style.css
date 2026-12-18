@@ -2843,4 +2843,20 @@ body :is(#ptBar,#indicatorDialog,#alarmDialog,#lab,#editor,#journal) button.feat
 }
 @media(min-width:851px) and (max-width:1180px){body.dockLeft{--dockWidth:min(var(--side,310px),268px)}}
 
-#backupItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px}#deskBackup{margin-top:14px}#deskBackup .deskSaveRow{margin:10px 0}
+/* Backup is a separate view so its height never depends on saved layouts. */
+#deskBackup:not([open]) summary span{display:none}
+#deskBackup[open] summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px}
+#deskBackup[open] summary span{font-size:13px;color:var(--accent-ui)}
+#deskPanel:has(#deskBackup[open]) .deskColumns{display:block}
+#deskPanel:has(#deskBackup[open]) .deskColumns>div:first-child,
+#deskPanel .deskColumns>div:has(#deskBackup[open])>:not(#deskBackup),
+#deskPanel:has(#deskBackup[open]) .deskUtilities{display:none}
+#deskPanel .deskColumns>div:has(#deskBackup[open]){border:0;padding:0}
+#deskPanel #deskBackup[open]{border:0;margin:0;padding:6px 0}
+#backupItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+#backupItems label{border:1px solid var(--edge-ui);border-radius:8px;padding:6px 10px;cursor:pointer}
+#backupItems label:has(:checked){background:var(--wash-ui)}
+#backupItems label:has(:disabled){color:var(--subtle-ui);cursor:default}
+#backupItems input{margin:0;width:15px;height:15px;accent-color:var(--accent-ui)}
+#deskPanel #backupStatus{margin-top:18px}
+#deskBackup{margin-top:14px}#deskBackup .deskSaveRow{margin:10px 0}
