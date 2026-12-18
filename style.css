@@ -2421,3 +2421,15 @@ body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
 #deskPresets button:nth-child(3):before{background:linear-gradient(90deg,transparent 48%,currentColor 48% 52%,transparent 52%),linear-gradient(transparent 47%,currentColor 47% 53%,transparent 53%)}
 #deskPresets button:nth-child(4):before{background:linear-gradient(90deg,transparent 68%,currentColor 68% 72%,transparent 72%),linear-gradient(transparent 68%,currentColor 68% 74%,transparent 74%)}
 #deskPanel #deskPresets button{height:auto;padding:9px 4px;display:block}
+
+#feedSummary{cursor:pointer;border-radius:5px}
+#feedSummary:is(:hover,:focus-visible){background:var(--wash-ui)}
+#providers{width:min(480px,94vw);background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:14px;padding:20px}
+#providers h3{flex:1;margin:0}
+#providers p,#providers small,#probeResult{color:var(--subtle-ui);font-size:12px;line-height:1.65}
+#providers small{display:block}
+#providerUS label{display:flex;align-items:center;gap:10px;border:1px solid var(--edge-ui);border-radius:9px;padding:12px;margin:8px 0;cursor:pointer}
+#providerUS label:has(:checked){background:var(--wash-ui);border-color:var(--accent-ui)}
+#providerUS input{accent-color:var(--accent-ui)}
+#providerSave{width:100%}
+#probeResult{margin-left:8px}

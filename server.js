@@ -115,6 +115,18 @@ const server=http.createServer(async(req,res)=>{
       return res.end(file)
     }
     const q=(url.searchParams.get('q')||'').trim()
+    if(route.startsWith('/api/opend/')){
+      const client=require('./opend'),port=Number(process.env.WATCHDESK_OPEND_PORT||11111)
+      if(!Number.isInteger(port)||port<1024||port>65535)return send(400,{error:'OpenD 端口配置无效'})
+      if(route==='/api/opend/probe')return send(200,{...await client.probe(port),port})
+      if(route==='/api/opend/live'){
+        const names=[...new Set(q.split(','))]
+        if(names.length<=30&&names.every(s=>ticker.test(s)))return client.stream(res,port,names)
+      }
+      if(ticker.test(q)&&['/api/opend/history','/api/opend/minutes'].includes(route))
+        return send(200,await client.history(port,q,route.endsWith('/minutes'),url.searchParams.has('refresh')))
+      return send(400,{error:'无效的富途行情请求'})
+    }
     if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair')))
     if(route==='/api/minutes'&&ticker.test(q))return send(200,await minutes(q,request,url.searchParams.has('refresh')))
     if(route==='/api/live'){
@@ -137,7 +149,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.49.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.50.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')

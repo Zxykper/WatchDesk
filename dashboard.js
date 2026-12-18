@@ -469,6 +469,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    appearanceBtn:'M12 3a9 9 0 1 0 0 18c5 0-2-7 5-7s5-11-5-11ZM7 12h1m2-5h1m4 1h1',
    fullView:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
    sideToggle:'M3 4h18v16H3zM15 4v16M7 9l3 3-3 3',
+   feedSummary:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
    deskOpen:'M3 4h18v16H3zM16 4v16M3 14h13',
    resetSplit:'M3 12h18M9 6l3-3 3 3m-3-3v6m-3 9 3 3 3-3m-3 3v-6'
  }
@@ -508,6 +509,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
+    ['feedSummary','行情数据源','富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','保存、切换布局和分屏 · Alt+L'],
     ['resetSplit','重置比例','恢复图表分区比例']
   ]]
