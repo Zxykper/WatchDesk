@@ -503,7 +503,7 @@
  }
 
  applyOptions()
- // Draw daily closes independently of the daily snapshot change at the right.
+ // Line and endpoint follow the snapshot. Only the caption reflects the selected range.
  function drawSpark(slot,bars){
    const data=bars?.slice(-days)
    if(!data||data.length<2){slot.textContent='暂无走势';return}
@@ -525,9 +525,10 @@
      svg('circle',{cx:101,cy:y(last),r:6,fill:'currentColor',opacity:.16}),
      svg('circle',{cx:101,cy:y(last),r:2.6,fill:'currentColor'})
    )
-   slot.style.color=color(last-first)
-   slot.title=desc
-   slot.replaceChildren(plot,node('small',(values.length<days?values.length+'日 ':'')+pct(last/first-1)))
+   const caption=node('small',(values.length<days?values.length+'日 ':'')+pct(last/first-1))
+   caption.style.color=color(last-first)
+   slot.title=desc+' · 线色按当日涨跌，虚线为首日收盘价'
+   slot.replaceChildren(plot,caption)
  }
  const sparkCache=new Map()
  async function indexTrends(id,indices,slots){
@@ -555,6 +556,7 @@
    price.style.color=delta.style.color=color(change)
    const identity=node('span',''),quote=node('span',''),slot=node('span','加载中…')
    identity.className='quoteName';quote.className='quoteValue';slot.className='sparkSlot'
+   slot.style.color=delta.style.color
    identity.append(node('span',item.title),node('small',item.name))
    quote.append(price,delta)
    b.append(identity,slot,quote)
