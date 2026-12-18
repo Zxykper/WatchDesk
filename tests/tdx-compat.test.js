@@ -1,0 +1,61 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+require('../src/tdx')
+const bars=[10,11,12,11,10,12,13].map((c,i)=>({date:'2026-01-0'+(i+1)+' 09:35:00',c,o:10,h:c+1,l:c-1,v:1}))
+function run(expr){return tdx('X:'+expr+';',bars,{analytical:true})[0].values}
+const last=expr=>run(expr).at(-1)
+test('dates, TR and smoothing',()=>{
+ assert.deepEqual(['YEAR','MONTH','DAY','DATE','WEEKDAY','HOUR','MINUTE','TIME','TIME2'].map(last),[2026,1,7,1260107,3,9,35,935,93500])
+ assert.deepEqual(run('TR'),[2,2,2,2,2,3,2])
+ assert.deepEqual(run('MEMA(TR,3)'),run('SMA(TR,3,1)'))
+ assert.deepEqual(run('EXPMA(C,3)'),run('EMA(C,3)'))
+ assert.deepEqual(run('TMA(C,0.5,0.5)'),run('EMA(C,3)'))
+ assert.equal(last('MA(TR,3)'),7/3)
+})
+test('up, down, true intervals and events',()=>{
+ assert.deepEqual(run('UPDOWN(C)'),[null,1,1,-1,-1,1,1])
+ assert.equal(last('UPNDAY(C,2) AND NDAY(C,O,2)'),1)
+ assert.equal(run('DOWNNDAY(C,2)')[4],1)
+ assert.equal(last('EXISTR(C=10,2,1) AND LAST(C>10,1,0)'),1)
+ assert.equal(last('BARSLASTS(C=10,2)'),6)
+ assert.equal(last('BARSSINCEN(C=10,4)'),2)
+ assert.equal(last('BETWEEN(C,13,10) AND NOT(RANGE(C,10,13))'),1)
+ assert.equal(last('IFF(ISVALID(C),IFN(C>12,1,2),3)'),2)
+})
+test('linear fits, variable periods, CCI, correlation and missing data',()=>{
+ assert.equal(run('SLOPE(C,3)')[2],1)
+ assert.equal(run('FORCAST(C,3)')[2],12)
+ assert.equal(last('SLOPE(C,IF(C>12,2,3))'),1)
+ assert.equal(last('DEVSQ(C,2)'),0.5)
+ assert.equal(last('COVAR(C,C,2)'),0.25)
+ assert.equal(last('RELATE(C,REVERSE(C),5)'),-1)
+ assert.equal(last('RELATE(C,1,5)'),null)
+ assert.equal(last('SLOPE(C,8)'),null)
+ assert.equal(last('AVEDEV(C,2)'),0.5)
+ assert.equal(tdx('T:=(H+L+C)/3;CCI:(T-MA(T,2))/(0.015*AVEDEV(T,2));',bars)[0].values.at(-1),0.5/0.0075)
+})
+test('rounding, limit prices, six-way comparison and math',()=>{
+ assert.equal(last('ZTPRICE(10.05,0.1)'),11.06)
+ assert.equal(last('DTPRICE(10.05,0.1)'),9.05)
+ assert.equal(last('ROUND2(1.235,2)'),1.24)
+ assert.equal(last('MAX6(1,2,3,4,5,C)-MIN6(C,5,4,3,2,1)'),12)
+ assert.equal(last('MOD(C,5)+FRACPART(2.5)'),3.5)
+ assert.equal(last('SIN(0)+COS(0)+TAN(0)+ASIN(0)+ACOS(1)+ATAN(0)'),1)
+ assert.throws(()=>last('WINNER(C)'),/筹码/)
+ assert.throws(()=>last('SLOPE(C,0)'),/正整数/)
+})
+
+test('variable windows expand again and match constant-period calculations',()=>{
+ const period='IF(C>11,2,4)'
+ for(const fn of ['MA','SUM','EVERY','HHV','LLV','HHVBARS','LLVBARS']){
+   const series=n=>run(fn+'('+(fn==='EVERY'?'C>10':'C')+','+n+')')
+   const short=series(2),long=series(4)
+   assert.deepEqual(series(period),bars.map((b,i)=>b.c>11?short[i]:long[i]))
+ }
+ assert.deepEqual(run('MA(C,BARSLAST(C=10)+1)'),[10,10.5,11,11,10,11,35/3])
+})
+test('editor knows fields and valid analytical screen formulas',()=>{
+ const editor=require('../src/editor')
+ assert.ok(editor.completions('SLO',3,false).some(x=>x.key==='SLOPE'))
+ assert.equal(editor.compile('选股:UPNDAY(C,2) AND SLOPE(C,3)>0;',bars,{analytical:true})[0].values.at(-1),1)
+ assert.throws(()=>run('CAPITAL'),/逐周期/)
+})

@@ -1,5 +1,18 @@
 ;(function(){
 const functions={
+ EXPMA:['X,N','指数平均，与 EMA 同义'],MEMA:['X,N','平滑均线，权重 1/N'],TMA:['X,A,B','前值乘 A 加当前值乘 B'],
+ TR:['','真实波幅'],DATE:['','年月日减去 19000000'],YEAR:['','年份'],MONTH:['','月份'],DAY:['','日'],WEEKDAY:['','星期，周日为 0'],
+ TIME:['','分钟线时分'],TIME2:['','分钟线时分秒'],HOUR:['','小时'],MINUTE:['','分钟'],
+ UPDOWN:['X','与前值比较，升 1 平 0 降 -1'],UPNDAY:['X,N','连续上涨 N 次'],DOWNNDAY:['X,N','连续下降 N 次'],NDAY:['X,Y,N','连续 N 根 X 大于 Y'],
+ EXISTR:['条件,A,B','前 A 至 B 根内曾成立'],LAST:['条件,A,B','前 A 至 B 根持续成立'],BARSLASTS:['条件,N','距倒数第 N 次成立'],BARSSINCEN:['条件,N','距窗口内首次成立'],
+ IFF:['条件,A,B','同 IF'],IFN:['条件,A,B','真取 B，假取 A'],ISVALID:['X','是否为有效数字'],
+ RANGE:['X,A,B','严格满足 A < X < B'],BETWEEN:['X,A,B','在两端点之间，含端点'],
+ ZTPRICE:['参考价,比例','涨停价，按分取整'],DTPRICE:['参考价,比例','跌停价，按分取整'],
+ MAX6:['A,B,C,D,E,F','六项最大值'],MIN6:['A,B,C,D,E,F','六项最小值'],
+ SLOPE:['X,N','线性回归斜率'],FORCAST:['X,N','回归线当前拟合值'],AVEDEV:['X,N','平均绝对偏差'],DEVSQ:['X,N','离均差平方和'],
+ COVAR:['X,Y,N','总体协方差'],RELATE:['X,Y,N','相关系数'],
+ ROUND2:['X,N','保留 N 位小数'],MOD:['X,Y','除法余数'],FRACPART:['X','小数部分'],REVERSE:['X','相反数'],
+ SIN:['X','正弦'],COS:['X','余弦'],TAN:['X','正切'],ASIN:['X','反正弦'],ACOS:['X','反余弦'],ATAN:['X','反正切'],
  MA:['X,N','简单移动平均'],EMA:['X,N','指数移动平均'],SMA:['X,N,M','加权移动平均'],
  REF:['X,N','前 N 根的值'],HHV:['X,N','区间最高值'],LLV:['X,N','区间最低值'],SUM:['X,N','区间求和'],
  CONST:['X','末值回填，可能重绘'],BACKSET:['条件,N','向前回填 N 根，可能重绘'],FILTER:['条件,N','过滤后续 N 根信号'],
@@ -211,7 +224,7 @@ function suggest(manual=false){
  if(!options.length||draft.selectionStart!==draft.selectionEnd)return hideOptions()
  chosen=0
  popup.replaceChildren(...options.map(({key},i)=>{
-   const b=el('button',key+'('+functions[key][0]+')',i?'':'on')
+   const b=el('button',functions[key][0]?key+'('+functions[key][0]+')':key,i?'':'on')
    b.append(el('span',functions[key][1]))
    b.onmousedown=e=>e.preventDefault()
    b.onclick=()=>insert(i)
@@ -223,9 +236,11 @@ function suggest(manual=false){
 }
 function insert(i){
  const {start,key}=options[i],end=draft.selectionStart
- const add=draft.value[end]==='('?key:key+'()'
+ const field=!functions[key][0]
+ const add=field||draft.value[end]==='('?key:key+'()'
  draft.setRangeText(add,start,end,'end')
- draft.focus();draft.setSelectionRange(start+key.length+1,start+key.length+1)
+ const pos=start+key.length+(field?0:1)
+ draft.focus();draft.setSelectionRange(pos,pos)
  hideOptions();input(false)
 }
 function input(auto){
