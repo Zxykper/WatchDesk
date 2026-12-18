@@ -332,7 +332,7 @@ async function profile(name,route,force){
  if(pending.has(key))return pending.get(key)
  const id=name.slice(0,6)
  const url=route==='reports'?
- 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=4&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
+ 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
  const task=request(url).then(text=>{
    const rows=parseProfile(name,route,JSON.parse(text))

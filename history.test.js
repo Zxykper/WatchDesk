@@ -58,3 +58,12 @@ test('only serve application files on loopback',async t=>{
  for(const route of ['/.git/config','/private/history-v2/us-AAPL.json','/api/history?q=..','/server.js'])
    assert.equal((await fetch(url+route)).status,404)
 })
+
+require('node:test')('annual statements exclude wrong symbols, mismatched units and quarter data',async()=>{
+ const pt={asOfDate:'2025-09-30',periodType:'12M',currencyCode:'USD',reportedValue:{raw:123}}
+ const rows=await require('./server').statements('AAPL',async()=>({timeseries:{result:[
+   {meta:{symbol:['AAPL']},annualOperatingRevenue:[pt],annualNetIncome:[{...pt,currencyCode:'EUR'}],annualGrossProfit:[{...pt,periodType:'3M'}]},
+   {meta:{symbol:['MSFT']},annualDilutedEPS:[pt]}
+ ]}}))
+ require('node:assert/strict').deepEqual(rows,[{date:'2025-09-30',unit:'USD',revenue:123}])
+})

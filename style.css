@@ -2018,8 +2018,8 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 #ticket #ptRatios button:hover{border-color:var(--accent-ui)}
 #ptProtect,#ptBill{padding:9px}
 #ptStops{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:0;overflow:hidden;transition:max-height .18s}
-#ptProtect:has(:checked) #ptStops{max-height:132px}
-#ptProtect:not(:has(:checked)) #ptStops{visibility:hidden}
+#ptProtect:has(#ptAttach:checked) #ptStops{max-height:300px}
+#ptProtect:not(:has(#ptAttach:checked)) #ptStops{visibility:hidden}
 #ptStops label{display:grid;min-width:0;padding-top:7px}
 #ptStops input,#ptTag{width:100%;min-width:0}
 #ptStops>small{grid-column:1/-1}
@@ -2373,3 +2373,23 @@ body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
 
 #qualityPanel #guideRow[hidden],#dayRepair[hidden]{display:none}
 #repairInfo,#guideRow span{color:var(--subtle-ui);font-size:12px}
+
+#ptTriggerRow:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:5px}
+#ptTriggerRow select{min-width:0;max-width:72%}
+#ticket [hidden]{display:none!important}
+#ptStops #ptUnit,#ptStops label:has(#ptAuto){grid-column:1/-1}
+#ptStops label:has(#ptAuto){display:block}
+#ptStops #ptAuto{width:auto}
+#ptLayer .ptDrag{cursor:ns-resize;pointer-events:auto;touch-action:none}
+#paperDock #ptTable th button{color:inherit;border:none;padding:0;margin:0}
+#paperDock #ptTable td:first-child button{color:var(--accent-ui);height:auto;margin:0;border:none;padding:0}
+#paperDock #ptTable td>div button{margin-left:2px;padding:0 4px}
+
+.reportCompare{overflow:auto;max-height:235px;color:var(--subtle-ui);font-size:12px}
+.reportCompare table{width:100%;white-space:nowrap;text-align:right;border-spacing:0;font-variant-numeric:tabular-nums}
+.reportCompare td{padding:7px;border-bottom:1px solid var(--edge-ui)}
+.reportCompare tr:first-child td{position:sticky;top:0;background:var(--panel-ui);font-weight:600}
+.reportCompare tr.selectedPeriod,.reportCompare tr:hover{background:var(--wash-ui);color:var(--accent-ui)}
+#timedScan{padding:8px 12px;border:1px solid var(--edge-ui);border-radius:8px}
+#timedScan summary{cursor:pointer;color:var(--accent-ui)}
+#scanInfo{margin:5px 0;color:var(--subtle-ui)}

@@ -1815,7 +1815,7 @@ function riskAlert(name,text,category='持仓风险'){
  desktop.notify('观澜 · '+name,category+' · '+text)
  if(panel.open)renderAlarms()
 }
-globalThis.deskTools={riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+globalThis.deskTools={notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   usScanAlerts(items,rule){
     $('#alarmBtn').click()

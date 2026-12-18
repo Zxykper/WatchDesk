@@ -31,7 +31,7 @@
    $('#profileTitle').textContent=title+' · '+name
    $('#peerOpen').onclick=()=>peers(name,title)
    $('#profileRefresh').onclick=()=>profile(name,title,true)
-   period.hidden=true;period.replaceChildren();period.onchange=null
+   period.hidden=true;period.replaceChildren();period.onchange=null;$('#cnReports').replaceChildren()
    meta.textContent='正在获取行业信息…'
    notice.textContent='';$('#profileFacts').replaceChildren()
    if(!profileDialog.open){profileDialog.showModal();profileDialog.scrollTop=0}
@@ -60,6 +60,7 @@
      period.hidden=false
      period.onchange=()=>{
        const r=rows[period.selectedIndex]
+       compareReports($('#cnReports'),rows,true,r.date)
        meta.textContent=(r.venue||name.slice(-2))+'   /   所属行业 '+(r.industry||'—')
        facts(finance,[['营业收入',money(r.revenue)],['营收同比',signed(r.salesGrowth,'%'),r.salesGrowth],['归母净利润',money(r.profit)],['净利润同比',signed(r.profitGrowth,'%'),r.profitGrowth],['加权 ROE',value(r.roe,'%')],['毛利率',value(r.margin,'%')],['每股收益',value(r.eps,' 元')],['每股净资产',value(r.bps,' 元')],['每股经营现金流',value(r.cash,' 元')]])
        notice.textContent=(result.stale?'旧缓存 · ':'')+'公告日 '+(r.notice||'—')+' · 营收和利润为年初至报告期末累计值'
