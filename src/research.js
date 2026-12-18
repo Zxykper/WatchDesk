@@ -1109,7 +1109,7 @@ function openLab(page){
 }
 function mountAI(){
  const services=new Map([
-   ['DeepSeek',['https://api.deepseek.com/chat/completions','deepseek-flash']],
+   ['DeepSeek',['https://api.deepseek.com/chat/completions','deepseek-chat']],
    ['OpenAI',['https://api.openai.com/v1/chat/completions','gpt-4.1-mini']],
    ['Gemini',['https://generativelanguage.googleapis.com/v1beta/openai/chat/completions','gemini-2.5-flash']],
    ['Ollama',['http://127.0.0.1:11434/v1/chat/completions','qwen3:8b']],
@@ -1134,6 +1134,10 @@ function mountAI(){
    ;[url.value,model.value]=services.get(provider.value)
    url.parentElement.hidden=provider.value!=='custom'
    $('#aiAuth').hidden=provider.value==='Ollama'
+   const note=$('#aiFeeNote')
+   if(note)note.textContent=provider.value==='Ollama'
+     ?'本地 Ollama 运行，无云端 API 费用。请勿在提示词中填写无关隐私信息。'
+     :'仅发送输入的条件、模型名和公式规则。请勿填写隐私信息。云端调用可能产生费用。'
    address()
  }
  provider.onchange()
@@ -1456,7 +1460,7 @@ $('#gridRun').onclick=async()=>{
      scores.push({params,gain:a.gain,dd:a.drawdown,count:a.trades.length,validation:b.gain,validationDD:b.drawdown,sales:b.trades.length})
    }
    scores.sort((a,b)=>b.gain-a.gain||a.dd-b.dd)
-   status.textContent=item.name+' · 按训练收益降序 · 训练 '+bars.at(-size).date+' 至 '+first.at(-1).date+' · 验证 '+bars.at(-test).date+' 至 '+bars.at(-1).date+' · 收益含未平仓估值，笔数仅计平仓'
+   status.textContent='已完成 '+scores.length+' 组参数验证 · '+item.name+' · 按训练收益降序 · 训练 '+bars.at(-size).date+' 至 '+first.at(-1).date+' · 验证 '+bars.at(-test).date+' 至 '+bars.at(-1).date+' · 收益含未平仓估值，笔数仅计平仓'
    table(['止损 / 止盈 / 天数','训练收益','回撤','笔数','验证收益','回撤','笔数','操作'],scores.map(r=>{
      const {stop,take,hold}=r.params
      const apply=node('button','套用')
@@ -1466,6 +1470,7 @@ $('#gridRun').onclick=async()=>{
      }
      return [stop+'% / '+take+'% / '+hold,pct(r.gain),pct(-r.dd),String(r.count),pct(r.validation),pct(-r.validationDD),String(r.sales),apply]
    }))
+   status.scrollIntoView({behavior:'smooth',block:'nearest'})
  }catch(e){if(ticket===id)status.textContent=e.message}
  finally{if(ticket===id)endJob()}
 }

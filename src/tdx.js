@@ -1,5 +1,5 @@
 (() => {
-const palette = {LIRED:'#ff8080',RED:'#ff627b',GREEN:'#36cf9b',BLUE:'#629aff',CYAN:'#5ce1ef',
+const palette = {LIGREEN:'#90ee90',LIRED:'#ff8080',RED:'#ff627b',GREEN:'#36cf9b',BLUE:'#629aff',CYAN:'#5ce1ef',
   YELLOW:'#ffcc60',WHITE:'#edf3fc',MAGENTA:'#ed89eb',GRAY:'#97a3b4',BLACK:'#000000'}
 const rank = new Map(Object.entries({OR:1,'||':1,AND:2,'&&':2,'=':3,'==':3,'<>':3,'!=':3,
   '>':3,'<':3,'>=':3,'<=':3,'+':4,'-':4,'*':5,'/':5}))
@@ -244,7 +244,7 @@ function tokenize(src){
   if(prior)return prior
   const tokens=[],escapes=[]
   let line=1
-  for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
+  for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|"[^"\r\n]*"|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
     const word=m[0]
     // Ignore pasted Markdown escapes only outside quoted text and brace comments.
     if(word==='\\'&&/^(?:\*|[ \t]*(?:\r?\n|$))/.test(src.slice(m.index+1))){
@@ -263,6 +263,27 @@ function tokenize(src){
     parsed.set(src,info)
   }
   return info
+}
+// Recompute the unfinished period from the last completed period, never its future close.
+function periodSeries(rows,period){
+ const result={MA60:[],DIF:[],DEA:[],MACD:[]},closed=[]
+ let key,sum=0,fast,slow,signal,close
+ const ema=(prev,v,n)=>prev==null?v:prev+(v-prev)*2/(n+1)
+ for(const row of rows){
+   const date=row.date.slice(0,10)
+   const next=period==='WEEK'?Math.floor((Date.parse(date)/86400000+3)/7):date.slice(0,7)
+   if(key!==next&&key!=null){
+     closed.push(close);sum+=close
+     if(closed.length>59)sum-=closed.shift()
+     fast=ema(fast,close,12);slow=ema(slow,close,26)
+     signal=ema(signal,fast-slow,9)
+   }
+   key=next;close=row.c
+   const dif=ema(fast,close,12)-ema(slow,close,26),dea=ema(signal,dif,9)
+   result.MA60.push(closed.length===59?(sum+close)/60:null)
+   result.DIF.push(dif);result.DEA.push(dea);result.MACD.push(2*(dif-dea))
+ }
+ return result
 }
 globalThis.tdx=function(src,rows,notes){
   if(src.length>12000)throw Error('公式限 12000 字符')
@@ -306,9 +327,27 @@ globalThis.tdx=function(src,rows,notes){
     if(literals.size<12)literals.set(n,values)
     return values
   }
+  const periods=new Map()
+  if(words.has('MONTH')||tokens.some(t=>t.word.startsWith('"'))){
+    if(rows.some(r=>!/^\d{4}-\d{2}-\d{2}/.test(r.date)||!Number.isFinite(Date.parse(r.date.slice(0,10)))))throw Error('跨周期引用需要带日期的 K 线')
+    if(words.has('MONTH'))vars.set('MONTH',rows.map(r=>Number(r.date.slice(5,7))))
+  }
   let dif,dea,histogram
   function atom(){
     const s=next(),fnToken=at
+    if(s.startsWith('"')){
+      const match=/^"(?:(?:JXYY|MA)\.(MA60)|MACD\.(DIFF?|DEA|MACD))#(WEEK|MONTH)"$/.exec(s)
+      if(!match)throw Error('暂不支持引用 '+s+'，请核对指标名称、输出和周期')
+      const [,ma,field,period]=match
+      if(!periods.has(period))periods.set(period,periodSeries(rows,period))
+      const values=periods.get(period)[ma||(field==='DIFF'?'DIF':field)]
+      if(ma){
+        if(s.startsWith('"JXYY.'))warnings.add('JXYY.MA60 按收盘价 60 期简单均线兼容')
+        if(values.at(-1)==null)warnings.add('不足 60 '+(period==='WEEK'?'周':'个月')+'，请加载更长历史')
+      }else warnings.add('跨周期 MACD 采用 12、26、9')
+      warnings.add('按当前 K 线逐根试算，建议在日线使用')
+      return values
+    }
     if(s.startsWith("'"))return rows.map(()=>s.slice(1,-1))
     if(['HYBLOCK','GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(s)){
       warnings.add('板块资料缺失，相关文字省略')

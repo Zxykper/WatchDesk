@@ -245,3 +245,17 @@ test('extended math handles domains and rolling weighted windows',()=>{
    }
  }
 })
+
+test('weekly MA and monthly MACD use only data available on each day',()=>{
+ const bars=market.demo(17,100)
+ const source='{回踩60周线+月趋势}周MA60:="JXYY.MA60#WEEK",COLORLIGREEN;XX:=L-0.09<周MA60 AND C>周MA60 AND REF(C,1)>周MA60;TT:=BARSLAST(XX>0);月DIF:="MACD.DIF#MONTH";月DEA:="MACD.DEA#MONTH";月MACD:="MACD.MACD#MONTH";RTY:=BARSLAST(MONTH<>REF(MONTH,1))+1;月趋势:=COUNT(月MACD>REF(月MACD,1)AND 月DIF>月DEA,RTY);选股:TT>=1 AND TT<=7 AND 月趋势;'
+ const result=tdx(source,bars,{analytical:true})[0]
+ assert.ok(result.values.includes(1))
+ const [ma,macd]=tdx('W:"JXYY.MA60#WEEK";M:"MACD.MACD#MONTH";',bars)
+ for(const i of [0,275,350,501,831]){
+   const prefix=bars.slice(0,i+1),weeks=market.aggregate(prefix,'W')
+   if(weeks.length<60)assert.equal(ma.values[i],null)
+   else assert.ok(Math.abs(ma.values[i]-weeks.slice(-60).reduce((s,b)=>s+b.c,0)/60)<1e-8)
+   assert.ok(Math.abs(macd.values[i]-tdx('X:MACD.MACD;',market.aggregate(prefix,'M'))[0].values.at(-1))<1e-8)
+ }
+})

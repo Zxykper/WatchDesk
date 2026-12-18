@@ -110,7 +110,9 @@ function sessionName(ms){
 function showSnapshotTime(tick){
  const age=Math.max(0,Math.floor((Date.now()-tick.time)/1000))
  const label=age.toLocaleString('zh-CN')+' 秒'
- $('#tickTime').textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(snapshotFailed?'更新失败 · 上次有效报价距今 '+label:cnTradingWindow()?'快照距今 '+label:'非实时推送')
+ const el=$('#tickTime')
+ el.textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(snapshotFailed?'更新失败 · 上次有效报价距今 '+label:cnTradingWindow()?'快照距今 '+label:'非实时推送')
+ el.title=el.textContent
 }
 function cnTradingWindow(){
  const now=etStamp(Date.now()),time=now.slice(11,16)
@@ -303,7 +305,15 @@ function updateQuality(){
  $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?(tick?'获取失败 · 上次有效报价':'获取失败'):tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
  if(snap?.fallback)$('#qualityFeed').textContent+=' · 备用 K 线 '+(chinaMarket?snap.provider:'Yahoo')
  $('#qualityTime').textContent=tick?etStamp(tick.time):'—'
- $('#qualityAge').textContent=age===null?'—':age<0?'时间超前，请检查本机时钟':age.toLocaleString('zh-CN')+' 秒'
+ const fmtAge=sec=>{
+   if(sec<120)return sec.toLocaleString('zh-CN')+' 秒'
+   if(sec<3600){const m=Math.floor(sec/60),s=sec%60;return m+' 分'+(s?' '+s+' 秒':'')+'前'}
+   const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60)
+   return h+' 小时'+(m?' '+m+' 分':'')+'前'
+ }
+ const ageEl=$('#qualityAge')
+ ageEl.textContent=age===null?'—':age<0?'时间超前，请检查本机时钟':fmtAge(age)
+ ageEl.title=age!==null&&age>=0?age.toLocaleString('zh-CN')+' 秒':''
  $('#qualityFetch').textContent=snap?.fetched?etStamp(snap.fetched)+(stale?' · 旧缓存':''):'—'
  const latest=rows.at(-1),prior=rows.at(-2)
  const dailyGap=mode==='D'&&prior?.c>0&&latest.o!==prior.c?' · 开盘较前收 '+((latest.o/prior.c-1)*100).toFixed(2)+'%':''
@@ -363,8 +373,10 @@ function quoteStatus(){
  delta.textContent=diff!=null&&baseC?(diff>0?'+':'')+fmt(diff)+'  ('+(diff>0?'+':'')+fmt(diff/baseC*100)+'%) · '+(tick?'较 '+ref.date.slice(5)+' 日收':'日线收盘'):''
  delta.title=tick?'推送价与 '+ref.date+' 日线收盘价 '+fmt(ref.c)+' 比较':'最近日线收盘价（实时推送暂不可用）'
  delta.style.color=$('#tickPrice').style.color=stale?'var(--warn-ui,#c48c37)':!diff?'':contrast(diff>0?up:down)
- $('#tickTime').textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):ref?ref.date.slice(5)+' 日线参考 · 等待推送':'等待 '+stock.name+' 报价'
- $('#tickTime').classList.toggle('warning',!!stale)
+ const tickTimeEl=$('#tickTime')
+ tickTimeEl.textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):ref?ref.date.slice(5)+' 日线参考 · 等待推送':'等待 '+stock.name+' 报价'
+ tickTimeEl.title=tickTimeEl.textContent
+ tickTimeEl.classList.toggle('warning',!!stale)
  $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
 }
 function chartSync(keep){
@@ -548,17 +560,28 @@ function compareReports(el,rows,cn,selected){
    return row
  }
  const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—'
- const growth=(v,base)=>Number.isFinite(v)&&base>0?fmt(100*(v/base-1))+'%':'—'
+ const signedPct=n=>Number.isFinite(n)?(n>0?'+':'')+fmt(n)+'%':'—'
+ const growthVal=(v,base)=>Number.isFinite(v)&&base>0?100*(v/base-1):null
+ const growth=(v,base)=>signedPct(growthVal(v,base))
  const hasEps=cn||rows.some(r=>Number.isFinite(r.eps))
  if(cn)line(['报告期','营收 / 亿','同比','归母净利 / 亿','同比','加权 ROE','毛利率','EPS','每股经营现金流'])
  else line(['报告期','币种','营业收入 / 亿','同比','净利润 / 亿','同比','毛利率',...(hasEps?['EPS']:[]),'经营现金流 / 亿'])
+ const tintYoY=(tr,idx,val)=>{
+   if(!Number.isFinite(val)||val===0||!tr.cells[idx])return
+   tr.cells[idx].style.color=contrast(val>0?up:down)
+   tr.cells[idx].className=val>0?'yoyUp':'yoyDown'
+ }
  for(const r of rows){
    const prior=rows.find(p=>p.unit===r.unit&&+p.date.slice(0,4)===+r.date.slice(0,4)-1&&p.date.slice(5,7)===r.date.slice(5,7))
    const amount=v=>Number.isFinite(v)?fmt(v/1e8):'—'
    const percent=v=>Number.isFinite(v)?fmt(v)+'%':'—'
+   const revYoy=cn?r.salesGrowth:growthVal(r.revenue,prior?.revenue)
+   const profYoy=cn?r.profitGrowth:growthVal(r.profit,prior?.profit)
    const tr=cn
-     ?line([r.date,amount(r.revenue),percent(r.salesGrowth),amount(r.profit),percent(r.profitGrowth),percent(r.roe),percent(r.margin),fmt(r.eps),fmt(r.cash)])
+     ?line([r.date,amount(r.revenue),signedPct(r.salesGrowth),amount(r.profit),signedPct(r.profitGrowth),percent(r.roe),percent(r.margin),fmt(r.eps),fmt(r.cash)])
      :line([r.date,r.unit,amount(r.revenue),growth(r.revenue,prior?.revenue),amount(r.profit),growth(r.profit,prior?.profit),percent(r.revenue>0?r.gross/r.revenue*100:null),...(hasEps?[fmt(r.eps)]:[]),amount(r.cash)])
+   tintYoY(tr,cn?2:3,revYoy)
+   tintYoY(tr,cn?4:5,profYoy)
    if(selected===r.date)tr.className='selectedPeriod'
  }
  wrap.append(table)
@@ -612,8 +635,9 @@ function compareReports(el,rows,cn,selected){
    }))
    const prior=shown.findIndex(r=>+r.date.slice(0,4)===+current.date.slice(0,4)-1)
    const v=data.at(-1),p=data[prior]
-   const change=v==null||p==null?'—':rate?fmt(v-p)+' 个百分点':growth(v,p)
-   summary.textContent=change==='—'?'暂无可比同比数据':'同比变化 '+(v>p?'+':'')+change
+   const change=v==null||p==null?'—':rate?(v>p?'+':'')+fmt(v-p)+' 个百分点':growth(v,p)
+   summary.textContent=change==='—'?'暂无可比同比数据':'同比变化 '+change
+   summary.style.color=change==='—'||v===p?'':contrast(v>p?up:down)
    cards.title='横条长度表示数值绝对值，缺失项显示 —'
  }
  metric.onchange=update;update()
@@ -630,6 +654,14 @@ function renderDiagnosis(box,item){
  for(const {title,value,detail} of items){
    const cell=document.createElement('div'),number=document.createElement('strong'),hint=document.createElement('small')
    number.textContent=value;hint.textContent=detail
+   const match=typeof value==='string'&&value.match(/([+-]\d+(?:\.\d+)?)%/)
+   if(match){
+     const n=parseFloat(match[1])
+     if(Number.isFinite(n)&&n!==0){
+       number.style.color=contrast(n>0?up:down)
+       cell.className=n>0?'diagUp':'diagDown'
+     }
+   }
    cell.append(title,number,hint);grid.append(cell)
  }
  note.textContent=(items.length<4?'部分指标数据不足。':'')+'按已加载日线计算，末根可能未收盘，除权或停牌可能影响比较。'

@@ -2860,3 +2860,625 @@ body :is(#ptBar,#indicatorDialog,#alarmDialog,#lab,#editor,#journal) button.feat
 #backupItems input{margin:0;width:15px;height:15px;accent-color:var(--accent-ui)}
 #deskPanel #backupStatus{margin-top:18px}
 #deskBackup{margin-top:14px}#deskBackup .deskSaveRow{margin:10px 0}
+
+/* === UI Overhaul & Flagship Visual Craft v0.64.1 === */
+
+/* 1. 4-Tier Surface Depth, Elevation & Unified Scrollbars */
+body{
+ --surface-card:#172233;
+ --surface-elevated:#1b283c;
+ --shadow-dialog:0 24px 64px rgba(2,6,18,.58),0 4px 16px rgba(2,6,18,.32);
+ --inner-glow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+body[data-theme=carbon]{
+ --surface-card:#212226;
+ --surface-elevated:#27282d;
+ --shadow-dialog:0 24px 64px rgba(0,0,0,.66),0 4px 16px rgba(0,0,0,.38);
+ --inner-glow:inset 0 1px 0 rgba(255,255,255,.045);
+}
+body[data-theme=light]{
+ --surface-card:#ffffff;
+ --surface-elevated:#f8fafc;
+ --shadow-dialog:0 20px 50px rgba(15,23,42,.16),0 4px 14px rgba(15,23,42,.08);
+ --inner-glow:inset 0 1px 0 rgba(255,255,255,.8);
+}
+
+body dialog:not(#tour){
+ box-shadow:var(--shadow-dialog),var(--inner-glow);
+}
+body dialog:not(#tour,#editor,#deskPanel,#stockProfile,#usProfile){
+ padding:20px 24px;
+}
+body :is(#stockProfile,#usProfile){
+ padding:20px 24px 22px;
+}
+body #finder #hits{
+ box-shadow:var(--shadow-dialog);
+ padding:6px 6px 10px;
+ scrollbar-width:thin;
+}
+body dialog::-webkit-scrollbar,
+#finder #hits::-webkit-scrollbar,
+#watchSidebar #list::-webkit-scrollbar,
+#pulseList::-webkit-scrollbar,
+#pulseScores::-webkit-scrollbar,
+#patternList::-webkit-scrollbar,
+#featureItems::-webkit-scrollbar,
+#deskPanel .deskColumns::-webkit-scrollbar{
+ width:6px;height:6px;
+}
+body dialog::-webkit-scrollbar-thumb,
+#finder #hits::-webkit-scrollbar-thumb,
+#watchSidebar #list::-webkit-scrollbar-thumb,
+#pulseList::-webkit-scrollbar-thumb,
+#pulseScores::-webkit-scrollbar-thumb,
+#patternList::-webkit-scrollbar-thumb,
+#featureItems::-webkit-scrollbar-thumb,
+#deskPanel .deskColumns::-webkit-scrollbar-thumb{
+ background:color-mix(in srgb,var(--subtle-ui) 34%,transparent);
+ border-radius:99px;
+}
+body dialog::-webkit-scrollbar-track,
+#finder #hits::-webkit-scrollbar-track,
+#deskPanel .deskColumns::-webkit-scrollbar-track{
+ background:transparent;
+}
+
+/* 2. P0-1: #deskPanel (Alt+L) Flex-Scroll Body & Always-Visible Sticky Footer */
+body #deskPanel[open]{
+ display:flex;
+ flex-direction:column;
+ max-height:min(86dvh,740px);
+ overflow:hidden;
+ padding:20px 24px 16px;
+}
+#deskPanel>.rvHead,
+#deskPanel>#deskOverview{
+ flex:none;
+}
+#deskPanel .deskColumns{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ padding-right:4px;
+ align-items:start;
+ scrollbar-width:thin;
+}
+#deskPanel .deskUtilities{
+ flex:none;
+ margin-top:12px;
+ padding-top:12px;
+ border-top:1px solid var(--edge-ui);
+ background:var(--panel-ui);
+}
+#deskPanel #deskGeometry label:has(input:disabled){
+ opacity:.48;
+ cursor:not-allowed;
+}
+#deskPanel #deskGeometry input:disabled{
+ cursor:not-allowed;
+}
+
+/* 3. P0-2: Left-Docked Sidebar (#sideToggle & #pens Clearance, Zero Occlusion) */
+@media(min-width:851px){
+ body.dockLeft main>#watchSidebar{
+  border-left:0;
+  border-right:1px solid var(--edge-ui);
+ }
+ body.dockLeft:not(.sideOff) main>#sideGrip{
+  z-index:11;
+ }
+ body.dockLeft:not(.sideOff):not(.focusMode):not(.replaying) main>#sideToggle{
+  left:var(--dockWidth);
+  right:auto;
+  transform:translate(-50%,-50%);
+  z-index:12;
+  box-shadow:0 3px 10px rgba(0,0,0,.28);
+ }
+ body.dockLeft:not(.sideOff):not(.focusMode):not(.replaying) #studio #pens{
+  width:52px;
+  flex:0 0 52px;
+  padding-left:10px;
+ }
+ body.dockLeft.sideOff:not(.focusMode):not(.replaying) main>#sideToggle{
+  left:0;
+  right:auto;
+  transform:translateY(-50%);
+  z-index:12;
+  border-radius:0 8px 8px 0;
+ }
+ body.dockLeft.sideOff:not(.focusMode):not(.replaying) #studio #pens{
+  width:54px;
+  flex:0 0 54px;
+  padding-left:14px;
+ }
+}
+
+/* 4. P0-3: Stock Profile Sticky Headers & 6-Card Single-Row US OHLC Grid */
+#stockProfile>.rvHead,
+#usProfile>.rvHead{
+ position:sticky;
+ top:-20px;
+ margin:-20px -24px 14px;
+ padding:16px 24px 12px;
+ background:var(--panel-ui);
+ border-bottom:1px solid var(--edge-ui);
+ z-index:4;
+}
+#usStats{
+ display:grid;
+ grid-template-columns:repeat(5,minmax(0,1fr)) minmax(122px,1.5fr);
+ gap:8px;
+}
+#usStats>div{
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:9px;
+ padding:10px 11px;
+}
+#usStats strong{
+ font-size:14px;
+ font-weight:700;
+ color:var(--text-ui,inherit);
+ margin-top:5px;
+ white-space:nowrap;
+ font-variant-numeric:tabular-nums;
+}
+@media(max-width:680px){
+ #usStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* 5. P0-4: Light Mode High-Contrast Active Toggles & Unified Disabled Buttons */
+body[data-theme=light] #pulsePanel .pulseBar :is(#pulseMarket,#pulseWatch)[aria-pressed=true],
+body[data-theme=light] #marketPanel #sparkDays button[aria-pressed=true]{
+ background:#0b7569!important;
+ color:#ffffff!important;
+ border-color:#085a51!important;
+ font-weight:650;
+}
+body[data-theme=light] #pulsePanel .pulseBar :is(#pulseMarket,#pulseWatch):not([aria-pressed=true]),
+body[data-theme=light] #marketPanel #sparkDays button:not([aria-pressed=true]){
+ background:#ffffff!important;
+ color:#334155!important;
+ border-color:#cbd5e1!important;
+}
+body[data-theme=light] #watchSidebar #ticket #ptKinds button[aria-pressed=true]{
+ background:#e2f4f1!important;
+ color:#075e54!important;
+ border-color:#0b7569!important;
+ font-weight:700;
+ box-shadow:inset 0 0 0 1px rgba(11,117,105,.25);
+}
+body[data-theme=light] #watchSidebar #ticket #ptKinds button:not([aria-pressed=true]){
+ background:transparent!important;
+ color:#475569!important;
+ border-color:transparent!important;
+}
+body[data-theme=light] :is(dialog,#watchSidebar,#paperDock) button:disabled,
+body[data-theme=light] dialog button.on:disabled,
+body[data-theme=light] #providers #providerSave:disabled,
+body[data-theme=light] #watchSidebar #ticket #ptNow:disabled,
+body[data-theme=light] #deskPanel #deskUndo:disabled{
+ background:#e5eaf0!important;
+ color:#64748b!important;
+ border-color:#cbd5e1!important;
+ opacity:1!important;
+ cursor:not-allowed!important;
+}
+body[data-theme=light] #usStats strong{
+ color:#0f172a;
+}
+
+/* 6. Flagship Upgrade 2: Unified 1.65px Linear SVG Iconography */
+#workbar #replay,
+#workbar #fullView,
+#workbar #reset{
+ display:inline-flex;
+ align-items:center;
+ gap:4px;
+}
+#workbar #replay svg,
+#workbar #fullView svg,
+#workbar #reset svg{
+ width:14px;
+ height:14px;
+ fill:none;
+ stroke:currentColor;
+ stroke-width:1.65;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+ flex-shrink:0;
+}
+#studio #pens .penHistory button{
+ display:grid;
+ place-items:center;
+ padding:0;
+}
+#studio #pens .penHistory button svg{
+ width:16px;
+ height:16px;
+ fill:none;
+ stroke:currentColor;
+ stroke-width:1.65;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+}
+
+/* 7. Flagship Upgrade 3: Frosted-Glass Floating OHLC Pill & Financial KPI Hierarchy */
+#plot>#readings{
+ background:color-mix(in srgb,var(--panel-ui) 80%,transparent);
+ backdrop-filter:blur(8px);
+ -webkit-backdrop-filter:blur(8px);
+ border:1px solid color-mix(in srgb,var(--edge-ui) 90%,rgba(255,255,255,.08));
+ border-radius:8px;
+ padding:5px 11px;
+ box-shadow:0 4px 16px rgba(0,0,0,.18);
+ font-variant-numeric:tabular-nums;
+}
+#ptCards>div,
+#ptReviewCards>div,
+.chipKpis>div{
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:10px;
+ padding:12px 14px;
+ box-shadow:var(--inner-glow);
+}
+#ptCards small,
+#ptReviewCards small,
+.chipKpis small{
+ font-size:11px;
+ letter-spacing:.02em;
+ color:var(--subtle-ui);
+}
+#ptCards b,
+#ptReviewCards b,
+.chipKpis b{
+ font-size:19px;
+ font-weight:700;
+ letter-spacing:-.01em;
+ font-variant-numeric:tabular-nums;
+}
+.diagnosisGrid{
+ gap:10px;
+}
+.diagnosisGrid>div{
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:9px;
+ padding:10px 12px;
+}
+.diagnosisGrid>div.diagUp{
+ background:color-mix(in srgb,var(--surface-card) 92%,var(--accent-ui));
+}
+.diagnosisGrid>div.diagDown{
+ background:color-mix(in srgb,var(--surface-card) 94%,var(--danger-ui));
+}
+.diagnosisGrid strong{
+ font-size:17px;
+ font-weight:700;
+ font-variant-numeric:tabular-nums;
+}
+.reportCompare td.yoyUp,
+.reportCompare td.yoyDown{
+ font-weight:650;
+}
+
+/* 8. Flagship Upgrade 4: Color Harmony, Tinted Semantic Badges & Paper Polish */
+/* Remove green outline on non-directional launcher button in Market Hub */
+#marketPanel #smartWatch{
+ border-color:var(--edge-ui);
+ color:var(--text-ui,inherit);
+ background:var(--surface-card);
+}
+#marketPanel #smartWatch:hover{
+ border-color:var(--accent-ui);
+ color:var(--accent-ui);
+ background:var(--wash-ui);
+}
+#marketPanel .marketOptions{
+ align-items:center;
+ gap:8px;
+}
+#marketPanel .marketDiv{
+ width:1px;
+ height:18px;
+ background:var(--edge-ui);
+ flex:none;
+ margin:0 2px;
+}
+
+/* Smart Watch Inline Threshold Cluster & Score Pills */
+#watchPrefs .watchInline{
+ display:inline-flex;
+ align-items:center;
+ gap:5px;
+ flex-wrap:nowrap;
+ white-space:nowrap;
+}
+#pulseScores{
+ gap:7px;
+}
+#pulseScores button{
+ display:grid;
+ gap:6px;
+ padding:10px 12px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:9px;
+}
+#pulseScores button:hover{
+ border-color:var(--accent-ui);
+ background:var(--surface-elevated);
+}
+#pulseScores .scoreHead{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ width:100%;
+}
+#pulseScores .scoreHead strong{
+ font-size:13px;
+ font-weight:650;
+ margin:0;
+ color:var(--text-ui,inherit);
+}
+#pulseScores .scoreVal{
+ font-size:12px;
+ font-weight:700;
+ font-variant-numeric:tabular-nums;
+ padding:2px 8px;
+ border-radius:99px;
+ background:var(--hover-ui);
+ color:var(--subtle-ui);
+}
+#pulseScores .scoreVal.high{
+ background:color-mix(in srgb,var(--accent-ui) 16%,transparent);
+ color:var(--accent-ui);
+}
+#pulseScores .scoreVal.mid{
+ background:color-mix(in srgb,var(--warn-ui) 16%,transparent);
+ color:var(--warn-ui);
+}
+#pulseScores .scoreChips{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:5px;
+ font-size:11px;
+}
+#pulseScores .scoreDate{
+ color:var(--subtle-ui);
+ margin-right:2px;
+ font-variant-numeric:tabular-nums;
+}
+#pulseScores .chipMet{
+ padding:1px 7px;
+ border-radius:5px;
+ background:color-mix(in srgb,var(--accent-ui) 14%,transparent);
+ color:var(--accent-ui);
+ font-weight:550;
+}
+#pulseScores .chipUnmet{
+ padding:1px 7px;
+ border-radius:5px;
+ background:var(--hover-ui);
+ color:var(--subtle-ui);
+ opacity:.82;
+}
+
+/* Pattern Recognition Rows with Directional Tinted Badges & Right-Aligned Action */
+#patternList button.patternRow{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ width:100%;
+ padding:8px 10px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:8px;
+}
+#patternList button.patternRow:hover:not(:disabled){
+ border-color:var(--accent-ui);
+ background:var(--surface-elevated);
+}
+#patternList .patternMeta{
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ min-width:0;
+ flex-wrap:wrap;
+}
+#patternList .patternMeta small{
+ color:var(--subtle-ui);
+ font-variant-numeric:tabular-nums;
+}
+#patternList .patternMeta b{
+ font-size:13px;
+ font-weight:600;
+ color:var(--text-ui,inherit);
+}
+#patternList .patTag{
+ font-style:normal;
+ font-size:11px;
+ font-weight:600;
+ padding:1px 6px;
+ border-radius:4px;
+}
+#patternList .patBull{
+ background:color-mix(in srgb,#22c55e 15%,transparent);
+ color:#22c55e;
+}
+#patternList .patBear{
+ background:color-mix(in srgb,#f43f5e 15%,transparent);
+ color:#f43f5e;
+}
+#patternList .patNeutral{
+ background:var(--hover-ui);
+ color:var(--subtle-ui);
+}
+body[data-theme=light] #patternList .patBull{color:#15803d;background:#dcfce7}
+body[data-theme=light] #patternList .patBear{color:#be123c;background:#ffe4e6}
+#patternList .patAct{
+ flex:none;
+ font-size:11px;
+ font-weight:600;
+ padding:2px 8px;
+ border-radius:5px;
+ color:var(--accent-ui);
+ background:var(--wash-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 36%,transparent);
+}
+#patternList .patAct.done{
+ color:var(--subtle-ui);
+ background:var(--hover-ui);
+ border-color:transparent;
+}
+
+/* Paper Trading Submit CTA (Confident Solid Enabled, Clean Slate Disabled — No Muddy Burgundy) */
+body #ticket #ptSend[data-side=buy]:not(:disabled),
+body[data-theme] #ticket #ptSend[data-side=buy]:not(:disabled){
+ background:var(--paper-buy);
+ color:var(--pt-buy-ink);
+ border:1px solid color-mix(in srgb,var(--paper-buy) 80%,#fff);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 10px color-mix(in srgb,var(--paper-buy) 28%,transparent);
+}
+body #ticket #ptSend[data-side=sell]:not(:disabled),
+body[data-theme] #ticket #ptSend[data-side=sell]:not(:disabled){
+ background:var(--paper-sell);
+ color:var(--pt-sell-ink);
+ border:1px solid color-mix(in srgb,var(--paper-sell) 80%,#fff);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 10px color-mix(in srgb,var(--paper-sell) 28%,transparent);
+}
+body:not([data-theme=light]) #ticket #ptSend:disabled{
+ background:rgba(148,163,184,.14)!important;
+ color:rgba(203,213,225,.58)!important;
+ border:1px solid var(--edge-ui)!important;
+ opacity:1!important;
+ box-shadow:none!important;
+}
+#paperAccount .ptTabs{
+ width:100%;
+ border-bottom:1px solid var(--edge-ui)!important;
+ margin-bottom:14px;
+}
+#ptReset{
+ background:transparent;
+ color:var(--danger-ui);
+ border:1px solid color-mix(in srgb,var(--danger-ui) 65%,transparent);
+ font-weight:600;
+}
+#ptReset:hover{
+ background:color-mix(in srgb,var(--danger-ui) 14%,transparent);
+ border-color:var(--danger-ui);
+}
+
+/* AI Screener Primary CTA & Clean Fields */
+#aiLab #aiGenerate.on,
+#aiLab #aiApply.on{
+ background:var(--primary-bg);
+ color:var(--primary-text);
+ border-color:var(--primary-border);
+ font-weight:650;
+ padding-inline:16px;
+}
+#aiLab #aiGenerate.on:hover:not(:disabled),
+#aiLab #aiApply.on:hover:not(:disabled){
+ filter:brightness(1.08);
+}
+
+/* Chip & Capital Error Fallback State */
+.fundErr{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:10px 12px;
+ border-radius:8px;
+ background:color-mix(in srgb,var(--warn-ui) 10%,var(--surface-card));
+ border:1px dashed color-mix(in srgb,var(--warn-ui) 45%,var(--edge-ui));
+ color:var(--subtle-ui);
+ font-size:12px;
+}
+.fundErr button{
+ flex:none;
+ color:var(--accent-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 45%,var(--edge-ui));
+ background:var(--wash-ui);
+ padding:4px 10px;
+}
+
+/* Backtest Form Grid Alignment & Signal Matrix Spacing */
+#testOptions .labRow{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+ gap:8px 14px;
+ align-items:center;
+}
+#testOptions .labRow label{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ padding:4px 0;
+}
+#testOptions .labRow :is(input,select){
+ width:96px;
+ flex:none;
+}
+#testOptions #optimizer .labRow{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:8px 12px;
+}
+#matrix .mxBar .mxInline{
+ gap:8px;
+}
+
+/* Keep Radar (#pulseOpen) Accessible as Compact Icon Button at 961-1200px */
+@media(min-width:961px) and (max-width:1200px){
+ body.china header #appActions #pulseOpen:not([hidden]){
+  display:inline-flex!important;
+  align-items:center;
+  justify-content:center;
+  font-size:0;
+  gap:0;
+  padding:0 7px;
+  min-width:30px;
+ }
+ body.china header #appActions #pulseOpen svg{
+  display:block!important;
+  width:16px;
+  height:16px;
+ }
+}
+
+/* 9. Flagship Upgrade 5: Polished Empty States */
+#ptHoldings .ptEmpty,
+#ptTable .ptEmpty{
+ text-align:center;
+ padding:26px 14px;
+ color:var(--subtle-ui);
+ font-size:12px;
+ letter-spacing:.02em;
+}
+#deskList:not(:has(>div)){
+ padding:16px 14px;
+ border:1px dashed var(--edge-ui);
+ border-radius:9px;
+ background:var(--hover-ui);
+ text-align:center;
+}
+
+/* Fix #tickTime mid-word truncation ("非实…") on wide viewports */
+#heroMain #tickTime{
+ flex:0 1 auto;
+ max-width:290px;
+}
+
+#tour #welcomeColors:not([hidden]){display:grid;gap:8px;margin:0 0 18px}
+#tour #appearanceBtn{background:var(--wash-ui);border:1px solid var(--accent-ui);color:var(--accent-ui);font-weight:600}
+#welcomeColors small{font-size:12px;line-height:1.6;color:var(--subtle-ui)}
