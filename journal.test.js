@@ -93,3 +93,33 @@ test('unpriced portfolio is not a total loss and empty positions have no weight'
    assert.deepEqual([r.value,r.profit,r.rate,r.top3],[null,null,null,null])
  }
 })
+
+const {riskPlan,assessRisk}=require('./journal')
+test('risk ratio uses average cost, permits protective stops above cost, rejects inverted targets',()=>{
+ const p={cost:1000,qty:10}
+ assert.deepEqual(riskPlan(p,{stop:90,target:120}),{cost:100,loss:100,gain:200,ratio:2})
+ assert.equal(riskPlan(p,{stop:105,target:120}).ratio,null)
+ for(const rule of [{},{limit:101},{target:95,stop:100},{stop:0},{target:Infinity}])assert.throws(()=>riskPlan(p,rule))
+})
+test('alerts rearm only after a fresh recovery and missing weights cannot reset a latch',()=>{
+ const positions=[{name:'A',qty:1},{name:'B',qty:1}]
+ const r={enabled:true,stop:90,target:110,limit:50}
+ const ticks=new Map()
+ function check(a,b,age=0){
+   ticks.set('A',{time:100000-age,price:a})
+   ticks.set('B',{time:100000,price:b})
+   const result=assessRisk(positions,{A:r},ticks,100000)
+   if(result.values.get('A')?.flags)r.flags=result.values.get('A').flags
+   return result.hits.map(h=>h.key)
+ }
+ assert.deepEqual(check(90,90,90001),[])
+ assert.deepEqual(check(90,0),['stop'])
+ assert.deepEqual(check(88,80),['limit'])
+ assert.deepEqual(check(88,null),[])
+ assert.deepEqual(check(87,80),[])
+ assert.deepEqual(check(100,150),[])
+ assert.deepEqual(check(110,110),['target','limit'])
+ assert.deepEqual(check(110,110),[])
+ r.enabled=false
+ assert.deepEqual(check(80,100),[])
+})
