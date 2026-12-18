@@ -552,12 +552,23 @@ function compareReports(el,rows,cn,selected){
  const note=document.createElement('small')
  note.className='reportNote'
  note.textContent=cn?'币种：CNY · 营收与归母净利润为年初至报告期末累计值，单位亿元。':'按报告币种列示'+(hasEps?'，稀释 EPS 按每股计':'')+'。同比基数非正或缺少可比期时显示 —。'
- const analysis=document.createElement('section')
+ const analysis=document.createElement('div')
  analysis.className='financialSummary'
+ const foot=document.createElement('div'),toggle=document.createElement('button')
+ const details=document.createElement('div')
+ details.id=el.id+'Details'
+ details.append(wrap,note)
+ details.hidden=!el.querySelector('.reportToggle[aria-expanded="true"]')
+ foot.className='reportFoot'
+ toggle.type='button'
+ toggle.className='reportToggle'
+ toggle.setAttribute('aria-controls',details.id)
  const head=document.createElement('div'),cards=document.createElement('div')
  const metric=document.createElement('select')
  metric.setAttribute('aria-label','财务趋势指标')
  for(const [key,title] of [['revenue','营业收入'],['profit','净利润'],['net','净利率'],['margin','毛利率'],['cash',cn?'每股经营现金流':'经营现金流']])metric.add(new Option(title,key))
+ const previous=el.querySelector('.financialSummary select')
+ if(previous)metric.value=previous.value
  const current=rows.find(r=>r.date===selected)||rows.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]
  if(!current){el.textContent='暂无可用财报';return}
  const periods=rows.filter(r=>r.date<=current.date&&r.date.slice(5,7)===current.date.slice(5,7)&&r.unit===current.unit).sort((a,b)=>a.date.localeCompare(b.date)).slice(-6)
@@ -567,7 +578,10 @@ function compareReports(el,rows,cn,selected){
  const summary=document.createElement('small')
  function update(){
    const k=metric.value,rate=k==='net'||k==='margin',perShare=cn&&k==='cash'
-   const data=periods.map(r=>{
+   const shown=details.hidden?periods.slice(-3):periods
+   toggle.setAttribute('aria-expanded',String(!details.hidden))
+   toggle.textContent=details.hidden?'展开全部 '+rows.length+' 期财报':'收起财报明细'
+   const data=shown.map(r=>{
      let v=r[k]
      if(k==='net'||(k==='margin'&&!cn)){
        const numerator=k==='net'?r.profit:r.gross
@@ -576,20 +590,24 @@ function compareReports(el,rows,cn,selected){
      return Number.isFinite(v)?v/(rate||perShare?1:1e8):null
    })
    const max=Math.max(1e-9,...data.map(v=>Math.abs(v||0)))
-   cards.replaceChildren(...periods.map((r,i)=>{
+   cards.replaceChildren(...shown.map((r,i)=>{
      const box=document.createElement('div'),bar=document.createElement('i'),value=document.createElement('b')
      value.textContent=data[i]==null?'—':fmt(data[i])+(rate?'%':perShare?' 元':' 亿')
      bar.style.width=100*Math.abs(data[i]||0)/max+'%'
      bar.style.background=data[i]<0?contrast(down):'var(--accent-ui)'
      box.append(r.date,value,bar);return box
    }))
-   const prior=periods.findIndex(r=>+r.date.slice(0,4)===+current.date.slice(0,4)-1)
+   const prior=shown.findIndex(r=>+r.date.slice(0,4)===+current.date.slice(0,4)-1)
    const v=data.at(-1),p=data[prior]
-   summary.textContent='同比变化 '+(v==null||p==null?'—':rate?fmt(v-p)+' 个百分点':growth(v,p))+' · 横条表示数值绝对值，缺失项显示 —'
+   const change=v==null||p==null?'—':rate?fmt(v-p)+' 个百分点':growth(v,p)
+   summary.textContent=change==='—'?'暂无可比同比数据':'同比变化 '+(v>p?'+':'')+change
+   cards.title='横条长度表示数值绝对值，缺失项显示 —'
  }
  metric.onchange=update;update()
- analysis.append(head,cards,summary)
- el.replaceChildren(analysis,wrap,note)
+ toggle.onclick=()=>{details.hidden=!details.hidden;update()}
+ foot.append(summary,toggle)
+ analysis.append(head,cards,foot)
+ el.replaceChildren(analysis,details)
 }
 function showUSProfile(){
  const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
