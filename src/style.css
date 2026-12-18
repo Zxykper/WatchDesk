@@ -172,10 +172,10 @@ body.replaying #studio{min-height:350px}
 #workbar{gap:6px}
 #workbar #replay{color:#eabe78}
 body[data-theme="carbon"],body[data-theme="carbon"] #boards #plot,body[data-theme="carbon"] .tile{background:#0e0e10}
-body[data-theme="carbon"] :is(header,nav,aside,footer,#workbar,#studio #pens,#ticker,.tileHead,dialog,#quick){background:#19191c}
+body[data-theme="carbon"] :is(header,nav,aside,footer,#workbar,#studio #pens,#ticker,.tileHead,dialog:where(:not(#tour)),#quick){background:#19191c}
 body[data-theme="carbon"] :is(button,input,select,textarea):not(.on):not(.active){background:#232327;border-color:#38383d}
 body[data-theme="light"],body[data-theme="light"] #boards #plot,body[data-theme="light"] .tile{background:#fff;color:#192942}
-body[data-theme="light"] :is(header,nav,aside,footer,#workbar,#studio #pens,#ticker,.tileHead,dialog,#quick,#selectionBar,#hits,#editor .catalog){background:#f3f6fa;color:#192942;border-color:#ccd7e3}
+body[data-theme="light"] :is(header,nav,aside,footer,#workbar,#studio #pens,#ticker,.tileHead,dialog:where(:not(#tour)),#quick,#selectionBar,#hits,#editor .catalog){background:#f3f6fa;color:#192942;border-color:#ccd7e3}
 body[data-theme="light"] :is(button,input,select,textarea,#query):not(.on):not(.active){background:#fff;color:#32465d;border-color:#cbd5e2}
 body[data-theme="light"] :is(#company,#info,#source,.note,small,p,.muted,#tickTime,#minuteStatus,#studio #pens button,#workbar #replay,#workbar #alarmBtn,#quickTitle,#alarmContext,#libraryTip){color:#465e77}
 body[data-theme="light"] :is(.on,.active,#studio #pens button.on,button:hover,#quick button:hover){background:#d7f0ed;color:#086e61}
