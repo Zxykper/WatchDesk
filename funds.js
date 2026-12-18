@@ -143,18 +143,49 @@ async function openPanel(force=false){
  const item=stock
  const box=$('#cashStats'),rank=$('#cashRank')
  box.textContent=rank.textContent='读取中…'
- $('#chipStats').textContent=item.remote&&!item.index?item.title+' · '+item.data.at(-1).date+' · '+describe(estimate(item.data)):'请选择 A 股个股'
+ const chipEl=$('#chipStats')
+ chipEl.replaceChildren()
+ if(!item.remote||item.index||!item.data.length){
+   chipEl.textContent='请选择 A 股个股'
+ }else{
+   const m=estimate(item.data)
+   if(!m){
+     chipEl.textContent=item.title+' · '+item.data.at(-1).date+' · 缺少换手率数据，请点击刷新'
+   }else{
+     const head=node('div',item.title+' · '+item.data.at(-1).date+'（近 '+m.n+' 根不复权日线）')
+     head.className='chipHead'
+     const grid=node('div','')
+     grid.className='chipKpis'
+     for(const [k,v,sub] of [
+       ['估算均价',fmt(m.avg),'筹码加权成本'],
+       ['获利比例',(m.profit*100).toFixed(1)+'%','估算成本不高于收盘价'],
+       ['70% 集中度',m.tight.spread.toFixed(1)+'%',fmt(m.tight.l)+' – '+fmt(m.tight.h)],
+       ['90% 集中度',m.wide.spread.toFixed(1)+'%',fmt(m.wide.l)+' – '+fmt(m.wide.h)]
+     ]){
+       const card=node('div','')
+       card.append(node('small',k),node('b',v),node('span',sub))
+       grid.append(card)
+     }
+     chipEl.append(head,grid)
+   }
+ }
+ const showErr=(el,label)=>{
+   el.replaceChildren(node('span',label+' '))
+   const retry=node('button','点击重试')
+   retry.onclick=()=>openPanel(true)
+   el.append(retry)
+ }
  api('review?q=capital'+(force?'&refresh':'')).then(r=>{
    if(version!==id)return
    const top=r.rows.slice(0,8)
    $('#cashStamp').textContent=(r.stale?'旧缓存 · ':'')+(top[0]?.time?new Date(top[0].time*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间':'东方财富')
    render(rank,top.map(b=>[b.title,money(b.net)]))
- }).catch(()=>{if(version===id)rank.textContent='行业数据暂不可用'})
+ }).catch(()=>{if(version===id)showErr(rank,'行业数据暂不可用，')})
  if(!item.remote||item.index){box.textContent='请选择 A 股个股';return}
  const entry=history(item.name,force)
  await entry.ready
  if(version!==id)return
- if(entry.error){box.textContent='资金流暂不可用';return}
+ if(entry.error||!entry.list?.length){showErr(box,'个股资金流暂不可用，');return}
  const r=entry.list.at(-1),s=totals(entry.list)
  render(box,[[r.date,entry.stale?'旧缓存':'净额'],...Object.keys(keys).map(k=>[keys[k],money(r[k])]),['主力连续流入',s.days+' 日'],...s.sums.map((v,i)=>['主力 '+[5,10,20][i]+' 日',money(v)])])
 }

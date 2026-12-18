@@ -96,7 +96,7 @@ const server=http.createServer(async(req,res)=>{
       return res.end(file)
     }
     const q=(url.searchParams.get('q')||'').trim()
-    if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more')))
+    if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair')))
     if(route==='/api/minutes'&&ticker.test(q))return send(200,await minutes(q,request,url.searchParams.has('refresh')))
     if(route==='/api/live'){
       const names=[...new Set(q.split(','))]
@@ -117,7 +117,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.44.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.45.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(8765,'127.0.0.1')

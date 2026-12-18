@@ -409,3 +409,20 @@ test('radar parses recognized signals once and rejects invalid times and board i
  assert.throws(()=>cn.parsePulse('industry','BK1234',{data:{market:90,code:'BK5678'}}))
  await assert.rejects(cn.api('industry','BK1234&foo=1'),/无效/)
 })
+
+test('daily repair keeps real cached bars and only adds confirmed missing sessions',async()=>{
+ const bars=[1,2,3,4,5].map(i=>({date:'2026-01-0'+i,c:i}))
+ const a={name:'600000.SH',data:bars.slice(0,2)}
+ const merged=require('./cnstore').merge(a,{name:a.name,data:[bars[0],bars[4]]})
+ assert.equal(merged.restored,1)
+ const r=await cn.repairDaily(merged,bars,async end=>{
+   assert.equal(end,bars[3].date)
+   return {name:a.name,data:[{...bars[1],c:99},bars[2]]}
+ })
+ assert.equal(r.missing,2)
+ assert.equal(r.recovered,1)
+ assert.deepEqual(r.data.map(b=>b.c),[1,2,3,5])
+ const failed=await cn.repairDaily(merged,bars,async()=>{throw Error()})
+ assert.equal(failed.retryFailed,true)
+ assert.deepEqual(failed.data,merged.data)
+})

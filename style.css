@@ -748,8 +748,8 @@ body[data-theme=light] #signalForm :is(#zoneWarning,#signalError){color:#945000}
 
 /* Shared workspace surfaces and responsive density */
 body{--edge-ui:#8499b52f;--hover-ui:#8ba6cc17;--subtle-ui:#afc0d6;--accent-ui:#60dfca;--wash-ui:#2bb8a31c;--panel-ui:#121b29;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#164246;--primary-text:#6cf0da;--primary-border:#2d7d74;color-scheme:dark}
-body[data-theme=carbon]{--edge-ui:#ffffff18;--hover-ui:#ffffff0c;--subtle-ui:#bec1ce;--panel-ui:#19191c;--legend-muted:#aeb3c0;--quiet:#bec1ce;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#1b3b3a;--primary-text:#6cf0da;--primary-border:#2e766e}
-body[data-theme=light]{--edge-ui:#374f711f;--hover-ui:#42658d0c;--subtle-ui:#465b75;--accent-ui:#08695e;--wash-ui:#0c978814;--panel-ui:#f3f6fa;--warn-ui:#8a4b00;--danger-ui:#b5283f;--primary-bg:#0a6f64;--primary-text:#ffffff;--primary-border:#07584f;color-scheme:light}
+body[data-theme=carbon]{--edge-ui:#ffffff26;--hover-ui:#ffffff0e;--subtle-ui:#bec1ce;--panel-ui:#19191c;--legend-muted:#aeb3c0;--quiet:#bec1ce;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#1b3b3a;--primary-text:#6cf0da;--primary-border:#2e766e}
+body[data-theme=light]{--edge-ui:#374f7124;--hover-ui:#42658d0e;--subtle-ui:#445973;--accent-ui:#0b6e63;--wash-ui:#0b6e6314;--panel-ui:#f3f6fa;--warn-ui:#8a4b00;--danger-ui:#b5283f;--primary-bg:#0b7569;--primary-text:#ffffff;--primary-border:#085a51;color-scheme:light}
 body :is(button,summary,select){cursor:pointer}
 body button:disabled{cursor:default}
 body :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--hilite);outline-offset:2px}
@@ -1133,9 +1133,9 @@ body.focusMode:not(.replaying) #workbar #focusTools{display:block}
 body aside>h3 #columns{font-size:12px;white-space:nowrap}
 @media(max-width:540px){#workbar #moreTools>div{left:0;right:auto}}
 
-#ticker #barGuide{font-size:11px;padding:2px 6px;white-space:nowrap}
-#ticker #barGuide[aria-pressed=true]{color:var(--accent);background:#16b8a51c;border-color:#16b8a566}
-#ticker #barGuide[hidden],body.trendMode #barGuide{display:none}
+#qualityPanel #barGuide{font-size:11px;padding:2px 6px;white-space:nowrap}
+#qualityPanel #barGuide[aria-pressed=true]{color:var(--accent);background:#16b8a51c;border-color:#16b8a566}
+#qualityPanel #barGuide[hidden],body.trendMode #barGuide{display:none}
 
 #ticker #qualityBtn{padding:2px 7px;white-space:nowrap;font-size:11px;color:var(--accent-ui);border-color:var(--edge-ui);background:var(--wash-ui)}
 #qualityBtn:before,#qualityState:before{content:'●';margin-right:5px;font-size:9px}
@@ -1411,7 +1411,7 @@ body:not(.china) header #finder{max-width:460px}
 #heroMain #clearGap{order:53;flex:0 0 auto}
 #heroMain #ticker #factToggle{order:54;flex:0 0 auto}
 #heroMain #minuteStatus{order:55;flex:0 0 auto;margin-left:0;white-space:nowrap}
-#heroMain #barGuide{order:56;flex:0 0 auto}
+
 #heroMain #extended{order:57;flex:0 0 auto}
 #heroMain #info{order:60;margin-left:0;gap:8px;flex:0 0 auto;display:inline-flex;align-items:center}
 body:not(.china) #tickerHero #quoteRow #company{max-width:300px}
@@ -1665,7 +1665,6 @@ body dialog.ledger{width:min(880px,95vw);max-height:90dvh;overflow:auto;backgrou
 #jMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));margin:16px 0;gap:8px}
 #jMetrics>div,#jTrend{padding:12px 15px;background:var(--hover-ui);border:1px solid var(--edge-ui);border-radius:10px}
 #jMetrics b{font-size:19px;margin-top:4px;overflow-wrap:anywhere}
-#jMetrics>div:first-child b{color:var(--accent-ui)}
 #jGraph{color:var(--subtle-ui);font-size:12px}
 #jGraph svg{display:block;width:100%;height:92px}
 #jTabs{margin:16px 0 8px;gap:4px}
@@ -2005,7 +2004,7 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 #ticket #ptBuy[aria-pressed=true],#ticket #ptSend[data-side=buy]{background:var(--paper-buy);color:var(--pt-buy-ink)}
 #ticket #ptSell[aria-pressed=true],#ticket #ptSend[data-side=sell]{background:var(--paper-sell);color:var(--pt-sell-ink)}
 #ticket #ptKinds button{padding:0 4px;height:30px}
-#ticket #ptKinds #ptDaily{flex:2;color:var(--accent-ui);font-weight:600}
+#ticket #ptKinds #ptDaily{flex:2}
 #ticket #ptKinds button[aria-pressed=true]{border-color:var(--accent-ui)}
 #ticket #ptNow[hidden]{display:none}
 #ticket #ptKinds button[aria-pressed=true]{background:var(--panel-ui);color:var(--accent-ui)}
@@ -2035,14 +2034,14 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 #ticket #ptLevels button{width:100%;height:21px;background:linear-gradient(to left,color-mix(in srgb,var(--direction) 14%,transparent) var(--depth),transparent var(--depth))}
 #ptLevels b{color:var(--direction)}
 #paperDock{position:relative;box-sizing:border-box;flex:0 0 min(var(--ptHeight,210px),40%);min-height:0;flex-direction:column;border-top:1px solid var(--edge-ui);background:var(--panel-ui);padding:0 10px}
-#paperDock.ptFold{flex-basis:49px}
+#paperDock.ptFold{flex-basis:45px}
 #paperDock.ptFold :is(#ptViews,#ptScroll){display:none}
 #ptGrip{position:absolute;top:-4px;height:8px;left:0;right:0;cursor:ns-resize;z-index:7;touch-action:none}
-#paperDock>#ptFold{position:absolute;top:-12px;left:50%;transform:translateX(-50%);z-index:8;width:48px;height:18px;padding:0;display:grid;place-items:center;background:var(--panel-ui);color:var(--subtle-ui);border:1px solid var(--edge-ui);border-radius:8px;box-shadow:0 2px 6px #0002}
-#paperDock>#ptFold:is(:hover,:focus-visible){color:var(--accent-ui);border-color:currentColor}
+
+
 #ptFold[aria-expanded=false] svg{transform:rotate(180deg)}
 #ptGrip:hover{background:var(--edge-ui)}
-#ptBar{flex:none;height:48px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
+#ptBar{flex:none;height:44px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
 #ptSummary{display:flex;align-items:center;flex:none}
 #ptSummary strong{display:grid;gap:2px;padding:0 clamp(10px,1.25vw,24px);line-height:1.15}
 #ptSummary strong+strong{border-left:1px solid var(--edge-ui)}
@@ -2104,3 +2103,273 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 #featureItems button strong{display:flex;align-items:center;gap:7px}
 #featureItems strong svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--subtle-ui)}
 #featureItems button:is(:hover,:focus-visible) svg{color:var(--accent-ui)}
+
+/* === UI Polish v0.44.1: Viewport Shell Lock, Header Fit, Paper Trading & Journal/Matrix Refinement === */
+
+/* 1. Root Viewport Lock: Zero Page-Level Overflow at 1440 / 1280 / 1100px */
+html,body{max-width:100%;overflow-x:hidden}
+@media(min-width:851px){
+ body{height:100dvh;overflow:hidden}
+ body header{width:100%;max-width:100%;overflow:hidden;gap:7px;padding-inline:12px}
+ body main{width:100%;max-width:100%;height:calc(100dvh - 48px);min-height:0;overflow:hidden}
+ body main>section{min-width:0;min-height:0;overflow:hidden}
+ body aside#watchSidebar{height:100%;min-height:0;overflow:hidden}
+}
+
+/* 2. Disciplined Header & Search Width across 1440 / 1280 / 1100px */
+body header #brandLockup{padding-right:10px}
+body header #finder{width:auto;flex:1 1 130px;min-width:110px;max-width:225px;margin-left:2px}
+@media(max-width:1540px) and (min-width:851px){
+ body header #brandLockup .brandVer{display:none}
+ body header #appActions{gap:2px}
+ body header #appActions button,body header #featuresBtn{padding:0 6px;font-size:12px;gap:4px}
+ body header #appActions button svg,body header #featuresBtn svg{width:15px;height:15px}
+ body header #feedSummary{max-width:148px;padding-left:8px}
+ body header #feedSummary :is(#feedState,#source){max-width:140px}
+}
+@media(max-width:1360px) and (min-width:851px){
+ body header #brandLockup small{display:none}
+ body header #featuresBtn kbd{display:none}
+ body header #feedSummary #source{display:none}
+ body header #feedSummary{max-width:96px}
+ body header #finder{max-width:185px}
+ body header #appActions button svg,body header #featuresBtn svg{display:none}
+ body header #appActions button,body header #featuresBtn{padding:0 6px}
+}
+@media(max-width:1200px) and (min-width:851px){
+ body header{gap:5px;padding-inline:8px}
+ body header #feedSummary{display:none}
+ body header #finder{min-width:105px;max-width:160px}
+ body header #appActions{gap:1px}
+ body header #appActions button,body header #featuresBtn{padding:0 5px;font-size:12px}
+}
+
+/* 3. Quote Hero & Chart Toolbar: Zero Collision & Clean Wrapping */
+#heroMain #stockReturns{flex:0 0 auto;overflow:hidden}
+@media(max-width:1460px){#heroMain #stockReturns svg{display:none}}
+@media(max-width:1360px){#heroMain #stockReturns span:last-child{display:none}}
+@media(max-width:1200px){#heroMain #stockReturns span:nth-last-child(2){display:none}}
+@media(max-width:1080px){#heroMain #stockReturns{display:none}}
+@media(max-width:1460px){
+ #chartToolbar #workbar #reset span{display:inline}
+}
+body.ptActive #chartToolbar,body #chartToolbar{column-gap:6px;row-gap:3px}
+body #chartToolbar #workbar{margin-left:auto}
+@media(max-width:1340px){
+ body #chartToolbar #workbar{margin-left:0}
+}
+
+/* 4. Paper Trading Ticket, Dock, Overlays & Three-Theme Consistency (Night / Carbon / Light) */
+body #watchSidebar #ptTabs button,body[data-theme] #watchSidebar #ptTabs button,
+body #paperDock #ptViews button,body[data-theme] #paperDock #ptViews button,
+body #paperAccount .ptTabs :is(#ptOverview,#ptConfig),body[data-theme] #paperAccount .ptTabs :is(#ptOverview,#ptConfig){
+ background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--subtle-ui);height:34px;line-height:32px;padding:0 6px;margin-bottom:-1px;font-weight:500
+}
+body #watchSidebar #ptTabs button:hover,body[data-theme] #watchSidebar #ptTabs button:hover,
+body #paperDock #ptViews button:hover,body[data-theme] #paperDock #ptViews button:hover,
+body #paperAccount .ptTabs :is(#ptOverview,#ptConfig):hover,body[data-theme] #paperAccount .ptTabs :is(#ptOverview,#ptConfig):hover{
+ background:var(--hover-ui);color:inherit;border-bottom-color:var(--edge-ui);border-radius:6px 6px 0 0
+}
+body #watchSidebar #ptTabs button[aria-pressed=true],body[data-theme] #watchSidebar #ptTabs button[aria-pressed=true],
+body #paperDock #ptViews button[aria-pressed=true],body[data-theme] #paperDock #ptViews button[aria-pressed=true],
+body #paperAccount .ptTabs :is(#ptOverview,#ptConfig)[aria-pressed=true],body[data-theme] #paperAccount .ptTabs :is(#ptOverview,#ptConfig)[aria-pressed=true]{
+ background:transparent;color:var(--accent-ui);border-bottom-color:var(--accent-ui);font-weight:650
+}
+body[data-theme] #ticket :is(#ptSides,#ptKinds) button:not([aria-pressed=true]),
+body[data-theme] #watchSidebar #ticket .ptStep button,
+body[data-theme] #paperDock #ptBar button:not([aria-pressed=true]){
+ background:transparent;border-color:transparent;color:var(--subtle-ui)
+}
+body[data-theme] #watchSidebar #ticket .ptStep button:hover,
+body[data-theme] #paperDock #ptBar button:hover{
+ background:var(--hover-ui);color:var(--accent-ui);border-color:var(--edge-ui)
+}
+body[data-theme] #ticket #ptKinds button[aria-pressed=true]{
+ background:var(--panel-ui);color:var(--accent-ui);border-color:var(--accent-ui);font-weight:650
+}
+body[data-theme] #ticket #ptBuy[aria-pressed=true],body[data-theme] #ticket #ptSend[data-side=buy]{
+ background:var(--paper-buy);color:var(--pt-buy-ink);border-color:transparent
+}
+body[data-theme] #ticket #ptSell[aria-pressed=true],body[data-theme] #ticket #ptSend[data-side=sell]{
+ background:var(--paper-sell);color:var(--pt-sell-ink);border-color:transparent
+}
+body[data-theme] #ticket #ptNow,body[data-theme] #ticket #ptCaps button{
+ background:transparent;border-color:transparent
+}
+body[data-theme] #ticket #ptNow:hover,body[data-theme] #ticket #ptCaps button:hover{
+ background:var(--hover-ui);border-color:var(--edge-ui)
+}
+#ticket{padding:8px 11px 14px}
+#ticket>*+*{margin-top:7px}
+#ticket #ptKinds button{color:var(--subtle-ui);font-weight:500}
+#ticket #ptKinds button[aria-pressed=true]{background:var(--panel-ui);color:var(--accent-ui);border-color:var(--accent-ui);font-weight:650}
+#ticket #ptRatios button:disabled,#ticket .ptStep button:disabled{opacity:.35;cursor:not-allowed}
+#ticket #ptSend:disabled{opacity:.5;cursor:not-allowed}
+body[data-theme=light] #ticket #ptSend:disabled{background:#e2e8f0;color:#64748b;border:1px solid #cbd5e1;opacity:1}
+body[data-theme=light] #ticket #ptBuy[aria-pressed=true]{border:1px solid color-mix(in srgb,var(--paper-buy) 70%,#000)}
+body[data-theme=light] #ticket #ptSell[aria-pressed=true]{border:1px solid color-mix(in srgb,var(--paper-sell) 70%,#000)}
+#paperDock{--ptHeight:184px}
+
+#ptBar #ptToast{margin-right:auto;flex:0 1 auto;min-width:0;font-size:11px;padding:2px 0;border-radius:6px}
+#ptBar #ptToast:not(:empty){padding:2px 8px;background:var(--wash-ui)}
+#ptTable .ptSym{display:inline-flex;align-items:baseline;gap:6px;font-weight:550}
+#ptTable .ptSym small{color:var(--subtle-ui);font-weight:400;font-size:11px}
+#paperDock #ptTable td:last-child button{margin-left:4px}
+
+/* Chart Trading Overlays: Right-Aligned Pills & Out-of-Range Edge Indicators */
+.ptLine>div{left:auto;right:6px;box-shadow:0 2px 8px rgba(0,0,0,.28)}
+.ptEdge{position:absolute;right:6px;white-space:nowrap;font-size:11px;line-height:18px;border-radius:5px;background:var(--panel-ui);border:1px dashed currentColor;padding:0 6px;box-shadow:0 2px 8px rgba(0,0,0,.28)}
+.ptEdge button{pointer-events:auto;padding:0 4px;height:17px;border:none;color:inherit;background:transparent}
+.ptEdge button:hover{background:var(--danger-ui);color:var(--panel-ui)}
+
+/* Paper Account Rules & Bottom Actions Grouping */
+#ptSettings{grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr))}
+#ptSettings section label{justify-content:space-between;gap:10px}
+.ptFormFooter{grid-column:1/-1;display:flex;justify-content:flex-end;padding-top:2px}
+.ptFootActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;margin-top:8px;border-top:1px solid var(--edge-ui)}
+.ptFootGroup{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ptDangerGroup{padding-left:12px;border-left:1px solid var(--edge-ui)}
+@media(max-width:600px){.ptDangerGroup{padding-left:0;border-left:0}}
+
+/* 5. Journal, Trade Plan & Multi-Period Signal Matrix Polish */
+@media(min-width:640px){#jForm label:has(#jNote){grid-column:span 2}}
+.jFootnote{margin-top:8px;font-size:12px;color:var(--subtle-ui)}
+.jFootnote summary{cursor:pointer;padding:4px 0;user-select:none}
+.jFootnote small{display:block;margin-top:6px;line-height:1.65}
+#sizeResult{min-height:150px}
+#matrix .mxBar{margin:5px 0;gap:6px}
+#matrix .mxBar .mxInline{padding:0;gap:6px}
+#matrix #mxTypes{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+#matrix .mxDivider{width:1px;height:18px;background:var(--edge-ui);margin:0 4px;flex:none}
+#mxGrid td:nth-child(2){padding:4px 6px}
+#mxGrid td:nth-child(2) span{display:inline-block;margin:2px 3px;padding:1px 6px;border-radius:4px;background:var(--panel-ui);border:1px solid var(--edge-ui);line-height:1.5}
+
+/* === UI Craft v0.44.2: Market Center Option 1 + Tier 1 / 2 / 3 Polish === */
+
+/* 1. Market Center Option 1: Vertical Divider + Neutral Elevated Pill + Colored Brand Icon */
+body #appActions #cnMarket,body[data-theme] #appActions #cnMarket{
+ position:relative;margin-right:10px;padding-inline:9px;font-weight:650;
+ color:inherit;background:var(--hover-ui);border:1px solid var(--edge-ui);border-radius:7px
+}
+body #appActions #cnMarket svg,body[data-theme] #appActions #cnMarket svg{color:var(--accent-ui)}
+body #appActions #cnMarket:hover,body[data-theme] #appActions #cnMarket:hover{
+ background:color-mix(in srgb,var(--accent-ui) 11%,var(--hover-ui));border-color:color-mix(in srgb,var(--accent-ui) 52%,var(--edge-ui))
+}
+body #appActions #cnMarket::after{
+ content:'';position:absolute;right:-6px;top:6px;bottom:6px;width:1px;background:var(--edge-ui);pointer-events:none
+}
+@media(max-width:850px){body #appActions #cnMarket{margin-right:0}body #appActions #cnMarket::after{display:none}}
+
+/* Balanced US Header Search Width */
+body:not(.china) header #finder{max-width:340px}
+@media(max-width:1360px){body:not(.china) header #finder{max-width:240px}}
+
+/* 2. Tier 1: Docked #ptFold (No X-Axis Overlap), Aligned #ptLevels Grid, Single-Row 1440px Toolbar & Compact 5-Level Book */
+#paperDock #ptBar #ptFold{
+ position:static;top:auto;left:auto;transform:none;width:28px;height:26px;margin-left:2px;padding:0;
+ display:inline-grid;place-items:center;border-radius:6px;background:var(--hover-ui);
+ border:1px solid var(--edge-ui);color:var(--subtle-ui);box-shadow:none;flex:none
+}
+#paperDock #ptBar #ptFold:hover{color:var(--accent-ui);border-color:var(--accent-ui)}
+#ticket #ptLevels button{
+ display:grid;grid-template-columns:32px 1fr 58px;gap:4px;align-items:center;text-align:right;
+ padding:0 6px;height:22px;line-height:22px
+}
+#ticket #ptLevels button span:first-child{text-align:left;color:var(--subtle-ui)}
+#ticket #ptLevels button b{color:inherit;text-align:right;font-variant-numeric:tabular-nums}
+#ticket #ptLevels button span:last-child{color:var(--subtle-ui);font-variant-numeric:tabular-nums}
+
+/* Single-Row A-Share Chart Toolbar at 1440px (Even with Paper Trading Open) */
+@media(min-width:1341px){
+ body #chartToolbar{gap:4px;padding:3px 8px;flex-wrap:nowrap}
+ body #chartToolbar #periods button{padding:0 5px}
+ body #chartToolbar #studyTools{padding-left:6px;margin-left:1px;gap:1px}
+ body #chartToolbar #studyTools button{padding:0 5px;gap:3px}
+ body #chartToolbar #workbar{gap:2px;flex-wrap:nowrap}
+ body #chartToolbar #workbar :is(button,select):not([hidden]),body #chartToolbar #moreTools summary{padding:0 5px}
+}
+@media(max-height:750px){
+ #paperDock{--ptHeight:148px}
+ #tickerHero #quoteFacts{min-height:22px;padding-block:0}
+}
+
+/* Compact Right Sidebar 5-Level Orderbook (No Clipping of 买4/买5 at 900px) */
+#cnBook{padding:6px 10px}
+#cnBook #bookLevels{margin-top:4px}
+#cnBook #bookLevels>div{font-size:12px;line-height:20px}
+aside#watchSidebar #cnBook{max-height:48%}
+
+/* 3. Tier 2: Segmented Buy/Sell Hierarchy, Light Mode CTAs & Modal Craft */
+body #ticket #ptBuy[aria-pressed=true],body[data-theme] #ticket #ptBuy[aria-pressed=true]{
+ background:color-mix(in srgb,var(--paper-buy) 16%,transparent);color:var(--paper-buy);
+ border:1px solid color-mix(in srgb,var(--paper-buy) 58%,transparent)
+}
+body #ticket #ptSell[aria-pressed=true],body[data-theme] #ticket #ptSell[aria-pressed=true]{
+ background:color-mix(in srgb,var(--paper-sell) 16%,transparent);color:var(--paper-sell);
+ border:1px solid color-mix(in srgb,var(--paper-sell) 58%,transparent)
+}
+body #ticket #ptSend[data-side=buy]:not(:disabled),body[data-theme] #ticket #ptSend[data-side=buy]:not(:disabled){
+ background:var(--paper-buy);color:var(--pt-buy-ink);border:1px solid transparent
+}
+body #ticket #ptSend[data-side=sell]:not(:disabled),body[data-theme] #ticket #ptSend[data-side=sell]:not(:disabled){
+ background:var(--paper-sell);color:var(--pt-sell-ink);border:1px solid transparent
+}
+body[data-theme=light] #ticket #ptSend:disabled{
+ background:#e2e8f0;color:#64748b;border:1px solid #cbd5e1;opacity:1
+}
+body[data-theme=light] dialog button.on,body[data-theme=light] button.on{
+ background:var(--primary-bg);color:var(--primary-text);border-color:var(--primary-border)
+}
+body[data-theme=light] #ticket #ptBuy[aria-pressed=true]{
+ background:color-mix(in srgb,var(--paper-buy) 14%,#fff);border-color:color-mix(in srgb,var(--paper-buy) 65%,#000)
+}
+body[data-theme=light] #ticket #ptSell[aria-pressed=true]{
+ background:color-mix(in srgb,var(--paper-sell) 14%,#fff);border-color:color-mix(in srgb,var(--paper-sell) 65%,#000)
+}
+
+/* Balanced 3-Segment Order Kind Control */
+#ticket #ptKinds button{flex:1}
+#ticket #ptKinds #ptDaily{flex:1.25}
+
+/* Chip & Capital 4-Card KPI Strip */
+#chipStats .chipHead{font-size:12px;color:var(--subtle-ui);margin-bottom:8px}
+.chipKpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:8px;margin-bottom:8px}
+.chipKpis>div{padding:10px 12px;border-radius:8px;background:var(--hover-ui);border:1px solid var(--edge-ui);display:grid;gap:3px}
+.chipKpis small{color:var(--subtle-ui);font-size:11px}
+.chipKpis b{font-size:16px;font-variant-numeric:tabular-nums;color:var(--accent-ui)}
+.chipKpis span{font-size:11px;color:var(--subtle-ui);font-variant-numeric:tabular-nums}
+#cashStats button,#cashRank button{margin-left:6px;padding:2px 8px;font-size:12px}
+
+/* Custom Chinese Month Stepper & Stabilized Journal Modal */
+#journal[open]{min-height:min(580px,84dvh)}
+.jMonthCtrl{display:inline-flex;align-items:center;border:1px solid var(--edge-ui);border-radius:6px;background:var(--hover-ui);height:30px;overflow:hidden}
+.jMonthCtrl[hidden]{display:none!important}
+.jMonthCtrl button{border:0;border-radius:0;background:transparent;padding:0 8px;height:100%;font-size:14px;color:var(--subtle-ui)}
+.jMonthCtrl button:hover{background:var(--wash-ui);color:var(--accent-ui)}
+.jMonthCtrl span{padding:0 8px;font-size:12px;font-weight:550;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:86px;text-align:center}
+#jTable .jEmptyCell{text-align:center!important;padding:26px 12px;color:var(--subtle-ui)}
+#jTable .jEmptyCell button{padding:5px 12px;margin-left:4px}
+
+/* Account Center Chart Legend Swatches */
+#ptBench{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:2px;color:var(--subtle-ui);font-size:12px}
+.ptLegItem{display:inline-flex;align-items:center;gap:6px}
+.ptLegItem::before{content:'';width:16px;height:0;border-top:2px solid var(--accent-ui)}
+.ptLegDash::before{border-top:2px dashed var(--subtle-ui)}
+
+/* Formula Editor & Alert Center Craft */
+#editor #manageLayers{background:transparent;color:var(--subtle-ui);border:1px solid var(--edge-ui)}
+#editor #manageLayers:hover{background:var(--hover-ui);color:inherit;border-color:var(--accent-ui)}
+#editor textarea{resize:none}
+#alarmContext{background:var(--wash-ui);border:1px solid color-mix(in srgb,var(--accent-ui) 25%,var(--edge-ui));color:var(--subtle-ui);font-weight:550}
+
+/* 4. Tier 3: Narrow OHLC Protection & Slim 6px Scrollbars */
+@media(max-width:1180px){
+ body.ptActive #plot>#readings #legend{display:none}
+}
+:is(#ticket,#watchGrid,#ptScroll,#rvBody,#hubList,#mxGrid,dialog)::-webkit-scrollbar{width:6px;height:6px}
+:is(#ticket,#watchGrid,#ptScroll,#rvBody,#hubList,#mxGrid,dialog)::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--subtle-ui) 28%,transparent);border-radius:3px}
+:is(#ticket,#watchGrid,#ptScroll,#rvBody,#hubList,#mxGrid,dialog)::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--subtle-ui) 48%,transparent)}
+:is(#ticket,#watchGrid,#ptScroll,#rvBody,#hubList,#mxGrid,dialog)::-webkit-scrollbar-track{background:transparent}
+
+#qualityPanel #guideRow[hidden],#dayRepair[hidden]{display:none}
+#repairInfo,#guideRow span{color:var(--subtle-ui);font-size:12px}

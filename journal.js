@@ -560,7 +560,8 @@ function render(){
  cal.hidden=!isCalendar
  const isOpen=tab==='open'
  holdings.hidden=!isOpen
- filter.hidden=month.hidden=$('#jAll').hidden=isOpen
+ filter.hidden=$('#jMonthPick').hidden=$('#jAll').hidden=isOpen
+ $('#jMonthText').textContent=month.value?month.value.replace('-',' 年 ')+' 月':'全部月份'
  const comparing=tab==='execution'
  $('#jTrend').hidden=isCalendar||isOpen||comparing
  $('#jMetrics').hidden=comparing
@@ -571,9 +572,10 @@ function render(){
  $('#jCount').textContent=events.length+' 笔成交 · '+stat.sales+' 笔卖出'
  const metrics=$('#jMetrics')
  metrics.replaceChildren()
- for(const [title,value] of [['已实现盈亏',num(stat.profit)],['卖出收益率',pct(stat.rate)],['卖出胜率',pct(stat.wins)],['成交税费',num(stat.fees)]]){
-   const tile=node('div','')
-   tile.append(node('small',title),node('b',value))
+ for(const [title,value,raw] of [['已实现盈亏',num(stat.profit),stat.profit],['卖出收益率',pct(stat.rate)],['卖出胜率',pct(stat.wins)],['成交税费',num(stat.fees)]]){
+   const tile=node('div',''),val=node('b',value)
+   if(Number.isFinite(raw)&&Math.abs(raw)>epsilon)val.style.color=contrast(raw>0?up:down)
+   tile.append(node('small',title),val)
    metrics.append(tile)
  }
  trend(events)
@@ -633,7 +635,18 @@ function render(){
    }
    if(byTag)hint='盈亏按卖出时填写的策略归类，同一股票共用平均成本。'
  }
- if(table.rows.length===1)hint='暂无记录。'+hint
+ if(table.rows.length===1){
+   hint='暂无记录。'+hint
+   if(comparing&&!paperBook){
+     const td=table.insertRow().insertCell()
+     td.colSpan=10;td.className='jEmptyCell'
+     td.append(node('span','暂无关联交易计划的买入记录　'))
+     const cta=node('button','＋ 新建交易计划')
+     cta.className='on'
+     cta.onclick=()=>$('#sizeJournal').click()
+     td.append(cta)
+   }
+ }
  $('#jHint').textContent=hint+(paperBook?' 模拟成交自动记账，只读。按加权平均成本计算，使用模拟成交时的市场时间。':'')
 }
 function now(){
@@ -691,8 +704,17 @@ form.onsubmit=e=>{
 $('#jCancel').onclick=()=>{form.hidden=true;error.textContent=''}
 $('#jNew').onclick=()=>editor(-1)
 $('#jAll').onclick=()=>{month.value='';selectedDay='';if(tab==='calendar')tab='history';render()}
-$('#jTabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;selectedDay='';render()}}
-filter.onchange=month.onchange=()=>{if(!month.validity.valid)month.value='';selectedDay='';render()}
+const stepMonth=delta=>{
+ const base=month.value||now().slice(0,7)
+ const [y,m]=base.split('-').map(Number)
+ const d=new Date(Date.UTC(y,m-1+delta,1))
+ month.value=d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')
+ selectedDay='';render()
+}
+$('#jMonthPrev').onclick=()=>stepMonth(-1)
+$('#jMonthNext').onclick=()=>stepMonth(1)
+$('#jTabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;selectedDay='';if(tab!=='history')form.hidden=true;render()}}
+filter.onchange=()=>{selectedDay='';render()}
 const showTrades=$('#jMarkers'),tip=$('#jTradeTip'),pref='watchdesk.journal.markers'
 let cache,focusTrade=null
 function syncTrades(){
@@ -805,7 +827,6 @@ $('#journalOpen').onclick=()=>{
    load();form.hidden=true;error.textContent=''
    render();dlg.showModal()
    if(tab==='open'){selectRisk();checkRisk()}
-   if(!entries.length&&tab!=='open')editor(-1)
  }catch{notice('交易日志读取失败，原始记录已保留')}
 }
 $('#simExport').onclick=()=>{
