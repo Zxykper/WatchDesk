@@ -324,7 +324,16 @@ function mount(root,clear,check){
    root.append(bottom,el('small','近 N 根内出现一次即满足，排除要求一次也未出现。高量柱取此前成交量最大的一根。结果日期为扫描数据截至日。'))
  }
  draw()
- return ()=>{validate(plan);return structuredClone(plan)}
+ const read=()=>{validate(plan);return structuredClone(plan)}
+ read.draft=source=>{
+   if(dirty&&!confirm('替换未保存的策略草稿？'))return false
+   plan={name:'AI 日线策略',join:'AND',confirmed:false,groups:[{join:'AND',rules:[{...rule('custom'),source}]}]}
+   selected=''
+   change(true)
+   message.textContent='请命名并保存到我的策略'
+   return true
+ }
+ return read
 }
 globalThis.strategyKit={...engine,mount}
 })()
