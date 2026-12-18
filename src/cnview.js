@@ -28,6 +28,7 @@
    const id=++profileId,extra=force?'&refresh=1':''
    const quote=$('#profileQuote'),finance=$('#profileFinance'),flow=$('#profileFlow'),limits=$('#profileLimits')
    const meta=$('#profileMeta'),notice=$('#profileNotice')
+   renderDiagnosis($('#cnDiagnosis'),stock)
    $('#profileTitle').textContent=title+' · '+name
    $('#peerOpen').onclick=()=>peers(name,title)
    $('#profileRefresh').onclick=()=>profile(name,title,true)

@@ -796,6 +796,7 @@ const tileMinutes=t=>typeof tilePeriod(t)==='number'
 const geometry=read('geometry',{})
 function bound(n,a,b){return Math.max(a,Math.min(b,n))}
 function resizeBoards(){
+ document.body.classList.toggle('dockLeft',geometry.left===true)
  const maxSide=bound(window.innerWidth-620,260,540)
  document.documentElement.style.setProperty('--side',bound(geometry.side||310,260,maxSide)+'px')
  const minX=bound(28000/Math.max(1,boards.clientWidth),20,50)
@@ -813,14 +814,14 @@ for(const [id,axis,initial] of [['#splitX','x',50],['#splitY','y',50],['#sideGri
  el.onpointermove=e=>{
    if(!el.hasPointerCapture(e.pointerId))return
    const box=boards.getBoundingClientRect()
-   apply(axis==='side'?window.innerWidth-e.clientX:axis==='x'?(e.clientX-box.left)*100/box.width:(e.clientY-box.top)*100/box.height)
+   apply(axis==='side'?(geometry.left?e.clientX:window.innerWidth-e.clientX):axis==='x'?(e.clientX-box.left)*100/box.width:(e.clientY-box.top)*100/box.height)
  }
  el.onlostpointercapture=()=>store('geometry',geometry)
  el.ondblclick=()=>{apply(initial);store('geometry',geometry)}
  el.onkeydown=e=>{
    if(!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(e.key))return
    e.preventDefault()
-   apply((geometry[axis]||initial)+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)*(axis==='side'?-12:3))
+   apply((geometry[axis]||initial)+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)*(axis==='side'?(geometry.left?12:-12):3))
    store('geometry',geometry)
  }
 }
@@ -1947,6 +1948,100 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
     for(const item of stocks)checkAlerts(item)
   }
 }
+function mountDeskBackup(){
+ const area=$('#backupItems'),status=$('#backupStatus'),file=$('#backupFile')
+ const marketId=chinaMarket?'cn':'us'
+ const strings=a=>Array.isArray(a)&&a.every(v=>typeof v==='string')
+ const validGeometry=g=>g&&typeof g==='object'&&!Array.isArray(g)&&['side','x','y'].every(k=>g[k]==null||Number.isFinite(g[k]))
+ const config=[
+   ['自选股','watchdesk.v2',strings],
+   ['自选分组','wd5.lists',v=>strings(v.order)&&Array.isArray(v.groups)&&v.groups.every(g=>typeof g.name==='string'&&strings(g.names))],
+   ['命名布局','wd5.workspaces.v1',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&x.sidebar&&x.paper&&x.appearance&&validGeometry(x.geometry))],
+   ['停靠与分屏','wd5.geometry',validGeometry],
+   ['侧栏模块','watchdesk.modules',v=>Array.isArray(v)&&v.every(x=>typeof x.id==='string')],
+   ['快捷栏','watchdesk.shortcuts.v1',v=>strings(v.ids)],
+   ['公式库','wd7.library',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&typeof x.source==='string'&&['main','sub','sub2','sub3'].includes(x.pane))],
+   ['策略库','wd.strategy.19',v=>Array.isArray(v)&&v.every(x=>{globalThis.strategyKit.validate(x);return true})]
+ ]
+ const fields=config.map(([name,key,validate])=>{
+   const label=document.createElement('label'),check=document.createElement('input'),caption=document.createElement('span')
+   check.type='checkbox';label.append(check,caption);area.append(label)
+   return {key,name,check,caption,validate}
+ })
+ const read=()=>Object.fromEntries(fields.map(f=>[f.key,localStorage.getItem(f.key)]))
+ let incoming=null,before
+ function preview(data){
+   incoming=data
+   before=read()
+   let total=0
+   for(const {key,name,check,caption} of fields){
+     const raw=(data?.items||before)[key]
+     const bytes=raw?new Blob([raw]).size:0
+     total+=bytes
+     caption.textContent=name+' · '+(bytes?(bytes/1024).toFixed(1)+' KB':'无记录')
+     check.disabled=!bytes;check.checked=!!bytes
+   }
+   $('#backupSave').hidden=!!data
+   $('#backupApply').hidden=$('#backupCancel').hidden=!data
+   status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(chinaMarket?'A 股':'美股')+' · '+(total/1024).toFixed(1)+' KB'
+ }
+ $('#deskBackup').ontoggle=e=>{if(e.target.open)preview(null)}
+ $('#backupCancel').onclick=()=>preview(null)
+ const selected=()=>fields.filter(f=>f.check.checked&&!f.check.disabled)
+ async function checksum(payload){
+   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))
+   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+ }
+ $('#backupSave').onclick=async()=>{
+   try{
+     const items=Object.fromEntries(selected().map(f=>[f.key,localStorage.getItem(f.key)]).filter(([,raw])=>raw))
+     if(!Object.keys(items).length)throw Error()
+     const payload={format:'WatchDesk.preferences.1',market:marketId,created:Date.now(),items}
+     const url=URL.createObjectURL(new Blob([JSON.stringify({payload,checksum:await checksum(payload)})],{type:'application/json'}))
+     const a=document.createElement('a')
+     a.href=url;a.download='WatchDesk-'+marketId+'-'+payload.created+'.json';a.click()
+     setTimeout(()=>URL.revokeObjectURL(url),30000)
+     status.textContent='已生成备份 · '+Object.keys(items).length+' 项，请妥善保管文件'
+   }catch{status.textContent='无法生成备份，请检查所选数据与浏览器权限'}
+ }
+ $('#backupLoad').onclick=()=>file.click()
+ file.onchange=async()=>{
+   const f=file.files[0];file.value=''
+   if(!f)return
+   try{
+     if(f.size>32*1024*1024)throw Error()
+     const data=JSON.parse(await f.text()),p=data.payload
+     if(p.format!=='WatchDesk.preferences.1'||!Number.isFinite(p.created)||await checksum(p)!==data.checksum)throw Error()
+     if(p.market!==marketId){preview(null);status.textContent='市场不匹配，请切换到对应市场后恢复';return}
+     if(!Object.keys(p.items).length)throw Error()
+     for(const [key,raw] of Object.entries(p.items)){
+       const field=fields.find(x=>x.key===key)
+       if(typeof raw!=='string'||!field?.validate(JSON.parse(raw)))throw Error()
+     }
+     preview(p)
+   }catch{preview(null);status.textContent='备份格式或校验失败，未修改本机数据'}
+ }
+ $('#backupApply').onclick=()=>{
+   const chosen=selected()
+   if(!incoming||!chosen.length){status.textContent='请选择要恢复的项目';return}
+   if(!confirm('将覆盖 '+chosen.map(f=>f.name).join('、')+' 并刷新页面。未保存的草稿会丢失，请确认文件来源可信并已备份当前数据。'))return
+   if(chosen.some(f=>localStorage.getItem(f.key)!==before[f.key])){status.textContent='本机数据已变化，请重新选择文件';return}
+   const written=[]
+   try{
+     for(const {key} of chosen){
+       localStorage.setItem(key,incoming.items[key]);written.push(key)
+     }
+   }catch{
+     try{
+       for(const key of written.reverse())before[key]==null?localStorage.removeItem(key):localStorage.setItem(key,before[key])
+       status.textContent='写入失败，已回滚。请检查本机存储空间'
+     }catch{status.textContent='恢复未完成，回滚失败，请检查本机存储并重新导入'}
+     return
+   }
+   location.reload()
+ }
+}
+mountDeskBackup()
 // Named workspaces store presentation only. The live layout remains the startup state.
 {
  const panel=$('#deskPanel'),input=$('#deskName'),msg=$('#deskMsg'),list=$('#deskList')
@@ -1992,7 +2087,7 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
      layout.value=s.size
      companions=[...s.companions]
      independent.splice(0,3,...s.periods)
-     Object.assign(geometry,{side:310,x:50,y:50},s.geometry)
+     Object.assign(geometry,{left:false,side:310,x:50,y:50},s.geometry)
      linked=s.linked;showLink()
      store('linked',linked);store('geometry',geometry)
      paperDesk.applyLayout(s.paper)
@@ -2016,6 +2111,12 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
  }
  function render(){
    const s=snapshot()
+   $('#deskDock').value=geometry.left?'left':'right'
+   for(const [id,axis,defaultValue] of dimensions){
+     const slider=$(id)
+     slider.value=geometry[axis]||defaultValue
+     slider.nextElementSibling.value=slider.value+(axis==='side'?'px':'%')
+   }
    $('#deskSize').value=s.size
    $('#deskLink').checked=s.linked
    $('#deskLink').disabled=s.size===1
@@ -2050,6 +2151,17 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
    if(replay||document.querySelector('dialog[open]'))return
    msg.textContent='';rename(null);render();panel.showModal()
  }
+ const dimensions=[['#deskWidth','side',310],['#deskX','x',50],['#deskY','y',50]]
+ $('#deskGeometry').oninput=()=>{
+   geometry.left=$('#deskDock').value==='left'
+   for(const [id,axis] of dimensions){
+     const slider=$(id)
+     geometry[axis]=+slider.value
+     slider.nextElementSibling.value=slider.value+(axis==='side'?'px':'%')
+   }
+   resizeBoards()
+ }
+ $('#deskGeometry').onchange=()=>store('geometry',geometry)
  $('#deskCancelName').onclick=()=>rename(null)
  $('#deskControls').onchange=e=>{
    if(!ready||wanted||replay){render();msg.textContent='请等待行情加载完成后调整布局';return}

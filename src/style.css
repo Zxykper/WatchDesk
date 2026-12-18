@@ -2809,3 +2809,27 @@ body :is(#ptBar,#indicatorDialog,#alarmDialog,#lab,#editor,#journal) button.feat
 #journal.paperMode button.featureHelp{display:none}
 #paperDock #ptBar button.featureHelp{position:relative;width:24px;height:24px;font:600 11px/1 "Segoe UI",sans-serif}
 #ptBar .featureHelp::after{content:"";position:absolute;inset:4px;border:1.4px solid currentColor;border-radius:50%}
+
+.diagnosis{margin-top:12px}
+.diagnosisGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:12px;margin:12px 0}
+.diagnosisGrid strong{display:block;font-size:16px;margin:4px 0}
+.diagnosis small{font-size:12px;color:var(--subtle-ui)}
+
+.deskOptions{border-block:1px solid var(--edge-ui);padding:10px 0;font-size:13px}
+.deskOptions summary{cursor:pointer;font-weight:600}
+#deskGeometry{display:grid;gap:8px;margin:12px 0}
+#deskGeometry label{display:grid;grid-template-columns:96px 1fr 58px}
+#deskGeometry input{accent-color:var(--accent-ui);width:100%}
+@media(min-width:851px){
+ body.dockLeft{--dockWidth:var(--side,310px)}
+ body.dockLeft:not(.sideOff):not(.focusMode):not(.replaying) main{grid-template-columns:var(--dockWidth) minmax(0,1fr)}
+ body.dockLeft main>#watchSidebar{order:-1}
+ body.dockLeft:not(.sideOff) main>#sideGrip{right:auto;left:calc(var(--dockWidth) - 4px)}
+ body.dockLeft:not(.sideOff):not(.focusMode):not(.replaying) main>#sideToggle{right:auto;left:var(--dockWidth);transform:translate(-50%,-50%)}
+ body.dockLeft.sideOff main>#sideToggle{left:0;right:auto;border-radius:0 8px 8px 0}
+ body.dockLeft #sideToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+ body.dockLeft #sideToggle[aria-expanded=false] svg{transform:none}
+}
+@media(min-width:851px) and (max-width:1180px){body.dockLeft{--dockWidth:min(var(--side,310px),268px)}}
+
+#backupItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px}#deskBackup{margin-top:14px}#deskBackup .deskSaveRow{margin:10px 0}
