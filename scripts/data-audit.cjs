@@ -41,7 +41,14 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const backup=JSON.parse(require('fs').readFileSync(file,'utf8'))
  assert.ok(backup.payload.items['wd5.geometry'])
  assert.ok(backup.payload.items['wd5.workspaces.v1'])
+ for(const [width,height] of [[1366,768],[1100,720],[1024,650],[860,640]]){
+   await page.setViewportSize({width,height})
+   assert.ok(await page.locator('#deskPanel').evaluate(d=>d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1))
+ }
+ await page.setViewportSize({width:1366,height:768})
+ await page.click('#deskBackup summary')
  await page.selectOption('#deskDock','right')
+ await page.click('#deskBackup summary')
  const upload=data=>page.setInputFiles('#backupFile',{name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
  await upload({...backup,checksum:'bad'})
  await page.waitForFunction(()=>document.querySelector('#backupStatus').textContent.includes('失败'))

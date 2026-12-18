@@ -1985,7 +1985,11 @@ function mountDeskBackup(){
    $('#backupApply').hidden=$('#backupCancel').hidden=!data
    status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(chinaMarket?'A 股':'美股')+' · '+(total/1024).toFixed(1)+' KB'
  }
- $('#deskBackup').ontoggle=e=>{if(e.target.open)preview(null)}
+ $('#deskBackup').ontoggle=e=>{
+   if(e.target.open){preview(null);$('#deskPanel').scrollTop=0}
+   else incoming=null
+ }
+ $('#deskPanel').addEventListener('close',()=>{$('#deskBackup').open=false})
  $('#backupCancel').onclick=()=>preview(null)
  const selected=()=>fields.filter(f=>f.check.checked&&!f.check.disabled)
  async function checksum(payload){
