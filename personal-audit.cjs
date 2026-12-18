@@ -21,6 +21,27 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.goto(url)
  await click('tourSkip')
  await page.waitForSelector('#list .row:nth-child(2)')
+ if(cn){
+   const indices=['000300.SH','000001.SH','399001.SZ','000688.SH'].map(name=>({name,title:name,index:true}))
+   await page.route('**/cn/search?*',r=>r.fulfill({json:indices}))
+   await page.route('**/cn/snapshot?*',r=>r.fulfill({json:[...indices.slice(0,3),{name}].map(({name},i)=>({name,prev:100,price:[99.95,101,100,99][i],time:Date.now()}))}))
+   await page.route('**/cn/spark?*',r=>r.fulfill({json:{fetched:Date.now(),data:Array.from({length:20},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:100+(r.request().url().includes('000001.SH')?-i:i)}))}}))
+   await click('cnMarket')
+   await page.waitForSelector('#indexCards button:nth-child(4) polyline')
+   for(const days of [20,5,10]){
+     await page.locator('#sparkDays button').filter({hasText:days+'日'}).click()
+     const inks=await page.locator('#indexCards button').evaluateAll(cards=>cards.map(b=>[
+       getComputedStyle(b.querySelector('polyline')).stroke,getComputedStyle(b.querySelector('circle')).fill,
+       getComputedStyle(b.querySelector('.quoteValue strong')).color,getComputedStyle(b.querySelector('.sparkSlot small')).color
+     ]))
+     for(const [line,dot,price] of inks){assert.equal(line,price);assert.equal(dot,price)}
+     assert.notEqual(inks[0][0],inks[1][0])
+     assert.equal(inks[0][3],inks[1][0])
+     assert.equal(inks[1][3],inks[0][0])
+     assert.equal(inks[2][0],inks[3][0])
+   }
+   await click('marketClose')
+ }
  await click('guideOpen')
  await click('kgFromTour')
  await press('ArrowDown')
