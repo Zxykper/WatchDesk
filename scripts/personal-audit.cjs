@@ -68,10 +68,10 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
        getComputedStyle(b.querySelector('polyline')).stroke,getComputedStyle(b.querySelector('circle')).fill,
        getComputedStyle(b.querySelector('.quoteValue strong')).color,getComputedStyle(b.querySelector('.sparkSlot small')).color
      ]))
-     for(const [line,dot,price] of inks){assert.equal(line,price);assert.equal(dot,price)}
+     for(const [line,dot,,period] of inks){assert.equal(line,period);assert.equal(dot,period)}
      assert.notEqual(inks[0][0],inks[1][0])
-     assert.equal(inks[0][3],inks[1][0])
-     assert.equal(inks[1][3],inks[0][0])
+     assert.equal(inks[0][0],inks[1][2])
+     assert.equal(inks[1][0],inks[0][2])
      assert.equal(inks[2][0],inks[3][0])
    }
    await click('marketClose')

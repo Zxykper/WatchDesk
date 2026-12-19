@@ -48,7 +48,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.waitForSelector('#aiReviewReport')
  assert.deepEqual(payloads,[initial,next])
  assert.match(await page.innerText('#aiReviewReport'),/持仓样本/)
- const [download]=await Promise.all([page.waitForEvent('download'),page.click('#aiReviewReport button')])
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#aiReviewReport').getByRole('button',{name:/^导出报告/}).click()])
  const file=require('node:fs').readFileSync(await download.path(),'utf8')
  assert.match(file,/成本均价 88.25/)
  assert.doesNotMatch(file,/mock-secret|private/)

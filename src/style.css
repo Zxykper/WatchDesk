@@ -4031,6 +4031,7 @@ body dialog#usProfile[open]{
 }
 #stockProfile .profileBox,
 #usProfile .profileBox{
+ min-width:0;
  margin:0;
  padding:9px 11px;
  background:var(--surface-card);
@@ -4082,11 +4083,6 @@ body dialog#usProfile[open]{
 #usProfile .financialSummary>div:nth-child(2){
  margin:8px 0;
  gap:8px;
-}
-#stockProfile .reportScroll,
-#usProfile .reportScroll{
- max-height:220px;
- overflow:auto;
 }
 .dlgNote{
  margin-top:10px;
