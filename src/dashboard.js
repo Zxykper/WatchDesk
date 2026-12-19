@@ -473,6 +473,7 @@ $('#moreTools').addEventListener('toggle',e=>{
 // Shared entry points for the header and searchable feature directory.
 ;(()=>{
  const icons={
+   aiReviewOpen:'M4 3h16v18H4zM7 14l3-4 3 2 4-5M7 17h10',
    reviewOpen:'M3 20V4M3 20h18M7 16v-5m5 5V6m5 10V9',
    pulseOpen:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l8-8',
    cnMarket:'M3 17l6-7 4 4 8-9m-6 0h6v6',
@@ -509,6 +510,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
  const groups=[
   ['行情与预警',[
+    ['aiReviewOpen','AI 智能复盘','当前个股、量价、技术指标、历史信号与可选持仓分析'],
     ['reviewOpen','A 股复盘','涨停连板、行业热力图、市场情绪与自选复盘'],
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
     ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],

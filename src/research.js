@@ -29,6 +29,38 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
  const last=bars[end-1]
  return {hit,ref,price,last,gap:last.c/price-1}
 }
+// Only the explicitly formatted lines below are sent as review data.
+function reviewSnapshot(item,cn){
+ const bars=item.data||[],last=bars.at(-1)
+ const validDate=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)
+ if(!last||bars.some(b=>!validDate(b.date)||!Number.isFinite(b.c)||b.c<=0))throw Error('暂无有效日线，无法生成复盘')
+ const code=item.remote&&/^(?:\d{6}\.(?:BJ|SH|SZ)|[A-Z][A-Z0-9.-]{0,12})$/.test(item.name)?item.name:'本地样本'
+ const close=bars.map(b=>b.c),ma5=market.sma(close,5),ma20=market.sma(close,20)
+ const slow=market.ema(close,26),dif=market.ema(close,12).map((v,i)=>v-slow[i]),dea=market.ema(dif,9)
+ const fixed=v=>Number.isFinite(v)?String(+v.toFixed(4)):'缺失'
+ const lines=[code+' · '+(cn?'A 股 / CNY':'美股 / USD')+' · '+last.date+' · '+bars.length+' 根原始日线'+(item.stale?' · 旧缓存':''),
+   '末根可能未收盘 · 收盘 '+fixed(last.c)+' · 成交量 '+fixed(last.v)]
+ for(const x of market.dailyReview(bars))lines.push(x.title+' '+x.value+'（'+x.detail+'）')
+ const metrics=[['MA5',ma5],['MA20',ma20],['MA60',market.sma(close,60)],['RSI14',market.rsi(close,14)]]
+ if(bars.length>=35)metrics.push(['DIF',dif],['DEA',dea])
+ lines.push(metrics.filter(([,a])=>Number.isFinite(a.at(-1))).map(([k,a])=>k+' '+fixed(a.at(-1))).join(' · ')||'历史不足，暂无均线指标')
+ const crosses=[]
+ for(let i=Math.max(1,bars.length-60);i<bars.length;i++){
+   function cross(a,b,label){
+     const prev=a[i-1]-b[i-1],v=a[i]-b[i]
+     if(prev<=0&&v>0||prev>=0&&v<0)crosses.push(bars[i].date+' '+label+(v>0?'金叉':'死叉'))
+   }
+   if(i>=20)cross(ma5,ma20,'MA5/20 ')
+   if(i>=35)cross(dif,dea,'MACD(12,26,9) ')
+ }
+ lines.push('近 60 根日线交叉（最多列出最近 6 次）'+(crosses.length?'\n'+crosses.slice(-6).join('\n'):bars.length<21?' · 历史不足':' · 暂无'))
+ return lines.join('\n')
+}
+function reviewCost(book,symbol){
+ const p=book?.positions?.find(p=>p.name===symbol)
+ const avg=p?.cost/p?.qty
+ return Number.isFinite(avg)&&avg>0?+avg.toFixed(6):null
+}
 const aiPeriods={D:'日线',W:'周线',M:'月线'}
 function aiPeriod(line){
  const found=[...new Set(Array.from(line.matchAll(/([日周月])(?:线|均线|K线?)/gi),m=>m[1]+'线'))]
@@ -286,7 +318,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500)return bars
@@ -1162,11 +1194,64 @@ function mountAI(){
  ])
  const dialog=$('#aiLab'),provider=$('#aiProvider'),key=$('#aiKey'),url=$('#aiUrl'),model=$('#aiModel')
  const prompt=$('#aiPrompt'),state=$('#aiState'),result=$('#aiResult'),code=$('#aiCode'),generate=$('#aiGenerate')
+ const reviewBox=$('#aiReviewData'),report=$('#aiReviewReport'),preview=$('#aiReviewPreview'),book=$('#aiReviewBook')
+ let review=null
+ const reportFields=[['trend','趋势与指标'],['volume','量价关系'],['signals','历史信号'],['position','持仓观察'],['limits','风险与数据局限']]
+ const reviewPrompt='仅依据用户提供的日线摘要作中文复盘，区分事实和推断，引用数据日期及数值。不得编造行情、新闻、持仓或未来表现，不给出交易建议。不足请说明。没有持仓均价时 position 为空。仅返回 JSON，以下字段均为字符串，每项不超过 300 字：trend、volume、signals、position、limits。'
+ function showReport(data){
+   const sections=[]
+   for(const [field,label] of reportFields){
+     if(field==='position'&&!review.cost)continue
+     if(typeof data[field]!=='string'||!data[field].trim())return
+     const title=document.createElement('strong'),p=document.createElement('p')
+     title.textContent=label;p.textContent=data[field].slice(0,800)
+     sections.push(title,p)
+   }
+   const note=document.createElement('small')
+   note.textContent='AI 生成，仅供复盘。请对照上方数据核实，未接入新闻或实时逐笔行情。'
+   const save=document.createElement('button')
+   save.textContent=review.cost?'导出报告（含成本均价）':'导出报告'
+   const text=['WatchDesk · AI 智能复盘',preview.textContent,...sections.map(el=>el.textContent),note.textContent].join('\n\n')
+   save.onclick=()=>{
+     const a=document.createElement('a')
+     a.download='WatchDesk-review-'+Date.now()+'.txt'
+     a.href=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/plain;charset=utf-8'}))
+     a.click()
+     setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+   }
+   report.replaceChildren(...sections,note,save)
+   report.hidden=false
+   state.textContent='复盘已生成'
+   report.scrollIntoView({block:'nearest'})
+ }
+ book.onchange=()=>{
+   reset()
+   review.cost=null
+   let hint='不发送股数、交易笔记、其他股票或账户余额。'
+   if(book.value){
+     try{
+       const journal=book.value==='journal'
+       const data=journal?{positions:[globalThis.journalReviewPosition(review.symbol)].filter(Boolean)}:globalThis.paperDesk.book()
+       review.cost=reviewCost(data,review.symbol)
+       if(!review.cost)hint='该账户暂无当前股票持仓，本次不附加持仓。'
+     }catch{hint='无法读取账户，本次不附加持仓。'}
+   }
+   $('#aiReviewHint').textContent=hint
+   preview.textContent=review.base+(review.cost?'\n'+(book.value==='paper'?'模拟盘':'交易日志')+' · 当前持仓成本均价 '+review.cost:'')
+ }
+ $('#aiReviewOpen').onclick=()=>{
+   if(replay)return
+   try{
+     const base=reviewSnapshot(stock,chinaMarket)
+     openGenerator(null,'',{base,symbol:stock.name})
+   }catch(e){alert(e.message)}
+ }
  let request
  function reset(){
    request?.abort()
    request=null
-   generate.textContent='生成公式'
+   generate.textContent=review?'生成复盘':'生成公式'
+   report.hidden=true;report.replaceChildren()
    result.hidden=true
    generated=null;join.disabled=false;breakdown.replaceChildren()
    code.parentElement.hidden=false
@@ -1185,7 +1270,7 @@ function mountAI(){
    url.parentElement.hidden=provider.value!=='custom'
    $('#aiAuth').hidden=provider.value==='Ollama'
    const note=$('#aiFeeNote')
-   if(note)note.textContent=repair?'仅在点击生成后发送下方源码和诊断给指定模型，云端可能计费。':provider.value==='Ollama'
+   if(note)note.textContent=review?'点击生成后，仅将上方预览数据和复盘要求发送到指定模型。云端调用可能计费。':repair?'仅在点击生成后发送下方源码和诊断给指定模型，云端可能计费。':provider.value==='Ollama'
      ?'本地 Ollama 运行，无云端 API 费用。请勿在提示词中填写无关隐私信息。'
      :'仅发送输入的条件、模型名和公式规则。请勿填写隐私信息。云端调用可能产生费用。'
    address()
@@ -1256,9 +1341,17 @@ function mountAI(){
      hint.textContent=lines.length>6?'每次最多 6 行条件':lines.map((line,i)=>(i+1)+' · '+aiPeriods[aiPeriod(line)]).join('　')
    }catch(e){hint.textContent=e.message}
  }
- function openGenerator(callback=null,text=''){
+ function openGenerator(callback=null,text='',snapshot=null){
+   review=snapshot
+   reviewBox.hidden=!review
+   prompt.parentElement.hidden=!!review
+   if(review){
+     book.value=''
+     reviewBox.querySelector('details').open=true
+     book.onchange()
+   }
    repair=callback
-   $('#aiTitle').textContent=repair?'AI 辅助修改公式':'AI 条件选股'
+   $('#aiTitle').textContent=review?'AI 智能复盘 · '+review.symbol:repair?'AI 辅助修改公式':'AI 条件选股'
    prompt.parentElement.firstChild.nodeValue=repair?'待发送的公式与诊断（请先检查隐私）':'描述选股条件'
    prompt.maxLength=repair?14000:600
    prompt.value=text
@@ -1266,15 +1359,16 @@ function mountAI(){
    code.maxLength=repair?12000:800
    $('#aiApply').textContent=repair?'替换编辑器草稿':'应用到选股'
    $('#aiDraft').hidden=!!repair
-   $('#aiCombine').hidden=$('#aiTools').hidden=!!repair
+   $('#aiCombine').hidden=$('#aiTools').hidden=!!repair||!!review
    prompt.placeholder=repair?'请核对待修复源码':'例如，收盘价站上 20 日均线\n成交量超过此前 5 日均量的 1.5 倍'
-   if(!repair)$('#aiTestInfo').textContent=(target||stock).name+' · '+$('#testPeriod').selectedOptions[0].text+' · MA5 下穿 MA20 卖出，沿用回测费用、滑点与退出设置'
+   if(!repair&&!review)$('#aiTestInfo').textContent=(target||stock).name+' · '+$('#testPeriod').selectedOptions[0].text+' · MA5 下穿 MA20 卖出，沿用回测费用、滑点与退出设置'
    $('#aiResult small').textContent=repair?'请核对差异，替换草稿后由本机校验，不会直接应用到图表。':'校验只检查语法和样本输出，请核对条件含义。应用后需手动扫描。'
    const saved=model.value,endpoint=url.value
    provider.onchange()
    model.value=saved;url.value=endpoint;address()
    dialog.showModal()
-   ;(provider.value==='Ollama'?prompt:key).focus()
+   ;(provider.value==='Ollama'?(review?book:prompt):key).focus()
+   dialog.scrollTop=0
  }
  // The settings panel shares model choices only. Credentials stay in the generator.
  const prefService=$('#prefProvider'),prefModel=$('#prefModel'),prefState=$('#prefState')
@@ -1337,7 +1431,10 @@ function mountAI(){
  globalThis.repairFormula=(source,detail,callback)=>openGenerator(callback,source+'\n诊断：'+detail.slice(0,1000))
  $('#aiOpen').onclick=()=>openGenerator()
  $('#aiClose').onclick=()=>dialog.close()
- dialog.onclose=()=>{reset();repair=null;key.value=prompt.value=''}
+ dialog.onclose=()=>{
+   review=null;repair=null;reset()
+   key.value=prompt.value=book.value=preview.textContent=''
+ }
  window.addEventListener('pagehide',()=>{key.value='';reset()})
  function validate(){
    if(generated?.mixed)return generated.source
@@ -1376,8 +1473,8 @@ function mountAI(){
    if(request){reset();state.textContent='已取消';return}
    reset()
    const custom=provider.value==='custom',local=provider.value==='Ollama'
-   const secret=local?'':key.value.trim(),name=model.value.trim(),description=prompt.value.trim()
-   if(!name||!description||(!local&&!secret)){state.textContent='请填写模型、选股条件和所需密钥';return}
+   const secret=local?'':key.value.trim(),name=model.value.trim(),description=review?preview.textContent:prompt.value.trim()
+   if(!name||!description||(!local&&!secret)){state.textContent=review?'请填写模型和所需密钥':'请填写模型、选股条件和所需密钥';return}
    let endpoint=services.get(provider.value)[0]
    if(custom){
      let dest
@@ -1389,21 +1486,21 @@ function mountAI(){
      if(!confirm('仅在信任该服务时继续。密钥和输入内容将发送至 '+endpoint))return
    }
    const lines=description.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
-   if(!repair&&lines.length>6){state.textContent='每次最多 6 行条件';return}
-   if(!repair){
+   if(!review&&!repair&&lines.length>6){state.textContent='每次最多 6 行条件';return}
+   if(!review&&!repair){
      try{lines.forEach(aiPeriod)}catch(e){state.textContent=e.message;return}
    }
    const controller=request=new AbortController()
    const timer=setTimeout(()=>controller.abort(),60000)
    generate.textContent='取消生成'
-   state.textContent=repair?'正在分析公式…':'正在生成选股条件…'
+   state.textContent=review?'正在生成复盘…':repair?'正在分析公式…':'正在生成选股条件…'
    try{
      const response=await fetch(endpoint,{
        method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
        headers:{'Content-Type':'application/json',...(local?{}:{Authorization:'Bearer '+secret})},
        body:JSON.stringify({model:name,stream:false,messages:[
-         {role:'system',content:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'按输入数组顺序，每项生成一个独立通达信布尔表达式。每行按所写日线、周线、月线分别计算，未指定默认日线。系统已按周期聚合行情，周线20期均线直接写 MA(C,20)，不要换算天数或输出周期标记，保留行内逻辑，不合并、不遗漏。只返回 JSON {"conditions":[{"formula":"表达式","explanation":"用中文逐项解释逻辑、周期、阈值与假设"}]}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或同一行要求混用周期时 formula 留空并解释原因。'},
-         {role:'user',content:repair?description:JSON.stringify(lines)}
+         {role:'system',content:review?reviewPrompt:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'按输入数组顺序，每项生成一个独立通达信布尔表达式。每行按所写日线、周线、月线分别计算，未指定默认日线。系统已按周期聚合行情，周线20期均线直接写 MA(C,20)，不要换算天数或输出周期标记，保留行内逻辑，不合并、不遗漏。只返回 JSON {"conditions":[{"formula":"表达式","explanation":"用中文逐项解释逻辑、周期、阈值与假设"}]}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或同一行要求混用周期时 formula 留空并解释原因。'},
+         {role:'user',content:review||repair?description:JSON.stringify(lines)}
        ]})
      })
      if(request!==controller)return
@@ -1418,6 +1515,7 @@ function mountAI(){
      const content=JSON.parse(raw).choices[0].message.content
      const data=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
      if(!data||secret&&JSON.stringify(data).includes(secret))return
+     if(review){showReport(data);return}
      if(repair){
        if(typeof data.formula!=='string'||typeof data.explanation!=='string'||data.formula.length>code.maxLength)return
        if(!data.formula.trim()){state.textContent=data.explanation.slice(0,240)||'无法修复';return}
@@ -1435,7 +1533,7 @@ function mountAI(){
      if(request===controller)state.textContent=controller.signal.aborted?'请求超时，请重试':e instanceof SyntaxError?'模型返回格式异常，请重试':'请求失败，请检查服务地址、网络或浏览器跨域限制'
    }finally{
      clearTimeout(timer)
-     if(request===controller){request=null;generate.textContent='生成公式'}
+     if(request===controller){request=null;generate.textContent=review?'生成复盘':'生成公式'}
    }
  }
 }
