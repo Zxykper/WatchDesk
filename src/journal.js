@@ -191,6 +191,7 @@ const precise=n=>n.toLocaleString('en-US',{maximumFractionDigits:6})
 const pct=n=>n==null?'—':(100*n).toFixed(2)+'%'
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
 let entries=[],snapshot,editing=-1,tab='history',book
+globalThis.journalReviewPosition=symbol=>account(JSON.parse(localStorage.getItem(key)??'[]'),cn).positions.find(p=>p.name===symbol)
 function load(){
  snapshot=localStorage.getItem(key)
  const data=JSON.parse(snapshot??'[]')

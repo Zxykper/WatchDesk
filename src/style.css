@@ -3554,3 +3554,14 @@ body dialog#preferences[open]{display:flex;flex-direction:column;width:min(760px
 #aiTools{border-top:1px solid var(--edge-ui);margin-top:14px}
 #aiTools .aiActions{gap:10px}
 #aiLab #aiState{color:var(--accent-ui)}
+
+#aiLab:has(#aiReviewData:not([hidden])){width:min(680px,95vw)}
+#aiReviewData label{display:grid;grid-template-columns:auto minmax(0,1fr)}
+#aiReviewData details,#aiReviewReport{background:var(--wash-ui);border:1px solid var(--edge-ui);border-radius:9px;padding:12px;margin:10px 0}
+#aiReviewData summary{cursor:pointer;color:var(--accent-ui)}
+#aiReviewPreview{font-size:13px;line-height:1.65;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
+#aiReviewReport strong{display:block;color:var(--accent-ui);font-size:14px}
+#aiLab #aiReviewReport p{color:inherit;font-size:14px;line-height:1.7;margin:5px 0 14px;white-space:pre-wrap}
+#aiReviewHint{display:block}
+:is(#cnDiagnosis,#usDiagnosis) b button{margin-left:auto;color:var(--accent-ui)}
+#aiReviewReport button{display:block;margin-top:12px}
