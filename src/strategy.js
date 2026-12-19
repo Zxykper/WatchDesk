@@ -164,7 +164,10 @@ function describe(plan){
    return (x.exclude?'排除 ':'')+periods[x.period]+'近 '+x.within+' 根 '+defs[x.key][0]+' '+(x.key==='custom'?x.source:args.join(' / '))
  }).join(join(g.join))+'）').join(join(plan.join))
 }
-const engine={templates,rule,validate,evaluate,describe}
+ function aiPlan({rules,join},name){
+   return {name,join:'AND',confirmed:false,groups:[{join,rules:rules.map(({source,period})=>({...rule('custom',period),source}))}]}
+ }
+const engine={aiPlan,templates,rule,validate,evaluate,describe}
 if(typeof module!=='undefined'){module.exports=engine;return}
 function mount(root,clear,check){
  const storage='wd.strategy.19'
@@ -325,9 +328,6 @@ function mount(root,clear,check){
  }
  draw()
  const read=()=>{validate(plan);return structuredClone(plan)}
- function aiPlan({rules,join},name){
-   return {name,join:'AND',confirmed:false,groups:[{join,rules:rules.map(({source})=>({...rule('custom'),source}))}]}
- }
  read.saveAI=(input,name)=>{
    const next=aiPlan(input,name)
    validate(next);check(next)
@@ -344,7 +344,7 @@ function mount(root,clear,check){
  }
  read.draft=input=>{
    if(dirty&&!confirm('替换未保存的策略草稿？'))return false
-   plan=aiPlan(input,'AI 日线策略')
+   plan=aiPlan(input,input.mixed?'AI 跨周期策略':'AI 日线策略')
    selected=''
    change(true)
    message.textContent='请命名并保存到我的策略'

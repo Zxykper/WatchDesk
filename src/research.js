@@ -29,17 +29,47 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
  const last=bars[end-1]
  return {hit,ref,price,last,gap:last.c/price-1}
 }
+const aiPeriods={D:'日线',W:'周线',M:'月线'}
+function aiPeriod(line){
+ const found=[...new Set(Array.from(line.matchAll(/([日周月])(?:线|均线|K线?)/gi),m=>m[1]+'线'))]
+ if(found.length>1)throw Error('同一行包含多个周期，请将日线、周线和月线分行填写')
+ if(/分钟|分时|小时|季线|年线/.test(line))throw Error('目前只支持日线、周线和月线')
+ if(!found.length&&/[周月]/.test(line))throw Error('请注明日线、周线或月线并分行填写')
+ return found[0]==='周线'?'W':found[0]==='月线'?'M':'D'
+}
+function mixedPreview(rules,join,bars){
+ const plan=kit.aiPlan({rules,join},'AI 跨周期策略')
+ let hits=0,total=0
+ const streams=new Map([...new Set(rules.map(r=>r.period))].map(p=>[p,market.rollup(p)]))
+ const cache=new Map([...streams].map(([p,stream])=>[p,stream.bars]))
+ for(let i=0;i<bars.length;i++){
+   for(const stream of streams.values())stream.push(bars[i])
+   if(i<bars.length-60)continue
+   try{
+     if(kit.evaluate(plan,[bars[i]],condition,cache))hits++
+     total++
+   }catch(e){if(e.message!=='历史不足或条件无有效值')throw e}
+ }
+ return {source:kit.describe(plan),rules,join,hits,total,mixed:true}
+}
 function buildAIPlan(data,lines,join,bars){
- if(!['AND','OR'].includes(join)||!lines.length||lines.length>6)throw Error('请填写 1 至 6 行日线条件')
+ if(!['AND','OR'].includes(join)||!lines.length||lines.length>6)throw Error('请填写 1 至 6 行条件')
  const parts=data.conditions??[data]
  if(!Array.isArray(parts)||parts.length!==lines.length)throw Error('模型未逐行返回所有条件，请重新生成')
+ const samples=new Map([['D',bars]])
  const rules=parts.map((part,i)=>{
    if(typeof part?.formula!=='string'||typeof part.explanation!=='string'||!part.explanation.trim())throw Error('第 '+(i+1)+' 条缺少公式或解释')
    if(!part.formula.trim())throw Error('第 '+(i+1)+' 条无法生成 · '+part.explanation.slice(0,240))
-   const source=checkAI(part.formula,bars)
-   const values=condition(source,bars.slice(-600)).slice(-60).filter(Number.isFinite)
-   return {source,description:part.explanation.slice(0,500),hits:values.filter(x=>x===1).length,total:values.length}
+   const period=aiPeriod(lines[i])
+   if(!samples.has(period))samples.set(period,market.aggregate(bars,period))
+   const sample=samples.get(period)
+   let source
+   try{source=checkAI(part.formula,sample)}
+   catch(e){throw Error('第 '+(i+1)+' 条 · '+aiPeriods[period]+'（'+sample.length+' 根） · '+e.message)}
+   const values=condition(source,sample.slice(-600)).slice(-60).filter(Number.isFinite)
+   return {source,period,description:part.explanation.slice(0,500),hits:values.filter(x=>x===1).length,total:values.length}
  })
+ if(rules.some(r=>r.period!=='D'))return mixedPreview(rules,join,bars)
  const source=rules.length===1?rules[0].source:checkAI(rules.map(r=>'('+r.source+')').join(' '+join+' '),bars)
  const recent=condition(source,bars.slice(-600)).slice(-60).filter(Number.isFinite)
  return {source,rules,join,hits:recent.filter(x=>x===1).length,total:recent.length}
@@ -421,7 +451,7 @@ group.append(new Option('月线站在高量上','highVolume'))
 for(const [key,[title]] of Object.entries(screenPresets))group.append(new Option(title,key))
 group.append(new Option('可视化组合选股','mix'))
 function checkMix(plan){
- for(const g of plan.groups)for(const x of g.rules)if(x.key==='custom')condition(x.source,target.data)
+ for(const g of plan.groups)for(const x of g.rules)if(x.key==='custom')condition(x.source,market.aggregate(target.data,x.period))
 }
 const readMix=kit.mount($('#mixPanel'),clear,checkMix)
 $('#openMix').onclick=()=>{
@@ -1139,6 +1169,9 @@ function mountAI(){
    generate.textContent='生成公式'
    result.hidden=true
    generated=null;join.disabled=false;breakdown.replaceChildren()
+   code.parentElement.hidden=false
+   $('#aiDraft').hidden=!!repair
+   $('#aiApply').textContent=repair?'替换编辑器草稿':'应用到选股'
    state.textContent=code.value=$('#aiExplain').textContent=''
  }
  let repair=null
@@ -1172,11 +1205,14 @@ function mountAI(){
    if(!generated)nameInput.value=''
    generated=plan
    code.value=plan.source
+   code.parentElement.hidden=!!plan.mixed
+   $('#aiDraft').hidden=!!plan.mixed
+   $('#aiApply').textContent=plan.mixed?'在组合选股中编辑':'应用到选股'
    breakdown.replaceChildren()
-   $('#aiExplain').textContent=(plan.join==='AND'?'全部满足':'满足任一')+' · '+target.name+' · 最近 60 根日线 · 组合命中 '+plan.hits+' / '+plan.total+' 个有效样本'
+   $('#aiExplain').textContent=(plan.join==='AND'?'全部满足':'满足任一')+' · '+target.name+' · 最近 60 根日线 · 组合命中 '+plan.hits+' / '+plan.total+' 个有效样本'+(plan.mixed?' · 含未收盘周线或月线，结果可能变化':'')
    for(const [i,rule] of plan.rules.entries()){
      const item=document.createElement('div')
-     for(const [tag,text] of [['strong',(i+1)+'. '+lines[i]],['small',rule.total?'命中 '+rule.hits+' / '+rule.total:'暂无有效样本'],['p',rule.description],['code',rule.source]]){
+     for(const [tag,text] of [['strong',(i+1)+'. '+lines[i]],['small',aiPeriods[rule.period]+' · 最近 60 根 · '+(rule.total?'命中 '+rule.hits+' / '+rule.total:'暂无有效样本')],['p',rule.description],['code',rule.source]]){
        const el=document.createElement(tag)
        el.textContent=text;item.append(el)
      }
@@ -1201,18 +1237,32 @@ function mountAI(){
    if(!source)return
    dialog.close()
    $('#testScope').value='one'
-   loadTest(source)
+   if(generated?.mixed){
+     const plan=kit.aiPlan(generated,'AI 跨周期策略')
+     loadTest(plan,kit.describe(plan))
+   }else loadTest(source)
    $('#labRun').click()
  }
  provider.onchange()
  url.oninput=address
- prompt.oninput=model.oninput=key.oninput=reset
+ model.oninput=key.oninput=reset
+ prompt.oninput=()=>{
+   reset()
+   const hint=$('#aiPeriodHint')
+   hint.textContent=''
+   if(repair)return
+   const lines=prompt.value.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+   try{
+     hint.textContent=lines.length>6?'每次最多 6 行条件':lines.map((line,i)=>(i+1)+' · '+aiPeriods[aiPeriod(line)]).join('　')
+   }catch(e){hint.textContent=e.message}
+ }
  function openGenerator(callback=null,text=''){
    repair=callback
    $('#aiTitle').textContent=repair?'AI 辅助修改公式':'AI 条件选股'
-   prompt.parentElement.firstChild.nodeValue=repair?'待发送的公式与诊断（请先检查隐私）':'描述日线选股条件'
+   prompt.parentElement.firstChild.nodeValue=repair?'待发送的公式与诊断（请先检查隐私）':'描述选股条件'
    prompt.maxLength=repair?14000:600
    prompt.value=text
+   $('#aiPeriodHint').textContent=''
    code.maxLength=repair?12000:800
    $('#aiApply').textContent=repair?'替换编辑器草稿':'应用到选股'
    $('#aiDraft').hidden=!!repair
@@ -1290,6 +1340,7 @@ function mountAI(){
  dialog.onclose=()=>{reset();repair=null;key.value=prompt.value=''}
  window.addEventListener('pagehide',()=>{key.value='';reset()})
  function validate(){
+   if(generated?.mixed)return generated.source
    try{return checkAI(code.value,target.data)}
    catch(e){state.textContent='检查未通过 · '+e.message;return null}
  }
@@ -1308,7 +1359,8 @@ function mountAI(){
    }
    const source=validate()
    if(!source)return
-   if(id==='aiDraft'){
+   const draftMode=id==='aiDraft'||generated?.mixed
+   if(draftMode){
      if(!readMix.draft(currentPlan(source)))return
      $('#openMix').click()
    }else{
@@ -1318,7 +1370,7 @@ function mountAI(){
      $('#screenRule').value=source
    }
    dialog.close()
-   $(id==='aiDraft'?'#mixPanel':'#screenRule').scrollIntoView({block:'nearest'})
+   $(draftMode?'#mixPanel':'#screenRule').scrollIntoView({block:'nearest'})
  }
  generate.onclick=async()=>{
    if(request){reset();state.textContent='已取消';return}
@@ -1338,16 +1390,19 @@ function mountAI(){
    }
    const lines=description.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
    if(!repair&&lines.length>6){state.textContent='每次最多 6 行条件';return}
+   if(!repair){
+     try{lines.forEach(aiPeriod)}catch(e){state.textContent=e.message;return}
+   }
    const controller=request=new AbortController()
    const timer=setTimeout(()=>controller.abort(),60000)
    generate.textContent='取消生成'
-   state.textContent=repair?'正在分析公式…':'正在生成日线条件…'
+   state.textContent=repair?'正在分析公式…':'正在生成选股条件…'
    try{
      const response=await fetch(endpoint,{
        method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
        headers:{'Content-Type':'application/json',...(local?{}:{Authorization:'Bearer '+secret})},
        body:JSON.stringify({model:name,stream:false,messages:[
-         {role:'system',content:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'按输入数组顺序，每项生成一个独立日线通达信布尔表达式，保留行内逻辑，不合并、不遗漏。只返回 JSON {"conditions":[{"formula":"表达式","explanation":"用中文逐项解释逻辑、周期、阈值与假设"}]}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或跨周期时 formula 留空并解释原因。'},
+         {role:'system',content:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'按输入数组顺序，每项生成一个独立通达信布尔表达式。每行按所写日线、周线、月线分别计算，未指定默认日线。系统已按周期聚合行情，周线20期均线直接写 MA(C,20)，不要换算天数或输出周期标记，保留行内逻辑，不合并、不遗漏。只返回 JSON {"conditions":[{"formula":"表达式","explanation":"用中文逐项解释逻辑、周期、阈值与假设"}]}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或同一行要求混用周期时 formula 留空并解释原因。'},
          {role:'user',content:repair?description:JSON.stringify(lines)}
        ]})
      })

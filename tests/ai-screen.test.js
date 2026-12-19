@@ -26,3 +26,32 @@ test('AI multi-condition plans preserve grouping and use valid sample counts',()
  data.conditions[1].formula='REF(C,-1)>C'
  assert.throws(()=>buildAIPlan(data,['a','b'],'AND',bars))
 })
+
+test('mixed daily, weekly and monthly previews match the historical strategy engine',async()=>{
+ require('../src/market')
+ const kit=require('../src/strategy')
+ const {buildAIPlan,entrySeries}=require('../src/research')
+ const sample=market.demo(42,100).slice(0,530)
+ const conditions=['C>MA(C,5)','C>MA(C,10)','C>REF(C,1)'].map(formula=>({formula,explanation:'示例'}))
+ const lines=['五日线之上','周线：收盘高于十周均线','月线：本月收盘高于上月']
+ for(const join of ['AND','OR']){
+   const preview=buildAIPlan({conditions},lines,join,sample)
+   const plan=kit.aiPlan(preview,'测试')
+   kit.validate(plan)
+   assert.deepEqual(plan.groups[0].rules.map(r=>r.period),['D','W','M'])
+   const flags=await entrySeries(plan,sample,60)
+   assert.equal(preview.hits,flags.filter(x=>x===1).length)
+   assert.equal(preview.total,flags.filter(Number.isFinite).length)
+   const expected=sample.slice(-60).map((bar,i)=>{
+     const prefix=sample.slice(0,sample.length-59+i)
+     const above=(period,n)=>bar.c>market.aggregate(prefix,period).slice(-n).reduce((acc,b)=>acc+b.c,0)/n
+     const checks=[above('D',5),above('W',10),bar.c>market.aggregate(prefix,'M').at(-2).c]
+     return +(join==='AND'?checks.every(Boolean):checks.some(Boolean))
+   })
+   assert.deepEqual(flags.slice(-60),expected)
+ }
+ const single={conditions:conditions.slice(0,1)}
+ for(const line of ['15分钟金叉','周线和月线同时上穿','60周收盘新高'])
+   assert.throws(()=>buildAIPlan(single,[line],'AND',sample))
+ assert.throws(()=>buildAIPlan(single,['月线：收盘站上5月线'],'AND',sample.slice(0,15)),/月线/)
+})
