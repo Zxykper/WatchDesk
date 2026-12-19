@@ -3565,3 +3565,907 @@ body dialog#preferences[open]{display:flex;flex-direction:column;width:min(760px
 #aiReviewHint{display:block}
 :is(#cnDiagnosis,#usDiagnosis) b button{margin-left:auto;color:var(--accent-ui)}
 #aiReviewReport button{display:block;margin-top:12px}
+
+/* === UI Craft, Adaptive Semantics & Zero-Scroll Widescreen Dialogs v0.68.1 === */
+
+/* 1. Header Pixel-Level 32px Alignment & Single-Line Data-Source Pill */
+body header #preferencesOpen,
+body header #guideOpen,
+body header #featuresBtn,
+body header #appActions>button,
+body header #finder #query{
+ height:32px;
+ box-sizing:border-box;
+}
+body header #preferencesOpen{
+ width:32px;
+}
+body header #guideOpen{
+ padding:0 8px;
+}
+body header #feedSummary{
+ flex:0 0 auto;
+ white-space:nowrap;
+ height:32px;
+ padding:0 8px;
+ display:inline-flex;
+ align-items:center;
+ gap:6px;
+}
+body header #feedSummary #feedState,
+body header #feedSummary #source{
+ white-space:nowrap;
+}
+@media(max-width:1200px) and (min-width:851px){
+ body header #guideOpen{width:32px;padding:0;justify-content:center}
+ body header #feedSummary{max-width:32px;width:32px;padding:0;justify-content:center}
+}
+
+/* 2. Formula Editor Sidebar Uniform Item Rhythm */
+#editor #shelf #samples button{
+ min-height:34px;
+ padding:6px 10px;
+ line-height:1.3;
+ display:flex;
+ align-items:center;
+}
+
+/* 3. Adaptive Rise/Fall Semantic Tints for Stock Diagnosis (Fixes CN Red/Green Inversion) */
+.diagnosisGrid>div.diagUp,
+.diagnosisGrid>div.diagDown{
+ background:color-mix(in srgb,var(--diag-tint,var(--accent-ui)) 11%,var(--surface-card));
+ border-color:color-mix(in srgb,var(--diag-tint,var(--accent-ui)) 34%,var(--edge-ui));
+}
+
+/* 4. #compat Formula Compatibility Report: Semantic Error Banner & 3-Tier Pill Badges */
+#compat[open]{
+ width:min(720px,95vw);
+}
+#compat #compatUse{
+ border-radius:8px;
+ padding:10px 12px;
+ font-size:13px;
+}
+#compat #compatUse[data-state=error]{
+ background:color-mix(in srgb,var(--danger-ui) 12%,var(--surface-card));
+ border-left:3px solid var(--danger-ui);
+ color:var(--danger-ui);
+ font-weight:600;
+}
+#compat #compatUse[data-state=warn]{
+ background:color-mix(in srgb,var(--warn-ui) 12%,var(--surface-card));
+ border-left:3px solid var(--warn-ui);
+ color:var(--warn-ui);
+}
+#compat #compatUse[data-state=ok]{
+ background:var(--wash-ui);
+ border-left:3px solid var(--accent-ui);
+ color:var(--text-ui,inherit);
+}
+#compat #compatItems{
+ max-height:min(320px,42dvh);
+ overflow:auto;
+ border:1px solid var(--edge-ui);
+ border-radius:9px;
+}
+#compat #compatItems button{
+ grid-template-columns:minmax(115px,1fr) 86px 2fr;
+ padding:8px 10px;
+}
+#compat #compatItems button:last-child{
+ border-bottom:0;
+}
+#compat #compatItems span{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ padding:2px 8px;
+ border-radius:99px;
+ font-size:11px;
+ font-weight:650;
+ width:fit-content;
+}
+#compat #compatItems [data-level=ok] span{
+ background:color-mix(in srgb,var(--accent-ui) 15%,transparent);
+ color:var(--accent-ui);
+}
+#compat #compatItems [data-level=warn] span{
+ background:color-mix(in srgb,var(--warn-ui) 16%,transparent);
+ color:var(--warn-ui);
+}
+#compat #compatItems [data-level=error] span{
+ background:color-mix(in srgb,var(--danger-ui) 16%,transparent);
+ color:var(--danger-ui);
+}
+body[data-theme=light] #compat #compatUse[data-state=error]{
+ background:#fef2f2;
+ color:#b91c1c;
+ border-left-color:#dc2626;
+}
+body[data-theme=light] #compat #compatItems [data-level=error] span{
+ background:#fee2e2;
+ color:#b91c1c;
+}
+body[data-theme=light] #compat #compatItems [data-level=warn] span{
+ background:#fef3c7;
+ color:#b45309;
+}
+body[data-theme=light] #compat #compatItems [data-level=ok] span{
+ background:#e2f4f1;
+ color:#075e54;
+}
+
+/* 5. #preferences (Settings Center): High-Contrast Light Nav, Aligned Form Column & Zero-Scroll Rhythm */
+body dialog#preferences[open]{
+ width:min(820px,95vw);
+}
+#preferences .prefBody{
+ height:min(450px,calc(92dvh - 68px));
+ grid-template-columns:178px minmax(0,1fr);
+}
+#preferences #prefNav button{
+ border-radius:7px;
+ font-weight:500;
+}
+#preferences #prefNav button[aria-pressed=true]{
+ color:var(--accent-ui);
+ background:var(--wash-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 35%,transparent);
+ font-weight:650;
+ box-shadow:inset 3px 0 var(--accent-ui);
+}
+body[data-theme=light] #preferences #prefNav button[aria-pressed=true]{
+ background:#e2f4f1!important;
+ color:#075e54!important;
+ border-color:rgba(11,117,105,.38)!important;
+ box-shadow:inset 3px 0 #0b7569!important;
+ font-weight:700!important;
+}
+#preferences .prefCard{
+ background:var(--surface-card);
+ padding:12px 14px;
+ margin-bottom:9px;
+}
+#preferences #prefContent button[data-open]{
+ background:var(--surface-card);
+ padding:11px 36px 11px 14px;
+ margin-bottom:8px;
+}
+#preferences .prefCard label:not([hidden]){
+ display:grid;
+ grid-template-columns:86px minmax(0,1fr);
+ align-items:center;
+ gap:10px;
+ margin:4px 0 9px;
+}
+#preferences .prefCard label#prefOptions:not([hidden]){
+ display:flex;
+ align-items:center;
+ gap:8px;
+}
+#preferences .prefCard :is(select,input[type=text],#prefModel){
+ width:100%;
+ height:32px;
+ padding:5px 9px;
+ box-sizing:border-box;
+}
+#preferences #prefAddress{
+ margin:0 0 8px 96px;
+ font-size:11.5px;
+ font-family:Consolas,monospace;
+}
+#preferences #prefSaved{
+ margin-top:8px;
+ padding:6px 10px;
+ border-radius:7px;
+ background:var(--hover-ui);
+ color:var(--text-ui,inherit);
+ font-size:12px;
+}
+@media(max-width:650px){
+ #preferences .prefCard label:not([hidden]){grid-template-columns:1fr;gap:4px}
+ #preferences #prefAddress{margin-left:0}
+}
+
+/* 6. Zero-Scroll Widescreen #aiLab (AI Screener & AI Stock Review) with Always-Visible Sticky Footer */
+body dialog#aiLab[open]{
+ display:flex;
+ flex-direction:column;
+ width:min(920px,95vw);
+ max-height:min(88dvh,760px);
+ padding:0!important;
+ overflow:hidden;
+}
+#aiLab:has(#aiTools:not([hidden])),
+#aiLab:has(#aiReviewData:not([hidden])){
+ width:min(920px,95vw);
+}
+#aiLab>.rvHead{
+ flex:none;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding:13px 20px;
+ border-bottom:1px solid var(--edge-ui);
+ margin:0;
+ background:var(--panel-ui);
+}
+#aiLab>.rvHead h3{margin:0}
+#aiLab .aiBody{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ padding:16px 20px 14px;
+ scrollbar-width:thin;
+}
+#aiLab .aiGrid{
+ display:grid;
+ grid-template-columns:288px minmax(0,1fr);
+ gap:20px;
+ align-items:start;
+}
+#aiLab .aiConfigCol{
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:10px;
+ padding:12px 14px;
+}
+#aiLab .aiConfigCol .aiFields{
+ display:grid;
+ grid-template-columns:1fr;
+ gap:8px;
+}
+#aiLab .aiConfigCol label{
+ margin:0 0 8px;
+ gap:5px;
+ font-size:12px;
+ color:var(--subtle-ui);
+}
+#aiLab .aiConfigCol :is(select,input){
+ height:32px;
+ padding:5px 9px;
+ font-size:13px;
+ color:var(--text-ui,inherit);
+}
+#aiLab #aiDest{
+ display:block;
+ margin:-2px 0 8px;
+ font-size:11px;
+ font-family:Consolas,monospace;
+ word-break:break-all;
+}
+#aiLab .aiPrivacyBox{
+ margin-top:6px;
+ border:1px solid var(--edge-ui);
+ border-radius:7px;
+ padding:6px 9px;
+ background:var(--hover-ui);
+ font-size:11.5px;
+}
+#aiLab .aiPrivacyBox summary{
+ cursor:pointer;
+ color:var(--subtle-ui);
+ user-select:none;
+}
+#aiLab .aiPrivacyBox #aiPrivacy{
+ margin:6px 0 2px;
+ border-left:2px solid var(--accent-ui);
+ padding:4px 8px;
+ background:transparent;
+ font-size:11.5px;
+ line-height:1.55;
+}
+#aiLab .aiWorkCol{
+ min-width:0;
+}
+#aiLab .aiWorkCol>label{
+ margin:0;
+ gap:6px;
+ font-size:13px;
+}
+#aiLab .aiPresets:not([hidden]){
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:6px;
+ margin-bottom:10px;
+}
+#aiLab .aiPresets span{
+ font-size:11.5px;
+ color:var(--subtle-ui);
+ margin-right:2px;
+}
+#aiLab .aiPresets button{
+ font-size:11.5px;
+ padding:4px 9px;
+ border-radius:99px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ color:var(--subtle-ui);
+}
+#aiLab .aiPresets button:hover{
+ border-color:var(--accent-ui);
+ color:var(--accent-ui);
+ background:var(--wash-ui);
+}
+#aiLab #aiPrompt{
+ min-height:112px;
+ line-height:1.55;
+}
+#aiLab #aiPeriodHint{
+ margin:6px 0;
+ min-height:18px;
+ color:var(--accent-ui);
+ font-size:12px;
+}
+#aiLab #aiPeriodHint:empty{display:none}
+#aiLab #aiCombine:not([hidden]){
+ display:flex;
+ align-items:center;
+ gap:10px 14px;
+ margin-top:8px;
+ padding:8px 11px;
+ border-radius:8px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+}
+#aiLab #aiCombine label{
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ margin:0;
+ white-space:nowrap;
+}
+#aiLab #aiCombine select{
+ width:auto;
+ height:30px;
+ padding:3px 8px;
+}
+#aiLab #aiReviewData label{
+ display:grid;
+ grid-template-columns:72px minmax(0,1fr);
+ align-items:center;
+ gap:8px;
+ margin:0 0 6px;
+}
+#aiLab #aiReviewData select{height:32px;padding:4px 8px}
+#aiLab #aiReviewData details{
+ margin:8px 0 0;
+ padding:10px 12px;
+ background:var(--surface-card);
+}
+#aiLab #aiReviewPreview{
+ max-height:220px;
+ overflow:auto;
+ margin:8px 0 0;
+ font-size:12px;
+ line-height:1.58;
+ scrollbar-width:thin;
+}
+#aiLab #aiReviewReport{
+ margin-top:14px;
+ background:var(--surface-card);
+ padding:14px 16px;
+}
+#aiLab #aiReviewReport .aiReportActions{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ margin-top:12px;
+ flex-wrap:wrap;
+}
+#aiLab #aiReviewReport .aiReportActions button{
+ display:inline-flex;
+ margin-top:0;
+}
+#aiLab .aiFoot{
+ flex:none;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:14px;
+ padding:11px 20px;
+ border-top:1px solid var(--edge-ui);
+ background:var(--panel-ui);
+}
+#aiLab .aiFoot #aiFeeNote{
+ flex:1 1 auto;
+ min-width:0;
+ font-size:11.5px;
+ line-height:1.45;
+ color:var(--subtle-ui);
+}
+#aiLab .aiFoot .aiActions{
+ margin:0;
+ flex:none;
+ gap:10px;
+}
+@media(max-width:780px){
+ #aiLab .aiGrid{grid-template-columns:1fr;gap:12px}
+ #aiLab .aiFoot{flex-direction:column;align-items:stretch;gap:8px}
+ #aiLab .aiFoot .aiActions{justify-content:flex-end}
+}
+
+/* 7. Zero-Scroll Widescreen Stock Profiles (#stockProfile & #usProfile) */
+body dialog#stockProfile[open]{
+ width:min(1080px,95vw);
+ max-height:min(94dvh,780px);
+ padding:12px 20px 10px;
+}
+body dialog#usProfile[open]{
+ width:min(1040px,95vw);
+ max-height:min(90dvh,780px);
+ padding:14px 22px 12px;
+}
+#stockProfile>.rvHead,
+#usProfile>.rvHead{
+ top:-12px;
+ margin:-12px -20px 8px;
+ padding:10px 20px 8px;
+}
+#stockProfile #profileMeta,
+#usProfile #usMeta{
+ margin:0 0 8px;
+ font-size:12px;
+}
+.profileDesk{
+ display:grid;
+ grid-template-columns:1.05fr 1fr;
+ gap:12px;
+ align-items:start;
+}
+.profileColLeft,
+.profileColRight,
+.usColLeft,
+.usColRight{
+ min-width:0;
+ display:grid;
+ gap:8px;
+}
+.usDesk{
+ display:grid;
+ grid-template-columns:1fr 1.08fr;
+ gap:14px;
+ align-items:start;
+ margin-top:10px;
+}
+#stockProfile .profileBox,
+#usProfile .profileBox{
+ margin:0;
+ padding:9px 11px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:10px;
+}
+#stockProfile .profileGrid{
+ gap:5px 10px;
+}
+#stockProfile .profileGrid>div{
+ padding:5px 8px;
+}
+#stockProfile #profileQuote{
+ margin-bottom:6px;
+}
+#stockProfile #profileFlow>div,
+#stockProfile #profileLimits>div{
+ padding:3px 0;
+}
+#usProfile .profileBox h4{
+ margin:0 0 8px;
+ font-size:13px;
+}
+#stockProfile .profileBottom{
+ margin:0;
+ gap:8px;
+}
+#stockProfile .diagnosisGrid,
+#usProfile .diagnosisGrid{
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:6px;
+ margin:6px 0 4px;
+}
+#stockProfile .diagnosisGrid>div,
+#usProfile .diagnosisGrid>div{
+ padding:7px 9px;
+}
+#stockProfile .diagnosisGrid strong,
+#usProfile .diagnosisGrid strong{
+ font-size:15px;
+ margin:2px 0;
+}
+#stockProfile .financialSummary,
+#usProfile .financialSummary{
+ margin:8px 0 0;
+ padding:9px 11px;
+}
+#stockProfile .financialSummary>div:nth-child(2),
+#usProfile .financialSummary>div:nth-child(2){
+ margin:8px 0;
+ gap:8px;
+}
+#stockProfile .reportScroll,
+#usProfile .reportScroll{
+ max-height:220px;
+ overflow:auto;
+}
+.dlgNote{
+ margin-top:10px;
+ font-size:11.5px;
+ color:var(--subtle-ui);
+}
+.dlgNote summary{
+ cursor:pointer;
+ user-select:none;
+ color:var(--subtle-ui);
+}
+.dlgNote small{
+ display:block;
+ margin-top:4px;
+ line-height:1.55;
+}
+@media(max-width:900px){
+ .profileDesk,.usDesk{grid-template-columns:1fr}
+}
+
+/* 8. Compact Zero-Scroll Fit for Fixed-Content Secondary Dialogs (#capital, #providers, #qualityPanel, #appearance) */
+body dialog#capital[open]{
+ width:min(940px,95vw);
+ padding:16px 22px;
+}
+#capital .rvHead{margin-bottom:6px}
+#capital .chipKpis{margin-bottom:6px}
+#capital .ledgerGrid{gap:12px;margin:8px 0}
+#capital .ledgerGrid section{padding:10px 12px}
+#capital #cashResults{max-height:120px;overflow:auto}
+body dialog#providers[open]{
+ width:min(540px,94vw);
+ padding:18px 22px;
+}
+body dialog#qualityPanel[open]{
+ width:min(560px,94vw);
+ padding:18px 22px;
+}
+body dialog#appearance[open]{
+ width:min(480px,94vw);
+ padding:18px 22px;
+}
+#appearance #themePreview{
+ margin:8px 0;
+}
+
+/* === Stitch DESIGN.md Global UI Craft System v0.68.2 === */
+
+/* 1. Tonal Surface Stepping, Recessed Wells, Focus Rings & Motion across 3 Themes */
+body{
+ --surface-well:#080d15;
+ --outline-strong:#36495e;
+}
+body[data-theme=carbon]{
+ --surface-well:#121316;
+ --outline-strong:#3c3f47;
+}
+body[data-theme=light]{
+ --surface-well:#eef2f7;
+ --outline-strong:#cbd5e1;
+}
+
+:is(button,input,select,textarea,summary,a):focus-visible{
+ outline:2px solid var(--accent-ui);
+ outline-offset:1px;
+}
+:is(button,select,input,textarea,.prefCard,.profileBox){
+ transition:background-color 100ms ease-out,border-color 100ms ease-out,color 100ms ease-out,box-shadow 100ms ease-out;
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+}
+
+/* 2. Global Minimum Typography Floor (>= 12px for crisp desktop scannability) */
+body dialog small,
+#tickerHero #factValues,
+#tickerHero #tickTime,
+#tickerHero #company,
+#watchGrid #watchHead,
+#cnBook #bookLevels>div,
+#ptSummary small,
+.chipKpis small,
+.chipKpis span,
+#ptCards small,
+#ptReviewCards small,
+#usStats,
+#profileFacts,
+#profileFinance,
+.diagnosis small,
+.reportNote{
+ font-size:12px;
+}
+
+/* 3. Main Trading Desk Quiet Hierarchy (Recessed Search, Market Pill Track & Grouped Toolbar Capsules) */
+body header #switchMarket{
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:7px;
+ padding:2px;
+ gap:2px;
+ height:32px;
+}
+body header #switchMarket button{
+ height:26px;
+ border:0;
+ border-radius:5px;
+ padding:0 9px;
+}
+body header #finder #query{
+ background:var(--surface-well);
+ border-color:var(--outline-strong);
+}
+body header #finder #query:focus{
+ border-color:var(--accent-ui);
+}
+body #tickerHero #tickPrice{
+ font-size:20px;
+ font-weight:700;
+ letter-spacing:-.02em;
+ font-variant-numeric:tabular-nums;
+}
+body #tickerHero #cnLimits:not([hidden]){
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:6px;
+ padding:2px 8px;
+ font-variant-numeric:tabular-nums;
+}
+body #chartToolbar{
+ background:var(--panel-ui);
+}
+body #chartToolbar #periods{
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:7px;
+ padding:2px;
+ gap:1px;
+}
+body #chartToolbar #periods button{
+ height:25px;
+ border-radius:5px;
+ border-color:transparent;
+}
+body #chartToolbar #periods button.on,
+body #chartToolbar #periods button[aria-pressed=true]{
+ background:var(--wash-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 40%,transparent);
+}
+body[data-theme=light] #chartToolbar #periods button.on,
+body[data-theme=light] #chartToolbar #periods button[aria-pressed=true]{
+ background:#ffffff;
+ color:#075e54;
+ border-color:rgba(11,117,105,.38);
+ box-shadow:0 1px 2px rgba(15,23,42,.06);
+}
+body #chartToolbar #studyTools{
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:7px;
+ padding:2px 4px;
+}
+body #chartToolbar #studyTools button{
+ height:25px;
+ border-radius:5px;
+}
+body #watchSidebar #watchTerm,
+body dialog :is(input[type=search],input[type=text],input[type=password],input[type=number],textarea,select){
+ background:var(--surface-well);
+ border-color:var(--outline-strong);
+}
+body[data-theme=light] dialog :is(input[type=search],input[type=text],input[type=password],input[type=number],textarea,select){
+ background:#ffffff;
+ border-color:#cbd5e1;
+}
+
+/* 4. Global Dialog Shell Unification */
+body dialog:not(#tour){
+ border:1px solid var(--outline-strong);
+ border-radius:12px;
+}
+
+/* 5. Balanced 5:7 Zero-Scroll Stock Profile (#stockProfile & #usProfile) with Recessed Sub-KPI Tiles */
+body dialog#stockProfile[open]{
+ width:min(1120px,95vw);
+ max-height:min(94dvh,800px);
+ padding:12px 20px 10px;
+}
+.profileDesk{
+ display:grid;
+ grid-template-columns:minmax(0,5fr) minmax(0,6.2fr);
+ gap:12px;
+ align-items:start;
+}
+#stockProfile .profileBox{
+ padding:8px 11px;
+}
+#stockProfile .profileGrid>div{
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:7px;
+ padding:5px 9px;
+}
+#stockProfile .diagnosisGrid>div{
+ padding:5px 9px;
+}
+#stockProfile .dlgNote{
+ margin-top:6px;
+}
+#stockProfile .profileGrid>div strong,
+#stockProfile .profileGrid>div b{
+ font-variant-numeric:tabular-nums;
+}
+#stockProfile #profileQuote{
+ display:flex;
+ align-items:baseline;
+ flex-wrap:wrap;
+ gap:6px 10px;
+ padding-bottom:6px;
+ margin-bottom:6px;
+ border-bottom:1px solid var(--edge-ui);
+}
+#stockProfile #profileFlow,
+#stockProfile #profileLimits{
+ font-variant-numeric:tabular-nums;
+}
+#stockProfile .profileBox>b,
+#usProfile .profileBox>b{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ margin-bottom:6px;
+ font-size:13.5px;
+}
+#stockProfile .profileBox .rvHead{
+ margin-bottom:8px;
+}
+
+/* 6. Stitch v2 AI Studio (#aiLab): Model Card Header, Recessed Endpoint Well & 2x2 Rich Preset Cards */
+body dialog#aiLab[open]{
+ width:min(960px,95vw);
+}
+#aiLab .aiGrid{
+ grid-template-columns:300px minmax(0,1fr);
+ gap:18px;
+}
+#aiLab .aiColHead{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ padding-bottom:8px;
+ margin-bottom:10px;
+ border-bottom:1px solid var(--edge-ui);
+}
+#aiLab .aiColHead strong{
+ font-size:13.5px;
+ margin:0;
+ color:var(--text-ui,inherit);
+}
+#aiLab .aiReadyTag{
+ font-size:11.5px;
+ font-weight:600;
+ padding:2px 8px;
+ border-radius:99px;
+ background:var(--wash-ui);
+ color:var(--accent-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 30%,transparent);
+}
+#aiLab #aiDest{
+ padding:6px 9px;
+ border-radius:6px;
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ margin:2px 0 10px;
+ color:var(--subtle-ui);
+}
+#aiLab .aiPresets:not([hidden]){
+ display:block;
+ margin-bottom:12px;
+}
+#aiLab .aiPresetHead{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ margin-bottom:7px;
+}
+#aiLab .aiPresetHead strong{
+ font-size:13px;
+ margin:0;
+ color:var(--text-ui,inherit);
+}
+#aiLab .aiPresetHead span{
+ font-size:12px;
+ color:var(--subtle-ui);
+ margin:0;
+}
+#aiLab .aiPresetGrid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+}
+#aiLab .aiPresetGrid button{
+ display:grid;
+ gap:3px;
+ text-align:left;
+ padding:9px 11px;
+ border-radius:8px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ color:var(--text-ui,inherit);
+ width:100%;
+}
+#aiLab .aiPresetGrid button:hover{
+ border-color:color-mix(in srgb,var(--accent-ui) 55%,var(--edge-ui));
+ background:var(--surface-elevated);
+}
+#aiLab .aiPresetGrid button.activePreset{
+ background:var(--wash-ui);
+ border-color:var(--accent-ui);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-ui) 30%,transparent);
+}
+#aiLab .aiPresetGrid button b{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:6px;
+ width:100%;
+ font-size:12.5px;
+ font-weight:650;
+}
+#aiLab .aiPresetGrid button b span{
+ color:inherit;
+ margin:0;
+ font-size:inherit;
+}
+#aiLab .aiPresetGrid button i{
+ font-style:normal;
+ font-size:11px;
+ font-weight:600;
+ padding:1px 6px;
+ border-radius:4px;
+ background:var(--surface-well);
+ color:var(--subtle-ui);
+ flex:none;
+}
+#aiLab .aiPresetGrid button i.multi{
+ background:var(--wash-ui);
+ color:var(--accent-ui);
+}
+#aiLab .aiPresetGrid button small{
+ font-size:11.5px;
+ color:var(--subtle-ui);
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+#aiLab #aiPrompt,
+#aiLab #aiCode,
+#aiLab #aiReviewPreview{
+ background:var(--surface-well);
+ border:1px solid var(--outline-strong);
+ border-radius:8px;
+ padding:9px 11px;
+}
+#aiLab #aiPrompt{
+ min-height:94px;
+}
+#aiLab #aiPeriodHint:not(:empty){
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ padding:3px 9px;
+ border-radius:6px;
+ background:var(--wash-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 30%,transparent);
+ font-family:Consolas,monospace;
+ font-weight:600;
+}
+@media(max-width:680px){
+ #aiLab .aiPresetGrid{grid-template-columns:1fr}
+}

@@ -687,7 +687,9 @@ function renderDiagnosis(box,item){
    if(match){
      const n=parseFloat(match[1])
      if(Number.isFinite(n)&&n!==0){
-       number.style.color=contrast(n>0?up:down)
+       const tone=contrast(n>0?up:down)
+       number.style.color=tone
+       cell.style.setProperty('--diag-tint',tone)
        cell.className=n>0?'diagUp':'diagDown'
      }
    }

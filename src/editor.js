@@ -340,21 +340,23 @@ function report(){
    const b=el('button','')
    b.append(el('strong',name),el('span',status),el('small',desc))
    b.dataset.warn=String(status!=='已接入')
+   b.dataset.level=status==='已接入'?'ok':status==='未支持'||status==='未来函数'?'error':'warn'
    b.onclick=()=>{$('#compat').close();draft.focus();draft.setSelectionRange(start,start+name.length);caret()}
    list.append(b)
  }
  const reasons=items.filter(x=>x.status!=='已接入')
  const detail=issue?issue.message:$('#validation').textContent
  $('#compatSummary').textContent='引用 '+items.length+' 项 · 需核对 '+reasons.length+' 项 · '+detail
- let usage='图表校验通过。选股、预警和回测需要单一数值条件。'
- if(issue)usage='当前公式无法通过图表校验。请先修正报错。'
+ let usage='图表校验通过。选股、预警和回测需要单一数值条件。',useState='ok'
+ if(issue){usage='当前公式无法通过图表校验。请先修正报错。';useState='error'}
  else if(output.length===1&&output[0].kind==='line'){
    try{
      compile(draft.value,snapshot,{analytical:true})
      usage='当前样本可计算单一数值条件。选股、预警和回测按非零命中，请核对输出及目标数据源。'
-   }catch(e){usage='图表可用，条件分析受限：'+e.message}
+   }catch(e){usage='图表可用，条件分析受限：'+e.message;useState='warn'}
  }
  $('#compatUse').textContent=usage
+ $('#compatUse').dataset.state=useState
  $('#compatFix').onclick=()=>{
    if(!confirm('将公式复制到 AI 修复窗口。点击生成后会把源码发送给所选服务，请先移除私密信息。'))return
    $('#compat').close()

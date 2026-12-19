@@ -1209,9 +1209,22 @@ function mountAI(){
    }
    const note=document.createElement('small')
    note.textContent='AI 生成，仅供复盘。请对照上方数据核实，未接入新闻或实时逐笔行情。'
+   const actions=document.createElement('div')
+   actions.className='aiReportActions'
+   const copy=document.createElement('button')
+   copy.type='button'
+   copy.textContent='复制报告'
    const save=document.createElement('button')
+   save.type='button'
    save.textContent=review.cost?'导出报告（含成本均价）':'导出报告'
    const text=['WatchDesk · AI 智能复盘',preview.textContent,...sections.map(el=>el.textContent),note.textContent].join('\n\n')
+   copy.onclick=async()=>{
+     try{
+       await navigator.clipboard.writeText(text)
+       copy.textContent='已复制 ✓'
+       setTimeout(()=>{copy.textContent='复制报告'},1800)
+     }catch{state.textContent='无法写入剪贴板，请改用导出报告'}
+   }
    save.onclick=()=>{
      const a=document.createElement('a')
      a.download='WatchDesk-review-'+Date.now()+'.txt'
@@ -1219,7 +1232,8 @@ function mountAI(){
      a.click()
      setTimeout(()=>URL.revokeObjectURL(a.href),5000)
    }
-   report.replaceChildren(...sections,note,save)
+   actions.append(copy,save)
+   report.replaceChildren(...sections,note,actions)
    report.hidden=false
    state.textContent='复盘已生成'
    report.scrollIntoView({block:'nearest'})
@@ -1263,7 +1277,10 @@ function mountAI(){
  function address(){
    key.value=''
    reset()
-   $('#aiDest').textContent=provider.value==='Ollama'?'本地 Ollama · 无需密钥 · '+url.value:'请求地址 · '+url.value
+   const endpoint=url.value.trim()
+   $('#aiDest').textContent=provider.value==='Ollama'?'本地 Ollama · 无需密钥 · '+endpoint:endpoint?'请求地址 · '+endpoint:'请在上方填写完整 HTTPS 接口地址'
+   const badge=$('#aiModeBadge')
+   if(badge)badge.textContent=provider.value==='Ollama'?'本地无需密钥':'本机直连'
  }
  provider.onchange=()=>{
    ;[url.value,model.value]=services.get(provider.value)
@@ -1352,6 +1369,12 @@ function mountAI(){
    }
    repair=callback
    $('#aiTitle').textContent=review?'AI 智能复盘 · '+review.symbol:repair?'AI 辅助修改公式':'AI 条件选股'
+   $('#aiClose').setAttribute('aria-label',review?'关闭 AI 智能复盘':repair?'关闭 AI 辅助修改公式':'关闭 AI 条件选股')
+   const presets=$('#aiPresets')
+   if(presets){
+     presets.hidden=!!review||!!repair
+     for(const b of presets.querySelectorAll('button[data-prompt]'))b.classList.remove('activePreset')
+   }
    prompt.parentElement.firstChild.nodeValue=repair?'待发送的公式与诊断（请先检查隐私）':'描述选股条件'
    prompt.maxLength=repair?14000:600
    prompt.value=text
@@ -1395,7 +1418,8 @@ function mountAI(){
    $('#prefAddress').textContent=endpoint||'自定义服务仅限本次使用，请在 AI 窗口中填写地址'
    $('#prefSaveModel').disabled=prefService.value==='custom'
    const saved=remembered()
-   $('#prefSaved').textContent=saved?'下次启动 · '+saved.service+' / '+saved.model:'下次启动 · 默认模型'
+   const live=provider.value+' / '+(model.value.trim()||services.get(provider.value)?.[1]||'默认')
+   $('#prefSaved').textContent='当前生效 · '+live+'（下次启动：'+(saved?saved.service+' / '+saved.model:'默认模型')+'）'
    prefState.textContent=''
  }
  $('#preferencesOpen').addEventListener('click',()=>{
@@ -1429,6 +1453,14 @@ function mountAI(){
    prefState.textContent='已恢复默认模型'
  }
  globalThis.repairFormula=(source,detail,callback)=>openGenerator(callback,source+'\n诊断：'+detail.slice(0,1000))
+ for(const btn of document.querySelectorAll('#aiPresets button[data-prompt]')){
+   btn.onclick=()=>{
+     for(const b of document.querySelectorAll('#aiPresets button[data-prompt]'))b.classList.toggle('activePreset',b===btn)
+     prompt.value=btn.dataset.prompt
+     prompt.oninput()
+     prompt.focus()
+   }
+ }
  $('#aiOpen').onclick=()=>openGenerator()
  $('#aiClose').onclick=()=>dialog.close()
  dialog.onclose=()=>{
