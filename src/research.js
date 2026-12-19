@@ -263,6 +263,21 @@ function parameterGrid(inputs){
  for(const stop of axes[0])for(const take of axes[1])for(const hold of axes[2])list.push({stop,take,hold})
  return list
 }
+function dateWindow(input,lookback,from,until){
+ if(from&&until&&from>until)throw Error('起日不能晚于截止日')
+ const bars=until?input.filter(b=>b.date.slice(0,10)<=until):input
+ const period=from?bars.filter(b=>b.date.slice(0,10)>=from).length:lookback
+ if(from&&period<2||bars.length<2)throw Error('日期范围内不足两个交易日')
+ return {bars,period}
+}
+function lossStats(trades){
+ let streak=0,max=0,profit=0,loss=0,wins=0,losses=0
+ for(const {gain} of trades){
+   if(gain<0){loss-=gain;losses++;max=Math.max(max,++streak)}
+   else{streak=0;if(gain>0){wins++;profit+=gain}}
+ }
+ return {max,ratio:wins&&losses?(profit/wins)/(loss/losses):null}
+}
 function simulate(bars,entry,exit,period,bps,{slip=0,stop=0,take=0,hold=0}={}){
  if(bars.length<2||bars.some(r=>![r.o,r.c].every(p=>Number.isFinite(p)&&p>0)))throw Error('日线不足或存在无效价格')
  if(!Number.isFinite(bps)||bps<0||bps>1000)throw Error('单边费用应为 0 至 1000 基点')
@@ -334,7 +349,7 @@ function monitorDaily(data,src,config){
  catch(e){row.planError=e.message}
  return row
 }
-if(typeof module!=='undefined'){module.exports={monitorPrice,monitorDaily,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={dateWindow,lossStats,monitorPrice,monitorDaily,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500)return bars
@@ -936,6 +951,19 @@ function showArchive(){
  $('#archiveFind').hidden=false
  const matches=history.filter(r=>!term||r.label.toLowerCase().includes(term)||r.hits.some(h=>[h.name,h.title].some(v=>v?.toLowerCase().includes(term))))
  status.textContent=!history.length?'尚无扫描记录，运行一次选股后可在这里查看。':!matches.length?'没有匹配的扫描记录':'最近扫描 · '+matches.length+' 条'
+ if(matches.length>1){
+   const scores=new Map()
+   for(const record of matches)for(const hit of record.hits){
+     const entry=scores.get(hit.name)||{name:hit.title||hit.name,count:0}
+     entry.count++;scores.set(hit.name,entry)
+   }
+   const top=[...scores.values()].sort((a,b)=>b.count-a.count).slice(0,10)
+   if(top.length){
+     const box=node('details')
+     box.append(node('summary','历史命中排行 · 当前匹配记录前十'),node('p',top.map(h=>h.name+' × '+h.count).join('　')))
+     results.append(box)
+   }
+ }
  for(const record of matches){
    const b=node('button',null,'archiveRow')
    b.append(node('span',record.label),node('strong',record.hits.length+' 只命中'),node('span','›'))
@@ -1750,8 +1778,16 @@ function table(headers,body){
  results.append(wrap)
 }
 async function screen(id){
- const items=deskTools.listItems().slice()
- if(!items.length)throw Error('分组为空，请先添加自选股')
+ const low=+$('#scLow').value,high=+$('#scHigh').value,min=+$('#scAmount').value*1e8
+ if(low<0||high<0||min<0||high&&high<low)throw Error('请检查筛选范围')
+ const industry=$('#scIndustry').value.trim(),cap=+$('#scCap').value
+ const items=deskTools.listItems().filter(s=>{
+   const b=s.data.at(-1)
+   if(cap&&!(ticks.get(s.name)?.capYi>=cap))return false
+   if(industry&&!(s.industry||b?.tdxReport?.industry||'').includes(industry))return false
+   return b&&(!$('#scST').checked||!/^\*?ST/i.test(s.title))&&(!$('#scZero').checked||b.v>0)&&(!$('#scNew').checked||s.data.length>=60)&&b.c>=low&&(!high||b.c<=high)&&(!min||b.amount>=min)
+ })
+ if(!items.length)throw Error('自选分组为空或没有符合筛选范围的股票')
  const hv=!pick.value&&templates.screen==='highVolume'?hvSettings():null
  const src=hv?null:imported[pick.value]??screenSource(),days=Number($('#lookback').value)
  $('#labRun').disabled=true
@@ -1794,7 +1830,16 @@ function plot(result,spy){
  for(const [key,value] of [['策略收益',pct(gain)],['最大回撤',(drawdown*100).toFixed(2)+'%'],['胜率',win==null?'—':(win*100).toFixed(1)+'%'],['已平仓',trades.length+' 笔'],...(spy?[[refName,pct(spy.at(-1))],['超额收益',pct(gain-spy.at(-1))]]:[])]){
    const box=node('div');box.append(node('small',key),node('strong',value));metrics.append(box)
  }
- results.append(metrics)
+ const {max,ratio}=lossStats(trades)
+ const report=node('button','导出回测报告')
+ report.type='button'
+ report.onclick=()=>{
+   const lines=[['日期','策略收益率','基准收益率'],...curve.map((p,i)=>[p.date,p.value,spy?.[i]]),[],['买入日期','卖出日期','买价','卖价','收益率','持有天数','退出原因'],...trades.map(t=>[t.date,t.end,t.price,t.sale,t.gain,t.days,t.reason])]
+   const a=node('a')
+   a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(r=>r.join(',')).join('\r\n')],{type:'text/csv'}))
+   a.download='WatchDesk-backtest-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
+ results.append(metrics,node('span','最大连续亏损 '+max+' 笔 · 平均盈亏比 '+(ratio?.toFixed(2)??'—')+'　'),report)
  const series=curve.map(r=>r.value),all=series.concat(spy||[]).filter(Number.isFinite)
  const lo=Math.min(-.001,...all),hi=Math.max(.001,...all)
  const x=i=>78+650*i/(curve.length-1),y=v=>18+150*(hi-v)/(hi-lo)
@@ -1890,7 +1935,7 @@ function comparison(rows){
 async function backtest(id){
  const batch=$('#testScope').value==='group',items=batch?deskTools.listItems().slice():[target]
  if(!items.length)throw Error('当前分组没有已加载的股票')
- const period=+$('#testPeriod').value,adjusted=globalThis.chinaMarket&&basis.value==='adj'
+ const lookback=+$('#testPeriod').value,from=$('#btFrom').value,until=$('#btUntil').value,adjusted=globalThis.chinaMarket&&basis.value==='adj'
  const engine=templates.test==='engine'
  const src=carried||(engine?signals.snapshot():$('#buyRule').value),exit=$('#sellRule').value
  for(const el of document.querySelectorAll('#testOptions input[type=number]'))if(!el.value||!el.checkValidity())throw Error('请检查费用、滑点和退出参数')
@@ -1906,7 +1951,8 @@ async function backtest(id){
    if(!foreground.threaded)await sleep(0)
    if(ticket!==id)return
    try{
-     const bars=adjusted&&item.remote&&!item.index?await loadForward(item):item.data
+     const input=adjusted&&item.remote&&!item.index?await loadForward(item):item.data
+     const {bars,period}=dateWindow(input,lookback,from,until)
      if(globalThis.chinaMarket)await prepareReferences(item,bars,[src,exit])
      if(ticket!==id)return
      const result=await foreground.run({type:'test',bars,src,carried:!!carried,period,exit,fee,options})

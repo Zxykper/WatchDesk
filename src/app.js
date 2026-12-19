@@ -277,7 +277,7 @@ function recalculate(){
      if(mode==='D'&&typeof prepareReferences==='function'){
        prepareReferences(stock,base,code)?.then(()=>{if(base===rows){recalculate();draw()}}).catch(()=>{})
      }
-     const cacheKey='tdx:'+code
+     const cacheKey='tdx:'+(code.includes('"')?libraryRevision+':':'')+code
      let compiled=studyCache.get(cacheKey)??(studyCache.unchanged?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
        const report={}
@@ -744,6 +744,7 @@ function drawSessionAxis(g,data,pitch,w,bottom,baseline){
  }
  g.restore()
 }
+let showEvents=false,zoomCursor=false
 let paintFrame=null,chartLayer=null
 function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
@@ -938,6 +939,26 @@ function draw(){
    ctx.drawImage(chartLayer.canvas,0,0)
    ctx.restore()
  }
+ if(A>90&&mode==='D'&&data.length&&showEvents){
+   const top=data.reduce((a,b)=>a.h>b.h?a:b),floor=data.reduce((a,b)=>a.l<b.l?a:b)
+   ctx.save();ctx.textAlign='center'
+   for(const [bar,text,py] of [[top,'高 '+fmt(top.h),y(top.h)-10],[floor,'低 '+fmt(floor.l),y(floor.l)+14]]){
+     label(text,Math.max(46,Math.min(width-46,x(data.indexOf(bar)))),Math.max(15,Math.min(A-24,py)))
+   }
+   const tick=globalThis.chinaMarket&&!replay?ticks.get(stock.name):null
+   let lastX=-60
+   data.forEach((bar,i)=>{
+     const tags=[]
+     if(bar.split)tags.push('拆股')
+     if(stock.notices?.has(bar.date))tags.push('财报')
+     if(tick?.upper&&etStamp(tick.time).slice(0,10)===bar.date&&basis.value==='close'){
+       if(bar.h>=tick.upper)tags.push('触涨停')
+       if(bar.l<=tick.lower)tags.push('触跌停')
+     }
+     if(tags.length&&x(i)>lastX+48){label(tags.join('·'),Math.min(width-26,Math.max(26,x(i))),A-9,'#e9ae45');lastX=x(i)}
+   })
+   ctx.restore()
+ }
  globalThis.paperDesk?.overlay?.({start,end,x:rawX,y,width,A})
  globalThis.paintPlan?.(ctx,{A,width,y,latest:end===rows.length})
  highlightMinuteGap(view,offset,n,A)
@@ -952,6 +973,16 @@ function draw(){
  if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
  }
  ctx.setLineDash([4,4])
+ if(hover&&A>120&&hover.y<A&&zoomCursor){
+   const z=x(cursor),left=z>width/2?16:width-132,top=26
+   const scale=cv.width/W
+   ctx.save()
+   ctx.beginPath();ctx.arc(left+54,top+54,54,0,2*Math.PI);ctx.clip()
+   ctx.drawImage(cv,(z-27)*scale,(hover.y-27)*scale,54*scale,54*scale,left,top,108,108)
+   ctx.strokeStyle='#91a7c1';ctx.lineWidth=2;ctx.stroke()
+   ctx.fillStyle='#91a7c1';ctx.fillRect(left+53,top+48,1,12);ctx.fillRect(left+48,top+53,12,1)
+   ctx.restore()
+ }
  if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
@@ -1020,7 +1051,8 @@ $('#apply').onclick=()=>{
  }catch(e){$('#error').textContent=e.message}
 }
 
-let library=[]
+let library=[],libraryRevision=0
+globalThis.lookupStudy=name=>library.find(item=>item.name.toUpperCase()===name)?.source
 try{
  const items=JSON.parse(localStorage.getItem('wd7.library'))
  if(Array.isArray(items))library=items.filter(v=>typeof v?.name==='string'&&typeof v.source==='string'&&paneKeys.includes(v.pane))
@@ -1036,7 +1068,7 @@ function showLibrary(index=-1){
 function persistLibrary(items,index,message){
  try{localStorage.setItem('wd7.library',JSON.stringify(items))}
  catch{$('#error').textContent='浏览器存储不可用，未修改指标库';return}
- library=items;showLibrary(index);$('#libraryTip').textContent=message
+ library=items;libraryRevision++;recalculate();draw();showLibrary(index);$('#libraryTip').textContent=message
 }
 chooser.onchange=()=>{
  const entry=library[+chooser.value]
@@ -1086,6 +1118,7 @@ function pauseReplay(){
 function seekReplay(value){
  if(!replay)return
  replay.position=Math.min(replay.all.length,Math.max(1,Math.round(value)))
+ if(replay.practice)replay.practice.fills=replay.practice.fills.filter(t=>t.bar<=replay.position)
  $('#seek').value=replay.position
  $('#dateJump').value=replay.all[replay.position-1].date.slice(0,10)
  $('#playDate').textContent=replay.all[replay.position-1].date+'  ·  '+replay.position+' / '+replay.all.length
