@@ -4870,3 +4870,24 @@ body #watchSidebar #ptTabs button[aria-pressed=true]{
 #paperDock #ptTable tr:hover td{
  background:var(--hover-ui);
 }
+
+#monitorOpen,#monitorDesk .monHit{color:var(--accent-ui)}
+body dialog#monitorDesk[open]{width:min(1040px,96vw);max-height:94dvh;padding:18px;display:flex;flex-direction:column;gap:14px}
+#monitorDesk :is(.rvHead,.monTools),#monFilters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#monitorDesk h3{margin:0}
+#monitorTime,#monitorDesk .monTools small{margin-right:auto;flex:1;min-width:130px}
+#monitorDesk :is(small,p),#monitorTime{display:block;font-size:12px;line-height:1.6;color:var(--subtle-ui);margin-block:0}
+#monitorDesk label{padding:0;font-size:12px;gap:6px}
+#monitorDesk #monScope{margin:0}
+#monPlan{max-width:min(360px,65vw)}
+#monSearch{margin-left:auto;width:150px;cursor:text}
+#monFilters button{flex:1;min-width:105px;padding:10px 6px}
+#monFilters button[aria-pressed=true]{color:var(--accent-ui);border-color:currentColor;background:var(--wash-ui)}
+#monGrid{min-height:min(170px,30dvh);max-height:min(46dvh,430px);overflow:auto;border:1px solid var(--edge-ui);border-radius:9px}
+#monGrid table{border-spacing:0;width:100%;text-align:left;white-space:nowrap;font-size:13px}
+#monGrid :is(td,th){border-bottom:1px solid var(--edge-ui);padding:9px 12px}
+#monGrid th{background:var(--panel-ui);position:sticky;top:0;color:var(--subtle-ui);font-size:12px}
+#monRows button{border:0;background:transparent;color:var(--accent-ui);font-weight:600;padding:3px 0}
+#monRows .monWarning td:nth-child(6){color:var(--warn-ui);font-weight:650}
+#monRows tr:hover{background:var(--wash-ui)}
+@media(max-height:610px){#monGrid{flex:none;height:240px}}

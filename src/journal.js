@@ -426,7 +426,24 @@ function reloadRisk(){
  deskTools.refreshRisk()
  if(!cn&&riskSummary().length)subscribe()
 }
-globalThis.positionRisk={names:riskNames,active:riskSummary,quote(){
+function monitorRisk(){
+ const available=new Map(ticks)
+ for(const name of quoteCoverage().missing)available.delete(name)
+ const {values}=assessRisk(riskBook,plans,available,Date.now())
+ const result=new Map()
+ for(const name of riskSummary()){
+   const v=values.get(name),r=plans[name],labels=[]
+   if(v){
+     if(r.stop!=null&&v.price<=r.stop)labels.push('止损')
+     if(r.target!=null&&v.price>=r.target)labels.push('止盈')
+     if(r.limit!=null&&v.weight!=null&&v.weight>=r.limit)labels.push('仓位上限')
+   }
+   const pending=!v?'待报价':r.limit!=null&&v.weight==null?'仓位待核':''
+   result.set(name,{hit:!!labels.length,text:[...labels,pending].filter(Boolean).join(' · ')||'未触发'})
+ }
+ return result
+}
+globalThis.positionRisk={monitor:monitorRisk,names:riskNames,active:riskSummary,quote(){
  if(riskTimer||!riskSummary().length)return
  riskTimer=setTimeout(()=>{riskTimer=null;checkRisk()},250)
 }}
