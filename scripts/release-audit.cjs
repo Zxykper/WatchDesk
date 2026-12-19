@@ -54,7 +54,16 @@ for(const market of ['cn','us']){
  assert.equal(await reports.locator('table tr').count(),13)
  assert.equal(await reports.locator('.financialSummary b').count(),6)
  assert.ok(await reports.locator('table').isVisible())
- assert.ok(await reports.evaluate(e=>[e,e.querySelector('.reportScroll')].every(n=>n.scrollHeight<=n.clientHeight+1)))
+ const viewport=page.viewportSize()
+ for(const width of [1280,1100,960]){
+   await page.setViewportSize({width,height:760})
+   const last=reports.locator('table tr').last()
+   await last.scrollIntoViewIfNeeded()
+   assert.ok(await reports.evaluate(e=>[e,e.querySelector('.reportScroll')].every(n=>n.scrollHeight<=n.clientHeight+1)))
+   assert.ok(await profile.evaluate(d=>d.scrollWidth<=d.clientWidth+1),market+' '+width+' profile overflow')
+   assert.ok(await last.evaluate(row=>row.getBoundingClientRect().bottom<=row.closest('dialog').getBoundingClientRect().bottom+1))
+ }
+ await page.setViewportSize(viewport)
  await toggle.click()
  assert.equal(await reports.locator('select').inputValue(),'net')
  assert.equal(await reports.locator('table').isVisible(),false)
