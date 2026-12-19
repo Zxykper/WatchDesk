@@ -121,6 +121,16 @@ DRAWTEXT(CROSS(慢线,快线),H*1.02,'死叉'),COLORRED;`],
   macd:['sub',`DIF:EMA(C,12)-EMA(C,26),COLORYELLOW;
 DEA:EMA(DIF,9),COLORCYAN;
 MACD:2*(DIF-DEA),COLORSTICK;`],
+  weeklyTrend:['sub',`{回踩 60 周线＋月趋势 · 日线选股，至少 60 周历史}
+周MA60:="MA.MA60#WEEK";
+XX:=L-0.09<周MA60 AND C>周MA60 AND REF(C,1)>周MA60;
+TT:=BARSLAST(XX>0);
+月DIF:="MACD.DIF#MONTH";
+月DEA:="MACD.DEA#MONTH";
+月MACD:="MACD.MACD#MONTH";
+RTY:=BARSLAST(MONTH<>REF(MONTH,1))+1;
+月趋势:=COUNT(月MACD>REF(月MACD,1) AND 月DIF>月DEA,RTY);
+选股:TT>=1 AND TT<=7 AND 月趋势;`],
   kdj:['sub',`低值:=LLV(L,9);
 区间:=HHV(H,9)-低值;
 RSV:=IF(区间=0,50,(C-低值)/区间*100);

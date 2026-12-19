@@ -438,25 +438,67 @@ function tokenize(src){
   return info
 }
 // Recompute the unfinished period from the last completed period, never its future close.
-function periodSeries(rows,period){
- const result={MA60:[],DIF:[],DEA:[],MACD:[]},closed=[]
- let key,sum=0,fast,slow,signal,close
- const ema=(prev,v,n)=>prev==null?v:prev+(v-prev)*2/(n+1)
- for(const row of rows){
+function periodReference(s){
+ const m=/^"(JXYY|MA|EMA|MACD|BOLL|KDJ)\.([A-Z0-9]+)#(WEEK|MONTH)"$/.exec(s)
+ if(!m)return
+ const [,family,field,period]=m
+ const unit=period==='WEEK'?'周':'月'
+ const n=Number(field.replace(/^E?MA/,''))
+ let desc
+ if(family==='JXYY'&&field==='MA60')desc='JXYY.MA60 按收盘价 60 期简单均线兼容'
+ else if(['MA','EMA'].includes(family)&&n>=5&&n<=500&&field===family+n)desc=family+' 按后缀 '+n+' 期计算'
+ else if(family==='MACD'&&['DIF','DIFF','DEA','MACD'].includes(field))desc='MACD 采用 12、26、9'
+ else if(family==='KDJ'&&['K','D','J'].includes(field))desc='KDJ 采用 9、3、3'
+ else if(family==='BOLL'&&['BOLL','MID','UPPER','LOWER'].includes(field))desc='布林带采用 20 期、2 倍样本标准差（STD）'
+ else return
+ return {period,unit,family,field,n,desc:unit+'线 '+desc}
+}
+function periodSeries(rows,{period,family,field,n}){
+ const closed=[]
+ let key,fast,slow,signal,close,high,low,k,d,trialK,trialD,average,sum=0
+ const ema=(prev,v,t)=>prev==null?v:prev+(v-prev)*2/(t+1)
+ const smooth=(prev,v)=>prev==null?v:prev+(v-prev)/3
+ const size=family==='KDJ'?9:family==='BOLL'?20:n
+ const windowed=['MA','JXYY','KDJ','BOLL'].includes(family)
+ return rows.map(row=>{
    const date=row.date.slice(0,10)
    const next=period==='WEEK'?Math.floor((Date.parse(date)/86400000+3)/7):date.slice(0,7)
-   if(key!==next&&key!=null){
-     closed.push(close);sum+=close
-     if(closed.length>59)sum-=closed.shift()
-     fast=ema(fast,close,12);slow=ema(slow,close,26)
-     signal=ema(signal,fast-slow,9)
+   if(key!==next){
+     if(key!=null){
+       if(windowed){
+         closed.push({close,high,low});sum+=close
+         if(closed.length>=size)sum-=closed.shift().close
+       }
+       if(family==='MACD'){
+         fast=ema(fast,close,12);slow=ema(slow,close,26)
+         signal=ema(signal,fast-slow,9)
+       }
+       if(family==='EMA')average=ema(average,close,n)
+       if(family==='KDJ'){k=trialK;d=trialD}
+     }
+     key=next;high=row.h;low=row.l
    }
-   key=next;close=row.c
-   const dif=ema(fast,close,12)-ema(slow,close,26),dea=ema(signal,dif,9)
-   result.MA60.push(closed.length===59?(sum+close)/60:null)
-   result.DIF.push(dif);result.DEA.push(dea);result.MACD.push(2*(dif-dea))
- }
- return result
+   close=row.c
+   if(family==='MACD'){
+     const dif=ema(fast,close,12)-ema(slow,close,26),dea=ema(signal,dif,9)
+     return field==='MACD'?2*(dif-dea):field==='DEA'?dea:dif
+   }
+   if(family==='EMA')return ema(average,close,n)
+   if(family==='KDJ'){
+     high=Math.max(high,row.h);low=Math.min(low,row.l)
+     if(closed.length<8)return null
+     let h=high,l=low
+     for(const bar of closed){h=Math.max(h,bar.high);l=Math.min(l,bar.low)}
+     trialK=smooth(k,h===l?50:100*(close-l)/(h-l))
+     trialD=smooth(d,trialK)
+     return field==='K'?trialK:field==='D'?trialD:3*trialK-2*trialD
+   }
+   if(closed.length<size-1)return null
+   const mid=(sum+close)/size
+   if(field!=='UPPER'&&field!=='LOWER')return mid
+   const variance=closed.reduce((acc,b)=>acc+(b.close-mid)**2,(close-mid)**2)/(size-1)
+   return mid+(field==='UPPER'?2:-2)*Math.sqrt(variance)
+ })
 }
 const financeKeys={20:'revenue',30:'profit',34:'bps',38:'eps',43:'profitGrowth',44:'salesGrowth'}
 // Never apply a report to its announcement day's close: publication may be after hours.
@@ -613,15 +655,15 @@ globalThis.tdx=function(src,rows,notes){
   function atom(){
     const s=next(),fnToken=at
     if(s.startsWith('"')){
-      const match=/^"(?:(?:JXYY|MA)\.(MA60)|MACD\.(DIFF?|DEA|MACD))#(WEEK|MONTH)"$/.exec(s)
-      if(!match)throw Error('暂不支持引用 '+s+'，请核对指标名称、输出和周期')
-      const [,ma,field,period]=match
-      if(!periods.has(period))periods.set(period,periodSeries(rows,period))
-      const values=periods.get(period)[ma||(field==='DIFF'?'DIF':field)]
-      if(ma){
-        if(s.startsWith('"JXYY.'))warnings.add('JXYY.MA60 按收盘价 60 期简单均线兼容')
-        if(values.at(-1)==null)warnings.add('不足 60 '+(period==='WEEK'?'周':'个月')+'，请加载更长历史')
-      }else warnings.add('跨周期 MACD 采用 12、26、9')
+      const ref=periodReference(s)
+      if(!ref)throw Error('暂不支持引用 '+s+'，请核对指标名称、输出和周期')
+      if(!periods.has(s)){
+        if(periods.size>=32)throw Error('跨周期引用最多 32 项')
+        periods.set(s,periodSeries(rows,ref))
+      }
+      const values=periods.get(s)
+      warnings.add(ref.desc)
+      if(values.at(-1)==null)warnings.add('历史不足，请加载更多'+ref.unit+'线数据')
       warnings.add('按当前 K 线逐根试算，建议在日线使用')
       return values
     }
@@ -860,6 +902,7 @@ globalThis.tdx=function(src,rows,notes){
     throw err
   }
 }
+globalThis.tdx.periodReference=periodReference
 globalThis.tdx.joinReferences=joinReferences
 globalThis.tdx.estimateChips=estimateChips
 })()
