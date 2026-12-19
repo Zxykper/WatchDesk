@@ -571,6 +571,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  let categoryFilter='',saved=[]
  try{const v=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(v))saved=v}catch{}
  const favorites=new Set(saved)
+ $('#cnMarket').onclick=()=>alert('行情中心未加载，请重启 WatchDesk 服务后刷新页面。')
  const available=id=>chinaMarket||!['reviewOpen','pulseOpen'].includes(id)
  const titles=new Map(groups.flatMap(([,entries])=>entries.filter(([id])=>available(id)).map(([id,title])=>[id,title])))
  const shortcutKey='watchdesk.shortcuts.v1',bar=$('#deskShortcuts'),strip=$('#shortcutList'),editor=$('#shortcutEditor')
