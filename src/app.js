@@ -676,16 +676,6 @@ function indicatorReadings(group,index){
  }).join('')
 }
 const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
-function scrollValues(dir){
- mainValues.scrollBy({left:dir*Math.max(100,mainValues.clientWidth*.75),behavior:'smooth'})
-}
-$('#valuesPrev').onclick=()=>scrollValues(-1)
-$('#valuesNext').onclick=()=>scrollValues(1)
-mainValues.onwheel=e=>{
- if(mainValues.scrollWidth<=mainValues.clientWidth)return
- e.preventDefault()
- mainValues.scrollLeft+=e.deltaX||e.deltaY
-}
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
@@ -819,10 +809,14 @@ function draw(){
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29
  const panes=globalThis.dashboard?.arrange(bottom-funds.extra,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
- const stripHeight=panes.A>=120&&(mainValues.childElementCount||r.placeholder&&lines.some(l=>!l.sub&&(!l.panel||l.panel==='main')))?30:0
- const A=panes.A-stripHeight,slots=panes.slots
- indicatorStrip.hidden=!stripHeight
- if(stripHeight)indicatorStrip.style.top=A+'px'
+ indicatorStrip.hidden=panes.A<120||!mainValues.childElementCount
+ let A=panes.A
+ const slots=panes.slots
+ if(!indicatorStrip.hidden){
+   indicatorStrip.style.maxHeight=Math.floor(panes.A*.4)+'px'
+   A-=indicatorStrip.offsetHeight+10
+   indicatorStrip.style.top=(A+5)+'px'
+ }
  let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end)
  let maxV=1
  for(const bar of data){

@@ -5159,10 +5159,10 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
 #plot>#readings #ohlc{flex:0 1 auto;min-width:0;gap:2px 8px}
 #plot>#readings #ohlc time{flex-basis:auto}
 #plot>#readings #ohlc strong{min-width:0;font-size:12px}
-#indicatorStrip{position:absolute;left:0;right:0;height:30px;display:flex;align-items:center;gap:8px;padding:0 6px 0 12px;background:var(--panel-ui);border-block:1px solid var(--edge-ui);color:var(--muted);font-size:12px;z-index:4}
+#plot>#indicatorStrip{position:absolute;left:8px;width:fit-content;max-width:calc(100% - 80px);padding:3px 9px;z-index:4;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+ background:color-mix(in srgb,var(--panel-ui) 80%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb,var(--edge-ui) 90%,rgba(255,255,255,.08));border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.18);font-variant-numeric:tabular-nums}
 #indicatorStrip[hidden]{display:none}
-#indicatorStrip>span{flex:none}
-#indicatorStrip button{padding:0;width:22px;height:22px;min-height:0;flex:none;color:var(--subtle-ui);font-size:16px;line-height:1}
-#indicatorStrip #legend{display:flex;position:static;flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:18px;padding:0}
-#indicatorStrip #legend .reading{flex:none;gap:5px;min-width:0}
-#indicatorStrip #legend strong{min-width:0;font-size:12px}
+#indicatorStrip #legend{display:flex;position:static;width:auto;flex-wrap:wrap;gap:2px 14px;padding:0;font-size:12px;line-height:18px}
+#indicatorStrip #legend .reading{flex:none;gap:5px;min-width:0;max-width:100%}
+#indicatorStrip .reading span{white-space:normal;overflow-wrap:anywhere}
+#indicatorStrip #legend strong{min-width:5ch;font-size:12px}
