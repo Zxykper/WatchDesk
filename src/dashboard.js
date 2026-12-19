@@ -519,7 +519,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['aiReviewOpen','AI 投研助手','AI 智能复盘、多周期趋势、自选对比、追问与本地报告'],
     ['reviewOpen','A 股复盘','涨停连板、行业热力图、市场情绪与自选复盘'],
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
-    ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],
+    ['cnMarket','行情中心',chinaMarket?'指数自选、行业板块、资金流向、龙虎榜和市场情绪':'宽基 ETF、行业强弱、自选涨跌和市场情绪'],
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
   ]],
   ['选股与回测',[
@@ -571,7 +571,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  let categoryFilter='',saved=[]
  try{const v=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(v))saved=v}catch{}
  const favorites=new Set(saved)
- const available=id=>chinaMarket||!['cnMarket','reviewOpen','pulseOpen'].includes(id)
+ const available=id=>chinaMarket||!['reviewOpen','pulseOpen'].includes(id)
  const titles=new Map(groups.flatMap(([,entries])=>entries.filter(([id])=>available(id)).map(([id,title])=>[id,title])))
  const shortcutKey='watchdesk.shortcuts.v1',bar=$('#deskShortcuts'),strip=$('#shortcutList'),editor=$('#shortcutEditor')
  const display=$('#showShortcuts'),mode=$('#shortcutMode'),order=$('#shortcutOrder'),message=$('#shortcutMessage')

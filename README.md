@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-![版本 0.80.1](https://img.shields.io/badge/version-0.80.1-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.0.0](https://img.shields.io/badge/version-1.0.0-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。
 
@@ -9,6 +9,12 @@
 ![WatchDesk A 股工作台，显示日线、均线、成交量和自选列表](docs/workspace.png)
 
 _截图使用模拟数据，仅用于展示界面。_
+
+## 行情中心
+
+从顶栏或 Ctrl+K 打开「行情中心」。A 股支持行业板块、成分股、资金流向、按日期查询龙虎榜和沪深北涨跌分布。美股支持宽基和行业 ETF、自选排行、相对 SPY 的区间表现及行业涨跌分布。点击股票或 ETF 会打开 K 线，未加入自选的标的会同时加入自选。
+
+公开行情可能延迟或缺失。统计口径、数据上限及本地服务检查见 [1.0 版本说明](docs/market-overview.md)。
 
 ## 从看盘到复盘
 

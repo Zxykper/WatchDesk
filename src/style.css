@@ -5113,3 +5113,43 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
  #alarmCreate:has(#alarmManual:not([hidden])) #alarmManual{margin-top:4px}
  #alarmDialog #alarmCreate:has(#alarmManual:not([hidden])) #cnAlarmPeriods{margin:0 0 4px}
 }
+
+/* Market snapshots */
+#insightTabs,.insightControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#insightTabs{border-bottom:1px solid var(--line-ui,#52627c55);margin-bottom:12px}
+#insightTabs button{padding:9px 12px;border:none;border-radius:0;border-bottom:2px solid transparent;color:var(--muted);background:none}
+#insightTabs button[aria-pressed=true]{color:var(--accent-ui);border-color:currentColor;font-weight:650}
+#marketPanel [hidden]{display:none!important}
+#insightView{min-height:min(485px,63dvh)}
+#insightSearch{margin-left:auto;max-width:170px}
+#insightStatus{margin:10px 0;font-size:12px}
+#insightStatus.insightWarn{color:var(--warn-ui)}
+#insightStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#insightStats>div{background:var(--surface-card);padding:10px 14px;border:1px solid var(--line-ui,#52627c55);border-radius:7px}
+#insightStats strong{display:block;margin-top:4px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#insightStats .insightBar{display:flex;grid-column:1/-1;overflow:hidden;padding:0;height:7px;border:none}
+#insightList table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0;font-variant-numeric:tabular-nums}
+#insightList :is(th,td){padding:6px 8px;text-align:right;border-bottom:1px solid var(--line-ui,#52627c55)}
+#insightList th{color:var(--muted);font-size:12px;font-weight:500}
+#insightList tr>:first-child,#insightList .insightReason{text-align:left}
+#insightList .insightReason{max-width:230px;line-height:1.35;font-size:12px;overflow-wrap:anywhere}
+#insightList button{padding:0;min-height:0;height:auto;border:0;background:none;font-weight:600;color:inherit}
+#insightList button:hover{color:var(--accent-ui);text-decoration:underline}
+#insightList small{margin-left:7px;font-size:11px}
+#insightList svg{width:78px;height:20px;vertical-align:middle}
+#insightList td:has(svg){padding-block:4px}
+#insightList tbody tr:hover{background:var(--wash-ui)}
+#insightNote{margin-right:auto}
+#insightPage{font-size:12px}
+@media(max-width:950px){
+ #insightList :is(th,td){padding:6px 4px;font-size:12px}
+ #insightList small{display:block;margin:2px 0 0}
+ #insightList svg{width:58px}
+ #insightStats>div{padding:8px}
+}
+@media(max-width:670px){
+ #insightStats{grid-template-columns:1fr 1fr}
+ #insightList{overflow-x:auto}
+ #insightList table{min-width:575px}
+ #insightSearch{margin-left:0}
+}
