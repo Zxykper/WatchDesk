@@ -4945,3 +4945,24 @@ body dialog#watchCenter[open]{width:100vw;max-width:100vw;height:100dvh;max-heig
 #watchCenter[data-view=heat] .wcTile small{grid-column:1/-1}
 .wcTile span,.wcTile small{min-width:0;overflow:hidden;text-overflow:ellipsis}
 #watchCenter[data-view=heat] .wcTile{border-bottom:3px solid var(--tile-accent,var(--panel-ui))}
+
+#watchCenter[data-view=list] .wcLine{grid-template-columns:var(--wcCols);min-width:var(--wcWidth)}
+#watchCenter[data-view=list] #wcItems{min-width:var(--wcWidth)}
+#watchCenter[data-view=list] .wcLine>:is(button,span):first-of-type,#watchCenter[data-view=list] .wcLine>:is(button,span):nth-of-type(2){position:sticky;left:0;background:var(--panel-ui);z-index:1}
+#watchCenter[data-view=list] .wcLine>:is(button,span):nth-of-type(2){left:var(--wcTitle)}
+#watchCenter #wcHead{z-index:2}
+#wcHead button{position:relative}
+#wcHead button i{position:absolute;right:0;top:15%;height:70%;width:7px;border-right:1px solid var(--edge-ui);cursor:col-resize;touch-action:none}
+#wcOptions{width:min(480px,95vw)}
+#wcFields{display:grid;grid-template-columns:1fr 1fr}
+#wcOptions .wcBar{margin-top:14px}
+#wcInfo small{max-width:230px;overflow-wrap:anywhere}
+.wcFile{cursor:pointer;color:var(--accent-ui)}
+
+#wcThresholds label{display:grid;grid-template-columns:1fr 95px 48px;align-items:center;gap:10px;margin:6px 0}
+#wcThresholds input{min-width:0;width:100%}
+#practice{width:min(490px,92vw)}
+#practiceQty{width:90px}
+#practiceError{color:var(--danger-ui)}
+#practice small,#historyList small{color:var(--subtle-ui);line-height:1.7}
+#historyList article small{grid-column:1/-1}

@@ -162,7 +162,8 @@ function acceptQuote(next){
 }
 let snapshotTimer,snapshotId=0,snapshotBusy=false,retrySnapshotAt=0,snapshotFailures=0
 function quoteCoverage(){
- const base=[...new Set([stock,...stocks].filter(s=>s.remote).map(s=>s.name))].slice(0,30)
+ const visible=Array.from(document.querySelectorAll('#watchCenter[open] #wcItems [data-symbol]'),el=>el.dataset.symbol)
+ const base=[...new Set([...(stock.remote?[stock.name]:[]),...visible,...stocks.filter(s=>s.remote).map(s=>s.name)])].slice(0,30)
  const risk=[...new Set([...(globalThis.positionRisk?.names()||[]),...(globalThis.planAlerts?.active()||[]),...(globalThis.paperDesk?.names()||[])])]
  const extra=[...new Set([...(chinaMarket?globalThis.deskTools?.livePrices()||[]:[]),...risk])].filter(n=>!base.includes(n)).slice(0,chinaMarket?30:30-base.length)
  return {base,extra,missing:risk.filter(n=>!base.includes(n)&&!extra.includes(n))}
@@ -329,7 +330,7 @@ function updateQuality(){
  $('#qualityStock').textContent=stock.name+' · '+(minuteMode()?mode+' 分钟':({D:'日线',W:'周线',M:'月线'})[mode])
  const rejected=quoteRejects.get(stock.name)
  $('#quoteChecks').textContent=rejected?'本次已拦截 '+rejected.count+' 条 · 最近 '+etStamp(rejected.time)+' · '+rejected.reason:'本次尚未发现异常报价'
- $('#qualityState').textContent=label
+ $('#qualityState').textContent=label+(age==null?'':' · 报价距今 '+Math.max(0,age)+' 秒')
  $('#qualityState').dataset.warn=qualityBtn.dataset.warn
  $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?(tick?'获取失败 · 上次有效报价':'获取失败'):tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
  if(snap?.fallback)$('#qualityFeed').textContent+=' · 备用 K 线 '+(chinaMarket?snap.provider:'Yahoo')
@@ -852,6 +853,21 @@ function commitStock(item){
  refresh()
  if(chinaMarket&&preferForward&&!item.forward)applyForward(item)
 }
+let watchFlush
+function flushWatch(){
+ clearTimeout(watchFlush);watchFlush=null
+ renderList();subscribe();remember()
+ if(chinaMarket)queueSnapshot()
+}
+async function loadBatch(names,progress){
+ let done=0
+ // Keep restoration ordered and avoid rebuilding the entire sidebar for every response.
+ for(const name of names){
+   await load(name,false,true)
+   progress?.(++done)
+ }
+ if(watchFlush)flushWatch()
+}
 async function load(name,force=false,background=false){
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
@@ -869,11 +885,10 @@ async function load(name,force=false,background=false){
    if(current){
      choose(existing||item)
      if(item.status.includes('失败'))notice('更新失败，正在显示旧缓存')
-   }else {renderList();subscribe()}
+   }else if(background){watchFlush??=setTimeout(flushWatch,180)}else {renderList();subscribe()}
    if(!savedNames.includes(name))savedNames.push(name)
    globalThis.deskTools?.checkAlerts(existing||item)
-   remember()
-   if(chinaMarket)queueSnapshot()
+   if(!background||current){remember();if(chinaMarket)queueSnapshot()}
    return current&&!item.stale&&!item.status.includes('失败')
  }catch(e){
    if(ticket===selection&&!background)notice(name+' · '+e.message)
@@ -1033,7 +1048,7 @@ if(online){
    await load(queue.shift())
    // Restore the period before slow background watchlist loads can overwrite user input.
    if(stock.remote)globalThis.deskTools?.restore()
-   for(const s of queue)await load(s,false,true)
+   await loadBatch(queue)
  }
  if(chinaMarket){
    function pollCN(includeViews){

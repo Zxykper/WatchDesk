@@ -41,12 +41,13 @@ function sellable(s,a,p,day,t1,frozen=frozenShares(a.book.events,p,day)){
  const attached=s.orders.filter(o=>o.name===p.name&&o.status==='pending'&&o.trigger==='exit'&&!o.existing&&o.time.startsWith(day)).reduce((sum,o)=>sum+o.qty,0)
  return Math.max(0,free-Math.max(0,frozen-attached))
 }
-function protectPosition(s,cn,name,qty,tp,sl,rates,created,time){
+function protectPosition(s,cn,name,qty,tp,sl,rates,created,time,trail=0){
+ if(!Number.isFinite(trail)||trail<0||trail>99||trail&&!sl)throw Error('移动止损需设置初始止损价并填写有效回撤比例')
  const a=ledger(s,cn),p=a.book.positions.find(p=>p.name===name)
  if(!p||!Number.isSafeInteger(qty)||qty<1||qty>sellable(s,a,p,time.slice(0,10),rates.t1))throw Error('请检查可卖股数、T+1 冻结及其他挂单')
  if(![tp,sl].every(n=>Number.isFinite(n)&&n>=0)||!(tp||sl))throw Error('请至少填写一个有效的保护价')
  if(tp&&sl&&tp<=sl)throw Error('止盈价必须高于止损价')
- return submit(s,cn,{id:s.orders.length,name,qty,tp,sl,rates,created,time,existing:true,trigger:'exit',side:'sell',type:'limit',limit:tp||sl,fee:0,tag:'持仓保护'},null,'')
+ return submit(s,cn,{id:s.orders.length,name,qty,tp,sl,trail,rates,created,time,existing:true,trigger:'exit',side:'sell',type:'limit',limit:tp||sl,fee:0,tag:'持仓保护'},null,'')
 }
 function compareNav(series,bars){
  const first=series[0]?.[1]
@@ -119,6 +120,10 @@ function match(state,ticks,ms,time,stamp,history=()=>[]){
    const reason=k==='exit'?(o.tp&&price>=o.tp?'止盈':o.sl&&price<=o.sl?'止损':''):
      k==='ge'?price>=o.limit&&'价格达到上限':k==='le'?price<=o.limit&&'价格达到下限':
      k?crossAt(history(o.name),day,price)===k&&triggers[k]:o.side==='buy'?price<=o.limit:price>=o.limit
+   if(!reason&&k==='exit'&&o.trail>0&&o.trail<=99&&o.sl){
+     const next=Math.floor(price*(100-o.trail)+1e-8)/100
+     if(next>o.sl&&next<price){o.sl=next;changed=true}
+   }
    if(reason){
      if(k){
        const value=price*o.qty,fee=fees(value,o.side,o.rates)
@@ -146,7 +151,14 @@ function submit(state,cn,o,price,stamp){
  return order.status
 }
 if(typeof module!=='undefined'){module.exports={compareNav,protectPosition,sellable,review,crossAt,frozenShares,fees,maxBuy,ledger,fresh,match,submit};return}
-const cn=chinaMarket,key='watchdesk.paper.v1',unit=cn?'CNY':'USD',msg=$('#ptToast')
+const picker=$('#ptSlot'),slotKey='watchdesk.paper.slot'
+const slot=['2','3'].includes(localStorage.getItem(slotKey))?localStorage.getItem(slotKey):'1'
+picker.value=slot
+picker.onchange=()=>{
+ if(!confirm('切换将刷新页面，未保存的编辑会丢失。本页仅撮合所选模拟账户的委托，继续吗？')){picker.value=slot;return}
+ localStorage.setItem(slotKey,picker.value);location.reload()
+}
+const cn=chinaMarket,key='watchdesk.paper.v1'+(slot==='1'?'':'.'+slot),unit=cn?'CNY':'USD',msg=$('#ptToast')
 
 const fmt=n=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6})
 const local=ms=>etStamp(ms).slice(0,16).replace(' ','T')
@@ -398,7 +410,7 @@ function render(){
  if(!enabled)return
  const a=accountView()
  preview(a)
- for(const el of document.querySelectorAll('.ptBadge'))el.textContent='模拟盘 · '+(cn?'A 股':'美股')+(rules().t1?' T+1':' T+0')
+ for(const el of document.querySelectorAll('.ptBadge'))el.textContent=(slot==='1'?'模拟盘':'模拟'+slot)+' · '+(cn?'A 股':'美股')+(rules().t1?' T+1':' T+0')
  const metrics=[['总资产 · '+unit,cashFmt(a.total)],['可用资金',cashFmt(a.free)],['累计盈亏',profitLabel(a.total==null?null:a.total-state.seed,state.seed)]]
  $('#ptSummary').replaceChildren(...metrics.map(([label,value])=>{
    const group=node('strong',''),amount=node('b','')
@@ -444,7 +456,7 @@ function render(){
    for(const o of state.orders.slice().reverse()){
      const stateText=o.status==='pending'?'待成交':o.status==='filled'?'已成交':'已撤单'
      const act=o.status==='pending'?button('撤单',()=>cancel(o.id)):'—'
-     row([o.time.replace('T',' '),stockCell(o.name),o.side==='buy'?'买入':'卖出',String(o.qty),o.trigger==='exit'?('止盈 '+(o.tp||'—')+' / 止损 '+(o.sl||'—')):(triggers[o.trigger]||'')+' '+money(o.limit),money(o.price),o.reason||stateText,act])
+     row([o.time.replace('T',' '),stockCell(o.name),o.side==='buy'?'买入':'卖出',String(o.qty),o.trigger==='exit'?('止盈 '+(o.tp||'—')+' / 止损 '+(o.sl||'—')+(o.trail?' · 回撤 '+o.trail+'%':'')):(triggers[o.trigger]||'')+' '+money(o.limit),money(o.price),o.reason||stateText,act])
    }
  }else if(view==='fills'){
    row(['成交时间','股票','方向','数量','成交价','费用','已实现盈亏'],true)
@@ -657,16 +669,55 @@ $('#ptProtectionForm').onsubmit=e=>{
    const ms=Date.now(),n=protectionName,tp=+$('#ptExitTp').value,sl=+$('#ptExitSl').value
    const current=quote(n).price||quote(n,true).price
    if(current&&(tp&&tp<=current||sl&&sl>=current))throw Error('止盈价应高于、止损价应低于参考价 '+fmt(current))
-   change(s=>protectPosition(s,cn,n,+$('#ptExitQty').value,tp,sl,rules(),ms,local(ms)))
+   change(s=>protectPosition(s,cn,n,+$('#ptExitQty').value,tp,sl,rules(),ms,local(ms),+$('#ptTrail').value))
    $('#ptProtection').close();sync();setView('orders');scheduleDraw();toast('模拟保护单已提交')
  }catch(err){$('#ptExitError').textContent=err.message}
 }
 function periodStart(days){
  return days?new Date(Date.parse(today())-(days-1)*86400000).toISOString().slice(0,10):''
 }
+function practice(side){
+ const bar=replay.all[replay.position-1],price=bar.c
+ const s=replay.practice??={seed:state.seed,orders:[],fills:[],rates:{...rules()}}
+ const day=bar.date.slice(0,10),time=day+'T'+(bar.date.slice(11,16)||'15:00')
+ const info=$('#practiceError')
+ info.textContent=''
+ if(side)try{
+   const qty=+$('#practiceQty').value,a=ledger(s,cn),pos=a.book.positions[0]
+   if(!(price>0)||bar.placeholder||bar.v===0)throw Error('当前柱无有效成交')
+   if(!Number.isSafeInteger(qty)||qty<=0||qty>1e9)throw Error('请输入有效整数股数')
+   if(side==='buy'&&s.rates.lots&&qty%100)throw Error('请按 100 股整手买入')
+   if(side==='sell'&&(!pos||qty>sellable(s,a,pos,day,s.rates.t1)))throw Error('可卖股数不足，请检查 T+1')
+   const fee=fees(price*qty,side,s.rates)
+   if(a.cash+(side==='buy'?-1:1)*qty*price-fee<-.000001)throw Error('资金不足')
+   const fill={name:stock.name,bar:replay.position,time,side,price,qty,fee,tag:'',note:''}
+   account([...s.fills,fill],cn);s.fills.push(fill)
+ }catch(e){info.textContent=e.message}
+ const a=ledger(s,cn),held=a.book.positions[0]?.qty||0
+ $('#practiceQuote').textContent=stock.name+' · '+bar.date+' · '+money(price)
+ $('#practiceBalance').textContent='现金 '+cashFmt(a.cash)+' · 持仓 '+held+' 股 · 盈亏 '+cashFmt(a.cash+held*price-s.seed)
+ $('#practiceLog').replaceChildren(...s.fills.slice(-5).reverse().map(t=>node('p',t.time+' · '+(t.side==='buy'?'买':'卖')+' '+t.qty+' 股 × '+money(t.price)+' · 费用 '+money(t.fee))))
+ $('#practiceNext').disabled=replay.position>=replay.all.length
+}
+$('#practiceOpen').onclick=()=>{
+ pauseReplay()
+ if(!stock.remote||stock.index)return alert('回放交易仅支持联网个股')
+ read();practice();$('#practice').showModal()
+}
+$('#practiceClose').onclick=()=>$('#practice').close()
+$('#practiceBuy').onclick=()=>practice('buy')
+$('#practiceSell').onclick=()=>practice('sell')
+$('#practiceNext').onclick=()=>{seekReplay(replay.position+1);practice()}
 function report(){
  const days=+$('#ptReviewRange').value,start=periodStart(days),end=today()
- const r=review(ledger(state,cn).book.events,state.nav,start,end,days?null:state.seed)
+ const events=ledger(state,cn).book.events
+ const r=review(events,state.nav,start,end,days?null:state.seed)
+ const groups=new Map()
+ for(const t of events)if(t.side==='sell'&&t.time.slice(0,10)>=start&&t.time.slice(0,10)<=end){
+   const key=t.tag||'未标注'
+   groups.set(key,(groups.get(key)||0)+t.pnl)
+ }
+ $('#ptAttribution').textContent=groups.size?'按卖出策略标签统计已实现盈亏 · '+Array.from(groups,([tag,value])=>tag+' '+cashFmt(value)).join(' / '):''
  const rows=[['已实现净盈亏',profitLabel(r.pnl,r.basis)],['卖出胜率',r.count?pct(r.win/r.count):'—'],['平均盈亏比',r.ratio==null?'—':money(r.ratio)],['最大回撤',pct(r.drawdown)],['总成交 / 卖出',r.fills+' / '+r.count+' 笔'],['盈利 / 亏损 / 保本',r.win+' / '+r.loss+' / '+(r.count-r.win-r.loss)],['成交费用合计',money(r.fees)],['估值记录',r.series.length+' 天']]
  const lines=['WatchDesk 模拟交易复盘 · '+unit,(start||'起始')+' 至 '+end]
  $('#ptReviewCards').replaceChildren(...rows.map(([label,value])=>{

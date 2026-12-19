@@ -57,6 +57,8 @@
    })
    fill(finance,()=>api('reports?q='+name+extra),result=>{
      const rows=result.rows
+     const item=stocks.find(s=>s.name===name)
+     if(item&&rows[0]?.industry)item.industry=rows[0].industry
      period.replaceChildren(...rows.map((r,i)=>new Option(r.date,String(i))))
      period.hidden=false
      period.onchange=()=>{

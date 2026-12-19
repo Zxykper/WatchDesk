@@ -107,6 +107,13 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.equal(await page.locator('.wcTile').count(),1)
  await view('list')
  assert.equal(await page.locator('#wcItems .wcLine').count(),1)
+ await click('wcConfig')
+ await page.fill('#wcLayoutName','回归布局')
+ await click('wcSaveLayout')
+ assert.equal(await page.inputValue('#wcLayouts'),'回归布局')
+ await page.locator('#wcOptions details').last().locator('summary').click()
+ await page.locator('#wcThresholds input[type=number]').first().fill('2')
+ await click('wcDone')
  assert.deepEqual(errors,[])
  await page.close()
 }

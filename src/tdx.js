@@ -439,15 +439,16 @@ function tokenize(src){
 }
 // Recompute the unfinished period from the last completed period, never its future close.
 function periodReference(s){
- const m=/^"(JXYY|MA|EMA|MACD|BOLL|KDJ)\.([A-Z0-9]+)#(WEEK|MONTH)"$/.exec(s)
+ const m=/^"(JXYY|MA|EMA|MACD|BOLL|KDJ|RSI)\.([A-Z0-9]+)#(DAY|WEEK|MONTH)"$/.exec(s)
  if(!m)return
  const [,family,field,period]=m
- const unit=period==='WEEK'?'周':'月'
- const n=Number(field.replace(/^E?MA/,''))
+ const unit=period==='DAY'?'日':period==='WEEK'?'周':'月'
+ const n=family==='RSI'?[0,6,12,24][field.slice(3)]:Number(field.replace(/^E?MA/,''))
  let desc
  if(family==='JXYY'&&field==='MA60')desc='JXYY.MA60 按收盘价 60 期简单均线兼容'
  else if(['MA','EMA'].includes(family)&&n>=5&&n<=500&&field===family+n)desc=family+' 按后缀 '+n+' 期计算'
  else if(family==='MACD'&&['DIF','DIFF','DEA','MACD'].includes(field))desc='MACD 采用 12、26、9'
+ else if(family==='RSI'&&/^RSI[123]$/.test(field))desc='RSI 采用 '+n+' 期平滑'
  else if(family==='KDJ'&&['K','D','J'].includes(field))desc='KDJ 采用 9、3、3'
  else if(family==='BOLL'&&['BOLL','MID','UPPER','LOWER'].includes(field))desc='布林带采用 20 期、2 倍样本标准差（STD）'
  else return
@@ -455,6 +456,7 @@ function periodReference(s){
 }
 function periodSeries(rows,{period,family,field,n}){
  const closed=[]
+ let prior,up,total,nextUp,nextTotal
  let key,fast,slow,signal,close,high,low,k,d,trialK,trialD,average,sum=0
  const ema=(prev,v,t)=>prev==null?v:prev+(v-prev)*2/(t+1)
  const smooth=(prev,v)=>prev==null?v:prev+(v-prev)/3
@@ -462,7 +464,7 @@ function periodSeries(rows,{period,family,field,n}){
  const windowed=['MA','JXYY','KDJ','BOLL'].includes(family)
  return rows.map(row=>{
    const date=row.date.slice(0,10)
-   const next=period==='WEEK'?Math.floor((Date.parse(date)/86400000+3)/7):date.slice(0,7)
+   const next=period==='DAY'?date:period==='WEEK'?Math.floor((Date.parse(date)/86400000+3)/7):date.slice(0,7)
    if(key!==next){
      if(key!=null){
        if(windowed){
@@ -473,6 +475,7 @@ function periodSeries(rows,{period,family,field,n}){
          fast=ema(fast,close,12);slow=ema(slow,close,26)
          signal=ema(signal,fast-slow,9)
        }
+       if(family==='RSI'){prior=close;up=nextUp;total=nextTotal}
        if(family==='EMA')average=ema(average,close,n)
        if(family==='KDJ'){k=trialK;d=trialD}
      }
@@ -482,6 +485,13 @@ function periodSeries(rows,{period,family,field,n}){
    if(family==='MACD'){
      const dif=ema(fast,close,12)-ema(slow,close,26),dea=ema(signal,dif,9)
      return field==='MACD'?2*(dif-dea):field==='DEA'?dea:dif
+   }
+   if(family==='RSI'){
+     if(prior==null)return null
+     const delta=close-prior,positive=Math.max(0,delta),abs=Math.abs(delta)
+     nextUp=up==null?positive:up+(positive-up)/n
+     nextTotal=total==null?abs:total+(abs-total)/n
+     return nextTotal?100*nextUp/nextTotal:null
    }
    if(family==='EMA')return ema(average,close,n)
    if(family==='KDJ'){
@@ -593,7 +603,7 @@ globalThis.tdx=function(src,rows,notes){
   if(words.has('DRAWLINE'))warnings.add('DRAWLINE 仅支持延长参数 0 或 1')
   if(risks.length)warnings.add('历史可能重绘：'+risks.join('、'))
   let i=0,at
-  const vars=new Map(),out=[]
+  const studyResults=new Map(),vars=new Map(),out=[]
   for(const [name,key] of Object.entries({CLOSE:'c',OPEN:'o',HIGH:'h',LOW:'l',VOL:'v'})){
     // Reserve all aliases even if no data is needed for this formula.
     let values
@@ -655,6 +665,27 @@ globalThis.tdx=function(src,rows,notes){
   function atom(){
     const s=next(),fnToken=at
     if(s.startsWith('"')){
+      const local=/^"([^".#]+)\.([^".#]+)"$/.exec(s)
+      if(local){
+        const [,name,field]=local
+        if(notes?.analytical)throw Error('本地指标互引仅供图表使用，分析前请展开公式')
+        const source=globalThis.lookupStudy?.(name)
+        if(!source)throw Error('指标库未找到 '+name)
+        const chain=notes?.chain||[]
+        if(chain.includes(name)||chain.length>=5)throw Error('指标循环引用或超过五层 '+name)
+        const cache=notes?.studyResults||studyResults
+        if(!cache.has(name)){
+          if(cache.size>=12)throw Error('本地引用最多 12 个指标')
+          cache.set(name,null)
+          const detail={chain:[...chain,name],studyResults:cache}
+          cache.set(name,tdx(source,rows,detail))
+          for(const message of detail.warnings||[])warnings.add(name+' · '+message)
+        }
+        const line=cache.get(name)?.find(v=>v.kind==='line'&&v.label===field)
+        if(!line)throw Error('找不到指标输出 '+s)
+        warnings.add('引用本地指标 '+name+'，仅供图表使用')
+        return line.values
+      }
       const ref=periodReference(s)
       if(!ref)throw Error('暂不支持引用 '+s+'，请核对指标名称、输出和周期')
       if(!periods.has(s)){

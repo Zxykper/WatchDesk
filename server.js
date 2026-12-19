@@ -51,6 +51,7 @@ function normalize(raw,name) {
     throw Error('仅支持美国主要交易所的美元股票和 ETF')
   const quotes=r.indicators.quote[0], adj=r.indicators.adjclose?.[0]?.adjclose
   const data=[]
+  const splits=new Set(Object.values(r.events?.splits||{}).filter(e=>Number.isFinite(e?.date)).map(e=>day(e.date)))
   let skipped=0
   for (const [i,time] of r.timestamp.entries()) {
     const [o,h,l,c,v]=['open','high','low','close','volume'].map(k=>quotes[k][i])
@@ -60,7 +61,7 @@ function normalize(raw,name) {
     }
     const date=day(time)
     if(data.length && date<=data.at(-1).date) throw Error('行情日期重复或乱序')
-    data.push({date,o,h,l,c,v,adj:adj?.[i]??null})
+    data.push({date,o,h,l,c,v,adj:adj?.[i]??null,...(splits.has(date)?{split:true}:{})})
   }
   if(data.length<2) throw Error('可用日线不足两根')
   return {name,title:m.longName||m.shortName||name,venue:m.fullExchangeName,
@@ -159,7 +160,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.71.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.78.0  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')

@@ -87,7 +87,8 @@ function inspectCompatibility(source){
  for(let i=0;i<tokens.length;i++){
    const token=tokens[i],name=token.word.toUpperCase()
    if(name.startsWith('"')&&!items.has(name)){
-     const ref=globalThis.tdx?.periodReference(name)
+     const custom=/^"([^".#]+)\.([^".#]+)"$/.exec(name)
+     const ref=custom&&globalThis.lookupStudy?.(custom[1])?{desc:'本地指标互引，仅供图表使用'}:globalThis.tdx?.periodReference(name)
      items.set(name,{name,status:ref?'有限支持':'未支持',desc:ref?ref.desc+'，逐根试算':'暂不支持此跨周期引用',start:token.start})
      continue
    }
@@ -346,7 +347,7 @@ function report(){
  }
  const reasons=items.filter(x=>x.status!=='已接入')
  const detail=issue?issue.message:$('#validation').textContent
- $('#compatSummary').textContent='引用 '+items.length+' 项 · 需核对 '+reasons.length+' 项 · '+detail
+ $('#compatSummary').textContent='引用 '+items.length+' 项 · 需核对 '+reasons.length+' 项 · '+[...new Set(items.map(i=>i.status))].map(s=>s+' '+items.filter(i=>i.status===s).length).join(' / ')+' · '+detail
  let usage='图表校验通过。选股、预警和回测需要单一数值条件。',useState='ok'
  if(issue){usage='当前公式无法通过图表校验。请先修正报错。';useState='error'}
  else if(output.length===1&&output[0].kind==='line'){
