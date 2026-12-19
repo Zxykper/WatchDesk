@@ -4891,3 +4891,34 @@ body dialog#monitorDesk[open]{width:min(1040px,96vw);max-height:94dvh;padding:18
 #monRows .monWarning td:nth-child(6){color:var(--warn-ui);font-weight:650}
 #monRows tr:hover{background:var(--wash-ui)}
 @media(max-height:610px){#monGrid{flex:none;height:240px}}
+
+body dialog#watchCenter[open]{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:16px 20px;border:0;border-radius:0;display:flex;flex-direction:column;gap:12px}
+.wcBar,#wcPreview:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wcBar h3{margin:0}
+#watchCenter :is(small,#wcCount,#wcStatus,#wcFacts){color:var(--subtle-ui);font-size:12px}
+#wcClose,#wcRemove,#wcChart{margin-left:auto}
+#wcRemove{color:var(--danger-ui)}
+#wcSelected,#wcInfo strong{font-size:15px;color:var(--accent-ui)}
+#wcPreview{padding:12px 16px;border-radius:10px;border:1px solid var(--edge-ui);background:var(--wash-ui)}
+#wcPreview svg{width:200px;height:50px}
+#wcInfo{display:grid;gap:6px;min-width:180px}
+#wcScroll{flex:1;min-height:130px;overflow:auto;border:1px solid var(--edge-ui);border-radius:9px;overflow-anchor:none;scrollbar-gutter:stable}
+#wcItems{position:relative}
+#wcItems:empty:after{content:'暂无匹配的自选股';display:block;padding:30px;color:var(--subtle-ui)}
+.wcLine{box-sizing:border-box;display:grid;grid-template-columns:38px minmax(136px,1.4fr) 100px 104px repeat(2,90px) repeat(3,minmax(100px,1fr)) 82px 106px;align-items:center;height:42px;min-width:1060px;width:100%;border-bottom:1px solid var(--edge-ui);text-align:right;font-size:13px;white-space:nowrap}
+#wcItems .wcLine{position:absolute;cursor:pointer;user-select:none}
+.wcLine>*{overflow:hidden;text-overflow:ellipsis;padding:0 9px}
+.wcLine input{justify-self:center}
+.wcLine :is(span,button):nth-child(-n+3){text-align:left}
+#wcItems .wcLine:hover,#wcItems .wcActive{background:var(--wash-ui)}
+#wcItems .wcActive{box-shadow:inset 3px 0 var(--accent-ui)}
+#wcItems small{margin-left:5px;display:inline}
+#wcHead{position:sticky;top:0;z-index:1;background:var(--panel-ui)}
+#wcHead button{background:none;border:none;text-align:inherit;color:var(--subtle-ui);height:100%}
+#wcHead button:hover{color:var(--accent-ui)}
+@media(max-width:780px){#wcFacts{display:none}#wcPreview svg{width:120px}body dialog#watchCenter[open]{padding:8px;gap:6px}}
+#wcHead button:nth-child(-n+3){text-align:left}
+#watchCenter :is(#wcGroup,#wcDest){margin:0}
+#watchCenter #wcSearch{cursor:text}
+#watchCenter #wcStatus{margin-left:auto}
+#watchCenter #wcDest{margin-left:16px}
