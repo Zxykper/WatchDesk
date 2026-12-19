@@ -126,11 +126,11 @@ function daily(name,raw){
  if(item?.code!==name.slice(0,6)||(item.market!=null&&item.market!==(name.endsWith('SH')?1:0))||!item.name||!Array.isArray(item.klines))throw Error('未查到该 A 股，请检查代码')
  let last=''
  const data=item.klines.map(line=>{
-   const [date,o,c,h,l,v,,,,,turn]=line.split(',')
+   const [date,o,c,h,l,v,amount,,,,turn]=line.split(',')
    if(!/^\d{4}-\d\d-\d\d$/.test(date)||date<=last)throw Error('日线日期异常')
    if(!v)throw Error('缺少成交量')
    last=date
-   return {date,...bar(o,h,l,c,Number(v)*100),...(turn?.trim()&&Number.isFinite(+turn)&&+turn>=0?{turn:+turn}:{})}
+   return {date,...bar(o,h,l,c,Number(v)*100),...(amount?.trim()&&Number.isFinite(+amount)&&+amount>=0?{amount:+amount}:{}),...(turn?.trim()&&Number.isFinite(+turn)&&+turn>=0?{turn:+turn}:{})}
  })
  if(data.length<2)throw Error('可用日线不足两根')
  return {name,index:indexNames.has(name),title:item.name,venue:venues[name.slice(-2)],data,fetched:Date.now(),status:'已更新'}
