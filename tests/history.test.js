@@ -67,3 +67,12 @@ require('node:test')('annual statements exclude wrong symbols, mismatched units 
  ]}}))
  require('node:assert/strict').deepEqual(rows,[{date:'2025-09-30',unit:'USD',revenue:123}])
 })
+
+test('event markers use the session date and reject invalid dividends',()=>{
+ const raw=make(),r=raw.chart.result[0]
+ r.events={splits:{a:{date:r.timestamp[0]}},dividends:{b:{date:r.timestamp[1],amount:.25},c:{date:r.timestamp[0],amount:-1}}}
+ const {data}=normalize(raw,'TEST')
+ assert.equal(data[0].split,true)
+ assert.equal(data[0].dividend,undefined)
+ assert.equal(data[1].dividend,.25)
+})

@@ -129,7 +129,7 @@ async function openPanel(force=false){
      const grid=node('div','')
      grid.className='chipKpis'
      for(const [k,v,sub] of [
-       ['估算均价',fmt(m.avg),'筹码加权成本'],
+       ['估算均价',fmt(m.avg),'均价加权 '+m.weighted+' 日 · 共 '+m.n+' 日'],
        ['获利比例',(m.profit*100).toFixed(1)+'%','估算成本不高于收盘价'],
        ['70% 集中度',m.tight.spread.toFixed(1)+'%',fmt(m.tight.l)+' – '+fmt(m.tight.h)],
        ['90% 集中度',m.wide.spread.toFixed(1)+'%',fmt(m.wide.l)+' – '+fmt(m.wide.h)]

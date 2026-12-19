@@ -330,7 +330,7 @@ function updateQuality(){
  $('#qualityStock').textContent=stock.name+' · '+(minuteMode()?mode+' 分钟':({D:'日线',W:'周线',M:'月线'})[mode])
  const rejected=quoteRejects.get(stock.name)
  $('#quoteChecks').textContent=rejected?'本次已拦截 '+rejected.count+' 条 · 最近 '+etStamp(rejected.time)+' · '+rejected.reason:'本次尚未发现异常报价'
- $('#qualityState').textContent=label+(age==null?'':' · 报价距今 '+Math.max(0,age)+' 秒')
+ $('#qualityState').textContent=label+(stock.incremental&&!stock.stale&&!stock.status?.includes('失败')?' · 日线增量更新':'')+(age==null?'':' · 报价距今 '+Math.max(0,age)+' 秒')
  $('#qualityState').dataset.warn=qualityBtn.dataset.warn
  $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?(tick?'获取失败 · 上次有效报价':'获取失败'):tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
  if(snap?.fallback)$('#qualityFeed').textContent+=' · 备用 K 线 '+(chinaMarket?snap.provider:'Yahoo')
@@ -364,7 +364,20 @@ function updateQuality(){
  $('#qualityNote').textContent=(chinaMarket?'北京时间':'美东时间')+' · 按工作日常规时段估算，未排除节假日。报价距今超过 90 秒时提示，可能受停牌或成交稀少影响。'+(coverage?'覆盖率按各时段首尾记录之间的原始数据计算，不含午休与隔夜。':'')
  $('#qualityRetry').disabled=refreshingQuality||!!wanted||!navigator.onLine
 }
+let verifyId=0
+$('#verifyTick').onclick=async()=>{
+ const id=++verifyId,name=stock.name,output=$('#verifyStatus')
+ output.textContent='正在读取两个来源…'
+ $('#verifyTick').disabled=true
+ try{
+   const {ticks,status}=await api('verify?q='+encodeURIComponent(name))
+   if(id!==verifyId||name!==stock.name)return
+   output.textContent=status+' · '+ticks.map((t,i)=>(i?'新浪 ':'腾讯 ')+(t?fmt(t.price)+'（'+etStamp(t.time)+'）':'不可用')).join(' / ')+' · 仅核对，不替换行情'
+ }catch{if(id===verifyId)output.textContent='核验失败，请稍后重试'}
+ finally{if(id===verifyId)$('#verifyTick').disabled=false}
+}
 qualityBtn.onclick=()=>{
+ verifyId++;$('#verifyTick').disabled=false;$('#dualCheck').hidden=!chinaMarket;$('#verifyStatus').textContent='仅比较同一秒的成交报价'
  $('#qualityResult').textContent=''
  if(shownGaps!==projected?.gaps){gapPage=0;$('#gapBrowser').open=false}
  qualityPanel.showModal()
@@ -842,8 +855,19 @@ function choose(item){
  commitStock(item)
  if(desired&&item.remote&&(item.minutes.stale||Date.now()-item.minutes.fetched>=20000))requestMinutes(desired,true)
 }
+async function loadChartNotices(item){
+ if(!chinaMarket||!item.remote||item.index||item.notices||item.loadingNotices)return
+ item.loadingNotices=true
+ try{
+   const report=await referenceData('reports?q='+item.name)
+   item.notices=new Set(report.rows.map(r=>r.notice).filter(Boolean))
+   if(stock===item&&showEvents)draw()
+ }catch{if(stock===item&&showEvents)notice('未获取到财报公告日期')}
+ finally{item.loadingNotices=false}
+}
 function commitStock(item){
  stock=item
+ if(showEvents)loadChartNotices(item)
  if(chinaMarket&&item.remote&&!ticks.has(item.name))queueSnapshot()
  notice('')
  if(chinaMarket)basis.value=preferForward&&item.forward&&!item.index?'adj':'close'

@@ -85,6 +85,25 @@ function cnBatch(existing,targets,templates,ticks,now){
  if(symbols.size>cnSymbolMax||total>cnRuleMax)throw Error('本次未添加。含暂停规则最多保存 '+cnSymbolMax+' 个品种、'+cnRuleMax+' 条预警，请减少选择或删除旧规则。')
  return {added,skipped}
 }
+function reconcileAlerts(existing,links,groups,loaded,ticks,now){
+ const targets=new Map()
+ for(const link of links){
+   const group=groups.find(g=>g.name===link.group)
+   targets.set(link.id,new Set(group?.names||[]))
+ }
+ const kept=existing.filter(r=>!r.follow||targets.get(r.follow)?.has(r.name))
+ const warnings=new Map()
+ for(const link of links){
+   const names=[...targets.get(link.id)].filter(n=>loaded.has(n))
+   try{
+     const {added}=cnBatch(kept,names,link.templates,ticks,now)
+     kept.push(...added)
+     const active=kept.filter(r=>r.follow===link.id&&loaded.has(r.name)).length
+     if(active<targets.get(link.id).size*link.templates.length)warnings.set(link.id,'部分成员未加载或已有同条件预警')
+   }catch(e){warnings.set(link.id,e.message)}
+ }
+ return {rules:kept,warnings}
+}
 function cnTasks(rules,names){
  const groups=new Map()
  for(const r of rules){
@@ -182,6 +201,17 @@ function reorder(items,from,to){
  const copy=items.slice(),a=copy.indexOf(from),b=copy.indexOf(to)
  if(a>=0&&b>=0){copy.splice(a,1);copy.splice(b,0,from)}
  return copy
+}
+function anchoredBars(bars,count,date){
+ if(!date)return []
+ const cutoff=date.length===10?date+' 23:59:59':date
+ let lo=0,hi=bars.length
+ while(lo<hi){
+   const mid=(hi+lo)>>>1,stamp=bars[mid].date
+   if((stamp.length===10?stamp+' 23:59:59':stamp)<=cutoff)lo=mid+1
+   else hi=mid
+ }
+ return bars.slice(Math.max(0,lo-count),lo)
 }
 function tileRange(bars,count,offset){
  const size=Math.min(count,bars.length)
@@ -348,7 +378,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -966,12 +996,7 @@ $('#chartEvents').onclick=async e=>{
  const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true'
  b.setAttribute('aria-pressed',String(on));b.classList.toggle('on',on)
  $('#moreTools').open=false;draw()
- const item=stock
- if(on&&cn&&item.remote&&!item.index&&!item.notices)try{
-   const report=await referenceData('reports?q='+item.name)
-   item.notices=new Set(report.rows.map(r=>r.notice).filter(Boolean))
-   if(stock===item)draw()
- }catch{if(stock===item)notice('未获取到财报公告日期')}
+ if(on)loadChartNotices(stock)
 }
 $('#chartZoom').onclick=e=>{
  zoomCursor=!zoomCursor
@@ -1470,7 +1495,7 @@ $('#manageGroups').onclick=()=>{
 }
 function commitGroups(name){
  lists.selected=name
- store('lists',lists);showGroups();renderList();$('#groupDialog').close()
+ store('lists',lists);syncFollowers();showGroups();renderList();$('#groupDialog').close()
 }
 $('#groupApply').onclick=()=>{
  const name=$('#groupName').value.trim(),source=editGroup.value
@@ -1481,11 +1506,20 @@ $('#groupApply').onclick=()=>{
  const group=lists.groups.find(g=>g.name===source)
  if(group){
    group.names=[...group.names.filter(n=>selected.includes(n)),...selected.filter(n=>!group.names.includes(n))]
+   if(cn&&source!==name){
+     for(const link of follows)if(link.group===source)link.group=name
+     store('followGroups',follows)
+   }
    group.name=name
  }else lists.groups.push({name,names:selected})
  commitGroups(name)
 }
 $('#deleteGroup').onclick=()=>{
+ if(follows.some(l=>l.group===editGroup.value)){
+   if(!confirm('删除分组会一并取消关联预警，继续吗？'))return
+   for(let i=follows.length-1;i>=0;i--)if(follows[i].group===editGroup.value)follows.splice(i,1)
+   store('followGroups',follows)
+ }
  lists.groups=lists.groups.filter(g=>g.name!==editGroup.value)
  commitGroups('')
 }
@@ -1494,7 +1528,7 @@ if($('#groupClose'))$('#groupClose').onclick=()=>$('#groupDialog').close()
 if($('#themeClose'))$('#themeClose').onclick=()=>$('#appearance').close()
 showGroups()
 
-let linked=read('linked',true),sourceTile=null,zoomed=null
+let anchorTime=read('anchorTime',false),linked=read('linked',true),sourceTile=null,zoomed=null
 function showLink(){
  $('#linkTime').setAttribute('aria-pressed',String(linked))
  $('#linkTime').classList.toggle('on',linked)
@@ -1565,7 +1599,7 @@ function build(){
    el.querySelector('.tileX').onclick=()=>removeTile(i)
    t.offset=0
    t.canvas.onpointerdown=e=>{
-     if(!independent[i]||e.button!==0)return
+     if(anchorTime||!independent[i]||e.button!==0)return
      t.canvas.setPointerCapture(e.pointerId)
      t.drag={x:e.clientX,offset:t.offset}
    }
@@ -1652,7 +1686,8 @@ function renderTile(t,W,H){
    bars.forEach((r,i)=>{byDate.set(r.date,r);indices.set(r,i)})
    t.cache={id,bars,byDate,indices}
  }
- const data=solo?tileRange(t.cache.bars,t.zoom||count,t.offset):frame.data.map(r=>t.cache.byDate.get(r.date))
+ const data=!solo?frame.data.map(r=>t.cache.byDate.get(r.date)):anchorTime?
+   anchoredBars(t.cache.bars,t.zoom||count,frame.data.at(-1)?.date):tileRange(t.cache.bars,t.zoom||count,t.offset)
  t.visible=data
  const valid=data.filter(Boolean)
  if(!valid.length){t.info.textContent=item.issue||(inFlight.has(flightKey(item,period))?'加载中…':item.cnFailure?.[period]?'分钟数据不可用':'此区间暂无数据');return}
@@ -1721,6 +1756,33 @@ const rules=read('rules',[]),historyLog=read('alarms',[])
 const kind=$('#kind'),panel=$('#alarmDialog')
 const priceRule=r=>r.kind==='above'||r.kind==='below'
 const cn=!!globalThis.chinaMarket
+const follows=cn?read('followGroups',[]):[]
+let followWarnings=new Map()
+function syncFollowers(){
+ if(!cn||(!follows.length&&!rules.some(r=>r.follow)))return
+ const loaded=new Set(stocks.filter(s=>s.remote).map(s=>s.name))
+ const next=reconcileAlerts(rules,follows,lists.groups,loaded,ticks,Date.now())
+ followWarnings=next.warnings
+ if(next.rules.length===rules.length&&next.rules.every((r,i)=>rules[i]===r))return
+ rules.splice(0,rules.length,...next.rules)
+ saveRules()
+ if(panel.open)renderAlarms()
+}
+function showFollows(){
+ const box=$('#followList')
+ box.hidden=!follows.length||$('#ruleList').hidden
+ if(box.hidden)return
+ box.replaceChildren(...follows.map(link=>{
+   const row=document.createElement('div'),label=document.createElement('span'),stop=document.createElement('button')
+   label.textContent='跟随「'+link.group+'」 · '+rules.filter(r=>r.follow===link.id).length+' 条 · '+description(link.templates[0]).trim()+' '+(followWarnings.get(link.id)||'')
+   stop.textContent='取消跟随'
+   stop.onclick=()=>{
+     if(!confirm('取消跟随并删除该组关联预警？手动创建的预警将保留。'))return
+     follows.splice(follows.indexOf(link),1);store('followGroups',follows);syncFollowers();renderAlarms()
+   }
+   row.append(label,stop);return row
+ }))
+}
 const periodBox=$('#cnAlarmPeriods'),snapshotChoice=$('#cnPriceMode')
 const checks=cnPeriods.map(period=>{
  const label=document.createElement('label'),box=document.createElement('input')
@@ -1741,7 +1803,7 @@ function resetTargets(){
  scopeSelect.options[0].text=stock.title+' · '+stock.name
  scopeSelect.options[1].text='当前分组 · '+(currentGroup()?.name||'全部自选')+'（'+scopeGroup.length+'）'
  scopeSelect.options[2].text='全部自选（'+candidates.length+'）'
- scopeSelect.value='one'
+ scopeSelect.value='one';$('#followGroup').checked=false;$('#followChoice').hidden=true
  searchAlarm.value=''
  picker.replaceChildren(...candidates.map(s=>{
    const label=document.createElement('label'),input=document.createElement('input')
@@ -1766,7 +1828,10 @@ function targetSummary(){
  const live=price&&snapshotChoice.value==='tick'
  const n=live?1:checks.filter(box=>box.checked).length
  $('#alarmManual').hidden=scopeSelect.value!=='manual'
+ $('#followChoice').hidden=scopeSelect.value!=='group'||!currentGroup()
+ if($('#followChoice').hidden)$('#followGroup').checked=false
  $('#alarmContext').textContent=scopeSelect.value==='one'?origin.title+' · '+origin.name+' · 北京时间':'仅包含打开时已加载的自选 · 不随分组变动'
+ if($('#followGroup').checked)$('#alarmContext').textContent='跟随「'+currentGroup().name+'」 · 每 5 秒同步已加载成员'
  $('#alarmCount').textContent=names.length+' 个品种 × '+n+(live?' 个快照条件':' 个周期')+' · 最多新增 '+names.length*n+' 条'+(price&&names.length>1?' · 共用同一目标价':'')
  if(names.length>cnSymbolMax)$('#alarmCount').textContent+=' · 最多 30 个品种，请改为手动多选'
  $('#addAlarm').disabled=!names.length||!n||names.length>cnSymbolMax
@@ -1781,7 +1846,7 @@ function markTargets(checked){
 }
 $('#alarmAll').onclick=()=>markTargets(true)
 $('#alarmNone').onclick=()=>markTargets(false)
-scopeSelect.onchange=picker.onchange=periodBox.onchange=targetSummary
+$('#followGroup').onchange=scopeSelect.onchange=picker.onchange=periodBox.onchange=targetSummary
 const runtime=new WeakMap()
 const pendingCN=new Set()
 let generationCN=0
@@ -2166,6 +2231,7 @@ mxTypes.onchange=$('#mxConfirmed').onchange=$('#mxWindow').onchange=resetMatrix
 panel.addEventListener('close',()=>{stopMatrix();$('#mxNotify').checked=false})
 const alertFind=$('#alertFind'),alertStatus=$('#alertStatus')
 function filterAlerts(){
+ showFollows()
  const history=!$('#historyList').hidden
  const empty=history?!historyLog.length:$('#ruleList').hidden||$('#ruleList').dataset.empty==='true'
  $('#alertFilters').hidden=empty
@@ -2224,6 +2290,11 @@ function renderAlarms(){
      saveRules();renderAlarms();syncMonitoring()
    }
    del.onclick=()=>{if(confirm('删除预警「'+description(r)+'」？')){rules.splice(rules.indexOf(r),1);saveRules();renderAlarms()}}
+   if(r.follow){
+     const link=follows.find(l=>l.id===r.follow)
+     condition.textContent+=' · 跟随 '+(link?.group||'')
+     del.hidden=true
+   }
    row.append(txt,toggle,del);return row
  }))
  if(riskNames.length){
@@ -2238,7 +2309,7 @@ function renderAlarms(){
    button.onclick=()=>{panel.close();planAlerts.open(name)}
    $('#ruleList').prepend(button)
  }
- if(!rules.length&&!riskNames.length&&!planned.length){
+ if(!rules.length&&!riskNames.length&&!planned.length&&!follows.length){
    const create=document.createElement('button')
    create.textContent='＋ 新建预警'
    create.onclick=()=>alarmView('alarmCreate')
@@ -2371,10 +2442,17 @@ $('#addAlarm').onclick=()=>{
        }
        return next
      })
+     const follow=scopeSelect.value==='group'&&currentGroup()&&$('#followGroup').checked
+     const link=follow?{id:crypto.randomUUID(),group:currentGroup().name,templates}:null
+     if(link)for(const t of templates){t.follow=link.id;t.name=''}
      const {added,skipped}=cnBatch(rules,targets,templates,ticks,Date.now())
      if(!added.length)throw Error('这些预警已存在，已跳过 '+skipped+' 条。暂停的规则请在「我的预警」中启用。')
-     try{localStorage.setItem('wd5.rules',JSON.stringify([...added,...rules]))}
-     catch{throw Error('本地存储空间不足，本次未添加')}
+     try{
+       if(link)localStorage.setItem('wd5.followGroups',JSON.stringify([...follows,link]))
+       localStorage.setItem('wd5.rules',JSON.stringify([...added,...rules]))
+       if(link)follows.push(link)
+     }
+     catch{if(link)store('followGroups',follows);throw Error('本地存储空间不足，本次未添加')}
      rules.unshift(...added)
      saveRules(true);renderAlarms()
      $('#alarmError').textContent='已添加 '+added.length+' 条 · '+(live?'最新快照':periods.map(tag).join('、'))+(skipped?' · 跳过重复 '+skipped+' 条':'')
@@ -2425,7 +2503,7 @@ async function reloadDaily(){
 for(const r of rules)resetCN(r)
 saveRules()
 if(cn){
- setInterval(()=>monitorCN(),5000)
+ setInterval(()=>{syncFollowers();monitorCN()},5000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)monitorCN(true)})
  window.addEventListener('online',()=>monitorCN(true))
 }else setInterval(syncMonitoring,60000)
@@ -2588,7 +2666,7 @@ mountDeskBackup()
  const label=size=>['','单图','双图','三图','四图'][size]
  function snapshot(){
    return structuredClone({
-     size:+layout.value,periods:independent,companions,linked,geometry,count,mode,extended:withExtended,
+     size:+layout.value,periods:independent,companions,linked,anchorTime,geometry,count,mode,extended:withExtended,
      personal:globalThis.deskPersonal?.snapshot(),appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
      studies:layoutStudies.snapshot()
    })
@@ -2625,6 +2703,7 @@ mountDeskBackup()
      companions=[...s.companions]
      independent.splice(0,3,...s.periods)
      Object.assign(geometry,{left:false,side:310,x:50,y:50},s.geometry)
+     anchorTime=!!s.anchorTime;store('anchorTime',anchorTime)
      linked=s.linked;showLink()
      store('linked',linked);store('geometry',geometry)
      paperDesk.applyLayout(s.paper)
@@ -2655,6 +2734,8 @@ mountDeskBackup()
      slider.nextElementSibling.value=slider.value+(axis==='side'?'px':'%')
    }
    $('#deskSize').value=s.size
+   $('#deskAnchor').checked=anchorTime
+   $('#deskAnchor').disabled=s.size===1
    $('#deskLink').checked=s.linked
    $('#deskLink').disabled=s.size===1
    const xSlider=$('#deskX'),ySlider=$('#deskY')
@@ -2709,6 +2790,11 @@ mountDeskBackup()
    if(!ready||wanted||replay){render();msg.textContent='请等待行情加载完成后调整布局';return}
    if(editing==null)msg.textContent='已调整当前工作台，保存为命名布局后可随时调用。'
    if(e.target.id==='deskSize'){layout.value=e.target.value;build()}
+   if(e.target.id==='deskAnchor'){
+     anchorTime=e.target.checked;store('anchorTime',anchorTime)
+     for(const tile of tiles){tile.offset=0;tile.drag=null}
+     draw()
+   }
    if(e.target.id==='deskLink')$('#linkTime').click()
    if(e.target.id==='deskPaper')$('#paperOpen').click()
    if(e.target.id==='deskSide')$('#sideToggle').click()
