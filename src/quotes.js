@@ -711,7 +711,7 @@ function renderDiagnosis(box,item){
  }
  note.textContent=(items.length<4?'部分指标数据不足。':'')+'按已加载日线计算，末根可能未收盘，除权或停牌可能影响比较。'
  const review=document.createElement('button')
- review.textContent='✦ AI 智能复盘'
+ review.textContent='✦ AI 投研助手'
  review.disabled=!data.length||!!replay
  review.onclick=()=>$('#aiReviewOpen').click()
  heading.append(review)
