@@ -2285,8 +2285,12 @@ if(cn){
    if(item)choose(item)
    else openName(name)
  }
- function stat(label,value){
-   const el=node('div',label);el.append(node('strong',value));stats.append(el)
+ function stat(label,value,tone){
+   const el=node('div',label,tone==='up'?'rvStatUp':tone==='down'?'rvStatDown':'rvStatNeutral'),v=node('strong',value)
+   if(tone==='up'){const c=contrast(up);v.style.color=c;el.style.setProperty('--stat-tone',c)}
+   else if(tone==='down'){const c=contrast(down);v.style.color=c;el.style.setProperty('--stat-tone',c)}
+   else if(tone==='neutral')v.style.color='var(--text-ui,inherit)'
+   el.append(v);stats.append(el)
  }
  function options(list){
    filter.replaceChildren(...list.map(([value,text])=>new Option(text,value)))
@@ -2457,9 +2461,33 @@ if(cn){
    }
  }
  function heat(rows){
-   const sorted=rows.filter(x=>match(x.title,x.leader,x.name))
+   const baseKey=r=>String(r.title||'').replace(/[ⅡⅢ]+$/,'')+'|'+Number(r.change).toFixed(2)+'|'+(r.leader||'')
+   const seen=new Map()
+   for(const r of rows){
+     const k=baseKey(r),prev=seen.get(k)
+     if(!prev||(/[ⅡⅢ]+$/.test(prev.title)&&!/[ⅡⅢ]+$/.test(r.title)))seen.set(k,r)
+   }
+   const unique=[...seen.values()]
+   const sorted=unique.filter(x=>match(x.title,x.leader,x.name))
    sorted.sort((a,b)=>filter.value==='cash'?b.amount-a.amount:filter.value==='loss'?a.change-b.change:b.change-a.change)
-   stat('板块样本',rows.length);stat('上涨',rows.filter(r=>r.change>0).length);stat('下跌',rows.filter(r=>r.change<0).length);stat('平盘',rows.filter(r=>!r.change).length)
+   const upCount=unique.filter(r=>r.change>0).length,downCount=unique.filter(r=>r.change<0).length
+   stat('板块样本',unique.length,'neutral')
+   stat('上涨',upCount,'up')
+   stat('下跌',downCount,'down')
+   stat('平盘',unique.filter(r=>!r.change).length,'neutral')
+   if(unique.length){
+     const upPct=Math.round(100*upCount/unique.length),downPct=Math.round(100*downCount/unique.length)
+     const meter=node('div','','rvBreadthMeter')
+     const top=node('div','','rvBreadthLabels')
+     const uLab=node('span','涨 '+upPct+'%'),dLab=node('span','跌 '+downPct+'%')
+     uLab.style.color=contrast(up);dLab.style.color=contrast(down)
+     top.append(uLab,dLab)
+     const track=node('i','','breadthTrack')
+     track.style.background=contrast(down)
+     const fill=node('span')
+     fill.style.width=upPct+'%';fill.style.background=contrast(up)
+     track.append(fill);meter.append(top,track);stats.append(meter)
+   }
    if(!sorted.length)return
    const grid=node('div','','rvHeat')
    for(const r of sorted){
@@ -2471,7 +2499,7 @@ if(cn){
        for(const tile of grid.children)tile.setAttribute('aria-pressed',String(tile===card))
      })
      card.setAttribute('aria-pressed','false')
-     card.style.backgroundColor=r.change?(r.change>0?'rgba(211,51,77,':'rgba(0,139,114,')+Math.min(.94,.36+Math.abs(r.change)*.14)+')':'#485261'
+     card.style.backgroundColor=r.change?(r.change>0?'rgba(211,51,77,':'rgba(0,139,114,')+Math.min(.95,.62+Math.abs(r.change)*.12)+')':'#4b5668'
      card.append(node('b',r.title),node('strong',pct(r.change)),node('span',r.leader||'—'))
      card.title=summary
      grid.append(card)
@@ -2520,9 +2548,9 @@ if(cn){
      note.setAttribute('aria-label',item.title+' 备注')
      note.oninput=()=>{info.text=note.value;store('reviewNotes',notes)}
      const groups=lists.groups.filter(g=>g.names.includes(name)).map(g=>g.name)
-     row.append(box,star,button(item.title+' · '+name,()=>open(name)))
-     if(!item.index)row.append(button('详情',()=>globalThis.cnView.profile(name,item.title)))
-     row.append(node('small',groups.join(' / ')||'未分组'),note)
+     const titleBtn=button(item.title+' · '+name,()=>open(name),'rvSymBtn')
+     const profileCell=item.index?node('span','','rvSpacer'):button('详情',()=>globalThis.cnView.profile(name,item.title),'rvDetailBtn')
+     row.append(box,star,titleBtn,profileCell,node('small',groups.join(' / ')||'未分组','rvGroupTag'),note)
      body.append(row)
    }
  }

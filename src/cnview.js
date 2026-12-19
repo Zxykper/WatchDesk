@@ -526,9 +526,11 @@
      svg('circle',{cx:101,cy:y(last),r:6,fill:'currentColor',opacity:.16}),
      svg('circle',{cx:101,cy:y(last),r:2.6,fill:'currentColor'})
    )
+   const tone=color(last-first)
+   plot.style.color=tone
    const caption=node('small',(values.length<days?values.length+'日 ':'')+pct(last/first-1))
-   caption.style.color=color(last-first)
-   slot.title=desc+' · 线色按当日涨跌，虚线为首日收盘价'
+   caption.style.color=tone
+   slot.title=desc+' · 线色与数字均为区间涨跌，虚线为首日收盘价'
    slot.replaceChildren(plot,caption)
  }
  const sparkCache=new Map()
@@ -594,7 +596,9 @@
      $('#meanMove').textContent=watch.length?pct(mean):'—'
      $('#meanMove').style.color=watch.length?color(mean):''
      const gain=watch.filter(t=>t.price>t.prev).length,loss=watch.filter(t=>t.price<t.prev).length
-     $('#upShare').textContent=watch.length?Math.round(100*gain/watch.length)+'%':'—'
+     const share=watch.length?Math.round(100*gain/watch.length):null
+     $('#upShare').textContent=share!=null?share+'%':'—'
+     $('#upShare').style.color=share==null||share===50?'':color(share-50)
      const slots=new Map()
      renderCenter=()=>{
        $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name),slots)))

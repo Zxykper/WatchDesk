@@ -4469,3 +4469,408 @@ body dialog#aiLab[open]{
 @media(max-width:680px){
  #aiLab .aiPresetGrid{grid-template-columns:1fr}
 }
+
+/* === Tier 1-3 Secondary Workspaces & Craft Polish v0.68.2 === */
+
+/* 1. #reviewDesk Heatmap Light-Theme High Contrast, Semantic KPIs & Mood/Watchlist Alignment */
+body #reviewDesk #rvBody .rvHeat button,
+body[data-theme] #reviewDesk #rvBody .rvHeat button{
+ color:#ffffff!important;
+ text-shadow:0 1px 2px rgba(0,0,0,.28);
+ border:1px solid rgba(255,255,255,.12)!important;
+ padding:12px 6px;
+}
+body[data-theme] #reviewDesk #rvBody .rvHeat button :is(b,strong,span){
+ color:#ffffff!important;
+}
+body[data-theme] #reviewDesk #rvBody .rvHeat button span{
+ font-size:12px;
+ opacity:.92;
+}
+body[data-theme=light] #reviewDesk .rvHeat{
+ background:transparent;
+}
+#reviewDesk #rvStats{
+ gap:8px;
+ margin:6px 0;
+}
+#reviewDesk #rvStats>div{
+ padding:7px 11px;
+ background:var(--surface-card);
+ border-radius:8px;
+}
+#reviewDesk #rvStats strong{
+ font-size:18px;
+ font-variant-numeric:tabular-nums;
+}
+#reviewDesk #rvBody svg{
+ max-height:155px;
+}
+#reviewDesk .rvWatch{
+ display:grid!important;
+ grid-template-columns:20px 26px minmax(150px,1.15fr) 54px minmax(92px,.75fr) minmax(160px,1.5fr);
+ align-items:center;
+ gap:8px;
+ padding:8px 4px;
+}
+#reviewDesk .rvWatch .rvSymBtn{
+ text-align:left;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+#reviewDesk .rvWatch .rvDetailBtn{
+ padding:4px 8px;
+ text-align:center;
+}
+#reviewDesk .rvWatch .rvGroupTag{
+ width:auto;
+ font-size:12px;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+#reviewDesk .rvWatch input:last-child{
+ min-width:0;
+ height:30px;
+ padding:4px 8px;
+}
+@media(max-width:720px){
+ #reviewDesk .rvWatch{grid-template-columns:20px 26px 1fr auto;gap:6px}
+ #reviewDesk .rvWatch .rvGroupTag,#reviewDesk .rvWatch input:last-child{grid-column:1/-1}
+}
+
+/* 2. Strict Active Tab Underline Parity Across #alarmTabs, #rvTabs, #labTabs, #jTabs (All 3 Themes) */
+body :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=false],
+body[data-theme] :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=false]{
+ color:var(--subtle-ui)!important;
+ background:transparent!important;
+ border-color:transparent!important;
+ border-bottom:2px solid transparent!important;
+ font-weight:500;
+}
+body :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=true],
+body[data-theme] :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=true]{
+ color:var(--accent-ui)!important;
+ background:transparent!important;
+ border-color:transparent!important;
+ border-bottom:2px solid var(--accent-ui)!important;
+ font-weight:650;
+}
+
+/* 3. #alarmDialog Zero-Clip Form & #matrix Recessed Resonance Capsule */
+#alarmDialog #alarmCreate{
+ gap:6px;
+}
+#alarmDialog #alarmCreate label{
+ padding:4px 0;
+}
+#alarmDialog .notificationPrefs{
+ padding:7px 0;
+ margin:6px 0;
+}
+#alarmDialog>p:last-child{
+ margin:6px 0 0;
+ line-height:1.45;
+}
+#matrix .mxBar .mxInline{
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ padding:2px 6px 2px 10px;
+ border-radius:7px;
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+}
+#matrix .mxBar .mxInline select{
+ height:26px;
+ border:0;
+ background:transparent;
+ padding:0 4px;
+}
+
+/* 4. #marketPanel Compact Header Stack (Eliminates 1280x800 4th-Row Clipping) */
+body dialog#marketPanel[open]{
+ padding:14px 20px 14px;
+ max-height:min(92dvh,780px);
+}
+#marketPanel .marketHead{
+ margin:4px 0;
+}
+#marketPanel #marketHint{
+ margin:3px 0 6px;
+ line-height:1.4;
+}
+#marketPanel .marketOptions{
+ margin:4px 0 8px;
+}
+#marketPanel .marketKey{
+ margin:8px 0 6px;
+}
+#marketPanel #indexCards{
+ gap:6px;
+}
+#marketPanel #indexCards button{
+ padding:8px 10px;
+}
+#marketPanel #marketStats{
+ margin:6px 0;
+}
+#marketPanel #marketStats>*{
+ padding:7px 10px;
+}
+
+/* 5. #ticket Paper Order Sidebar Slimdown & Zero Orphan Wraps */
+#ticket{
+ padding:6px 10px 12px;
+}
+#ticket>*+*{
+ margin-top:5px;
+}
+#ticket #ptSides button{height:28px}
+#ticket #ptKinds button{height:27px}
+#ticket .ptStep input,
+#ticket .ptStep button{height:28px}
+#ticket #ptRatios button{height:24px}
+#ticket #ptProtect{
+ padding:7px 8px;
+}
+#ticket #ptProtect>.ptRow{
+ gap:6px;
+ flex-wrap:nowrap;
+}
+#ticket #ptProtect>.ptRow label{
+ white-space:nowrap;
+ font-size:12px;
+ padding:2px 0;
+ gap:5px;
+}
+#ticket #ptProtect #ptUnit{
+ width:auto;
+ min-width:78px;
+ flex:none;
+ white-space:nowrap;
+ height:26px;
+ padding:0 6px;
+ font-size:12px;
+}
+#ticket #ptSend{
+ height:34px;
+}
+
+/* 6. #lab Select Width & Zero-Overflow Mix Tab, #peerPanel Chart Balance & #pulsePanel Bottom Padding */
+#testOptions #testPeriod{
+ width:auto;
+ min-width:130px;
+ white-space:nowrap;
+}
+#lab #mixPanel{
+ margin-top:6px;
+}
+#lab #labControls .labRow{
+ margin:4px 0;
+}
+#peerPanel #peerChart,
+#peerPanel #peerChart svg{
+ max-height:155px;
+}
+#pulsePanel #pulseList,
+#features #featureItems{
+ padding-bottom:14px;
+}
+#sizing #sizeLinks{
+ margin:6px 0 2px;
+}
+#sizing #sizeActions{
+ margin-top:6px;
+ padding-top:8px;
+}
+
+/* === Stitch v2 High-Frequency Highlights: Market Hub, Review Heatmap & Paper Desk === */
+
+/* 1. Market Center (#marketPanel): Widescreen Rhythm, Recessed Period Track & Live Breadth Bar */
+body dialog#marketPanel[open]{
+ width:min(1100px,95vw);
+}
+#marketPanel #sparkDays{
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:7px;
+ padding:2px;
+ gap:2px;
+}
+#marketPanel #sparkDays button{
+ height:26px;
+ padding:0 10px;
+ border-radius:5px;
+ border-color:transparent;
+}
+#marketPanel #sparkDays button[aria-pressed=true]{
+ background:var(--wash-ui);
+ color:var(--accent-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 42%,transparent);
+ font-weight:650;
+}
+#marketPanel #indexCards{
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:8px;
+}
+#marketPanel #indexCards button{
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:10px;
+ padding:9px 12px;
+}
+#marketPanel #indexCards button:hover{
+ border-color:color-mix(in srgb,var(--accent-ui) 50%,var(--edge-ui));
+ background:var(--surface-elevated);
+}
+.breadthTrack{
+ display:block;
+ width:100%;
+ height:5px;
+ border-radius:99px;
+ overflow:hidden;
+ background:var(--edge-ui);
+}
+.breadthTrack>span{
+ display:block;
+ height:100%;
+ border-radius:99px;
+ transition:width 180ms ease-out;
+}
+#marketPanel #marketRows button{
+ border-radius:8px;
+ transition:background-color 100ms ease-out,border-color 100ms ease-out;
+}
+#marketPanel #marketRows button:hover{
+ background:var(--surface-elevated);
+ border-color:color-mix(in srgb,var(--accent-ui) 40%,var(--edge-ui));
+}
+#marketPanel #marketRows{
+ padding-bottom:10px;
+}
+@media(max-width:760px){
+ #marketPanel #indexCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* 2. A-Share Review Desk (#reviewDesk): Tinted KPIs, Live Red/Green Breadth Meter, 7-Col Heatmap & Command Bar */
+body dialog#reviewDesk[open]{
+ width:min(1120px,95vw);
+}
+#reviewDesk #rvStats{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:stretch;
+ gap:8px;
+}
+#reviewDesk #rvStats>div{
+ flex:1 1 130px;
+ border:1px solid var(--edge-ui);
+}
+#reviewDesk #rvStats .rvStatUp,
+#reviewDesk #rvStats .rvStatDown{
+ background:color-mix(in srgb,var(--stat-tone) 12%,var(--surface-card));
+ border-color:color-mix(in srgb,var(--stat-tone) 36%,var(--edge-ui));
+}
+#reviewDesk #rvStats .rvBreadthMeter{
+ flex:1.35 1 175px;
+ display:flex;
+ flex-direction:column;
+ justify-content:center;
+ gap:7px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:8px;
+ padding:7px 12px;
+}
+#reviewDesk .rvBreadthLabels{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ font-size:12px;
+ font-weight:650;
+ font-variant-numeric:tabular-nums;
+}
+#reviewDesk #rvActions:not(:empty){
+ padding:8px 12px;
+ margin:6px 0 8px;
+ border-radius:9px;
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+}
+@media(min-width:900px){
+ #reviewDesk .rvHeat{
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  gap:5px;
+ }
+}
+#reviewDesk #rvBody .rvHeat button{
+ border-radius:6px;
+ transition:transform 100ms ease-out,border-color 100ms ease-out;
+}
+#reviewDesk #rvBody .rvHeat button:hover{
+ border-color:rgba(255,255,255,.55)!important;
+}
+#reviewDesk #rvBody .rvHeat button[aria-pressed=true]{
+ outline:2px solid var(--accent-ui);
+ outline-offset:-2px;
+}
+
+/* 3. Paper Trading Workbench (#ticket + #paperDock): Recessed Controls & Surgical Visual Rhythm */
+body #watchSidebar #ptTabs{
+ background:var(--surface-well);
+ border-bottom:1px solid var(--edge-ui);
+ padding:0 6px;
+ gap:4px;
+}
+body #watchSidebar #ptTabs button[aria-pressed=true]{
+ background:var(--panel-ui);
+ border-radius:6px 6px 0 0;
+}
+#ticket .ptStep,
+#ticket #ptKinds,
+#ticket #ptProtect,
+#ticket #ptBill{
+ background:var(--surface-well);
+ border:1px solid var(--outline-strong);
+ border-radius:7px;
+}
+#ticket #ptKinds{
+ padding:2px;
+ gap:2px;
+}
+#ticket #ptKinds button[aria-pressed=true]{
+ background:var(--wash-ui);
+ color:var(--accent-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 42%,transparent);
+}
+#ticket #ptRatios button{
+ background:var(--surface-card);
+ border:1px solid var(--edge-ui);
+ border-radius:5px;
+ font-variant-numeric:tabular-nums;
+}
+#ticket #ptRatios button:hover:not(:disabled){
+ border-color:var(--accent-ui);
+ color:var(--accent-ui);
+ background:var(--wash-ui);
+}
+#ticket #ptLevels button{
+ border-radius:4px;
+}
+#ticket #ptLevels button:hover{
+ background:var(--surface-elevated);
+}
+#paperDock #ptBar{
+ border-bottom:1px solid var(--edge-ui);
+}
+#paperDock #ptSummary strong{
+ border-right:1px solid var(--edge-ui);
+}
+#paperDock #ptSummary strong:last-child{
+ border-right:0;
+}
+#paperDock #ptTable tr:hover td{
+ background:var(--hover-ui);
+}
