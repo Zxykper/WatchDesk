@@ -613,6 +613,9 @@
    }catch{if(id===centerId)$('#marketHint').textContent='更新失败，请稍后刷新'}
    finally{if(id===centerId)$('#marketRefresh').disabled=false}
  }
+ // Preserve the original index/watch view if the optional overview script cannot load.
+ $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
+ $('#marketClose').onclick=()=>panel.close()
  $('#marketRefresh').onclick=center
  const peer=$('#peerPanel'),symbolBox=$('#peerSymbol'),chart=$('#peerChart')
  let peerId=0,lineId=0,peerData=null,memberRows=[]

@@ -34,6 +34,12 @@ for(const market of ['cn','us']){
    return r.fulfill({json:{version:1,scope,day:'2026-12-18',rows,source:'样本',fetched:Date.now()}})
  })
  await click('cnMarket')
+ await page.waitForSelector('#marketPanel[open]')
+ await click('marketClose')
+ await press('Control+k')
+ await page.fill('#featureQuery','行情中心')
+ await page.locator('#featureItems').getByText('行情中心',{exact:true}).first().click()
+ await page.waitForSelector('#marketPanel[open]')
  for(const width of [1366,860]){
    await page.setViewportSize({width,height:740})
    await tab('sector')

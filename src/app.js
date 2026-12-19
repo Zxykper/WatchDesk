@@ -675,18 +675,17 @@ function indicatorReadings(group,index){
    return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong>'+fmt(l.values[index])+'</strong></span>'
  }).join('')
 }
-const legendToggle=$('#legendToggle')
-function foldLegend(expanded){
- $('#readings').classList.toggle('showAllValues',expanded)
- legendToggle.setAttribute('aria-expanded',String(expanded))
+const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
+function scrollValues(dir){
+ mainValues.scrollBy({left:dir*Math.max(100,mainValues.clientWidth*.75),behavior:'smooth'})
 }
-legendToggle.onclick=()=>foldLegend(legendToggle.getAttribute('aria-expanded')!=='true')
-document.addEventListener('pointerdown',e=>{
- if(legendToggle.getAttribute('aria-expanded')==='true'&&!$('#readings').contains(e.target))foldLegend(false)
-},true)
-document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&legendToggle.getAttribute('aria-expanded')==='true')foldLegend(false)
-})
+$('#valuesPrev').onclick=()=>scrollValues(-1)
+$('#valuesNext').onclick=()=>scrollValues(1)
+mainValues.onwheel=e=>{
+ if(mainValues.scrollWidth<=mainValues.clientWidth)return
+ e.preventDefault()
+ mainValues.scrollLeft+=e.deltaX||e.deltaY
+}
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
@@ -699,10 +698,7 @@ function showReadings(r,index){
  setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>
    '<span>'+key+'<strong>'+value+'</strong></span>').join(''))
  const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index)
- const legend=$('#legend')
- setReadings(legend,main)
- const caption='指标 '+legend.childElementCount
- if(legendToggle.textContent!==caption)legendToggle.textContent=caption
+ setReadings(mainValues,main)
 }
 // Place day boundaries between bars, with dates taking priority over time ticks.
 const barGuide=$('#barGuide')
@@ -823,7 +819,10 @@ function draw(){
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29
  const panes=globalThis.dashboard?.arrange(bottom-funds.extra,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
- const {A,slots}=panes
+ const stripHeight=panes.A>=120&&(mainValues.childElementCount||r.placeholder&&lines.some(l=>!l.sub&&(!l.panel||l.panel==='main')))?30:0
+ const A=panes.A-stripHeight,slots=panes.slots
+ indicatorStrip.hidden=!stripHeight
+ if(stripHeight)indicatorStrip.style.top=A+'px'
  let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end)
  let maxV=1
  for(const bar of data){
