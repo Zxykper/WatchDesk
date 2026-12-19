@@ -979,11 +979,73 @@ function listItems(){
  const panel=$('#watchCenter'),group=$('#wcGroup'),dest=$('#wcDest'),search=$('#wcSearch')
  const scroll=$('#wcScroll'),body=$('#wcItems'),head=$('#wcHead'),all=$('#wcAll'),selected=new Set()
  const columns={title:'名称',name:'代码',price:'最新价',move:'涨跌幅',five:'5 日涨跌',volume:'成交量',ratio:'量能倍数',amount:'成交额',turn:'换手率',date:'日线截至'}
- const height=42
  let rows=[],sort=[],active='',top=0,left=0,timer,frame,opened=false
  const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
  const current=()=>lists.groups.find(g=>g.name===group.value)
  const status=text=>$('#wcStatus').textContent=text
+ const views=$('#wcViews'),metric=$('#wcMetric'),order=$('#wcSort')
+ const savedView=read('watchView','list')
+ let view=['list','cards','heat'].includes(savedView)?savedView:'list',across=1,height=42
+ const grid=()=>view!=='list'
+ function geometry(){
+   const n=grid()?Math.max(1,Math.floor(scroll.clientWidth/(view==='cards'?255:175))):1
+   const anchor=Math.floor(scroll.scrollTop/height)*across
+   const changed=n!==across
+   across=n
+   height=view==='list'?42:view==='cards'?136:102
+   body.style.height=Math.ceil(rows.length/across)*height+'px'
+   if(changed)scroll.scrollTop=Math.floor(anchor/across)*height
+ }
+ function syncMode(){
+   panel.dataset.view=view
+   for(const b of views.children)b.setAttribute('aria-pressed',String(b.dataset.view===view))
+   $('#wcAlt').hidden=!grid()
+   $('#wcLegend').textContent=view==='heat'?'等面积 · 涨跌幅绝对值越大，底色越深，10% 封顶':'折线按近 20 根日线区间涨跌着色'
+ }
+ for(const b of views.children)b.onclick=()=>{
+   const i=rows.findIndex(r=>r.name===active)
+   const y=Math.floor(i/across)*height
+   const anchor=y>=scroll.scrollTop&&y<scroll.scrollTop+scroll.clientHeight-head.offsetHeight?i:Math.floor(scroll.scrollTop/height)*across
+   view=b.dataset.view
+   store('watchView',view)
+   syncMode();geometry()
+   scroll.scrollTo(0,Math.floor(anchor/across)*height)
+   paint();scroll.focus({preventScroll:true})
+ }
+ for(const [key,label] of Object.entries(columns)){
+   for(const dir of [-1,1])order.add(new Option(label+(dir===1?' ↑':' ↓'),key+':'+dir))
+ }
+ order.onchange=()=>{
+   const [key,direction]=order.value.split(':')
+   sort=key?[[key,Number(direction)]]:[]
+   refresh(true)
+ }
+ metric.onchange=()=>paint()
+ syncMode()
+ function tile(line,row,i){
+   line.style.left=(i%across)*100/across+'%'
+   line.style.width=100/across+'%'
+   const move=row[metric.value]
+   const tone=move?contrast(move>0?up:down):'var(--subtle-ui)'
+   const title=el('strong',row.title),price=el('span',format('price',row.price)+(view==='cards'?' · '+row.source:''))
+   const delta=el('b',format(metric.value,move))
+   title.title=row.title
+   delta.style.color=tone
+   line.append(title,el('small',row.name+(view==='heat'?' · '+row.source:'')),price,delta)
+   line.title=row.name+' · '+row.date+' · '+columns[metric.value]+' '+delta.textContent
+   if(view==='heat'){
+     const intensity=move?Math.round(8+Math.min(10,Math.abs(move))*3):4
+     line.style.setProperty('--tile-accent',tone)
+     delta.style.color='inherit'
+     line.style.backgroundColor='color-mix(in srgb, '+tone+' '+intensity+'%, var(--panel-ui))'
+   }else{
+     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+     svg.setAttribute('viewBox','0 0 240 56')
+     svg.setAttribute('aria-hidden','true')
+     spark(svg,row.item.data.slice(-20))
+     line.append(svg)
+   }
+ }
  function buttons(){
    const count=selected.size
    $('#wcSelected').textContent='已选 '+count+' 只'
@@ -1002,34 +1064,41 @@ function listItems(){
    if(k==='move'||k==='five')return (v>0?'+':'')+v.toFixed(2)+'%'
    return v.toFixed(2)+(k==='turn'?'%':k==='ratio'?'×':'')
  }
- function preview(){
-   const row=rows.find(x=>x.name===active)
-   const box=$('#wcPreview'),svg=box.querySelector('svg')
-   box.hidden=!row
-   if(!row)return
-   const bars=row.item.data.slice(-20),last=bars.at(-1),prices=bars.map(b=>b.c)
+ function spark(svg,bars){
+   const prices=bars.map(b=>b.c),last=bars.at(-1)
    const low=Math.min(...prices),high=Math.max(...prices)
    const line=document.createElementNS('http://www.w3.org/2000/svg','polyline')
    line.setAttribute('points',prices.map((p,i)=>[i*236/Math.max(1,prices.length-1)+2,high===low?28:52-48*(p-low)/(high-low)].join(',')).join(' '))
    line.setAttribute('fill','none');line.setAttribute('stroke-width','2')
    line.setAttribute('stroke',last.c===prices[0]?'currentColor':contrast(last.c>prices[0]?up:down))
    svg.replaceChildren(line)
+ }
+ function preview(){
+   const row=rows.find(x=>x.name===active)
+   const box=$('#wcPreview'),svg=box.querySelector('svg')
+   box.hidden=!row
+   if(!row)return
+   const bars=row.item.data.slice(-20),last=bars.at(-1)
+   spark(svg,bars)
    $('#wcInfo').replaceChildren(el('strong',row.title),el('span',row.name+' · '+row.source+' '+format('price',row.price)+'  '+format('move',row.move)))
    $('#wcFacts').textContent='近 '+bars.length+' 根日线 · '+row.date+'　开 '+fmt(last.o)+'　高 '+fmt(last.h)+'　低 '+fmt(last.l)+'　收 '+fmt(last.c)
  }
  function paint(){
    if(!panel.open)return
-   const start=Math.max(0,Math.floor(scroll.scrollTop/height)-4)
-   const end=Math.min(rows.length,start+Math.ceil(scroll.clientHeight/height)+9)
+   geometry()
+   const pad=grid()?1:4
+   const start=Math.max(0,Math.floor(scroll.scrollTop/height)-pad)*across
+   const end=Math.min(rows.length,start+(Math.ceil(scroll.clientHeight/height)+2*pad+1)*across)
    const fragment=document.createDocumentFragment()
    for(let i=start;i<end;i++){
      const row=rows[i],line=el('div',''),box=el('input','')
-     line.className='wcLine';line.dataset.symbol=row.name;line.style.top=i*height+'px'
+     line.className=grid()?'wcTile':'wcLine';line.dataset.symbol=row.name;line.style.top=Math.floor(i/across)*height+'px'
      line.classList.toggle('wcActive',row.name===active)
      box.type='checkbox';box.checked=selected.has(row.name);box.setAttribute('aria-label','选择 '+row.name)
      box.onchange=()=>{if(box.checked)selected.add(row.name);else selected.delete(row.name);buttons()}
      line.append(box)
-     for(const k of Object.keys(columns)){
+     if(grid())tile(line,row,i)
+     else for(const k of Object.keys(columns)){
        const cell=el('span',format(k,row[k]))
        cell.title=cell.textContent
        if(k==='price'){cell.append(el('small',row.source));cell.title=row.source+' '+cell.title}
@@ -1058,7 +1127,8 @@ function listItems(){
    if(sort.length)rows.sort((a,b)=>centerCompare(a,b,sort))
    if(!rows.some(r=>r.name===active))active=rows[0]?.name||''
    $('#wcCount').textContent=rows.length+' 只 · '+(cn?'A 股':'美股')
-   body.style.height=rows.length*height+'px'
+   geometry()
+   order.value=sort.length>1?'multi':sort.length?sort[0].join(':'):''
    if(reset)scroll.scrollTop=0
    for(const b of head.querySelectorAll('button')){
      const k=b.dataset.key,i=sort.findIndex(x=>x[0]===k)
@@ -1094,12 +1164,14 @@ function listItems(){
  scroll.onkeydown=e=>{
    if(e.target!==scroll||!rows.length)return
    if(e.key==='Enter'){e.preventDefault();e.stopPropagation();openChart();return}
-   if(!['ArrowUp','ArrowDown'].includes(e.key))return
+   const step={ArrowUp:-across,ArrowDown:across,ArrowLeft:-1,ArrowRight:1}[e.key]
+   if(!step||!grid()&&['ArrowLeft','ArrowRight'].includes(e.key))return
    e.preventDefault()
-   const i=Math.min(rows.length-1,Math.max(0,rows.findIndex(r=>r.name===active)+(e.key==='ArrowDown'?1:-1)))
+   const i=Math.min(rows.length-1,Math.max(0,rows.findIndex(r=>r.name===active)+step))
    active=rows[i].name
-   if(i*height<scroll.scrollTop)scroll.scrollTop=i*height
-   if((i+1)*height>scroll.scrollTop+scroll.clientHeight-head.offsetHeight)scroll.scrollTop=(i+1)*height-scroll.clientHeight+head.offsetHeight
+   const y=Math.floor(i/across)*height
+   if(y<scroll.scrollTop)scroll.scrollTop=y
+   if(y+height>scroll.scrollTop+scroll.clientHeight-head.offsetHeight)scroll.scrollTop=y+height-scroll.clientHeight+head.offsetHeight
    preview();paint()
  }
  $('#wcCreate').onclick=()=>{
