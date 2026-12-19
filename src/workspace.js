@@ -136,6 +136,29 @@ function locate(data,date){
 function alternate(i,main,remote){
  return (remote?['W','M',5,'D',15]:['D','W','M']).filter(p=>p!==main)[i]||'W'
 }
+function centerRow(item,tick,now){
+ const bars=item.data,last=bars.at(-1),prev=bars.at(-2)
+ const fresh=Number.isFinite(tick?.price)&&tick.price>0&&tick.time<=now&&now-tick.time<=90000
+ const price=fresh?tick.price:last.c,base=fresh?tick.prev:prev?.c
+ const move=base>0?(price/base-1)*100:null
+ const prior=bars.slice(-6,-1)
+ const avg=prior.length===5?prior.reduce((s,b)=>s+b.v,0)/5:0
+ return {item,name:item.name,title:item.title||item.name,price,move,source:fresh?'快照':item.stale?'缓存':'日线',
+   amount:last.amount,turn:last.turn,volume:last.v,ratio:avg>0&&Number.isFinite(last.v)?last.v/avg:null,
+   five:bars.at(-6)?.c>0?(last.c/bars.at(-6).c-1)*100:null,date:last.date}
+}
+function centerCompare(a,b,sort){
+ for(const [key,dir] of sort){
+   const x=a[key],y=b[key]
+   if(typeof x==='string'&&typeof y==='string'){
+     const diff=x.localeCompare(y,'zh-CN')
+     if(diff)return diff*dir
+   }else if(Number.isFinite(x)&&Number.isFinite(y)){
+     if(x!==y)return (x-y)*dir
+   }else if(Number.isFinite(x)!==Number.isFinite(y))return Number.isFinite(x)?-1:1
+ }
+ return 0
+}
 function orderedStocks(stocks,order,filter){
  const rank=new Map(order.map((n,i)=>[n,i]))
  const weight=s=>s.remote?(rank.get(s.name)??Infinity):-1
@@ -311,7 +334,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -950,6 +973,202 @@ function listItems(){
  $('#emptyGroup').hidden=!group||sorted.length>0
  return sorted
 }
+
+// One virtual list for both markets. Keep selections by symbol across sorting and paging.
+;(()=>{
+ const panel=$('#watchCenter'),group=$('#wcGroup'),dest=$('#wcDest'),search=$('#wcSearch')
+ const scroll=$('#wcScroll'),body=$('#wcItems'),head=$('#wcHead'),all=$('#wcAll'),selected=new Set()
+ const columns={title:'名称',name:'代码',price:'最新价',move:'涨跌幅',five:'5 日涨跌',volume:'成交量',ratio:'量能倍数',amount:'成交额',turn:'换手率',date:'日线截至'}
+ const height=42
+ let rows=[],sort=[],active='',top=0,left=0,timer,frame,opened=false
+ const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
+ const current=()=>lists.groups.find(g=>g.name===group.value)
+ const status=text=>$('#wcStatus').textContent=text
+ function buttons(){
+   const count=selected.size
+   $('#wcSelected').textContent='已选 '+count+' 只'
+   all.disabled=!rows.length
+   all.checked=!!rows.length&&rows.every(r=>selected.has(r.name))
+   all.indeterminate=!all.checked&&rows.some(r=>selected.has(r.name))
+   $('#wcClear').disabled=$('#wcRemove').disabled=$('#wcAlert').disabled=!count
+   $('#wcAdd').disabled=!count||!dest.value
+   $('#wcMove').disabled=$('#wcAdd').disabled||!current()
+   $('#wcRemove').textContent=current()?'移出当前分组':'从全部自选删除'
+ }
+ function format(k,v){
+   if(typeof v==='string')return v
+   if(!Number.isFinite(v))return '—'
+   if(k==='volume'||k==='amount')return v>=1e8?(v/1e8).toFixed(2)+' 亿':v>=1e4?(v/1e4).toFixed(2)+' 万':v.toLocaleString()
+   if(k==='move'||k==='five')return (v>0?'+':'')+v.toFixed(2)+'%'
+   return v.toFixed(2)+(k==='turn'?'%':k==='ratio'?'×':'')
+ }
+ function preview(){
+   const row=rows.find(x=>x.name===active)
+   const box=$('#wcPreview'),svg=box.querySelector('svg')
+   box.hidden=!row
+   if(!row)return
+   const bars=row.item.data.slice(-20),last=bars.at(-1),prices=bars.map(b=>b.c)
+   const low=Math.min(...prices),high=Math.max(...prices)
+   const line=document.createElementNS('http://www.w3.org/2000/svg','polyline')
+   line.setAttribute('points',prices.map((p,i)=>[i*236/Math.max(1,prices.length-1)+2,high===low?28:52-48*(p-low)/(high-low)].join(',')).join(' '))
+   line.setAttribute('fill','none');line.setAttribute('stroke-width','2')
+   line.setAttribute('stroke',last.c===prices[0]?'currentColor':contrast(last.c>prices[0]?up:down))
+   svg.replaceChildren(line)
+   $('#wcInfo').replaceChildren(el('strong',row.title),el('span',row.name+' · '+row.source+' '+format('price',row.price)+'  '+format('move',row.move)))
+   $('#wcFacts').textContent='近 '+bars.length+' 根日线 · '+row.date+'　开 '+fmt(last.o)+'　高 '+fmt(last.h)+'　低 '+fmt(last.l)+'　收 '+fmt(last.c)
+ }
+ function paint(){
+   if(!panel.open)return
+   const start=Math.max(0,Math.floor(scroll.scrollTop/height)-4)
+   const end=Math.min(rows.length,start+Math.ceil(scroll.clientHeight/height)+9)
+   const fragment=document.createDocumentFragment()
+   for(let i=start;i<end;i++){
+     const row=rows[i],line=el('div',''),box=el('input','')
+     line.className='wcLine';line.dataset.symbol=row.name;line.style.top=i*height+'px'
+     line.classList.toggle('wcActive',row.name===active)
+     box.type='checkbox';box.checked=selected.has(row.name);box.setAttribute('aria-label','选择 '+row.name)
+     box.onchange=()=>{if(box.checked)selected.add(row.name);else selected.delete(row.name);buttons()}
+     line.append(box)
+     for(const k of Object.keys(columns)){
+       const cell=el('span',format(k,row[k]))
+       cell.title=cell.textContent
+       if(k==='price'){cell.append(el('small',row.source));cell.title=row.source+' '+cell.title}
+       if((k==='move'||k==='five')&&row[k])cell.style.color=contrast(row[k]>0?up:down)
+       line.append(cell)
+     }
+     line.onclick=e=>{
+       if(e.target===box)return
+       active=row.name
+       body.querySelector('.wcActive')?.classList.remove('wcActive')
+       line.classList.add('wcActive');preview();scroll.focus({preventScroll:true})
+     }
+     line.ondblclick=e=>{if(e.target!==box)openChart()}
+     fragment.append(line)
+   }
+   body.replaceChildren(fragment)
+ }
+ function openChart(){
+   const item=stocks.find(s=>s.remote&&s.name===active)
+   if(item){top=scroll.scrollTop;left=scroll.scrollLeft;panel.close();choose(item)}
+ }
+ function refresh(reset=false){
+   const g=current(),term=search.value.trim().toUpperCase(),now=Date.now()
+   rows=orderedStocks(stocks,g?g.names:lists.order,!!g).filter(s=>s.remote&&s.data?.length&&
+     (s.name+' '+(s.title||'')).toUpperCase().includes(term)).map(s=>centerRow(s,ticks.get(s.name),now))
+   if(sort.length)rows.sort((a,b)=>centerCompare(a,b,sort))
+   if(!rows.some(r=>r.name===active))active=rows[0]?.name||''
+   $('#wcCount').textContent=rows.length+' 只 · '+(cn?'A 股':'美股')
+   body.style.height=rows.length*height+'px'
+   if(reset)scroll.scrollTop=0
+   for(const b of head.querySelectorAll('button')){
+     const k=b.dataset.key,i=sort.findIndex(x=>x[0]===k)
+     b.textContent=columns[k]+(i<0?'':(sort[i][1]>0?' ↑':' ↓')+(sort.length>1?i+1:''))
+   }
+   preview();buttons();paint()
+ }
+ for(const [key,title] of Object.entries(columns)){
+   const b=el('button',title)
+   b.dataset.key=key
+   b.onclick=e=>{
+     const index=sort.findIndex(x=>x[0]===key),old=sort[index]?.[1]
+     const next=old?-old:['title','name'].includes(key)?1:-1
+     if(!e.shiftKey)sort=[[key,next]]
+     else if(index<0)sort.push([key,next])
+     else sort[index][1]=next
+     refresh(true)
+   }
+   head.append(b)
+ }
+ function targets(){
+   dest.replaceChildren(new Option('目标分组',''),...lists.groups.filter(g=>g!==current()).map(g=>new Option(g.name,g.name)))
+ }
+ function clear(){selected.clear();status('');refresh(true)}
+ group.onchange=()=>{targets();clear()}
+ search.oninput=clear
+ dest.onchange=buttons
+ $('#wcClear').onclick=()=>{selected.clear();buttons();paint()}
+ all.onchange=()=>{selected.clear();if(all.checked)for(const r of rows)selected.add(r.name);buttons();paint()}
+ $('#wcReset').onclick=()=>{sort=[];refresh(true)}
+ $('#wcChart').onclick=openChart
+ scroll.onscroll=()=>{if(!panel.open)return;top=scroll.scrollTop;left=scroll.scrollLeft;cancelAnimationFrame(frame);frame=requestAnimationFrame(paint)}
+ scroll.onkeydown=e=>{
+   if(e.target!==scroll||!rows.length)return
+   if(e.key==='Enter'){e.preventDefault();e.stopPropagation();openChart();return}
+   if(!['ArrowUp','ArrowDown'].includes(e.key))return
+   e.preventDefault()
+   const i=Math.min(rows.length-1,Math.max(0,rows.findIndex(r=>r.name===active)+(e.key==='ArrowDown'?1:-1)))
+   active=rows[i].name
+   if(i*height<scroll.scrollTop)scroll.scrollTop=i*height
+   if((i+1)*height>scroll.scrollTop+scroll.clientHeight-head.offsetHeight)scroll.scrollTop=(i+1)*height-scroll.clientHeight+head.offsetHeight
+   preview();paint()
+ }
+ $('#wcCreate').onclick=()=>{
+   $('#manageGroups').click()
+   editGroup.value=''
+   fillGroup()
+   for(const input of $('#members').querySelectorAll('input'))input.checked=selected.has(input.value)
+   $('#groupName').focus()
+ }
+ $('#groupDialog').addEventListener('close',()=>{
+   if(!panel.open)return
+   const previous=group.value
+   group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+   group.value=lists.groups.some(g=>g.name===previous)?previous:''
+   targets();refresh()
+ })
+ $('#wcAlert').onclick=()=>{
+   const items=rows.filter(r=>selected.has(r.name)).map(r=>r.item)
+   panel.close()
+   if(!cn){deskTools.usScanAlerts(items);return}
+   $('#alarmBtn').click()
+   scopeSelect.value='manual'
+   for(const input of picker.querySelectorAll('input'))input.checked=selected.has(input.value)
+   targetSummary()
+ }
+ function batch(action){
+   const from=current(),to=lists.groups.find(g=>g.name===dest.value),n=selected.size
+   if(!n||action!=='remove'&&!to)return
+   const deleting=action==='remove'&&!from
+   const text=deleting?'从全部自选和所有分组删除 '+n+' 只股票？不会删除交易日志或预警。':
+     action==='remove'?'从「'+from.name+'」移出 '+n+' 只股票？全部自选仍保留。':
+     '将 '+n+' 只股票'+(action==='move'?'从「'+from.name+'」移动':'加入')+'到「'+to.name+'」？'
+   if(!confirm(text))return
+   const next=structuredClone(lists)
+   for(const g of next.groups){
+     if(deleting||action!=='add'&&g.name===from?.name)g.names=g.names.filter(name=>!selected.has(name))
+     if(action!=='remove'&&g.name===to.name)g.names=[...new Set([...g.names,...selected])]
+   }
+   if(deleting)next.order=next.order.filter(name=>!selected.has(name))
+   try{
+     localStorage.setItem('wd5.lists',JSON.stringify(next))
+     if(deleting){
+       const names=savedNames.filter(name=>!selected.has(name))
+       try{localStorage.setItem('watchdesk.v2',JSON.stringify(names))}
+       catch(e){localStorage.setItem('wd5.lists',JSON.stringify(lists));throw e}
+       savedNames=names
+       for(let i=stocks.length-1;i>=0;i--)if(stocks[i].remote&&selected.has(stocks[i].name))stocks.splice(i,1)
+       if(!stocks.length)stocks.push(demoStock)
+     }
+   }catch{status('本地保存失败，请检查存储空间');return}
+   Object.assign(lists,next)
+   if(deleting&&!stocks.includes(stock))choose(stocks[0])
+   else {renderList();if(deleting)subscribe()}
+   clear();status('已处理 '+n+' 只')
+ }
+ for(const action of ['Add','Move','Remove'])$('#wc'+action).onclick=()=>batch(action.toLowerCase())
+ $('#wcOpen').onclick=()=>{
+   if(replay||panel.open)return
+   const name=opened?group.value:lists.selected
+   group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+   group.value=lists.groups.some(g=>g.name===name)?name:''
+   opened=true;targets();selected.clear();status('')
+   panel.showModal();refresh();scroll.scrollTo(left,top);paint();scroll.focus({preventScroll:true})
+   timer=setInterval(()=>{if(panel.open&&!document.hidden)refresh()},5000)
+ }
+ $('#wcClose').onclick=()=>panel.close()
+ panel.addEventListener('close',()=>{clearInterval(timer);cancelAnimationFrame(frame)})
+ new ResizeObserver(paint).observe(scroll)
+})()
 let draggingName=''
 function makeDraggable(button,item){
  if(item.fromScan)return
