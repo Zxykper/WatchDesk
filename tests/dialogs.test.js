@@ -5,7 +5,8 @@ test('all dialogs have accessible names and unique target IDs',()=>{
  const targets=new Set(ids)
  assert.equal(targets.size,ids.length)
  const dialogs=[...html.matchAll(/<dialog\b[^>]*>/g)]
- assert.ok(dialogs.length>=47)
+ assert.ok(dialogs.length>=46)
+ assert.match(html,/<dialog id="indicatorDialog"[^>]*>[\s\S]*?<div hidden id="combos"/)
  for(const [tag] of dialogs){
    const labelled=tag.match(/aria-labelledby="([^"]+)"/)
    if(labelled)for(const id of labelled[1].split(' '))assert.ok(targets.has(id),tag)

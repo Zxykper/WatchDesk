@@ -991,6 +991,15 @@ for(const [id,target] of Object.entries({quickStudy:'settings',quickReset:'reset
  $('#'+id).onclick=()=>$('#'+target).click()
 }
 quick.onclick=dismiss
+// Adapt to the actual chart area when the paper trading dock is resized.
+if(typeof ResizeObserver!=='undefined'){
+ const rail=$('#pens')
+ new ResizeObserver(([entry])=>{
+   const height=entry.contentRect.height
+   rail.style.setProperty('--pen-height',Math.min(32,Math.max(20,Math.floor((height-42)/13)))+'px')
+   rail.classList.toggle('shortRail',height<305)
+ }).observe(rail)
+}
 $('#chartEvents').onclick=async e=>{
  showEvents=!showEvents
  const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true'

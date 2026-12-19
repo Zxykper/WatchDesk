@@ -5027,3 +5027,89 @@ body dialog#aiLab[open]:has(#aiReviewData:not([hidden])){width:min(1060px,96vw);
 #studyAsOf{display:block;color:var(--subtle-ui);margin-bottom:6px}
 #studyShelf .rvHead{position:sticky;top:0;background:var(--panel-ui);z-index:1}
 #studyShelf .rvHead h3{margin:0}
+
+/* Chart tools share the drawing rail. Keep flyouts outside the rail. */
+@media(min-width:721px){
+ #studio #pens{gap:2px;padding:5px 0}
+ #studio #pens #ink{height:var(--pen-height,28px)}
+ #studio #pens>button,#studio #pens .penTrigger,#studio #pens .penHistory button{height:var(--pen-height,28px)}
+ #studio #pens .penHistory{gap:2px;padding-top:4px}
+ #studio #pens.shortRail{display:grid;grid-template-columns:repeat(2,28px);align-content:start;justify-items:center;justify-content:center;flex-basis:64px;width:64px}
+ #studio #pens.shortRail .penHistory{display:contents}
+ #studio #pens.shortRail .penSep{display:none}
+ #studio #pens.shortRail>button,#studio #pens.shortRail .penHistory button,#studio #pens.shortRail .penTrigger{width:28px;height:clamp(18px,calc(var(--pen-height) + 2px),24px)}
+ #studio #pens.shortRail svg{width:15px;height:15px}
+}
+@media(max-width:720px){
+ #studio #pens{gap:2px;flex-wrap:wrap;flex-basis:auto;min-height:40px}
+ #studio #pens>button,#studio #pens .penTrigger,#studio #pens .penHistory button{width:28px}
+}
+#indicatorDialog .hubBody[hidden],#indicatorDialog #combos[hidden],#indicatorDialog #hubQuery[hidden]{display:none}
+#indicatorDialog #combos{width:auto;max-height:none;overflow:visible}
+#indicatorDialog #combos .hubBar{position:static;padding:12px 20px;border:0}
+#indicatorDialog #combos .comboBody>p:first-child{margin-top:0}
+#indicatorDialog #hubViews{display:flex;padding:3px;gap:2px;border:1px solid var(--edge-ui);border-radius:8px;background:var(--wash-ui)}
+#indicatorDialog #hubViews button{font-size:13px;padding:6px 10px;color:var(--subtle-ui);border:1px solid transparent;background:none}
+#indicatorDialog #hubViews button[aria-pressed=true]{color:var(--accent-ui);border-color:color-mix(in srgb,var(--accent-ui) 36%,transparent);background:color-mix(in srgb,var(--accent-ui) 12%,transparent)}
+#indicatorDialog #hubViews+input[hidden]~#hubClassic{margin-left:auto}
+@media(max-width:760px){#indicatorDialog #hubQuery{order:5;flex-basis:100%}}
+
+/* Alert creation: rule on the left, delivery settings on the right. */
+body #alarmDialog:not(.wideMatrix){width:min(910px,96vw);max-height:94dvh;padding:16px 20px}
+#alarmDialog #alarmCreate:not([hidden]){display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,1fr);column-gap:20px;row-gap:10px;align-items:start}
+#alarmDialog #alarmCreate[hidden],#alarmCreate .alarmFeedback:not(:has(>:not(:empty))){display:none}
+#alarmCreate :is(.alarmSetup,.alarmDelivery){display:grid;min-width:0;align-content:start;gap:9px}
+#alarmDialog .alarmDelivery{background:var(--wash-ui);border:1px solid var(--edge-ui);border-radius:10px;padding:13px 15px}
+#alarmDialog .alarmDelivery h4{margin:0;font-size:14px}
+#alarmDialog .alarmDelivery>label{display:flex;gap:8px;align-items:center}
+#alarmDialog #alarmCreate .alarmDelivery>label:has(#ruleChime){justify-content:flex-start}
+#alarmDialog .alarmDelivery #ruleChime{margin:0;width:auto}
+#alarmDialog .alarmDelivery #ruleCooldown{margin-left:auto}
+#alarmDialog #alarmCreate :is(#alarmContext,#alarmTargets,#cnAlarmOptions,#condition,#alarmCount,#ruleHint,#alarmError,#alarmTest){margin:0}
+#alarmDialog #alarmCreate label{padding:2px 0}
+#alarmDialog #alarmCreate #cnAlarmPeriods{min-width:0;margin:4px 0 7px}
+#alarmDialog #alarmCreate #cnAlarmPeriods label{padding:6px 0}
+#alarmDialog #alarmCreate #condition{box-sizing:border-box;width:100%;height:clamp(85px,15dvh,155px);min-height:64px;padding:10px;line-height:1.6;resize:vertical}
+#alarmDialog #alarmCreate .notificationPrefs{margin:0;padding:10px 0;gap:5px}
+#alarmDialog #alarmCreate :is(#ruleHint,#desktopHint){color:var(--subtle-ui);font-size:12px;line-height:1.55}
+#alarmDialog .alarmFeedback,#alarmDialog .alarmActions{grid-column:1/-1}
+#alarmDialog .alarmActions{justify-content:flex-end;padding:10px 0 0;gap:10px}
+#alarmDialog #alarmCreate .alarmActions #alarmCount{margin-right:auto}
+#alarmDialog>p:last-child{font-size:12px;color:var(--subtle-ui);line-height:1.5;margin:10px 0 0}
+#alarmDialog #alarmTabs{margin:10px 0 14px}
+#alarmDialog .alarmInputs{gap:8px;margin-bottom:0}
+#alarmDialog .alarmInputs .fieldLabel{min-width:54px}
+#alarmDialog #alarmPicker{max-height:clamp(76px,14dvh,148px)}
+@media(max-height:740px){
+ body #alarmDialog:not(.wideMatrix){padding:10px 16px}
+ #alarmDialog #alarmTabs{margin:6px 0 10px}
+ #alarmCreate :is(.alarmSetup,.alarmDelivery){gap:6px}
+ #alarmDialog #alarmCreate #condition{height:74px}
+}
+@media(max-width:735px){
+ #alarmDialog #alarmCreate:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ #alarmDialog .alarmActions{flex-wrap:wrap}
+ #alarmDialog .alarmActions #alarmCount{flex-basis:100%}
+}
+
+#alarmDialog #alarmCreate .notificationPrefs strong{font-size:13px;font-weight:600}
+#alarmDialog #alarmCreate #alarmLink{margin:0 0 6px;padding:9px 12px}
+#alarmLink .linkSide{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-width:0}
+#alarmLink .linkHead{flex:1 1 195px;min-width:0}
+#alarmLink .linkInputs{gap:6px;max-width:100%}
+#alarmLink .linkSide+.linkSide{margin-top:7px;padding-top:7px}
+#alarmLink .linkSummary{margin-top:7px}
+#alarmDialog #alarmLink .linkInputs input[type=number]{width:66px}
+#alarmDialog #alarmCreate:has(#alarmManual:not([hidden])) #alarmPicker{max-height:76px}
+body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
+#indicatorDialog #combos strong{font-size:15px}
+#indicatorDialog #combos .hubBar{padding-bottom:5px}
+#indicatorDialog #combos h4{margin:12px 0 6px}
+#indicatorDialog #combos .comboBody button{padding-block:9px}
+@media(min-width:840px){#indicatorDialog #presetCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+@media(min-width:736px) and (max-height:760px){
+ #alarmCreate:has(#alarmManual:not([hidden])) .alarmSetup{gap:4px}
+ #alarmCreate:has(#alarmManual:not([hidden])) #alarmManual{margin-top:4px}
+ #alarmDialog #alarmCreate:has(#alarmManual:not([hidden])) #cnAlarmPeriods{margin:0 0 4px}
+}

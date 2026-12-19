@@ -507,6 +507,9 @@ $('#moreTools').addEventListener('toggle',e=>{
    feedSummary:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
    deskOpen:'M3 4h18v16H3zM16 4v16M3 14h13',
    keyboardSettings:'M2 6h20v12H2zM6 10h2m3 0h2m3 0h2M6 14h12',
+   chartZoom:'M10 3a7 7 0 1 1 0 14 7 7 0 1 1 0-14ZM15 15l6 6M7 10h6M10 7v6',
+   chartEvents:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M9 15h6M12 12v6',
+   chartPng:'M4 15v5h16v-5M12 3v13M7 11l5 5 5-5',
    resetSplit:'M3 12h18M9 6l3-3 3 3m-3-3v6m-3 9 3 3 3-3m-3 3v-6'
  }
  const dialog=$('#features'),query=$('#featureQuery'),items=$('#featureItems')
@@ -557,6 +560,9 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','左右停靠、分屏、快捷键、本地数据管理与备份恢复 · Alt+L'],
     ['keyboardSettings','键盘看盘','自定义 K 线周期、导航与常用面板快捷键'],
+    ['chartZoom','十字放大镜','放大光标附近的 K 线'],
+    ['chartEvents','日线事件','区间高低点、财报、除息与拆股'],
+    ['chartPng','导出图表 PNG','保存当前图表图片'],
     ['resetSplit','重置比例','恢复图表分区比例']
   ]]
  ]
@@ -867,7 +873,7 @@ $('#moreTools').addEventListener('toggle',e=>{
      ['alarmTabs','管理已有规则','在「我的预警」查看或暂停规则，在「最近触发」核对触发时间和股票。']
    ]],
    indicatorDialog:['指标中心','hubQuery','hubClose',[
-     ['hubQuery','查找指标','输入名称或缩写搜索，也可以从左侧分类浏览。'],
+     ['hubViews','指标库与组合','在指标库里搜索或添加指标。切到指标组合，可套用预设或保存当前图表。'],
      ['hubResults','选择主图或副图指标','按位置筛选，点击列表中的指标查看说明和参数。星标可以收藏常用指标。'],
      ['hubTarget','调整参数与位置','选择绘制位置，按需更改周期、颜色和线宽。'],
      ['hubApply','应用到图表','确认参数后点击这里。以后从「已添加」查看、调整或移除指标。']
