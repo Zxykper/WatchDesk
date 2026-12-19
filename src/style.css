@@ -3485,3 +3485,16 @@ body:not([data-theme=light]) #ticket #ptSend:disabled{
 
 body #appearance[open]{width:min(456px,95vw);max-height:94dvh;overflow:auto}
 #appearance #themePreview{display:block;position:static;width:100%;height:auto;aspect-ratio:400/166;border:1px solid var(--edge-ui);border-radius:9px;cursor:default;margin:12px 0}
+
+#compat{width:min(680px,95vw);padding:20px}
+#compat .rvHead{display:flex;align-items:center;justify-content:space-between}
+#compatSummary,#compatUse{overflow-wrap:anywhere;line-height:1.65}
+#compatUse{padding:10px;background:var(--wash-ui);border-left:3px solid var(--accent-ui)}
+#compat small{color:var(--subtle-ui);line-height:1.55}
+#compatItems{margin:14px 0}
+#compatItems button{display:grid;width:100%;grid-template-columns:minmax(115px,1fr) 80px 2fr;align-items:center;text-align:left;gap:8px;padding:9px;border:0;border-bottom:1px solid var(--edge-ui);background:transparent;white-space:normal;overflow-wrap:anywhere}
+#compatItems button:hover{background:var(--hover-ui)}
+#compatItems span{color:var(--accent-ui)}
+#compatItems [data-warn=true] span{color:var(--warn-ui)}
+#compatItems strong{font-family:Consolas,monospace}
+@media(max-width:520px){#compatItems button{grid-template-columns:1fr 90px}#compatItems small{grid-column:1/-1}}

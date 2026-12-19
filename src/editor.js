@@ -1,5 +1,15 @@
 ;(function(){
 const functions={
+ FILTERX:['条件,N','反向过滤，仅图表，历史会重绘'],TFILTER:['买,卖,模式','交替过滤，0 双向、1 买、2 卖'],
+ DRAWNUMBER_FIX:['条件,X,Y,对齐,数值','固定位置显示数字'],PARTLINE:['数值,颜色,方向','分段变色线，方向 0 或 1'],DRAWSL:['条件,价格,斜率,长度,方向','绘制斜线，方向 0 右 1 左 2 双向'],
+ DRAWRECTREL:['左,上,右,下,颜色','按千分比绘制矩形'],DRAWGBK:['条件,颜色1,颜色2,方向,0,0','透明渐变背景，不支持图片'],
+ WINNER:['价格','估算获利比例，需日线换手率'],COST:['百分位','估算持仓成本，0 至 100'],
+ INDEXC:['','大盘收盘价'],INDEXO:['','大盘开盘价'],INDEXH:['','大盘最高价'],INDEXL:['','大盘最低价'],INDEXV:['','大盘成交量，股'],INDEXA:['','大盘成交额，元'],
+ AMOUNT:['','成交额，元'],AMO:['','成交额，元'],CAPITAL:['','估算流通股本，手，仅末根'],TOTALCAPITAL:['','估算总股本，手，仅末根'],
+ FINANCE:['编号','20 营收、30 归母净利、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
+ STRCAT:['A,B','拼接文字'],STRCAT6:['A,B,C,D,E,F','拼接六段文字'],VARCAT:['A,B','拼接文字序列'],VARCAT6:['A,B,C,D,E,F','拼接六段文字序列'],
+ CON2STR:['X,N','转为保留 N 位小数的文字'],VAR2STR:['X,N','数值序列转文字'],STR2CON:['文字','文字转数字'],STRLEN:['文字','字符数'],SUBSTR:['文字,位置,长度','截取文字，从 1 开始'],STRCMP:['A,B','文字相等'],FINDSTR:['文字,子串','是否包含子串'],
+
  EXPMA:['X,N','指数平均，与 EMA 同义'],MEMA:['X,N','平滑均线，权重 1/N'],TMA:['X,A,B','前值乘 A 加当前值乘 B'],
  TR:['','真实波幅'],DATE:['','年月日减去 19000000'],YEAR:['','年份'],MONTH:['','月份'],DAY:['','日'],WEEKDAY:['','星期，周日为 0'],
  TIME:['','分钟线时分'],TIME2:['','分钟线时分秒'],HOUR:['','小时'],MINUTE:['','分钟'],
@@ -71,12 +81,29 @@ function inspectFormula(filename,bytes){
  if(tn6&&!/[:：]|(?:STICKLINE|DRAWICON|DRAWTEXT)\s*\(/i.test(source))throw Error('未知 TN6 格式')
  return {name,source,size:bytes.length}
 }
+function inspectCompatibility(source){
+ const tokens=lex(source).filter(x=>!['comment'].includes(x.type)&&x.word.trim())
+ const items=new Map()
+ for(let i=0;i<tokens.length;i++){
+   const token=tokens[i],name=token.word.toUpperCase()
+   if(!/^[A-Z_][A-Z_0-9]*$/.test(name)||items.has(name))continue
+   const known=Object.hasOwn(functions,name)
+   if(tokens[i+1]?.word!== '('&&(!known||functions[name][0])&&!['ISLASTBAR','CURRBARSCOUNT','GNBLOCK','DYBLOCK','ZDBLOCK','FGBLOCK'].includes(name))continue
+   if(['AND','OR','NOTEXT'].includes(name))continue
+   let status='已接入',desc=known?functions[name][1]:'暂未接入此函数'
+   if(['CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
+   else if(!known)status='未支持'
+   else if(['COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
+   items.set(name,{name,status,desc,start:token.start})
+ }
+ return [...items.values()]
+}
 function compile(source,bars,notes){
  const output=tdx(source,bars,notes)
  if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite)))throw Error('没有有效值，请检查周期和数据长度')
  return output
 }
-if(typeof document==='undefined'){module.exports={lex,completions,compile,inspectFormula};return}
+if(typeof document==='undefined'){module.exports={inspectCompatibility,lex,completions,compile,inspectFormula};return}
 const modal=$('#editor'),paint=$('#paint'),gutter=$('#gutter'),popup=$('#suggest'),error=$('#error')
 const canvas=$('#edChart'),ctx9=canvas.getContext('2d')
 let debounce,output=[],chosen=0,options=[],snapshot=[],bad=0,composing=false
@@ -140,7 +167,13 @@ function validate(){
  try{
    const notes={bindings:[],escapes:[]}
    issue=null;clean.hidden=true
-   output=compile(draft.value,snapshot,notes)
+   const current=snapshot,source=draft.value
+   if(mode==='D'&&typeof prepareReferences==='function'){
+     prepareReferences(stock,snapshot,source)?.then(()=>{
+       if(modal.open&&current===snapshot&&source===draft.value)validate()
+     }).catch(()=>{})
+   }
+   output=compile(source,snapshot,notes)
    escapes=notes.escapes
    clean.hidden=!escapes.length
    const hints=['✓ 校验通过',output.length+' 项输出']
@@ -167,9 +200,10 @@ function preview(){
  const main=editing==='main',vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
    if(l.kind==='fixed'||l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
-   if(['hist','bar'].includes(l.kind))vals.push(0)
+   if(['hist','bar','volume'].includes(l.kind)||l.lineStick)vals.push(0)
    vals.push(...l.values.slice(start).filter(Number.isFinite),...(l.base||[]).slice(start).filter(Number.isFinite))
  }
+ if(!vals.length&&output.some(l=>l.kind==='fixed'))vals.push(0,1)
  if(!vals.length){legend.textContent='当前区间没有可绘制的数值';return}
  let lo=Math.min(...vals),hi=Math.max(...vals)
  if(hi===lo){lo--;hi++}
@@ -293,6 +327,38 @@ draft.onkeydown=e=>{
    popup.children[chosen].scrollIntoView({block:'nearest'})
  }else if(['ArrowLeft','ArrowRight','End','Home'].includes(e.key))hideOptions()
 }
+function report(){
+ validate()
+ const items=inspectCompatibility(draft.value),list=$('#compatItems')
+ list.replaceChildren()
+ for(const {name,status,desc,start} of items){
+   const b=el('button','')
+   b.append(el('strong',name),el('span',status),el('small',desc))
+   b.dataset.warn=String(status!=='已接入')
+   b.onclick=()=>{$('#compat').close();draft.focus();draft.setSelectionRange(start,start+name.length);caret()}
+   list.append(b)
+ }
+ const reasons=items.filter(x=>x.status!=='已接入')
+ const detail=issue?issue.message:$('#validation').textContent
+ $('#compatSummary').textContent='引用 '+items.length+' 项 · 需核对 '+reasons.length+' 项 · '+detail
+ let usage='图表校验通过。选股、预警和回测需要单一数值条件。'
+ if(issue)usage='当前公式无法通过图表校验。请先修正报错。'
+ else if(output.length===1&&output[0].kind==='line'){
+   try{
+     compile(draft.value,snapshot,{analytical:true})
+     usage='当前样本可计算单一数值条件。选股、预警和回测按非零命中，请核对输出及目标数据源。'
+   }catch(e){usage='图表可用，条件分析受限：'+e.message}
+ }
+ $('#compatUse').textContent=usage
+ $('#compatFix').onclick=()=>{
+   if(!confirm('将公式复制到 AI 修复窗口。点击生成后会把源码发送给所选服务，请先移除私密信息。'))return
+   $('#compat').close()
+   globalThis.repairFormula(draft.value,detail,source=>{draft.value=source;sync()})
+ }
+ $('#compat').showModal()
+}
+$('#compatOpen').onclick=report
+$('#compatClose').onclick=()=>$('#compat').close()
 $('#fnMenu').onclick=()=>{draft.focus();suggest(true)}
 $('#libSearch').oninput=shelf
 $('#importText').onclick=()=>$('#txt').click()

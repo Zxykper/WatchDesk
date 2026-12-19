@@ -263,6 +263,10 @@ function recalculate(){
  for(const {pane,name,code,hidden,index,color,opacity} of studies){
    if(hidden)continue
    try{
+     const base=rows
+     if(mode==='D'&&typeof prepareReferences==='function'){
+       prepareReferences(stock,base,code)?.then(()=>{if(base===rows){recalculate();draw()}}).catch(()=>{})
+     }
      const cacheKey='tdx:'+code
      let compiled=studyCache.get(cacheKey)??(studyCache.unchanged?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
@@ -487,7 +491,7 @@ function extent(group,start,end){
  }
  for(const l of group){
    if(l.kind==='fixed'||l.kind==='hidden'||(l.panel==='main'&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
-   if(l.kind==='hist'||l.kind==='bar')include(0)
+   if(l.kind==='hist'||l.kind==='bar'||l.kind==='volume'||l.lineStick)include(0)
    for(let j=start;j<end;j++){
      if(!Number.isFinite(l.values[j]))continue
      include(l.values[j])
@@ -498,12 +502,63 @@ function extent(group,start,end){
 }
 // Shared by the chart and the editor preview; x is relative to the visible window.
 function paintGraphic(ctx,l,start,end,x,y,w,top,bottom,pitch){
- if(!['fixed','band','number','candle'].includes(l.kind))return false
+ if(l.kind==='volume'||l.kind==='crossdot'||l.lineStick){
+   ctx.save()
+   ctx.beginPath();ctx.rect(0,top,w,bottom-top);ctx.clip()
+   for(let j=start;j<end;j++){
+     const v=l.values[j]
+     if(!Number.isFinite(v))continue
+     const px=x(j-start),py=y(v),size=Math.max(1,pitch*.65)
+     ctx.strokeStyle=ctx.fillStyle=contrast(l.rising?(l.rising[j]?up:down):l.color||'#85aaff')
+     if(l.kind==='crossdot'){
+       ctx.beginPath();ctx.moveTo(px-2,py-2);ctx.lineTo(px+2,py+2);ctx.moveTo(px+2,py-2);ctx.lineTo(px-2,py+2);ctx.stroke()
+     }else if(l.lineStick)ctx.fillRect(px,py,1,y(0)-py)
+     else if(l.rising[j])ctx.strokeRect(px-size/2,py,size,y(0)-py)
+     else ctx.fillRect(px-size/2,py,size,y(0)-py)
+   }
+   ctx.restore()
+   return !l.lineStick
+ }
+ if(!['fixed','band','number','candle','part','slope'].includes(l.kind))return false
  ctx.save()
  ctx.beginPath();ctx.rect(0,top,w,bottom-top);ctx.clip()
  ctx.font='12px "Microsoft YaHei",sans-serif'
  ctx.fillStyle=l.color||'#ffc763'
- if(l.kind==='fixed'){
+ const ink=v=>/^#[a-f0-9]{6}$/i.test(v)?v:'#'+(v&0xffffff).toString(16).padStart(6,'0')
+ if(l.rect){
+   const [a,b,c,d,color]=l.rect
+   const rect=[w*a/1000,top+(bottom-top)*b/1000,w*(c-a)/1000,(bottom-top)*(d-b)/1000]
+   if(color){ctx.fillStyle=ink(color);ctx.fillRect(...rect)}
+   else{ctx.strokeStyle=l.color||'#888';ctx.strokeRect(...rect)}
+ }else if(l.background){
+   const [a,b,horizontal]=l.background
+   const grad=ctx.createLinearGradient(0,top,horizontal?w:0,horizontal?top:bottom)
+   grad.addColorStop(0,ink(a));grad.addColorStop(1,ink(b))
+   ctx.globalAlpha=.25;ctx.fillStyle=grad;ctx.fillRect(0,top,w,bottom-top)
+ }else if(l.kind==='part'||l.kind==='slope'){
+   ctx.lineWidth=l.thickness||1.5
+   if(l.dash)ctx.setLineDash(l.dash)
+   for(let j=l.kind==='part'?start+1:0;j<end;j++){
+     const v=l.values[j]
+     if(!Number.isFinite(v))continue
+     const px=x(j-start),py=y(v)
+     ctx.beginPath()
+     if(l.kind==='part'){
+       const col=l.inks[l.direction?j:j-1]
+       if(col==null||!Number.isFinite(l.values[j-1]))continue
+       ctx.strokeStyle=ink(col)
+       ctx.moveTo(x(j-start-1),y(l.values[j-1]));ctx.lineTo(px,py)
+     }else{
+       const n=l.lengths[j],s=l.slopes[j],d=l.directions[j]
+       if(!Number.isFinite(n)||!Number.isFinite(s)||n<0||j+n<start)continue
+       ctx.strokeStyle=l.color||'#ffc763'
+       const dx=s===10000?0:n*pitch,dy=s===10000?-n:y(v+n*s)-py
+       ctx.moveTo(px-(d===0?0:dx),py-(d===0?0:dy))
+       ctx.lineTo(px+(d===1?0:dx),py+(d===1?0:dy))
+     }
+     ctx.stroke()
+   }
+ }else if(l.kind==='fixed'){
    ctx.textAlign=l.align?'right':'left'
    ctx.textBaseline='top'
    if(l.text!=null){
@@ -857,7 +912,7 @@ function draw(){
        label(fmt(v),width+7,map(v)+4)
      }
    })
-   const order=l=>l.kind==='band'?-2:l.kind==='candle'?-1:['signal','number','fixed'].includes(l.kind)?2:['hist','stick','bar'].includes(l.kind)?0:1
+   const order=l=>l.background?-3:l.kind==='band'?-2:l.kind==='candle'?-1:['signal','number','fixed'].includes(l.kind)?2:['hist','stick','bar'].includes(l.kind)?0:1
    const ordered=[...lines].sort((a,b)=>order(a)-order(b))
    if(A)plotSeries(target,ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,rawX,()=>y,A,0,A)
    for(const [panel,{map,top,base}] of scales){

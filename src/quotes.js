@@ -70,6 +70,35 @@ async function api(route,format){
  quoteRequests.set(route,task)
  try{return await task}finally{quoteRequests.delete(route)}
 }
+// Coalesce daily reference requests across the editor, chart and watchlist.
+globalThis.formulaShares=bars=>{
+ if(!chinaMarket||mode!=='D'||replay||stock.index||bars.at(-1)!==rows.at(-1))return
+ const t=ticks.get(stock.name)
+ if(!t?.price||etStamp(t.time).slice(0,10)!==bars.at(-1)?.date)return
+ return {CAPITAL:t.floatCapYi*1e6/t.price,TOTALCAPITAL:t.capYi*1e6/t.price}
+}
+const referenceRequests=new Map()
+function referenceData(route){
+ const old=referenceRequests.get(route)
+ if(old&&Date.now()-old.time<300000)return old.promise
+ if(referenceRequests.size>=64)referenceRequests.delete(referenceRequests.keys().next().value)
+ const promise=api(route).catch(error=>{if(referenceRequests.get(route)?.promise===promise)referenceRequests.delete(route);throw error})
+ referenceRequests.set(route,{time:Date.now(),promise})
+ return promise
+}
+function prepareReferences(item,bars,code){
+ if(!chinaMarket||!item?.remote||!bars?.length||bars.at(-1).date.length!==10)return
+ const name=item.name,src=typeof code==='string'?code:JSON.stringify(code||'')
+ const needsIndex=/\bINDEX[COHLVA]\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIndex')
+ const needsReport=!item.index&&/\b(FINANCE|HYBLOCK)\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxReport')
+ if(!needsIndex&&!needsReport)return
+ const symbol=name.endsWith('.BJ')?'899050.BJ':/^68[89]/.test(name)?'000688.SH':/^30[01]/.test(name)?'399006.SZ':name.endsWith('.SZ')?'399001.SZ':'000001.SH'
+ return Promise.all([needsIndex?referenceData('history?q='+symbol):null,needsReport?referenceData('reports?q='+name):null])
+   .then(([index,reports])=>{
+     if((needsIndex&&!Array.isArray(index?.data))||(needsReport&&!Array.isArray(reports?.rows)))throw Error('指数或财报数据不可用')
+     return tdx.joinReferences(bars,index?.data,reports?.rows)
+   })
+}
 const quoteRequests=new Map()
 async function requestQuote(route){
  if(!useFutu||!/^(history|minutes)\?/.test(route))return fetchQuote(route)

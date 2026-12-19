@@ -1,35 +1,6 @@
 ;(function(){
-function estimate(data,index=data.length-1){
- const bars=data.slice(Math.max(0,index-249),index+1)
- if(!bars.length)return null
- const low=Math.min(...bars.map(r=>r.l)),high=Math.max(...bars.map(r=>r.h))
- const delta=(high-low)/119||.01
- const bins=Array.from({length:120},(_,i)=>({price:low+i*delta,mass:0}))
- let left=1,missing=0
- for(let i=bars.length-1;i>=0;i--){
-   const b=bars[i]
-   // Start with the oldest day's price distribution, replace a fraction each day.
-   if(i&&!Number.isFinite(b.turn))missing++
-   const weight=i?left*Math.min(1,(b.turn??0)/100):left
-   left-=weight
-   if(!weight)continue
-   const a=Math.round((b.l-low)/delta),z=Math.round((b.h-low)/delta)
-   const amount=weight/(z-a+1)
-   for(let j=a;j<=z;j++)bins[j].mass+=amount
- }
- if(missing||bars.length<2)return null
- const avg=bins.reduce((s,b)=>s+b.price*b.mass,0)
- const profit=bins.reduce((s,b)=>s+(b.price<=bars.at(-1).c?b.mass:0),0)
- function quantile(q){
-   let n=0
-   return bins.find(b=>(n+=b.mass)>=q)?.price??high
- }
- function band(p){
-   const l=quantile((1-p)/2),h=quantile((1+p)/2)
-   return {l,h,spread:100*(h-l)/(h+l)}
- }
- return {avg,profit,bins,n:bars.length,wide:band(.9),tight:band(.7)}
-}
+if(typeof module!=='undefined')require('./tdx')
+const estimate=globalThis.tdx.estimateChips
 function totals(list){
  const sum=n=>list.length<n?null:list.slice(-n).reduce((v,r)=>v+r.net,0)
  let days=0

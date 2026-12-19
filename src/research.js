@@ -45,7 +45,7 @@ function condition(src,bars){
  const code=src.trim()
  if(!code)throw Error('请填写条件')
  const out=tdx(code.includes(':')?code:'条件:'+code,bars,{analytical:true})
- if(out.length!==1||['signal','stick','fixed','number','band','candle'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
+ if(out.length!==1||['signal','stick','fixed','number','band','candle','part','slope'].includes(out[0].kind))throw Error('请只输出一个数值条件，例如 选股:C>MA(C,20);')
  return out[0].values
 }
 const kit=typeof module!=='undefined'?require('./strategy'):globalThis.strategyKit
@@ -1125,6 +1125,7 @@ function mountAI(){
    result.hidden=true
    state.textContent=code.value=$('#aiExplain').textContent=''
  }
+ let repair=null
  function address(){
    key.value=''
    reset()
@@ -1135,7 +1136,7 @@ function mountAI(){
    url.parentElement.hidden=provider.value!=='custom'
    $('#aiAuth').hidden=provider.value==='Ollama'
    const note=$('#aiFeeNote')
-   if(note)note.textContent=provider.value==='Ollama'
+   if(note)note.textContent=repair?'仅在点击生成后发送下方源码和诊断给指定模型，云端可能计费。':provider.value==='Ollama'
      ?'本地 Ollama 运行，无云端 API 费用。请勿在提示词中填写无关隐私信息。'
      :'仅发送输入的条件、模型名和公式规则。请勿填写隐私信息。云端调用可能产生费用。'
    address()
@@ -1143,9 +1144,26 @@ function mountAI(){
  provider.onchange()
  url.oninput=address
  prompt.oninput=model.oninput=key.oninput=reset
- $('#aiOpen').onclick=()=>{dialog.showModal();(provider.value==='Ollama'?prompt:key).focus()}
+ function openGenerator(callback=null,text=''){
+   repair=callback
+   $('#aiTitle').textContent=repair?'AI 辅助修改公式':'AI 条件选股'
+   prompt.parentElement.firstChild.nodeValue=repair?'待发送的公式与诊断（请先检查隐私）':'描述日线选股条件'
+   prompt.maxLength=repair?14000:600
+   prompt.value=text
+   code.maxLength=repair?12000:800
+   $('#aiApply').textContent=repair?'替换编辑器草稿':'应用到选股'
+   $('#aiDraft').hidden=!!repair
+   $('#aiResult small').textContent=repair?'请核对差异，替换草稿后由本机校验，不会直接应用到图表。':'校验只检查语法和样本输出，请核对条件含义。应用后需手动扫描。'
+   const saved=model.value,endpoint=url.value
+   provider.onchange()
+   model.value=saved;url.value=endpoint;address()
+   dialog.showModal()
+   ;(provider.value==='Ollama'?prompt:key).focus()
+ }
+ globalThis.repairFormula=(source,detail,callback)=>openGenerator(callback,source+'\n诊断：'+detail.slice(0,1000))
+ $('#aiOpen').onclick=()=>openGenerator()
  $('#aiClose').onclick=()=>dialog.close()
- dialog.onclose=()=>{reset();key.value=prompt.value=''}
+ dialog.onclose=()=>{reset();repair=null;key.value=prompt.value=''}
  window.addEventListener('pagehide',()=>{key.value='';reset()})
  function validate(){
    try{return checkAI(code.value,target.data)}
@@ -1153,6 +1171,13 @@ function mountAI(){
  }
  code.oninput=()=>state.textContent='已修改，应用时将重新校验'
  for(const id of ['aiApply','aiDraft'])$('#'+id).onclick=()=>{
+   if(repair){
+     if(code.value.trim()&&confirm('替换当前编辑器草稿？请确认已备份原公式。')){
+       const apply=repair,source=code.value
+       dialog.close();apply(source)
+     }
+     return
+   }
    const source=validate()
    if(!source)return
    if(id==='aiDraft'){
@@ -1181,18 +1206,18 @@ function mountAI(){
        state.textContent='请填写不带用户信息、参数或片段的 HTTPS 地址';return
      }
      endpoint=dest.href
-     if(!confirm('仅在信任该服务时继续。密钥和选股条件将发送至 '+endpoint))return
+     if(!confirm('仅在信任该服务时继续。密钥和输入内容将发送至 '+endpoint))return
    }
    const controller=request=new AbortController()
    const timer=setTimeout(()=>controller.abort(),60000)
    generate.textContent='取消生成'
-   state.textContent='正在生成日线条件…'
+   state.textContent=repair?'正在分析公式…':'正在生成日线条件…'
    try{
      const response=await fetch(endpoint,{
        method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
        headers:{'Content-Type':'application/json',...(local?{}:{Authorization:'Bearer '+secret})},
        body:JSON.stringify({model:name,stream:false,messages:[
-         {role:'system',content:'把用户要求转成单个日线通达信布尔表达式。只返回 JSON {"formula":"表达式","explanation":"中文说明周期、阈值与假设"}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或跨周期时 formula 留空并解释原因。'},
+         {role:'system',content:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'把用户要求转成单个日线通达信布尔表达式。只返回 JSON {"formula":"表达式","explanation":"中文说明周期、阈值与假设"}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或跨周期时 formula 留空并解释原因。'},
          {role:'user',content:description}
        ]})
      })
@@ -1207,12 +1232,13 @@ function mountAI(){
      if(raw.length>100000||(secret&&raw.includes(secret)))return
      const content=JSON.parse(raw).choices[0].message.content
      const data=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
-     if(typeof data.formula!=='string'||typeof data.explanation!=='string'||data.formula.length>800||(secret&&(data.formula+data.explanation).includes(secret)))return
+     if(typeof data.formula!=='string'||typeof data.explanation!=='string'||data.formula.length>code.maxLength||(secret&&(data.formula+data.explanation).includes(secret)))return
      if(!data.formula.trim()){state.textContent=data.explanation.slice(0,240)||'无法生成，请细化日线条件';return}
      code.value=data.formula
      $('#aiExplain').textContent=data.explanation.slice(0,500)
      result.hidden=false
-     if(validate())state.textContent='已通过本地样本校验'
+     if(repair)state.textContent='建议已生成，请核对源码'
+     else if(validate())state.textContent='已通过本地样本校验'
      result.scrollIntoView({block:'nearest'})
    }catch(e){
      if(request===controller)state.textContent=controller.signal.aborted?'请求超时，请重试':e instanceof SyntaxError?'模型返回格式异常，请重试':'请求失败，请检查服务地址、网络或浏览器跨域限制'
@@ -1272,6 +1298,12 @@ async function screen(id){
    let size=0
    while(i<items.length&&size<12000&&batch.length<24){
      const {data}=items[i++];batch.push({data});size+=data.length
+   }
+   if(globalThis.chinaMarket&&/INDEX[COHLVA]|FINANCE/i.test(JSON.stringify(src))){
+     for(let k=0;k<batch.length;k++){
+       if(ticket!==id)return
+       await prepareReferences(items[list.length+k],batch[k].data,src)?.catch(()=>{})
+     }
    }
    status.textContent='扫描自选 · '+list.length+' / '+items.length
    const output=await foreground.run({type:'watch',items:batch,src,hv,days})
@@ -1408,6 +1440,7 @@ async function backtest(id){
    if(ticket!==id)return
    try{
      const bars=adjusted&&item.remote&&!item.index?await loadForward(item):item.data
+     if(globalThis.chinaMarket)await prepareReferences(item,bars,[src,exit])
      if(ticket!==id)return
      const result=await foreground.run({type:'test',bars,src,carried:!!carried,period,exit,fee,options})
      if(ticket!==id)return

@@ -270,7 +270,22 @@ function calc(fn,args){
     }
     return rolling('COUNT',a,n).map((x,i)=>x==null?null:Number(fn==='EVERY'?x===(n||i+1):x>0))
   }
-  const arity=['ABS','NOT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB'].includes(fn)?3:fn==='DRAWLINE'?5:2
+  if(['STRCAT6','VARCAT6','VARCAT','CON2STR','VAR2STR','STRLEN','STR2CON','SUBSTR','STRCMP','FINDSTR'].includes(fn)){
+    const n=fn.endsWith('6')?6:fn==='SUBSTR'?3:['STRLEN','STR2CON'].includes(fn)?1:2
+    if(args.length!==n)throw Error(fn+' 参数数量错误')
+    return a.map((v,i)=>{
+      if(args.some(x=>x[i]==null))return null
+      const s=String(v)
+      if(fn==='STRLEN')return [...s].length
+      if(fn==='STR2CON')return Number.isFinite(+s)?+s:null
+      if(fn==='SUBSTR')return [...s].slice(b[i]-1,b[i]-1+c[i]).join('')
+      if(fn==='STRCMP')return Number(s===String(b[i]))
+      if(fn==='FINDSTR')return Number(s.includes(String(b[i])))
+      if(fn==='CON2STR'||fn==='VAR2STR')return Number.isFinite(v)?v.toFixed(Math.min(12,Math.max(0,b[i]))):null
+      return args.map(x=>x[i]).join('').slice(0,256)
+    })
+  }
+  const arity=['ABS','NOT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB','TFILTER'].includes(fn)?3:fn==='DRAWLINE'?5:2
   if(args.length!==arity)throw Error(fn+' 需要 '+arity+' 个参数')
   if(fn==='IF')return a.map((v,i)=>v==null?null:v?b[i]:c[i])
   if(fn==='ABS'||fn==='NOT')return a.map(v=>v==null?null:fn==='ABS'?Math.abs(v):Number(!v))
@@ -287,6 +302,13 @@ function calc(fn,args){
   if(fn==='BARSLAST'){
     let last=-1
     return a.map((v,i)=>{if(v)last=i;return last<0?null:i-last})
+  }
+  if(fn==='FILTERX'){
+    const n=constant(b)
+    let first=a.length
+    const out=a.map(()=>0)
+    for(let i=a.length-1;i>=0;i--)if(a[i]&&i<first){out[i]=1;first=i-n}
+    return out
   }
   if(fn==='CONST')return a.map(()=>a.at(-1))
   if(fn==='BARSSINCE'){
@@ -336,6 +358,16 @@ function calc(fn,args){
       if(n==null)return null
       if(!Number.isInteger(n)||n<0)throw Error('COUNT 周期必须为非负整数')
       return sums[i+1]-sums[n?Math.max(0,i+1-n):0]
+    })
+  }
+  if(fn==='TFILTER'){
+    if(args.length!==3)throw Error('TFILTER 需要 3 个参数')
+    const mode=constant(c,0,2)
+    let held=false
+    return a.map((v,i)=>{
+      const signal=held?(b[i]?2:0):(v?1:0)
+      if(signal)held=signal===1
+      return mode?Number(signal===mode):signal
     })
   }
   if(fn==='STRCAT')return a.map((x,i)=>x==null||b[i]==null?null:(String(x)+String(b[i])).slice(0,256))
@@ -397,7 +429,7 @@ function tokenize(src){
     line+=word.split('\n').length-1
   }
   if(tokens.length>6000)throw Error('公式过长，请拆分使用')
-  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['CONST','BACKSET','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
   if(tokens.length<=1200){
     if(parsed.size>=32)parsed.delete(parsed.keys().next().value)
@@ -426,6 +458,87 @@ function periodSeries(rows,period){
  }
  return result
 }
+const financeKeys={20:'revenue',30:'profit',34:'bps',38:'eps',43:'profitGrowth',44:'salesGrowth'}
+// Never apply a report to its announcement day's close: publication may be after hours.
+function joinReferences(bars,index,reports){
+ if(index){
+   const dates=new Map(index.map(b=>[b.date,b]))
+   for(const bar of bars){
+     const r=dates.get(bar.date)
+     bar.tdxIndex=r?{o:r.o,h:r.h,l:r.l,c:r.c,v:r.v,amount:r.amount}:null
+   }
+ }
+ if(reports){
+   const sorted=reports.filter(r=>/^\d{4}-\d\d-\d\d$/.test(r.notice)&&r.date<=r.notice)
+     .sort((a,b)=>a.notice.localeCompare(b.notice))
+   let j=0,known=null
+   for(const bar of bars){
+     while(j<sorted.length&&sorted[j].notice<bar.date){
+       const r=sorted[j++]
+       if(!known||known.date<=r.date)known=r
+     }
+     bar.tdxReport=known
+   }
+ }
+}
+function estimateChips(data,index=data.length-1){
+ const bars=data.slice(Math.max(0,index-249),index+1)
+ if(!bars.length)return null
+ if(bars.length<2||bars.some((r,i)=>!Number.isFinite(r.h)||!Number.isFinite(r.l)||r.h<r.l||i&&(!Number.isFinite(r.turn)||r.turn<0)))return null
+ const low=Math.min(...bars.map(r=>r.l)),high=Math.max(...bars.map(r=>r.h))
+ const delta=(high-low)/119||.01
+ const bins=Array.from({length:120},(_,i)=>({price:low+i*delta,mass:0}))
+ let left=1,missing=0
+ for(let i=bars.length-1;i>=0;i--){
+   const b=bars[i]
+   // Start with the oldest day's price distribution, replace a fraction each day.
+   if(i&&!Number.isFinite(b.turn))missing++
+   const weight=i?left*Math.min(1,(b.turn??0)/100):left
+   left-=weight
+   if(!weight)continue
+   const a=Math.round((b.l-low)/delta),z=Math.round((b.h-low)/delta)
+   const amount=weight/(z-a+1)
+   for(let j=a;j<=z;j++)bins[j].mass+=amount
+ }
+ if(missing||bars.length<2)return null
+ const avg=bins.reduce((s,b)=>s+b.price*b.mass,0)
+ const profit=bins.reduce((s,b)=>s+(b.price<=bars.at(-1).c?b.mass:0),0)
+ function quantile(q){
+   let n=0
+   return bins.find(b=>(n+=b.mass)>=q)?.price??high
+ }
+ function band(p){
+   const l=quantile((1-p)/2),h=quantile((1+p)/2)
+   return {l,h,spread:100*(h-l)/(h+l)}
+ }
+ return {avg,profit,bins,n:bars.length,wide:band(.9),tight:band(.7)}
+}
+
+function chipValues(fn,rows,arg,cache){
+ if(rows.length>5000||rows.some(r=>r.date&&r.date.length>10))throw Error('筹码估算仅支持最多 5000 根日线')
+ if(!cache.length){
+   if(!rows.some(r=>Number.isFinite(r.turn)))throw Error('筹码估算缺少日线换手率，请更新不复权日线')
+   for(let j=0;j<rows.length;j++){
+     const model=estimateChips(rows,j)
+     if(!model){cache.push(null);continue}
+     const cdf=new Float64Array(120)
+     let total=0
+     model.bins.forEach((b,k)=>{cdf[k]=total+=b.mass})
+     cache.push({cdf,low:model.bins[0].price,step:(model.bins[119].price-model.bins[0].price)/119})
+   }
+ }
+ return cache.map((m,i)=>{
+   const v=arg[i]
+   if(!m||!Number.isFinite(v))return null
+   if(fn==='WINNER'){
+     const k=Math.floor((v-m.low)/m.step+1e-9)
+     return k<0?0:Math.min(1,m.cdf[Math.min(k,119)])
+   }
+   if(v<0||v>100)throw Error('COST 百分位须在 0 到 100 之间')
+   const k=m.cdf.findIndex(p=>p>0&&p+1e-12>=v/100)
+   return k<0?null:m.low+m.step*k
+ })
+}
 globalThis.tdx=function(src,rows,notes){
   if(src.length>12000)throw Error('公式限 12000 字符')
   const {tokens,escapes,risks,words}=tokenize(src)
@@ -434,6 +547,7 @@ globalThis.tdx=function(src,rows,notes){
   const warnings=new Set()
   const hasMacd=words.has('MACD')&&words.has('.')
   if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
+  if(words.has('DRAWGBK'))warnings.add('背景以半透明渐变近似显示')
   if(words.has('DRAWLINE'))warnings.add('DRAWLINE 仅支持延长参数 0 或 1')
   if(risks.length)warnings.add('历史可能重绘：'+risks.join('、'))
   let i=0,at
@@ -468,6 +582,13 @@ globalThis.tdx=function(src,rows,notes){
     if(literals.size<12)literals.set(n,values)
     return values
   }
+  const fieldValues=(name,get)=>{
+    const series=rows.map(r=>{const n=get(r);return Number.isFinite(n)?n:null})
+    if(!series.some(Number.isFinite))throw Error(name+' 缺少对应的逐周期行情数据，请检查日线和数据源')
+    if(series.includes(null))warnings.add(name+' 存在缺失期，已保留空值')
+    return series
+  }
+  const chipCache=[]
   const periods=new Map()
   if(words.has('TR'))vars.set('TR',rows.map((r,i)=>{
     const prev=rows[i-1]?.c
@@ -505,6 +626,10 @@ globalThis.tdx=function(src,rows,notes){
       return values
     }
     if(s.startsWith("'"))return rows.map(()=>s.slice(1,-1))
+    if(s==='HYBLOCK'&&rows.some(r=>r.tdxReport?.industry)){
+      if(notes?.analytical)throw Error('行业分类仅供图表展示，未验证历史分类')
+      return rows.map(r=>r.tdxReport?.industry??null)
+    }
     if(['HYBLOCK','GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(s)){
       warnings.add('板块资料缺失，相关文字省略')
       return rows.map(()=>null)
@@ -525,6 +650,18 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='+')return atom()
     if(/^[.\d]/.test(s)&&Number.isFinite(Number(s)))return literal(Number(s))
     if(peek()!=='('){
+      if(!vars.has(s)&&/^INDEX[COHLVA]$/.test(s)){
+        const key=s==='INDEXA'?'amount':s.at(-1).toLowerCase()
+        vars.set(s,fieldValues(s,r=>r.tdxIndex?.[key]))
+      }
+      if(!vars.has(s)&&['AMOUNT','AMO'].includes(s))vars.set(s,fieldValues(s,r=>r.amount))
+      if(!vars.has(s)&&['CAPITAL','TOTALCAPITAL'].includes(s)&&!notes?.analytical){
+        const v=(notes?.shares||globalThis.formulaShares?.(rows))?.[s]
+        if(Number.isFinite(v)){
+          warnings.add(s+' 由市值与现价估算，仅末根有效')
+          return rows.map((_,j)=>j===rows.length-1?v:null)
+        }
+      }
       if(!vars.has(s)&&['AMOUNT','AMO','CAPITAL','TOTALCAPITAL','INDEXC','INDEXH','INDEXL','INDEXO','INDEXV'].includes(s))throw Error(s+' 缺少对应的逐周期行情数据，不能用当前快照代替')
       if(!vars.has(s))throw Error('未知变量或符号 '+s)
       return vars.get(s)
@@ -537,7 +674,21 @@ globalThis.tdx=function(src,rows,notes){
     if(drawings.has(s))throw Error('绘图函数请单独使用，或用 A:='+s+'(...) 保存条件')
     if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
     if(s==='ZTPRICE'||s==='DTPRICE')warnings.add('限价按 0.01 取整，请核对涨跌幅及复权口径')
-    if(['WINNER','COST','COSTEX','LWINNER','PWINNER'].includes(s))throw Error(s+' 需要筹码分布数据，当前公式引擎未接入')
+    if(s==='FINANCE'){
+      if(args.length!==1)throw Error('FINANCE 需要一个字段编号')
+      const id=constant(args[0]),key=financeKeys[id]
+      if(!key)throw Error('未接入 FINANCE('+id+')，支持 20、30、34、38、43、44')
+      warnings.add('财报按公告日之后的日线生效，可能含后续修订')
+      return fieldValues('FINANCE('+id+')',r=>r.tdxReport?.[key])
+    }
+    if(s==='WINNER'||s==='COST'){
+      if(args.length!==1)throw Error(s+' 需要一个参数')
+      warnings.add('筹码为日线换手率估算，最多 250 日、120 档，非真实持仓')
+      const values=chipValues(s,rows,args[0],chipCache)
+      if(values.at(-1)==null)warnings.add('末根筹码不可用，请检查历史换手率')
+      return values
+    }
+    if(['COSTEX','LWINNER','PWINNER'].includes(s))throw Error(s+' 需要筹码分布数据，当前公式引擎未接入')
     if(s.startsWith('L2_'))throw Error(s+' 需要 Level-2 行情，当前公式引擎未接入')
     return calc(s,args)
   }
@@ -555,7 +706,15 @@ globalThis.tdx=function(src,rows,notes){
     while(peek()===','){next();args.push(expr())}
     take(')')
     const [a,b,c,d,e]=args
-    if(args.length!==({DRAWBAND:4,DRAWKLINE:4,DRAWNUMBER:3,DRAWTEXT_FIX:5})[name])throw Error(name+' 参数数量错误')
+    if(args.length!==({DRAWBAND:4,DRAWKLINE:4,DRAWNUMBER:3,DRAWTEXT_FIX:5,DRAWNUMBER_FIX:5,PARTLINE:3,DRAWSL:5,DRAWRECTREL:5,DRAWGBK:6})[name])throw Error(name+' 参数数量错误')
+    if(name==='PARTLINE')return {kind:'part',values:a,inks:b,direction:constant(c,0,1)}
+    if(name==='DRAWSL')return {kind:'slope',values:b.map((v,j)=>a[j]?v:null),slopes:c,lengths:d,directions:e}
+    if(name==='DRAWRECTREL')return {kind:'fixed',values:a,rect:args.map(x=>x.at(-1))}
+    if(name==='DRAWGBK'){
+      if(!b.at(-1)&&!c.at(-1))throw Error('DRAWGBK 暂不支持外部图片')
+      return {kind:'fixed',values:a,background:a.at(-1)?[b.at(-1),c.at(-1),d.at(-1)]:null}
+    }
+    if(name==='DRAWNUMBER_FIX')return {kind:'fixed',values:a,text:a.at(-1)&&Number.isFinite(e.at(-1))?e.at(-1).toFixed(2):null,x:b.at(-1),y:c.at(-1),align:d.at(-1)}
     if(name==='DRAWBAND')return {kind:'band',values:a,base:c,colors:b,reverse:d}
     if(name==='DRAWKLINE')return {kind:'candle',values:a,base:c,open:b,close:d}
     if(name==='DRAWNUMBER')return {kind:'number',values:b.map((v,j)=>a[j]?v:null),numbers:c}
@@ -637,6 +796,9 @@ globalThis.tdx=function(src,rows,notes){
       else if(s==='COLORSTICK'||s==='STICK')obj.kind=s==='STICK'?'bar':'hist'
       else if(s==='DOTLINE')obj.dash=[4,3]
       else if(s==='POINTDOT')obj.dash=[1,4]
+      else if(s==='VOLSTICK'){obj.kind='volume';obj.rising=rows.map(r=>r.c>=r.o)}
+      else if(s==='LINESTICK')obj.lineStick=true
+      else if(s==='CROSSDOT')obj.kind='crossdot'
       else if(s==='CIRCLEDOT')obj.kind='dots'
       else if(s==='NODRAW')obj.kind='hidden'
       else throw Error('暂不支持样式 '+s)
@@ -647,7 +809,7 @@ globalThis.tdx=function(src,rows,notes){
       const name=next()
       if(name===';')continue
       let obj
-      if(['DRAWBAND','DRAWKLINE','DRAWNUMBER','DRAWTEXT_FIX'].includes(name)&&peek()==='(')obj=graphic(name)
+      if(['DRAWBAND','DRAWKLINE','DRAWNUMBER','DRAWTEXT_FIX','DRAWNUMBER_FIX','DRAWGBK','PARTLINE','DRAWSL','DRAWRECTREL'].includes(name)&&peek()==='(')obj=graphic(name)
       else if(name==='IF'&&peek()==='('){i--;obj={kind:'line',label:'条件线',values:expr()}}
       else if(drawings.has(name)&&peek()==='(')obj=drawing(name)
       else{
@@ -698,4 +860,6 @@ globalThis.tdx=function(src,rows,notes){
     throw err
   }
 }
+globalThis.tdx.joinReferences=joinReferences
+globalThis.tdx.estimateChips=estimateChips
 })()
