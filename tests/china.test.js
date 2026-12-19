@@ -507,3 +507,21 @@ test('volume alert only fires crossing threshold within one sampling window',()=
  push(4000,1)
  assert.equal(push(60000,4).length,0)
 })
+
+test('normal chart uses recent history tail while manual refresh asks for full depth',async t=>{
+ const orig=global.fetch,limits=[],name='601818.SH'
+ t.after(()=>{global.fetch=orig})
+ const dates=Array.from({length:260},(_,i)=>new Date(Date.now()-(259-i)*86400000).toISOString().slice(0,10))
+ global.fetch=async url=>{
+   const limit=Number(new URL(url).searchParams.get('lmt'))
+   limits.push(limit)
+   return Response.json({data:{code:'601818',name:'测试',market:1,klines:dates.slice(-limit).map(d=>d+',9,10,11,8,10')}})
+ }
+ await cn.api('history',name,true)
+ await cn.api('sync',name,true)
+ const tail=await cn.api('history',name,false)
+ assert.equal(tail.incremental,true)
+ assert.equal(tail.data.length,260)
+ await cn.api('history',name,true)
+ assert.deepEqual(limits,[1250,20,20,1250])
+})

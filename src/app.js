@@ -950,6 +950,7 @@ function draw(){
    data.forEach((bar,i)=>{
      const tags=[]
      if(bar.split)tags.push('拆股')
+     if(bar.dividend)tags.push('除息')
      if(stock.notices?.has(bar.date))tags.push('财报')
      if(tick?.upper&&etStamp(tick.time).slice(0,10)===bar.date&&basis.value==='close'){
        if(bar.h>=tick.upper)tags.push('触涨停')

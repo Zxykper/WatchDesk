@@ -255,7 +255,13 @@ function sinaQuotes(names,text){
  }
  return found
 }
-async function snapshots(names,sinaFirst=false){
+function compareTicks(name,first,second){
+ const ticks=[first,second].map(t=>t?.name===name&&Number.isFinite(t.time)&&Number.isFinite(t.price)&&t.price>0?{price:t.price,time:t.time,noTrades:!!t.noTrades}:null)
+ const [a,b]=ticks
+ const status=!a||!b?'来源不足':a.noTrades||b.noTrades?'暂无成交':a.time!==b.time?'时间不同':a.price===b.price?'同秒价格一致':'同秒价格有差异'
+ return {ticks,status}
+}
+async function snapshots(names,sinaFirst=false,verify=false){
  const providers=[
    async list=>quotes(list,await request('https://qt.gtimg.cn/q='+list.map(ticker).join(','),'gb18030',3000)),
    async list=>{
@@ -263,6 +269,10 @@ async function snapshots(names,sinaFirst=false){
      return res.ok?sinaQuotes(list,new TextDecoder('gb18030').decode(await res.arrayBuffer())):[]
    }
  ]
+ if(verify){
+   const rows=await Promise.all(providers.map(get=>get(names).catch(()=>[])))
+   return compareTicks(names[0],rows[0][0],rows[1][0])
+ }
  if(sinaFirst)providers.reverse()
  const result=new Map()
  for(const get of providers){
@@ -520,6 +530,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
    if(!items.length&&entries===directory)throw Error('股票目录暂不可用，请输入六位代码')
    return items
  }
+ if(route==='verify'&&q&&code(q)===q)return snapshots([q],false,true)
  if(route==='snapshot'){
    const names=q.split(',')
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
@@ -542,14 +553,21 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
      try{db=require('./cnstore').store();stored=db.get(q)}
      catch{if(route==='sync')throw Error('本地库不可用，请使用 Node.js 22.13 或更高版本并检查写入权限')}
    }
-   const recent=route==='sync'&&!inspect&&stored&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
+   const recent=stored&&((route==='sync'&&!inspect)||route==='history'&&!force&&stored.data.length>=250)&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
    const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
-     const primary=async()=>{
-       const raw=JSON.parse(await request(url,'utf8',db?5500:10000))
+     const primary=async(full=false)=>{
+       const raw=JSON.parse(await request(full?url.replace('&lmt=20&','&lmt=1250&'):url,'utf8',db?5500:10000))
        const item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+       if(recent&&!full){
+         const last=stored.data.at(-1).date
+         const prior=new Map(stored.data.slice(-30).map(b=>[b.date,b]))
+         const overlap=item.data.filter(b=>b.date<last&&prior.has(b.date))
+         if((route==='history'&&overlap.length<2)||!item.data.some(b=>b.date===last)||overlap.some(b=>b.c!==prior.get(b.date).c))return primary(true)
+         item.incremental=true
+       }
        if(dual)item.provider='东方财富'
        return item
      }
@@ -570,7 +588,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        try{
          const reference=await Promise.race([api('history','000001.SH',false),new Promise((_,reject)=>setTimeout(reject,2300).unref())])
          item=await repairDaily(item,reference.data,async end=>{
-           const target=url.replace('end=20500101','end='+end.replaceAll('-',''))
+           const target=url.replace('&lmt=20&','&lmt=1250&').replace('end=20500101','end='+end.replaceAll('-',''))
            const response=await fetch(target,{signal:AbortSignal.timeout(3000),redirect:'error'})
            if(!response.ok)throw Error()
            return daily(q,await response.json())
@@ -600,4 +618,4 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

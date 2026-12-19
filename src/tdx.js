@@ -538,21 +538,37 @@ function estimateChips(data,index=data.length-1){
  if(!bars.length)return null
  if(bars.length<2||bars.some((r,i)=>!Number.isFinite(r.h)||!Number.isFinite(r.l)||r.h<r.l||i&&(!Number.isFinite(r.turn)||r.turn<0)))return null
  const low=Math.min(...bars.map(r=>r.l)),high=Math.max(...bars.map(r=>r.h))
- const delta=(high-low)/119||.01
- const bins=Array.from({length:120},(_,i)=>({price:low+i*delta,mass:0}))
- let left=1,missing=0
- for(let i=bars.length-1;i>=0;i--){
-   const b=bars[i]
-   // Start with the oldest day's price distribution, replace a fraction each day.
-   if(i&&!Number.isFinite(b.turn))missing++
-   const weight=i?left*Math.min(1,(b.turn??0)/100):left
+ const size=241,delta=(high-low)/(size-1)||.01
+ const bins=Array.from({length:size},(_,i)=>({price:low+i*delta,mass:0}))
+ // Range updates for linear weights keep the cost independent of each candle's span.
+ const slope=new Float64Array(size+1),offset=new Float64Array(size+1)
+ function add(a,z,m,b){
+   slope[a]+=m;slope[z+1]-=m;offset[a]+=b;offset[z+1]-=b
+ }
+ let left=1,weighted=0
+ for(let i=bars.length-1;i>=0&&left>0;i--){
+   const b=bars[i],weight=i?left*Math.min(1,b.turn/100):left
    left-=weight
    if(!weight)continue
    const a=Math.round((b.l-low)/delta),z=Math.round((b.h-low)/delta)
-   const amount=weight/(z-a+1)
-   for(let j=a;j<=z;j++)bins[j].mass+=amount
+   const mean=b.v>0?b.amount/b.v:NaN
+   if(a===z||!Number.isFinite(mean)||mean<b.l||mean>b.h){
+     add(a,z,0,weight/(z-a+1))
+     continue
+   }
+   weighted++
+   const peak=Math.round((mean-low)/delta),height=2*weight/(z-a+2)
+   const rise=height/(peak-a+1),fall=height/(z-peak+1)
+   add(a,peak,rise,rise*(1-a))
+   if(peak<z)add(peak+1,z,-fall,fall*(z+1))
  }
- if(missing||bars.length<2)return null
+ let m=0,b=0,total=0
+ for(let j=0;j<size;j++){
+   m+=slope[j];b+=offset[j]
+   const v=m*j+b
+   total+=bins[j].mass=v>1e-13?v:0
+ }
+ for(const bin of bins)bin.mass/=total
  const avg=bins.reduce((s,b)=>s+b.price*b.mass,0)
  const profit=bins.reduce((s,b)=>s+(b.price<=bars.at(-1).c?b.mass:0),0)
  function quantile(q){
@@ -563,7 +579,7 @@ function estimateChips(data,index=data.length-1){
    const l=quantile((1-p)/2),h=quantile((1+p)/2)
    return {l,h,spread:100*(h-l)/(h+l)}
  }
- return {avg,profit,bins,n:bars.length,wide:band(.9),tight:band(.7)}
+ return {avg,profit,bins,weighted,n:bars.length,wide:band(.9),tight:band(.7)}
 }
 
 function chipValues(fn,rows,arg,cache){
@@ -573,10 +589,10 @@ function chipValues(fn,rows,arg,cache){
    for(let j=0;j<rows.length;j++){
      const model=estimateChips(rows,j)
      if(!model){cache.push(null);continue}
-     const cdf=new Float64Array(120)
+     const cdf=new Float64Array(model.bins.length)
      let total=0
      model.bins.forEach((b,k)=>{cdf[k]=total+=b.mass})
-     cache.push({cdf,low:model.bins[0].price,step:(model.bins[119].price-model.bins[0].price)/119})
+     cache.push({cdf,low:model.bins[0].price,step:model.bins[1].price-model.bins[0].price})
    }
  }
  return cache.map((m,i)=>{
@@ -584,7 +600,7 @@ function chipValues(fn,rows,arg,cache){
    if(!m||!Number.isFinite(v))return null
    if(fn==='WINNER'){
      const k=Math.floor((v-m.low)/m.step+1e-9)
-     return k<0?0:Math.min(1,m.cdf[Math.min(k,119)])
+     return k<0?0:Math.min(1,m.cdf[Math.min(k,m.cdf.length-1)])
    }
    if(v<0||v>100)throw Error('COST 百分位须在 0 到 100 之间')
    const k=m.cdf.findIndex(p=>p>0&&p+1e-12>=v/100)
@@ -756,7 +772,7 @@ globalThis.tdx=function(src,rows,notes){
     }
     if(s==='WINNER'||s==='COST'){
       if(args.length!==1)throw Error(s+' 需要一个参数')
-      warnings.add('筹码为日线换手率估算，最多 250 日、120 档，非真实持仓')
+      warnings.add('筹码为日线换手率估算，最多 250 日、241 档，按成交均价加权，非真实持仓')
       const values=chipValues(s,rows,args[0],chipCache)
       if(values.at(-1)==null)warnings.add('末根筹码不可用，请检查历史换手率')
       return values

@@ -51,6 +51,7 @@ function normalize(raw,name) {
     throw Error('仅支持美国主要交易所的美元股票和 ETF')
   const quotes=r.indicators.quote[0], adj=r.indicators.adjclose?.[0]?.adjclose
   const data=[]
+  const dividends=new Map(Object.values(r.events?.dividends||{}).filter(e=>Number.isFinite(e?.date)&&Number.isFinite(e.amount)&&e.amount>0).map(e=>[day(e.date),e.amount]))
   const splits=new Set(Object.values(r.events?.splits||{}).filter(e=>Number.isFinite(e?.date)).map(e=>day(e.date)))
   let skipped=0
   for (const [i,time] of r.timestamp.entries()) {
@@ -61,13 +62,25 @@ function normalize(raw,name) {
     }
     const date=day(time)
     if(data.length && date<=data.at(-1).date) throw Error('行情日期重复或乱序')
-    data.push({date,o,h,l,c,v,adj:adj?.[i]??null,...(splits.has(date)?{split:true}:{})})
+    data.push({date,o,h,l,c,v,adj:adj?.[i]??null,...(splits.has(date)?{split:true}:{}),...(dividends.has(date)?{dividend:dividends.get(date)}:{})})
   }
   if(data.length<2) throw Error('可用日线不足两根')
   return {name,title:m.longName||m.shortName||name,venue:m.fullExchangeName,
     fetched:Date.now(),skipped,data}
 }
 
+function mergeRecent(saved,item){
+  if(!saved||saved.name!==item.name||!item.data.length)return null
+  const first=item.data[0].date,last=saved.data.at(-1).date
+  if(item.skipped||!item.data.some(b=>b.date===last))return null
+  const prior=saved.data.filter(b=>b.date>=first&&b.date<last)
+  if(prior.length<2||prior.some((b,i)=>{
+    const n=item.data[i]
+    return !n||n.date!==b.date||n.c!==b.c||!Number.isFinite(b.adj)||!Number.isFinite(n.adj)||Math.abs(n.adj-b.adj)>.00001*b.c
+  })||item.data.some(b=>b.split||b.dividend))return null
+  const min=String(+item.data.at(-1).date.slice(0,4)-5)+item.data.at(-1).date.slice(4)
+  return {...item,incremental:true,data:saved.data.filter(b=>b.date>=min&&b.date<first).concat(item.data)}
+}
 async function history(name,force,fetcher=request,dir=cache) {
   if(!ticker.test(name)) throw Error('无效代码')
   const file=path.join(dir,'us-'+name+'.json')
@@ -81,8 +94,15 @@ async function history(name,force,fetcher=request,dir=cache) {
   const task=(async()=>{
     let raw,item
     try {
-      raw=await fetcher('/v8/finance/chart/'+name+'?range=5y&interval=1d&events=splits')
-      item=normalize(raw,name)
+      const pathFor=range=>'/v8/finance/chart/'+name+'?range='+range+'&interval=1d&events=div%2Csplits'
+      if(!force&&saved?.data.length>=250&&Date.now()-saved.fetched<14*86400000){
+        try{item=mergeRecent(saved,normalize(await fetcher(pathFor('1mo')),name))}catch{}
+      }
+      if(!item){
+        raw=await fetcher(pathFor('5y'))
+        item=normalize(raw,name)
+      }
+      if(saved&&item.data.at(-1).date<saved.data.at(-1).date)throw Error("返回日线早于缓存")
     } catch(e) {
       if(saved) return {...saved,status:'更新失败 · 旧缓存'}
       throw e
@@ -160,9 +180,9 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v0.78.0  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v0.78.1  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')
 }
-module.exports={statements,normalize,history,server}
+module.exports={mergeRecent,statements,normalize,history,server}
