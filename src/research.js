@@ -318,7 +318,23 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+function monitorPrice(item,tick,now){
+ const last=item.data.at(-1),prev=item.data.at(-2)
+ const fresh=tick?.price>0&&Number.isFinite(tick.price)&&tick.time<=now&&now-tick.time<=90000
+ const price=fresh?tick.price:last?.c
+ const base=fresh?tick.prev:prev?.c
+ const move=Number.isFinite(price)&&Number.isFinite(base)&&base>0?price/base-1:null
+ return {price,move,label:fresh?'快照':item.stale?'缓存日线':'日线'}
+}
+function monitorDaily(data,src,config){
+ const row={}
+ try{Object.assign(row,globalThis.signals.dailySummary(config,data))}
+ catch(e){row.signalError=e.message}
+ try{row.match=!!scan(data,src,1)}
+ catch(e){row.planError=e.message}
+ return row
+}
+if(typeof module!=='undefined'){module.exports={monitorPrice,monitorDaily,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500)return bars
@@ -360,7 +376,8 @@ async function analyze(request,current=()=>true){
  for(const {name,title,data} of items){
    if(!current())throw Error('已取消')
    try{
-     if(type==='watch'){
+     if(type==='monitor')out.push(monitorDaily(data,src,request.config))
+     else if(type==='watch'){
        if(hv)out.push(volumeSignal(data,hv))
        else if(src?.batch){
          const {date,detail}=multiResult(data,src)
@@ -427,7 +444,7 @@ function analysisClient(){
        try{
          const message={...request,cn:!!globalThis.chinaMarket},buffers=[]
          if(request.bars)message.bars=packBars(request.bars,buffers)
-         if(request.items)message.items=request.items.map(item=>({...item,data:packBars(item.data,buffers)}))
+         if(request.items&&request.type!=='monitor')message.items=request.items.map(item=>({...item,data:packBars(item.data,buffers)}))
          worker.postMessage(message,buffers)
        }
        catch(e){pending=null;reject(e)}
@@ -1184,6 +1201,132 @@ function openLab(page){
  modal.showModal()
  modal.scrollTop=0
 }
+
+// A local view over the existing subscriptions. Closing cancels its analysis worker.
+;(()=>{
+ const panel=$('#monitorDesk'),scope=$('#monScope'),limit=$('#monLimit'),plans=$('#monPlan'),search=$('#monSearch')
+ const body=$('#monRows'),time=$('#monitorTime'),filters=$('#monFilters')
+ const categories=['全部','涨跌异动','技术信号','策略命中','持仓风险']
+ let data=[],active=0,client,timer,nextScan,choices=[],config,warning=''
+ const buttons=categories.map((label,i)=>{
+   const b=node('button',label)
+   b.onclick=()=>{active=i;render();$('#monGrid').scrollTop=0}
+   filters.append(b)
+   return b
+ })
+ function render(){
+   if(!panel.open)return
+   const risk=globalThis.positionRisk.monitor(),now=Date.now(),term=search.value.trim().toUpperCase()
+   const threshold=parseFloat(limit.value)/100
+   const rows=data.map(row=>{
+     const {item}=row,q=monitorPrice(item,ticks.get(item.name),now),r=risk.get(item.name)
+     const flags=[true,q.move!=null&&Math.abs(q.move)+1e-10>=threshold,!!row.signal,!!row.match,!!r?.hit]
+     return {...row,q,r,flags}
+   }).filter(({item})=>(item.name+' '+(item.title||'')).toUpperCase().includes(term))
+   buttons.forEach((b,i)=>{
+     b.textContent=categories[i]+' '+rows.filter(x=>x.flags[i]).length
+     b.setAttribute('aria-pressed',String(i===active))
+   })
+   const visible=rows.filter(x=>x.flags[active])
+   visible.sort((a,b)=>Number(b.flags[4])-Number(a.flags[4])||Math.abs(b.q.move||0)-Math.abs(a.q.move||0))
+   const fragment=document.createDocumentFragment()
+   for(const {item,q,r,signal,date,signalError,planError,match} of visible){
+     const tr=node('tr'),link=node('button',item.title||item.name)
+     link.dataset.name=item.name
+     link.onclick=()=>{panel.close();if(item.fromScan)load(item.name);else choose(item)}
+     function cell(text,detail){
+       const td=node('td',text)
+       if(detail)td.append(node('small',detail))
+       tr.append(td)
+       return td
+     }
+     const title=cell()
+     title.append(link)
+     if(item.title&&item.title!==item.name)title.append(node('small',item.name))
+     cell(Number.isFinite(q.price)?fmt(q.price):'—',q.label)
+     const move=cell(pct(q.move))
+     if(q.move)move.style.color=contrast(q.move>0?up:down)
+     cell(signalError?'无法计算':signal||'—',date).title=signalError||''
+     const hit=cell(planError?'无法计算':match?'命中':'未命中')
+     hit.title=planError||''
+     if(match)hit.className='monHit'
+     cell(r?.text||'—')
+     if(r?.hit)tr.className='monWarning'
+     cell(item.data.at(-1)?.date||'—')
+     fragment.append(tr)
+   }
+   if(!visible.length){
+     const tr=node('tr'),td=node('td',data.length?'当前筛选没有匹配项':'暂无已加载的自选股')
+     td.colSpan=7;tr.append(td);fragment.append(tr)
+   }
+   const focus=body.contains(document.activeElement)?document.activeElement.dataset.name:null
+   body.replaceChildren(fragment)
+   if(focus)Array.from(body.querySelectorAll('button')).find(b=>b.dataset.name===focus)?.focus({preventScroll:true})
+   const errors=rows.filter(x=>x.signalError||x.planError)
+   $('#monHint').textContent=warning+'日线信号 · '+signals.title(config)+'　'+(errors.length?'无法计算 '+errors.length+' 只 · '+(errors[0].signalError||errors[0].planError):'快照超过 90 秒则使用日线涨跌。风险仅用有效快照。')
+ }
+ async function update(){
+   client?.stop()
+   const task=client=analysisClient()
+   const items=(scope.value==='all'?stocks:deskTools.listItems()).filter(s=>s.data?.length)
+   const src=choices[plans.selectedIndex],output=[]
+   plans.title=src.name+' · '+kit.describe(src)
+   config=signals.snapshot()
+   if(!data.length)body.replaceChildren()
+   buttons.forEach(b=>b.disabled=true)
+   try{
+     for(let i=0;i<items.length;i+=12){
+       time.textContent='计算中 '+i+' / '+items.length
+       const group=items.slice(i,i+12)
+       const result=await task.run({type:'monitor',items:group.map(({data})=>({data})),src,config})
+       if(client!==task)return
+       result.forEach((row,j)=>output.push({...row,item:group[j]}))
+       if(!task.threaded)await sleep(0)
+       if(client!==task)return
+     }
+     data=output
+     time.textContent='计算于 '+new Date().toLocaleTimeString('zh-CN',{hour12:false})
+     render()
+   }catch(e){if(client===task){data=[];body.replaceChildren();time.textContent=e.message}}
+   finally{
+     if(client===task){task.stop();client=null;nextScan=Date.now()+60000;buttons.forEach(b=>b.disabled=false)}
+   }
+ }
+ function stop(){
+   clearInterval(timer);client?.stop();client=null;data=[]
+   body.replaceChildren()
+ }
+ $('#monitorOpen').onclick=()=>{
+   if(replay||panel.open)return
+   stop()
+   warning=''
+   let saved=[]
+   try{
+     const list=JSON.parse(localStorage.getItem('wd.strategy.19')||'[]')
+     for(const p of list){kit.validate(p);saved.push(p)}
+   }catch{warning='部分本地策略无法读取 · '}
+   const previous=plans.value
+   choices=[...kit.templates,...saved]
+   plans.replaceChildren(...choices.map((p,i)=>new Option((i<kit.templates.length?'预设':'我的')+' · '+p.name)))
+   if(previous)plans.value=previous
+   if(plans.selectedIndex<0)plans.selectedIndex=0
+   active=0;search.value=''
+   panel.showModal();update()
+   timer=setInterval(()=>{
+     if(!panel.open||document.hidden||client)return
+     if(Date.now()>=nextScan)update()
+     else render()
+   },5000)
+ }
+ scope.onchange=plans.onchange=()=>{data=[];update()}
+ $('#monitorRefresh').onclick=update
+ limit.onchange=search.oninput=()=>{if(!client)render()}
+ $('#monitorClose').onclick=()=>panel.close()
+ panel.addEventListener('close',stop)
+ for(const [id,target] of [['monRisk','positionsOpen'],['monAlert','alarmBtn']]){
+   $('#'+id).onclick=()=>{panel.close();$('#'+target).click()}
+ }
+})()
 function mountAI(){
  const services=new Map([
    ['DeepSeek',['https://api.deepseek.com/chat/completions','deepseek-chat']],
