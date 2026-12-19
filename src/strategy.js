@@ -325,9 +325,26 @@ function mount(root,clear,check){
  }
  draw()
  const read=()=>{validate(plan);return structuredClone(plan)}
- read.draft=source=>{
+ function aiPlan({rules,join},name){
+   return {name,join:'AND',confirmed:false,groups:[{join,rules:rules.map(({source})=>({...rule('custom'),source}))}]}
+ }
+ read.saveAI=(input,name)=>{
+   const next=aiPlan(input,name)
+   validate(next);check(next)
+   const list=saved.slice()
+   const index=list.findIndex(p=>p.name===name)
+   if(index>=0&&!confirm('覆盖我的策略「'+name+'」？'))return false
+   if(index>=0&&selected==='s'+index&&dirty)throw Error('该策略有未保存修改，请先保存草稿或换一个名称')
+   list[index<0?list.length:index]=next
+   try{localStorage.setItem(storage,JSON.stringify(list))}catch{throw Error('本地存储不可用，未保存')}
+   saved=list
+   if(index>=0&&selected==='s'+index)plan=structuredClone(next)
+   draw()
+   return true
+ }
+ read.draft=input=>{
    if(dirty&&!confirm('替换未保存的策略草稿？'))return false
-   plan={name:'AI 日线策略',join:'AND',confirmed:false,groups:[{join:'AND',rules:[{...rule('custom'),source}]}]}
+   plan=aiPlan(input,'AI 日线策略')
    selected=''
    change(true)
    message.textContent='请命名并保存到我的策略'

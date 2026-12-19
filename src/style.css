@@ -3542,3 +3542,15 @@ body dialog#preferences[open]{display:flex;flex-direction:column;width:min(760px
 #prefSaved{overflow-wrap:anywhere}
 #prefContent .prefPage:not([hidden])+.prefPage:not([hidden]){margin-top:12px}
 @media(max-width:480px){#preferences .rvHead{padding:10px;gap:6px}#prefMarket{display:none}#prefSearch{flex:1}}
+
+#aiLab:has(#aiTools:not([hidden])){width:min(710px,95vw)}
+#aiCombine:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#aiCombine label{white-space:nowrap}
+#aiBreakdown>div{padding:10px 12px;margin:7px 0;border:1px solid var(--edge-ui);border-radius:8px;background:var(--wash-ui);overflow-wrap:anywhere}
+#aiBreakdown strong{font-size:13px}
+#aiBreakdown small{color:var(--accent-ui)}
+#aiBreakdown p{margin:5px 0}
+#aiBreakdown code{white-space:pre-wrap}
+#aiTools{border-top:1px solid var(--edge-ui);margin-top:14px}
+#aiTools .aiActions{gap:10px}
+#aiLab #aiState{color:var(--accent-ui)}

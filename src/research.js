@@ -29,6 +29,21 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
  const last=bars[end-1]
  return {hit,ref,price,last,gap:last.c/price-1}
 }
+function buildAIPlan(data,lines,join,bars){
+ if(!['AND','OR'].includes(join)||!lines.length||lines.length>6)throw Error('请填写 1 至 6 行日线条件')
+ const parts=data.conditions??[data]
+ if(!Array.isArray(parts)||parts.length!==lines.length)throw Error('模型未逐行返回所有条件，请重新生成')
+ const rules=parts.map((part,i)=>{
+   if(typeof part?.formula!=='string'||typeof part.explanation!=='string'||!part.explanation.trim())throw Error('第 '+(i+1)+' 条缺少公式或解释')
+   if(!part.formula.trim())throw Error('第 '+(i+1)+' 条无法生成 · '+part.explanation.slice(0,240))
+   const source=checkAI(part.formula,bars)
+   const values=condition(source,bars.slice(-600)).slice(-60).filter(Number.isFinite)
+   return {source,description:part.explanation.slice(0,500),hits:values.filter(x=>x===1).length,total:values.length}
+ })
+ const source=rules.length===1?rules[0].source:checkAI(rules.map(r=>'('+r.source+')').join(' '+join+' '),bars)
+ const recent=condition(source,bars.slice(-600)).slice(-60).filter(Number.isFinite)
+ return {source,rules,join,hits:recent.filter(x=>x===1).length,total:recent.length}
+}
 function checkAI(source,bars){
  const code=source.trim().toUpperCase()
  const tokens=code.match(/[A-Z]+|\d+(?:\.\d+)?|[^\s]/g)||[]
@@ -241,7 +256,7 @@ function reusable(row,now){
  if(cur.slice(11,16)>='15:00')return old.slice(11,16)>='15:00'
  return now-row.fetched<3600000
 }
-if(typeof module!=='undefined'){module.exports={checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500)return bars
@@ -1123,6 +1138,7 @@ function mountAI(){
    request=null
    generate.textContent='生成公式'
    result.hidden=true
+   generated=null;join.disabled=false;breakdown.replaceChildren()
    state.textContent=code.value=$('#aiExplain').textContent=''
  }
  let repair=null
@@ -1141,6 +1157,53 @@ function mountAI(){
      :'仅发送输入的条件、模型名和公式规则。请勿填写隐私信息。云端调用可能产生费用。'
    address()
  }
+ const join=$('#aiJoin'),breakdown=$('#aiBreakdown'),nameInput=$('#aiStrategyName')
+ let generated=null
+ join.onchange=()=>{
+   if(!generated){reset();return}
+   const lines=prompt.value.trim().split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+   const conditions=generated.rules.map(r=>({formula:r.source,explanation:r.description}))
+   try{
+     present(buildAIPlan({conditions},lines,join.value,target.data),lines)
+     state.textContent='已在本机重新组合，未调用 AI'
+   }catch(e){join.value=generated.join;state.textContent=e.message}
+ }
+ function present(plan,lines){
+   if(!generated)nameInput.value=''
+   generated=plan
+   code.value=plan.source
+   breakdown.replaceChildren()
+   $('#aiExplain').textContent=(plan.join==='AND'?'全部满足':'满足任一')+' · '+target.name+' · 最近 60 根日线 · 组合命中 '+plan.hits+' / '+plan.total+' 个有效样本'
+   for(const [i,rule] of plan.rules.entries()){
+     const item=document.createElement('div')
+     for(const [tag,text] of [['strong',(i+1)+'. '+lines[i]],['small',rule.total?'命中 '+rule.hits+' / '+rule.total:'暂无有效样本'],['p',rule.description],['code',rule.source]]){
+       const el=document.createElement(tag)
+       el.textContent=text;item.append(el)
+     }
+     breakdown.append(item)
+   }
+ }
+ function currentPlan(source){
+   return generated?.source===source?generated:{rules:[{source}],join:'AND'}
+ }
+ $('#aiSave').onclick=()=>{
+   const source=validate()
+   if(!source)return
+   const name=nameInput.value.trim()
+   if(!name){state.textContent='请先填写策略名称';nameInput.focus();return}
+   try{
+     if(readMix.saveAI(currentPlan(source),name))state.textContent='已保存到策略库 · 我的策略 · '+name
+   }catch(e){state.textContent=e.message}
+   state.scrollIntoView({block:'nearest'})
+ }
+ $('#aiTest').onclick=()=>{
+   const source=validate()
+   if(!source)return
+   dialog.close()
+   $('#testScope').value='one'
+   loadTest(source)
+   $('#labRun').click()
+ }
  provider.onchange()
  url.oninput=address
  prompt.oninput=model.oninput=key.oninput=reset
@@ -1153,6 +1216,9 @@ function mountAI(){
    code.maxLength=repair?12000:800
    $('#aiApply').textContent=repair?'替换编辑器草稿':'应用到选股'
    $('#aiDraft').hidden=!!repair
+   $('#aiCombine').hidden=$('#aiTools').hidden=!!repair
+   prompt.placeholder=repair?'请核对待修复源码':'例如，收盘价站上 20 日均线\n成交量超过此前 5 日均量的 1.5 倍'
+   if(!repair)$('#aiTestInfo').textContent=(target||stock).name+' · '+$('#testPeriod').selectedOptions[0].text+' · MA5 下穿 MA20 卖出，沿用回测费用、滑点与退出设置'
    $('#aiResult small').textContent=repair?'请核对差异，替换草稿后由本机校验，不会直接应用到图表。':'校验只检查语法和样本输出，请核对条件含义。应用后需手动扫描。'
    const saved=model.value,endpoint=url.value
    provider.onchange()
@@ -1227,7 +1293,11 @@ function mountAI(){
    try{return checkAI(code.value,target.data)}
    catch(e){state.textContent='检查未通过 · '+e.message;return null}
  }
- code.oninput=()=>state.textContent='已修改，应用时将重新校验'
+ code.oninput=()=>{
+   generated=null;join.disabled=true;breakdown.replaceChildren()
+   $('#aiExplain').textContent=''
+   state.textContent='已修改，原解释已清除。应用时将重新校验'
+ }
  for(const id of ['aiApply','aiDraft'])$('#'+id).onclick=()=>{
    if(repair){
      if(code.value.trim()&&confirm('替换当前编辑器草稿？请确认已备份原公式。')){
@@ -1239,7 +1309,7 @@ function mountAI(){
    const source=validate()
    if(!source)return
    if(id==='aiDraft'){
-     if(!readMix.draft(source))return
+     if(!readMix.draft(currentPlan(source)))return
      $('#openMix').click()
    }else{
      pick.value=''
@@ -1266,6 +1336,8 @@ function mountAI(){
      endpoint=dest.href
      if(!confirm('仅在信任该服务时继续。密钥和输入内容将发送至 '+endpoint))return
    }
+   const lines=description.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+   if(!repair&&lines.length>6){state.textContent='每次最多 6 行条件';return}
    const controller=request=new AbortController()
    const timer=setTimeout(()=>controller.abort(),60000)
    generate.textContent='取消生成'
@@ -1275,8 +1347,8 @@ function mountAI(){
        method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
        headers:{'Content-Type':'application/json',...(local?{}:{Authorization:'Bearer '+secret})},
        body:JSON.stringify({model:name,stream:false,messages:[
-         {role:'system',content:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'把用户要求转成单个日线通达信布尔表达式。只返回 JSON {"formula":"表达式","explanation":"中文说明周期、阈值与假设"}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或跨周期时 formula 留空并解释原因。'},
-         {role:'user',content:description}
+         {role:'system',content:repair?'修复通达信指标源码。返回 JSON {"formula":"完整公式","explanation":"逐项说明修改和差异"}。保留原语义，禁止编造缺失数据、引入未来函数或外部调用。无法等价修复则 formula 留空并说明。':'按输入数组顺序，每项生成一个独立日线通达信布尔表达式，保留行内逻辑，不合并、不遗漏。只返回 JSON {"conditions":[{"formula":"表达式","explanation":"用中文逐项解释逻辑、周期、阈值与假设"}]}。仅用 C O H L V、MA EMA REF HHV LLV COUNT CROSS ABS MAX MIN、数字、四则运算、比较、AND OR。禁止变量赋值、前缀、分号、未来数据、绘图。无法表达或跨周期时 formula 留空并解释原因。'},
+         {role:'user',content:repair?description:JSON.stringify(lines)}
        ]})
      })
      if(request!==controller)return
@@ -1290,13 +1362,19 @@ function mountAI(){
      if(raw.length>100000||(secret&&raw.includes(secret)))return
      const content=JSON.parse(raw).choices[0].message.content
      const data=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
-     if(typeof data.formula!=='string'||typeof data.explanation!=='string'||data.formula.length>code.maxLength||(secret&&(data.formula+data.explanation).includes(secret)))return
-     if(!data.formula.trim()){state.textContent=data.explanation.slice(0,240)||'无法生成，请细化日线条件';return}
-     code.value=data.formula
-     $('#aiExplain').textContent=data.explanation.slice(0,500)
+     if(!data||secret&&JSON.stringify(data).includes(secret))return
+     if(repair){
+       if(typeof data.formula!=='string'||typeof data.explanation!=='string'||data.formula.length>code.maxLength)return
+       if(!data.formula.trim()){state.textContent=data.explanation.slice(0,240)||'无法修复';return}
+       code.value=data.formula
+       $('#aiExplain').textContent=data.explanation.slice(0,500)
+       state.textContent='建议已生成，请核对源码'
+     }else{
+       try{present(buildAIPlan(data,lines,join.value,target.data),lines)}
+       catch(e){state.textContent='检查未通过 · '+e.message;return}
+       state.textContent='已通过本地样本校验'
+     }
      result.hidden=false
-     if(repair)state.textContent='建议已生成，请核对源码'
-     else if(validate())state.textContent='已通过本地样本校验'
      result.scrollIntoView({block:'nearest'})
    }catch(e){
      if(request===controller)state.textContent=controller.signal.aborted?'请求超时，请重试':e instanceof SyntaxError?'模型返回格式异常，请重试':'请求失败，请检查服务地址、网络或浏览器跨域限制'
@@ -1436,10 +1514,7 @@ function setSource(src,label){
  $('#buyRule').parentElement.hidden=!!src
 }
 $('#detachRule').onclick=()=>{clear();setSource(null);$('#buyRule').focus()}
-$('#useScreen').onclick=()=>{
- try{
-   const src=imported[pick.value]??(templates.screen==='highVolume'?{hv:hvSettings()}:screenSource())
-   const label=src.description||(src.groups?kit.describe(src):src.hv?$('#presetNote').textContent:src.filename||$('#screenRule').value)
+function loadTest(src,label=''){
    templates.test='custom'
    select('test')
    setSource(typeof src==='string'?null:structuredClone(src),label)
@@ -1447,6 +1522,12 @@ $('#useScreen').onclick=()=>{
    $('#sellRule').value=presets.ma[1]
    status.textContent=(src.batch?'已保留图标的周期、回看根数与次数，每日判断。':'已将选股条件作为每日买入信号，忽略外层最近天数。')+'默认 MA 5 下穿 MA 20 卖出，可修改。'
    modal.scrollTop=0
+}
+$('#useScreen').onclick=()=>{
+ try{
+   const src=imported[pick.value]??(templates.screen==='highVolume'?{hv:hvSettings()}:screenSource())
+   const label=src.description||(src.groups?kit.describe(src):src.hv?$('#presetNote').textContent:src.filename||$('#screenRule').value)
+   loadTest(src,label)
  }catch(e){status.textContent=e.message}
 }
 function updateScope(){
