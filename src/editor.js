@@ -41,9 +41,9 @@ const functions={
 }
 function lex(source){
  const items=[]
- for(const m of source.matchAll(/\{[^}]*\}?|'[^'\n]*'?|[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|:=|>=|<=|<>|!=|==|&&|\|\||\s+|./gu)){
+ for(const m of source.matchAll(/\{[^}]*\}?|"[^"\n]*"|'[^'\n]*'?|[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|:=|>=|<=|<>|!=|==|&&|\|\||\s+|./gu)){
    const word=m[0],key=word.toUpperCase()
-   const type=word.startsWith('{')?'comment':word.startsWith("'")?'string':Object.hasOwn(functions,key)?'fn':
+   const type=word.startsWith('{')?'comment':(word.startsWith("'")||word.startsWith('"'))?'string':Object.hasOwn(functions,key)?'fn':
     /^(O|H|L|C|V|OPEN|HIGH|LOW|CLOSE|VOL|DRAWNULL|AND|OR)$/.test(key)?'field':
     /^(COLOR\w+|LINETHICK\d|NODRAW|STICK)$/.test(key)?'style':/^[.\d]/.test(word)?'number':''
    items.push({word,type,start:m.index})
@@ -86,6 +86,11 @@ function inspectCompatibility(source){
  const items=new Map()
  for(let i=0;i<tokens.length;i++){
    const token=tokens[i],name=token.word.toUpperCase()
+   if(name.startsWith('"')&&!items.has(name)){
+     const ref=globalThis.tdx?.periodReference(name)
+     items.set(name,{name,status:ref?'有限支持':'未支持',desc:ref?ref.desc+'，逐根试算':'暂不支持此跨周期引用',start:token.start})
+     continue
+   }
    if(!/^[A-Z_][A-Z_0-9]*$/.test(name)||items.has(name))continue
    const known=Object.hasOwn(functions,name)
    if(tokens[i+1]?.word!== '('&&(!known||functions[name][0])&&!['ISLASTBAR','CURRBARSCOUNT','GNBLOCK','DYBLOCK','ZDBLOCK','FGBLOCK'].includes(name))continue
