@@ -1163,9 +1163,29 @@ function mountAI(){
  // The settings panel shares model choices only. Credentials stay in the generator.
  const prefService=$('#prefProvider'),prefModel=$('#prefModel'),prefState=$('#prefState')
  for(const opt of provider.options)prefService.add(opt.cloneNode(true))
+ const modelKey='watchdesk.ai.model.v1'
+ const validModel=name=>typeof name==='string'&&/^[\w.-][\w.:/-]{0,99}$/.test(name)&&!name.includes('://')&&!/^(sk-|AIza)/i.test(name)
+ function remembered(){
+   try{
+     const v=JSON.parse(localStorage.getItem(modelKey))
+     if(v&&services.has(v.service)&&v.service!=='custom'&&validModel(v.model))return v
+   }catch{}
+ }
+ function applyChoice(service,name){
+   if(provider.value!==service){
+     provider.value=service
+     provider.onchange()
+   }
+   model.value=name
+ }
+ const savedChoice=remembered()
+ if(savedChoice)applyChoice(savedChoice.service,savedChoice.model)
  function showService(){
    const [endpoint]=services.get(prefService.value)
-   $('#prefAddress').textContent=endpoint||'自定义地址仅在 AI 窗口中填写'
+   $('#prefAddress').textContent=endpoint||'自定义服务仅限本次使用，请在 AI 窗口中填写地址'
+   $('#prefSaveModel').disabled=prefService.value==='custom'
+   const saved=remembered()
+   $('#prefSaved').textContent=saved?'下次启动 · '+saved.service+' / '+saved.model:'下次启动 · 默认模型'
    prefState.textContent=''
  }
  $('#preferencesOpen').addEventListener('click',()=>{
@@ -1173,14 +1193,30 @@ function mountAI(){
  })
  prefService.onchange=()=>{prefModel.value=services.get(prefService.value)[1];showService()}
  prefModel.oninput=()=>{prefState.textContent='尚未应用'}
- $('#prefApply').onclick=()=>{
-   if(!prefModel.value.trim()){prefState.textContent='请填写模型名称';prefModel.focus();return}
-   if(provider.value!==prefService.value){
-     provider.value=prefService.value
-     provider.onchange()
+ function applyModel(save){
+   const service=prefService.value,name=prefModel.value.trim()
+   if(!name){prefState.textContent='请填写模型名称';prefModel.focus();return}
+   if(save){
+     if(service==='custom'||!validModel(name)){
+       prefState.textContent='仅保存模型标识，请勿填写网址、密钥或其他私密信息'
+       return
+     }
+     try{localStorage.setItem(modelKey,JSON.stringify({service,model:name}))}
+     catch{prefState.textContent='无法写入本地存储，可选择仅本次使用';return}
    }
-   model.value=prefModel.value.trim()
-   prefState.textContent='已应用到当前页面 · 未发送网络请求'
+   applyChoice(service,name)
+   showService()
+   prefState.textContent=save?'已应用并记住当前市场的模型':'仅本次使用，已保存的偏好不变'
+ }
+ $('#prefApply').onclick=()=>applyModel(false)
+ $('#prefSaveModel').onclick=()=>applyModel(true)
+ $('#prefResetModel').onclick=()=>{
+   try{localStorage.removeItem(modelKey)}
+   catch{prefState.textContent='无法清除本地偏好';return}
+   prefService.value=provider.options[0].value
+   prefService.onchange()
+   applyChoice(prefService.value,prefModel.value)
+   prefState.textContent='已恢复默认模型'
  }
  globalThis.repairFormula=(source,detail,callback)=>openGenerator(callback,source+'\n诊断：'+detail.slice(0,1000))
  $('#aiOpen').onclick=()=>openGenerator()
