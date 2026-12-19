@@ -1160,6 +1160,28 @@ function mountAI(){
    dialog.showModal()
    ;(provider.value==='Ollama'?prompt:key).focus()
  }
+ // The settings panel shares model choices only. Credentials stay in the generator.
+ const prefService=$('#prefProvider'),prefModel=$('#prefModel'),prefState=$('#prefState')
+ for(const opt of provider.options)prefService.add(opt.cloneNode(true))
+ function showService(){
+   const [endpoint]=services.get(prefService.value)
+   $('#prefAddress').textContent=endpoint||'自定义地址仅在 AI 窗口中填写'
+   prefState.textContent=''
+ }
+ $('#preferencesOpen').addEventListener('click',()=>{
+   prefService.value=provider.value;prefModel.value=model.value;showService()
+ })
+ prefService.onchange=()=>{prefModel.value=services.get(prefService.value)[1];showService()}
+ prefModel.oninput=()=>{prefState.textContent='尚未应用'}
+ $('#prefApply').onclick=()=>{
+   if(!prefModel.value.trim()){prefState.textContent='请填写模型名称';prefModel.focus();return}
+   if(provider.value!==prefService.value){
+     provider.value=prefService.value
+     provider.onchange()
+   }
+   model.value=prefModel.value.trim()
+   prefState.textContent='已应用到当前页面 · 未发送网络请求'
+ }
  globalThis.repairFormula=(source,detail,callback)=>openGenerator(callback,source+'\n诊断：'+detail.slice(0,1000))
  $('#aiOpen').onclick=()=>openGenerator()
  $('#aiClose').onclick=()=>dialog.close()
