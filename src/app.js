@@ -675,6 +675,18 @@ function indicatorReadings(group,index){
    return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong>'+fmt(l.values[index])+'</strong></span>'
  }).join('')
 }
+const legendToggle=$('#legendToggle')
+function foldLegend(expanded){
+ $('#readings').classList.toggle('showAllValues',expanded)
+ legendToggle.setAttribute('aria-expanded',String(expanded))
+}
+legendToggle.onclick=()=>foldLegend(legendToggle.getAttribute('aria-expanded')!=='true')
+document.addEventListener('pointerdown',e=>{
+ if(legendToggle.getAttribute('aria-expanded')==='true'&&!$('#readings').contains(e.target))foldLegend(false)
+},true)
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&legendToggle.getAttribute('aria-expanded')==='true')foldLegend(false)
+})
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
@@ -687,7 +699,10 @@ function showReadings(r,index){
  setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>
    '<span>'+key+'<strong>'+value+'</strong></span>').join(''))
  const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index)
- setReadings($('#legend'),main?'<span class="paneTitle">主图</span>'+main:'')
+ const legend=$('#legend')
+ setReadings(legend,main)
+ const caption='指标 '+legend.childElementCount
+ if(legendToggle.textContent!==caption)legendToggle.textContent=caption
 }
 // Place day boundaries between bars, with dates taking priority over time ticks.
 const barGuide=$('#barGuide')
