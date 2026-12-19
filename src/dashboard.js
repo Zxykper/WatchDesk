@@ -513,7 +513,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  const groups=[
   ['行情与预警',[
     ['monitorOpen','智能盯盘','自选异动、技术信号、策略命中与持仓风险'],
-    ['aiReviewOpen','AI 智能复盘','当前个股、量价、技术指标、历史信号与可选持仓分析'],
+    ['aiReviewOpen','AI 投研助手','AI 智能复盘、多周期趋势、自选对比、追问与本地报告'],
     ['reviewOpen','A 股复盘','涨停连板、行业热力图、市场情绪与自选复盘'],
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
     ['cnMarket','行情中心','指数走势、自选排名和近期交叉'],

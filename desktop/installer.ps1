@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $tools=Join-Path $env:LOCALAPPDATA 'WatchDeskBuild\1.0.4402.50'
 $app=Join-Path $root 'dist\WatchDesk'
-$out=Join-Path $root 'dist\WatchDesk-Setup-0.78.1-x64.exe'
+$out=Join-Path $root 'dist\WatchDesk-Setup-0.80.0-x64.exe'
 & "$PSScriptRoot\build.ps1" -Output $app -SdkCache $tools
 foreach($entry in @{NetWeb=2085155;WebViewSetup=2124703}.GetEnumerator()){
  $file=Join-Path $tools ($entry.Key+'.exe')
