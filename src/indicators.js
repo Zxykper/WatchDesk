@@ -641,7 +641,17 @@ function apply(){
    update(x)
  }catch(e){notice.textContent=e.message}
 }
+function hubView(combined){
+ dialog.querySelector('.hubBody').hidden=combined
+ $('#hubQuery').hidden=combined
+ $('#combos').hidden=!combined
+ $('#hubBrowse').setAttribute('aria-pressed',String(!combined))
+ $('#hubCombos').setAttribute('aria-pressed',String(combined))
+ dialog.scrollTop=0
+}
+$('#hubBrowse').onclick=()=>{hubView(false);$('#hubQuery').focus()}
 api.open=panel=>{
+ hubView(false)
  dialog.showModal()
  chooseCategory(panel?'已添加':'全部指标')
  if(panel){
@@ -801,7 +811,7 @@ function applyStudies(source){
    s.base.forEach((b,i)=>{defs[i][1]=b.n;defs[i][2]=b.on;colors[i]=b.color;studyWidths[i]=b.width})
    dashboard.restorePanes(s.panes)
    recalculate();draw()
-   if(combos.open)combos.close()
+
    if(dialog.open)dialog.close()
 }
 function commit(list,text){
@@ -840,10 +850,12 @@ function showCombos(){
  if(!library.length)mine.append(el('p','保存后，可在这里一键切换自己的指标组合。'))
 }
 function openCombos(){
- resetName();message.textContent='';showCombos();combos.showModal();combos.scrollTop=0
+ if(!dialog.open)api.open()
+ hubView(true);resetName();message.textContent='';showCombos();combos.scrollTop=0
+ $('#hubCombos').focus()
 }
 $('#hubCombos').onclick=$('#quickCombos').onclick=openCombos
-$('#closeCombos').onclick=()=>combos.close()
+
 $('#undoCombo').onclick=()=>{if(undo)switchTo(undo)}
 $('#cancelRename').onclick=resetName
 $('#saveCombo').onclick=()=>attempt(()=>{

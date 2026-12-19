@@ -1,0 +1,83 @@
+// Local Edge regression check. Isolated contexts and synthetic data, no account access.
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
+const {server}=require('../server')
+;(async()=>{
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+try{
+server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
+ const market='cn'
+ const page=await browser.newPage({viewport:{width:1366,height:768}})
+ page.setDefaultTimeout(5400)
+ const errors=[]
+ page.on('pageerror',e=>{console.error(e.stack);errors.push(e.message)})
+ const url='http://127.0.0.1:'+server.address().port+'/?market='+market
+ await page.route('**/api/**',r=>r.fulfill({json:[]}))
+ const name='600519.SH',other='000001.SZ',click=s=>page.click('#'+s)
+ await page.route('**/history?*',r=>{
+   const symbol=new URL(r.request().url()).searchParams.get('q')
+   const data=Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100,h:102,l:99,c:101,v:1000000}))
+   return r.fulfill({json:{name:symbol,title:symbol===name?'贵州茅台':'平安银行',remote:true,status:'样本',fetched:Date.now(),data}})
+ })
+ await page.addInitScript(list=>localStorage.setItem('cn:watchdesk.v2',JSON.stringify(list)),[name,other,...Array.from({length:12},(_,i)=>'6000'+(50+i)+'.SH')])
+
+ await page.addInitScript(()=>{for(const id of ['alarmDialog','indicatorDialog','paperDock'])localStorage.setItem('watchdesk.featureGuide.1.'+id,'seen')})
+ await page.goto(url)
+ await click('tourSkip')
+ await page.waitForFunction(()=>stocks.filter(x=>x.remote).length===14)
+ await click('chartZoom')
+ assert.equal(await page.getAttribute('#chartZoom','aria-pressed'),'true')
+ await click('chartZoom')
+ await click('resetSplit')
+ assert.equal(await page.locator('#moreTools button').count(),3)
+ await click('settings')
+ await click('hubCombos')
+ assert.equal(await page.locator('dialog[open]').count(),1)
+ assert.ok(await page.isVisible('#presetCards button'))
+ await page.fill('#templateName','界面测试')
+ await click('saveCombo')
+ assert.match(await page.textContent('#personalCards'),/界面测试/)
+ assert.ok(await page.isVisible('#hubCombos'))
+ await click('hubBrowse')
+ assert.ok(await page.isVisible('#hubQuery'))
+ await click('hubClose')
+ await page.keyboard.press('Control+k')
+ await page.fill('#featureQuery','指标组合')
+ await page.locator('#featureItems').getByText('指标组合',{exact:true}).first().click()
+ await page.waitForSelector('#personalCards button')
+ await page.locator('#personalCards button').first().click()
+ assert.equal(await page.isVisible('#indicatorDialog'),false)
+ await click('alarmBtn')
+ for(const [width,height] of [[1366,768],[1100,760],[1024,720],[860,700]]){
+   await page.setViewportSize({width,height})
+   await page.waitForTimeout(100)
+   for(const k of ['above','gold','linked','engine','formula']){
+     await page.selectOption('#kind',k)
+     const dims=await page.evaluate(()=>{
+       const a=document.querySelector('#alarmDialog'),p=document.querySelector('#pens')
+       return [a.offsetHeight,a.scrollHeight-a.clientHeight,a.scrollWidth-a.clientWidth,p.clientHeight,p.scrollHeight-p.clientHeight]
+     })
+     assert.ok(dims.slice(1,3).every(v=>v<=1)&&dims[4]<=1,[width,k,...dims].join(' '))
+     await page.selectOption('#alarmScope','manual')
+     const extra=await page.evaluate(()=>alarmDialog.scrollHeight-alarmDialog.clientHeight)
+     assert.ok(extra<=1,[width,k,'manual',extra].join(' '))
+     await page.selectOption('#alarmScope','one')
+   }
+   assert.ok(await page.isVisible('#addAlarm'))
+ }
+ await click('closeAlarm')
+ await click('paperOpen')
+ await page.waitForTimeout(200)
+ for(const h of [175,250,320,350,400,500]){
+   const railSize=await page.evaluate(async h=>{
+     const rail=document.querySelector('#pens')
+     rail.style.height=h+'px'
+     await new Promise(r=>setTimeout(r,60))
+     return [rail.clientHeight,rail.scrollHeight]
+   },h)
+   assert.ok(railSize[1]<=railSize[0]+1,[h,...railSize].join())
+ }
+ assert.deepEqual(errors,[])
+ console.log('Chart rail, indicator presets and 40 alert configurations passed')
+ await page.close()
+}finally{await browser.close();server.closeAllConnections();server.close()}
+})()
