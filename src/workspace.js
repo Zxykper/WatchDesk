@@ -1417,18 +1417,23 @@ function saveRules(saved=false){
  $('#alarmBtn').title=active?'已启用 '+active+' 条预警':'预警中心 · 暂无已启用规则'
 }
 const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:false}),v=>store('notifications',v),s=>{
- const btn=$('#desktopToggle')
- btn.disabled=s.disabled
- btn.textContent=s.busy?'授权中…':s.active?'关闭通知':s.enabled?'停用通知':'开启通知'
- btn.setAttribute('aria-pressed',String(s.active))
- $('#desktopHint').textContent=s.hint
+ for(const prefix of ['desktop','pref']){
+   const btn=$('#'+prefix+'Toggle')
+   btn.disabled=s.disabled
+   btn.textContent=s.busy?'授权中…':s.active?'关闭通知':s.enabled?'停用通知':'开启通知'
+   btn.setAttribute('aria-pressed',String(s.active))
+   $('#'+prefix+'Hint').textContent=s.hint
+   $('#'+prefix+'Details').checked=s.details
+   $('#'+prefix+'Options').hidden=!s.active
+ }
  if(!s.active&&!s.busy){$('#mxNotify').checked=false;$('#pulseNotify').checked=false;$('#pulsePermission').textContent=''}
- $('#desktopDetails').checked=s.details
- $('#desktopOptions').hidden=!s.active
 })
-$('#desktopToggle').onclick=desktop.toggle
-$('#desktopDetails').onchange=e=>desktop.details(e.target.checked)
-window.addEventListener('focus',()=>{if(panel.open)desktop.sync()})
+for(const prefix of ['desktop','pref']){
+ $('#'+prefix+'Toggle').onclick=desktop.toggle
+ $('#'+prefix+'Details').onchange=e=>desktop.details(e.target.checked)
+}
+$('#preferencesOpen').addEventListener('click',()=>desktop.sync())
+window.addEventListener('focus',()=>{if(panel.open||$('#preferences').open)desktop.sync()})
 let popupTimer
 function showAlarm(text){
  const popup=$('#alertPopup')
@@ -2177,7 +2182,7 @@ mountDeskBackup()
    })))
  }
  function open(){
-   if(replay||document.querySelector('dialog[open]'))return
+   if(replay||document.querySelector('dialog[open]:not(#preferences)'))return
    msg.textContent='';rename(null);render();panel.showModal()
  }
  const dimensions=[['#deskWidth','side',310],['#deskX','x',50],['#deskY','y',50]]

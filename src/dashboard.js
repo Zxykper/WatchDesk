@@ -497,6 +497,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    upload:'M4 8V3h16v18H4v-5M2 12h12m-4-4 4 4-4 4',
    replay:'M5 5v14M10 5l11 7-11 7Z',
    objects:'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
+   preferencesOpen:$('#preferencesOpen path').getAttribute('d'),
    appearanceBtn:'M12 3a9 9 0 1 0 0 18c5 0-2-7 5-7s5-11-5-11ZM7 12h1m2-5h1m4 1h1',
    fullView:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
    sideToggle:'M3 4h18v16H3zM15 4v16M7 9l3 3-3 3',
@@ -543,6 +544,7 @@ $('#moreTools').addEventListener('toggle',e=>{
   ['图表工具',[
     ['replay','K 线回放','从历史日期逐根播放'],
     ['objects','画线管理','形态识别、复制与编辑图表画线'],
+    ['preferencesOpen','设置中心','主题、工作台、数据源、通知、AI 模型、备份与教程'],
     ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
@@ -1168,4 +1170,61 @@ $('#moreTools').addEventListener('toggle',e=>{
    const action=actions.find(([id])=>bindings[id]===k)
    if(action){e.preventDefault();action[3]()}
  })
+})()
+
+;(()=>{
+ if(typeof document==='undefined')return
+ const panel=$('#preferences'),nav=$('#prefNav'),pages=[...panel.querySelectorAll('.prefPage')]
+ function show(index){
+   pages.forEach((page,i)=>{
+     page.hidden=i!==index
+     nav.children[i].setAttribute('aria-pressed',String(i===index))
+   })
+   $('#prefContent').scrollTop=0
+ }
+ pages.forEach((page,i)=>{
+   const b=document.createElement('button')
+   b.textContent=page.getAttribute('aria-label')
+   b.onclick=()=>show(i)
+   nav.append(b)
+ })
+ show(0)
+ function refresh(){
+   const theme=[...$('#theme').options].find(o=>o.value===themeName)
+   const palette=$('#prefPalette')
+   palette.replaceChildren(theme?.text||themeName)
+   for(const [label,color] of [['上涨',up],['下跌',down]]){
+     const dot=document.createElement('i')
+     dot.style.backgroundColor=color
+     dot.title=color
+     palette.append(dot,label)
+   }
+   $('#prefMarket').textContent=chinaMarket?'A 股':'美股'
+   $('#prefFeed').textContent=chinaMarket?'日线优先 '+(feedPrefs.day==='tencent'?'腾讯':'东方财富')+' · 快照优先 '+(feedPrefs.tick==='sina'?'新浪':'腾讯'):(useFutu?'富途 OpenD':'Yahoo Finance')
+   const noChart=$('#qualityBtn').hidden
+   $('#prefQuality').textContent=noChart?'查看在线行情时可用':'查看报价时间、连接状态及分钟线显示选项'
+   $('#prefQuality').parentElement.disabled=noChart
+   $('#prefAlarm').textContent=$('#alarmBtn').title||'管理规则与最近触发'
+   $('#prefVersion').textContent='观澜 WatchDesk '+$('.brandVer').textContent
+   for(const button of panel.querySelectorAll('[data-open]:not([data-open="qualityBtn"])')){
+     button.disabled=$('#'+button.dataset.open).disabled
+   }
+ }
+ $('#preferencesOpen').onclick=()=>{
+   refresh()
+   panel.showModal()
+   nav.querySelector('[aria-pressed=true]').focus()
+ }
+ $('#prefClose').onclick=()=>panel.close()
+ panel.addEventListener('click',e=>{
+   const button=e.target.closest('[data-open]')
+   if(!button)return
+   const id=button.dataset.open
+   if(['guideOpen','kgFromTour','editShortcuts'].includes(id))panel.close()
+   $('#'+id).click()
+   if(button.id==='prefBackup'&&$('#deskPanel').open)$('#deskBackup').open=true
+ })
+ document.addEventListener('close',e=>{
+   if(panel.open&&e.target instanceof HTMLDialogElement)refresh()
+ },true)
 })()
