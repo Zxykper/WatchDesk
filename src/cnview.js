@@ -540,7 +540,7 @@
    // Limit concurrent history calls. Quotes and watchlist rows are already usable.
    const queue=indices.slice()
    async function worker(){
-     while(queue.length&&id===centerId&&panel.open){
+     while(queue.length&&id===centerId&&panel.open&&!$('#marketHome').hidden){
        const item=queue.shift()
        const cached=sparkCache.get(item.name)
        if(cached&&Date.now()-cached.fetched<300000)continue
@@ -613,9 +613,6 @@
    }catch{if(id===centerId)$('#marketHint').textContent='更新失败，请稍后刷新'}
    finally{if(id===centerId)$('#marketRefresh').disabled=false}
  }
- $('#cnMarket').hidden=false
- $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
- $('#marketClose').onclick=()=>panel.close()
  $('#marketRefresh').onclick=center
  const peer=$('#peerPanel'),symbolBox=$('#peerSymbol'),chart=$('#peerChart')
  let peerId=0,lineId=0,peerData=null,memberRows=[]
@@ -870,5 +867,5 @@
  $('#pauseWatch').onclick=()=>{paused=!paused;radarSettings();paintPulse()}
  $('#pulseSearch').oninput=$('#pulseType').onchange=paintPulse
  setInterval(()=>{if(pulse.open&&!watchOnly&&!document.hidden&&cnTradingWindow())refreshPulse()},15000)
- globalThis.cnView={scan,peers,profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketRefresh').disabled)center()}}
+ globalThis.cnView={scan,peers,profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketHome').hidden&&!$('#marketRefresh').disabled)center()}}
 })()
