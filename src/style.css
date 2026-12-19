@@ -5153,3 +5153,20 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
  #insightList table{min-width:575px}
  #insightSearch{margin-left:0}
 }
+
+/* Keep the price strip compact while the crosshair moves. */
+#plot>#readings{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:3px 8px}
+#plot>#readings #ohlc{flex:0 1 auto;min-width:0;gap:2px 8px}
+#plot>#readings #ohlc time{flex-basis:auto}
+#plot>#readings #ohlc strong{min-width:0;font-size:12px}
+#plot>#readings #legendToggle{pointer-events:auto;flex:none;height:20px;min-height:0;padding:0 6px;font-size:11px;color:var(--accent-ui);background:var(--wash-ui);border:1px solid var(--edge-ui)}
+#legendToggle::after{content:" ▾"}
+#legendToggle[aria-expanded=true]::after{content:" ▴"}
+#plot>#readings:has(#legend:empty) #legendToggle{display:none}
+#plot>#readings #legend:not(:empty){display:flex;position:static;flex:1 1 0;min-width:0;width:auto;flex-wrap:wrap;align-content:start;max-height:18px;overflow:hidden;gap:4px 14px}
+#plot>#readings #legend .reading{min-width:0;max-width:100%;flex:none;gap:4px}
+#plot>#readings #legend .reading span{overflow:hidden;text-overflow:ellipsis}
+#plot>#readings #legend strong{min-width:0;font-size:12px}
+#plot>#readings:not(.showAllValues) #legend .reading:nth-child(n+3){display:none}
+#plot>#readings.showAllValues #legend:not(:empty){flex-basis:100%;max-height:min(22vh,155px);overflow:auto;pointer-events:auto;overscroll-behavior:contain;padding:5px 0;border-top:1px solid var(--edge-ui)}
+#plot>#readings.showAllValues{background:var(--panel-ui)}
