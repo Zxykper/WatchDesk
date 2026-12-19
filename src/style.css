@@ -3532,3 +3532,13 @@ body dialog#preferences[open]{display:flex;flex-direction:column;width:min(760px
  #prefNav{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:6px;border:0;border-bottom:1px solid var(--edge-ui)}
  #prefNav button{margin:0;text-align:center;padding:6px 1px;font-size:12px;white-space:normal}
 }
+
+#prefSearch{min-width:0;width:min(240px,36vw);padding:6px 9px;cursor:text}
+#prefTitle,#prefMarket{white-space:nowrap}
+#prefContent [hidden]{display:none!important}
+#prefContent #prefModelActions{justify-content:flex-end;flex-wrap:wrap;margin-top:12px;gap:6px}
+#prefModelActions #prefApply{margin:0}
+#prefResetModel{margin-right:auto}
+#prefSaved{overflow-wrap:anywhere}
+#prefContent .prefPage:not([hidden])+.prefPage:not([hidden]){margin-top:12px}
+@media(max-width:480px){#preferences .rvHead{padding:10px;gap:6px}#prefMarket{display:none}#prefSearch{flex:1}}

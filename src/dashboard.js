@@ -1175,12 +1175,42 @@ $('#moreTools').addEventListener('toggle',e=>{
 ;(()=>{
  if(typeof document==='undefined')return
  const panel=$('#preferences'),nav=$('#prefNav'),pages=[...panel.querySelectorAll('.prefPage')]
- function show(index){
+ const search=$('#prefSearch'),empty=$('#prefEmpty')
+ let selected=0
+ const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱',guideOpen:'新手引导 帮助'}
+ function filter(){
+   const normalize=s=>s.toLowerCase().replace(/\s+/g,'')
+   const q=normalize(search.value)
+   let count=0
    pages.forEach((page,i)=>{
-     page.hidden=i!==index
-     nav.children[i].setAttribute('aria-pressed',String(i===index))
+     const group=normalize(page.getAttribute('aria-label'))
+     let matched=false
+     for(const item of page.querySelectorAll(':scope > button,:scope > .prefCard')){
+       const words=[item.textContent,aliases[item.dataset.open]||'',item.dataset.search||''].join(' ')
+       item.hidden=!!q&&!group.includes(q)&&!normalize(words).includes(q)
+       matched||=!item.hidden
+     }
+     page.hidden=q?!matched:i!==selected
+     if(!page.hidden)count++
+     nav.children[i].setAttribute('aria-pressed',String(!q&&i===selected))
    })
+   empty.hidden=count!==0
    $('#prefContent').scrollTop=0
+ }
+ function show(index){
+   selected=index
+   search.value=''
+   filter()
+ }
+ search.oninput=filter
+ search.onkeydown=e=>{
+   if(e.isComposing)return
+   if(e.key==='Escape'&&search.value){e.preventDefault();show(selected)}
+   if(e.key==='Enter'){
+     e.preventDefault()
+     const visible=pages.filter(p=>!p.hidden)
+     if(visible.length)visible[0].querySelector(':scope > button:not([hidden],[disabled]),.prefCard:not([hidden]) :is(button,select):not([disabled])')?.focus()
+   }
  }
  pages.forEach((page,i)=>{
    const b=document.createElement('button')
@@ -1213,7 +1243,8 @@ $('#moreTools').addEventListener('toggle',e=>{
  $('#preferencesOpen').onclick=()=>{
    refresh()
    panel.showModal()
-   nav.querySelector('[aria-pressed=true]').focus()
+   show(selected)
+   search.focus()
  }
  $('#prefClose').onclick=()=>panel.close()
  panel.addEventListener('click',e=>{
