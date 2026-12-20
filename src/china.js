@@ -363,6 +363,12 @@ function profileDate(date){
  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===date
 }
 function parseProfile(name,route,raw){
+ if(route==='equity'){
+   const list=raw?.result?.data
+   if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的股本数据')
+   return list.map(r=>({date:r.END_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
+     free:r.FREELIQCI_SHARES})).filter(r=>profileDate(r.date)&&profileDate(r.notice)&&Number.isFinite(r.free)&&r.free>0)
+ }
  if(route==='income'){
    const list=raw?.result?.data
    if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的利润表')
@@ -394,7 +400,9 @@ async function profile(name,route,force){
  if(!force&&old&&Date.now()-old.fetched<(route==='reports'?3600000:60000))return old
  if(pending.has(key))return pending.get(key)
  const id=name.slice(0,6)
- const url=route==='income'?
+ const url=route==='equity'?
+ 'https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=RPT_F10_EH_EQUITY&columns=ALL&pageSize=50&sortColumns=END_DATE&sortTypes=-1&filter=(SECUCODE%3D%22'+name+'%22)':
+ route==='income'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DMSK_FN_INCOME&columns=ALL&pageSize=12&sortColumns=REPORT_DATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
@@ -509,7 +517,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
 async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer=''){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='darkflow')return require('./darkflow').api(q)
- if(route==='income'||route==='reports'||route==='flow')return profile(q,route,force)
+ if(route==='equity'||route==='income'||route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'&&q==='capital'){
    const old=reviewCache.get(q)
    if(!force&&old&&Date.now()-old.fetched<60000)return old

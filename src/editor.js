@@ -1,5 +1,6 @@
 ;(function(){
 const functions={
+ NAMELIKE:['名称前缀','当前 A 股名称匹配'],CODELIKE:['代码前缀','A 股代码匹配'],DYNAINFO:['编号','8 日成交量（手），15 近五日开盘竞价金额估算'],GPJYVALUE:['25,1,0','近五日 09:30 分时成交量（手）'],PERIOD:['','A 股日线为 5'],
  DARKFLOW:['','A 股日线暗盘资金（元），近 5 个交易日，盘后发布'],LIGHTFLOW:['','A 股日线明盘资金（元），近 5 个交易日，盘后发布'],
  BARSTATUS:['','首根 1、末根 2、其他 0'],DCLOSE:['','以当前周期收盘价近似'],BARSNEXT:['条件','到下次成立的周期数，仅图表'],REFX:['X,N','引用未来 N 周期，仅图表'],
  PEAK:['K,N,M','第 M 个波峰，历史会重绘'],TROUGH:['K,N,M','第 M 个波谷，历史会重绘'],
@@ -9,7 +10,7 @@ const functions={
  WINNER:['价格','估算获利比例，需日线换手率'],COST:['百分位','估算持仓成本，0 至 100'],
  INDEXC:['','大盘收盘价'],INDEXO:['','大盘开盘价'],INDEXH:['','大盘最高价'],INDEXL:['','大盘最低价'],INDEXV:['','大盘成交量，股'],INDEXA:['','大盘成交额，元'],
  AMOUNT:['','成交额，元'],AMO:['','成交额，元'],CAPITAL:['','估算流通股本，手，仅末根'],TOTALCAPITAL:['','估算总股本，手，仅末根'],
- INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','7 流通股本估算（仅末根）、20 营收、21 营业成本、23 营业利润、30 归母净利、33 年化每股收益估算、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
+ INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','3 板块类型、46 自由流通股本、7 流通股本估算（仅末根）、20 营收、21 营业成本、23 营业利润、30 归母净利、33 年化每股收益估算、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
  STRCAT:['A,B','拼接文字'],STRCAT6:['A,B,C,D,E,F','拼接六段文字'],VARCAT:['A,B','拼接文字序列'],VARCAT6:['A,B,C,D,E,F','拼接六段文字序列'],
  CON2STR:['X,N','转为保留 N 位小数的文字'],VAR2STR:['X,N','数值序列转文字'],STR2CON:['文字','文字转数字'],STRLEN:['文字','字符数'],SUBSTR:['文字,位置,长度','截取文字，从 1 开始'],STRCMP:['A,B','文字相等'],FINDSTR:['文字,子串','是否包含子串'],
 
@@ -210,7 +211,7 @@ function renderPreview(output){
  const split=editing==='main'?paneDrawings(output,snapshot):[]
  const separate=split.length===output.length
  if(split.length&&!separate){output=output.filter(l=>!split.includes(l));$('#previewInfo').textContent+=' · 柱状信号另绘于副图'}
- if(separate)$('#previewInfo').textContent+=' · 量纲独立，自动分配副图'
+ if(separate)$('#previewInfo').textContent+=' · 自动分配独立副图'
  const main=editing==='main'&&!separate,vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
    if(l.kind==='fixed'||l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue

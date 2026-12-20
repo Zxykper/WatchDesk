@@ -5853,3 +5853,7 @@ body dialog#preferences[open] .prefBody{height:min(515px,calc(94dvh - 68px));min
 #indicatorStrip #legend button.reading[aria-pressed=false] span{text-decoration:line-through}
 #indicatorStrip #legend button.reading[aria-pressed=false] i{background:transparent!important;box-shadow:inset 0 0 0 1px currentColor}
 #indicatorStrip #legend button.reading:hover{opacity:1}
+
+#timedScan .labRow{flex-wrap:wrap}
+#timedScan .labRow label{display:inline-flex;align-items:center;gap:8px;flex:none;white-space:nowrap}
+#timedScan #scanTime{box-sizing:border-box;width:10.5em;min-width:134px;max-width:none;flex:none;padding-inline:9px;font-variant-numeric:tabular-nums}

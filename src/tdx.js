@@ -449,6 +449,11 @@ function tokenize(src){
 }
 // Recompute the unfinished period from the last completed period, never its future close.
 function periodReference(s){
+ const raw=/^"(?:CLOSE|C)#(DAY|WEEK|MONTH)"$/.exec(s)
+ if(raw){
+   const period=raw[1],unit={DAY:'日',WEEK:'周',MONTH:'月'}[period]
+   return {period,unit,family:'CLOSE',desc:unit+'线收盘价，MA / EMA 按原周期计算'}
+ }
  const m=/^"(JXYY|MA|EMA|MACD|BOLL|KDJ|RSI)\.([A-Z0-9]+)#(DAY|WEEK|MONTH)"$/.exec(s)
  if(!m)return
  const [,family,field,period]=m
@@ -465,6 +470,7 @@ function periodReference(s){
  return {period,unit,family,field,n,desc:unit+'线 '+desc}
 }
 function periodSeries(rows,{period,family,field,n}){
+ if(family==='CLOSE')return rows.map(row=>row.c)
  const closed=[]
  let prior,up,total,nextUp,nextTotal
  let key,fast,slow,signal,close,high,low,k,d,trialK,trialD,average,sum=0
@@ -623,7 +629,10 @@ globalThis.tdx=function(src,rows,notes){
   if(src.length>12000)throw Error('公式限 12000 字符')
   const {tokens,escapes,risks,words}=tokenize(src)
   if(escapes.length)notes?.escapes?.push(...escapes)
-  if(risks.length&&notes?.analytical)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
+  // A scan may switch between today's opening match and historical opening matches.
+  const auctionScan=notes?.screen&&risks.length===1&&risks[0]==='CURRBARSCOUNT'&&
+    tokens.every((t,j)=>t.word!=='CURRBARSCOUNT'||/^IF\(CURRBARSCOUNT={1,2}1(?:ANDPERIOD={1,2}5)?,DYNAINFO\(15\)\/(?:O|OPEN)\/100,GPJYVALUE\(25,1,0\)\)/.test(tokens.slice(j-2,j+28).map(x=>x.word).join('')))
+  if(risks.length&&notes?.analytical&&!auctionScan)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
   // Trace visible outputs backwards. Hidden drawing assignments can also emit markers.
   const unusedChipLines=new Set()
   if(words.has('WINNER')||words.has('COST')){
@@ -644,6 +653,10 @@ globalThis.tdx=function(src,rows,notes){
   let statementStart=0
   const warnings=new Set()
   const instrument=!notes?.analytical&&(notes?.instrument||globalThis.formulaStock?.(rows))
+  const security=rows.at(-1)?.tdxSecurity||instrument
+  const cnDaily=security&&/^\d{6}\.(SH|SZ|BJ)$/.test(security.name)&&/^\d{4}-\d{2}-\d{2}$/.test(rows.at(-1)?.date)
+  const lots=cnDaily&&(words.has('GPJYVALUE')||words.has('DYNAINFO')||/FINANCE\s*\(\s*46\s*\)/i.test(src))
+  if(lots)warnings.add('竞价及自由换手公式中 VOL / V 使用手，股本使用股')
   const chartOnly=instrument&&words.has('DRAWTEXT_FIX')
   const hasMacd=words.has('MACD')&&words.has('.')
   if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
@@ -657,10 +670,11 @@ globalThis.tdx=function(src,rows,notes){
     let values
     if(words.has(name)||words.has(name[0])||(key==='c'&&hasMacd)||(key==='v'&&words.has('VOLUME'))){
       values=new Array(rows.length)
-      for(let j=0;j<rows.length;j++)values[j]=rows[j][key]
+      for(let j=0;j<rows.length;j++)values[j]=key==='v'&&lots&&rows[j].v!=null?rows[j].v/100:rows[j][key]
     }
     vars.set(name,values);vars.set(name[0],values)
   }
+  if(words.has('PERIOD')&&cnDaily)vars.set('PERIOD',rows.map(()=>5))
   if(words.has('BARSTATUS'))vars.set('BARSTATUS',rows.map((_,j)=>j===0?1:j===rows.length-1?2:0))
   if(words.has('DCLOSE')){
     warnings.add('DCLOSE 使用当前周期收盘价，无法还原盘中快照')
@@ -699,7 +713,7 @@ globalThis.tdx=function(src,rows,notes){
     return series
   }
   const chipCache=[]
-  const periods=new Map()
+  const periods=new Map(),closePeriods=new WeakMap()
   if(words.has('TR'))vars.set('TR',rows.map((r,i)=>{
     const prev=rows[i-1]?.c
     return prev==null?r.h-r.l:Math.max(r.h,prev)-Math.min(r.l,prev)
@@ -751,6 +765,7 @@ globalThis.tdx=function(src,rows,notes){
         periods.set(s,periodSeries(rows,ref))
       }
       const values=periods.get(s)
+      if(ref.family==='CLOSE')closePeriods.set(values,ref)
       warnings.add(ref.desc)
       if(values.at(-1)==null)warnings.add('历史不足，请加载更多'+ref.unit+'线数据')
       warnings.add('按当前 K 线逐根试算，建议在日线使用')
@@ -790,7 +805,12 @@ globalThis.tdx=function(src,rows,notes){
         const key=s==='INDEXA'?'amount':s.at(-1).toLowerCase()
         vars.set(s,fieldValues(s,r=>r.tdxIndex?.[key]))
       }
-      if(!vars.has(s)&&['AMOUNT','AMO'].includes(s))vars.set(s,fieldValues(s,r=>r.amount))
+      if(!vars.has(s)&&['AMOUNT','AMO'].includes(s)){
+        if(lots&&!rows.some(r=>Number.isFinite(r.amount))){
+          warnings.add('成交额缺失，相关值留空')
+          vars.set(s,literal(null))
+        }else vars.set(s,fieldValues(s,r=>r.amount))
+      }
       if(!vars.has(s)&&['CAPITAL','TOTALCAPITAL'].includes(s)&&!notes?.analytical){
         const v=(notes?.shares||globalThis.formulaShares?.(rows))?.[s]
         if(Number.isFinite(v)){
@@ -815,6 +835,30 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
     if(s==='ZTPRICE'||s==='DTPRICE')warnings.add('限价按 0.01 取整，请核对涨跌幅及复权口径')
     if(chartOnly&&s==='CON2STR')return calc(s,args).map(value=>value??'—')
+    if(['NAMELIKE','CODELIKE','DYNAINFO','GPJYVALUE'].includes(s)){
+      if(!cnDaily)throw Error(s+' 需要 A 股个股日线')
+      if(s==='NAMELIKE'||s==='CODELIKE'){
+        if(args.length!==1||typeof args[0][0]!=='string')throw Error(s+' 需要一个字符串前缀')
+        const text=s==='CODELIKE'?security.name.slice(0,6):security.title?.replace(/^(XD|XR|DR)\s*/i,'')
+        if(!text||text===security.name)throw Error('缺少证券名称')
+        if(s==='NAMELIKE')warnings.add('按当前证券名称匹配，历史更名不回溯')
+        return literal(+text.toUpperCase().startsWith(args[0][0].replaceAll('\\*','*').toUpperCase()))
+      }
+      if(s==='DYNAINFO'){
+        if(args.length!==1)throw Error('DYNAINFO 需要一个参数')
+        const id=constant(args[0])
+        if(id===8)return rows.map(r=>r.v==null?null:r.v/100)
+        if(id!==15)throw Error('DYNAINFO 仅支持 8、15')
+      }else if(args.length!==3||constant(args[0])!==25||constant(args[1])!==1||constant(args[2])!==0)throw Error('仅支持 GPJYVALUE(25,1,0)')
+      warnings.add('近五日竞价按 09:30 首笔分时近似，缺失留空')
+      return rows.map(r=>s==='DYNAINFO'?r.tdxOpen?.amount??null:r.tdxOpen?.lots??null)
+    }
+    if((s==='MA'||s==='EMA')&&args.length===2&&closePeriods.has(args[0])){
+      const ref=closePeriods.get(args[0]),n=constant(args[1],1)
+      const values=periodSeries(rows,{...ref,family:s,n,field:s+n})
+      if(values.at(-1)==null)warnings.add('历史不足，请加载至少 '+n+' '+ref.unit+'数据')
+      return values
+    }
     if(s==='INBLOCK'){
       if(args.length!==1||typeof args[0][0]!=='string')throw Error('INBLOCK 需要一个板块名称')
       if(!instrument||!/^\d{6}\.(SH|SZ|BJ)$/.test(instrument.name))throw Error('INBLOCK 需要 A 股个股图表')
@@ -857,6 +901,13 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='FINANCE'){
       if(args.length!==1)throw Error('FINANCE 需要一个字段编号')
       const id=constant(args[0]),key=financeKeys[id]
+      if(id===3||id===46){
+        if(!cnDaily)throw Error('FINANCE('+id+') 需要 A 股个股日线')
+        if(id===3)return literal(security.name.endsWith('.BJ')?2:/^30[01]/.test(security.name)?3:/^68[89]/.test(security.name)?4:/^(60|00)/.test(security.name)?1:9)
+        warnings.add('自由流通股本按已公告股本变动匹配，口径可能有差异')
+        if(!rows.some(r=>r.tdxFree>0))warnings.add('暂无自由流通股本，相关值留空')
+        return rows.map(r=>r.tdxFree??null)
+      }
       if(id===7&&!notes?.analytical&&!notes?.collectSignals){
         const lots=(notes?.shares||globalThis.formulaShares?.(rows))?.CAPITAL
         if(Number.isFinite(lots)){
@@ -1092,5 +1143,22 @@ globalThis.tdx=function(src,rows,notes){
 }
 globalThis.tdx.periodReference=periodReference
 globalThis.tdx.joinReferences=joinReferences
+globalThis.tdx.joinAuction=(bars,security,equity,points)=>{
+ const events=(equity||[]).map(r=>({...r,from:r.date>r.notice?r.date:r.notice})).sort((a,b)=>a.from.localeCompare(b.from))
+ const opening=new Map((points||[]).filter(p=>p.time.endsWith('09:30')&&Number.isFinite(p.volume)&&p.volume>=0&&p.price>0).map(p=>[p.day,p]))
+ let j=0,known
+ for(const bar of bars){
+   while(j<events.length&&events[j].from<=bar.date){
+     const e=events[j++]
+     if(!known||known.date<=e.date)known=e
+   }
+   if(equity)bar.tdxFree=known?.free??null
+   if(points){
+     const p=opening.get(bar.date)
+     bar.tdxOpen=p?{lots:p.volume,amount:p.volume*100*p.price}:null
+   }
+ }
+ bars.at(-1).tdxSecurity={name:security.name,title:security.title}
+}
 globalThis.tdx.estimateChips=estimateChips
 })()
