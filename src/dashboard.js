@@ -448,6 +448,7 @@ function restorePanes(panes){
  order.splice(0,order.length,...new Set([...saved.filter(k=>keys.includes(k)),...keys]))
 }
 globalThis.dashboard={
+ paneUnavailable:k=>['hide','close','fold'].includes(state[k]),
  captureSidebar:()=>structuredClone({cols,sort:prefs.sort,dir:prefs.dir,sideOff:!!prefs.sideOff}),
  applySidebar(s){
    for(const k of Object.keys(fields))if(typeof s.cols[k]==='boolean')cols[k]=s.cols[k]

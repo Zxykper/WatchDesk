@@ -36,15 +36,21 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    assert.ok(await page.locator('#legend .reading:visible').count()>=20)
    const strip=await page.locator('#indicatorStrip').evaluate(el=>[el.offsetTop,el.offsetHeight,el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight])
    console.log('indicator capsule',strip)
+   assert.ok(await page.evaluate(()=>{
+     showReadings({date:'2026-12-18',placeholder:true,c:100},0)
+     const cells=[...document.querySelectorAll('#legend strong')]
+     draw()
+     return cells.length>=20&&cells.every(e=>e.textContent==='—')
+   }))
    assert.ok(strip[0]>70&&strip[1]>32&&strip[2]<=1&&strip[3]<=1)
  }
  await page.setViewportSize({width:1366,height:768})
  await page.evaluate(()=>{
-   formulas.main='均价:MA(C,5);MACD死叉1:C;'
+   formulas.main='均价:MA(C,5);MACD死叉1:C;DIF:C;'
    formulas.layers=[{name:'MACD',code:examples.macd[1],opacity:100}]
    refresh()
  })
- assert.deepEqual(await page.evaluate(()=>lines.filter(l=>l.custom).map(l=>l.panel)),['main','main','sub','sub','sub'])
+ assert.deepEqual(await page.evaluate(()=>lines.filter(l=>l.custom).map(l=>l.panel)),['main','main','main','sub','sub','sub'])
  assert.ok(await page.evaluate(()=>extent(lines.filter(l=>l.panel==='main'),100,300).low>90))
  await page.evaluate(()=>{formulas.layers=[];formulas.main='末价:CONST(C);';refresh()})
  assert.equal(await page.textContent('#formulaStatus'),'')
