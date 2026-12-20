@@ -5928,3 +5928,28 @@ button.learnHint{position:relative}
 #guideOpen.learnNew{position:relative}
 #guideOpen.learnNew::after{content:"";position:absolute;width:6px;height:6px;right:0;top:0;border-radius:50%;background:var(--accent-ui)}
 #kgTabs{flex-wrap:wrap}
+body dialog#learn[open]{padding:0;overflow:clip;max-height:96dvh}
+#learn [hidden]{display:none!important}
+#learn .learnGrid{height:min(460px,calc(94dvh - 216px));grid-template-rows:minmax(0,1fr)}
+#learnNav{flex-flow:column nowrap;align-items:stretch;min-height:0;padding:8px;gap:2px;overflow:visible}
+#learnNav button{flex:1 1 0;min-height:0;max-height:42px;padding:0 10px;white-space:nowrap}
+#learnCategory{display:none}
+.lessonPages{display:grid;grid-template-rows:minmax(0,1fr) 44px;min-width:0;min-height:0}
+#learnList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:58px;align-content:start;min-height:0;overflow:visible;padding:6px 10px}
+#learnList button{min-width:0;padding:5px 9px;gap:4px}
+#learnList button>span:last-child{font-size:12px}
+#learnList small{margin-top:2px}
+#learnPager{display:flex;align-items:center;justify-content:center;gap:14px;font-size:13px;font-variant-numeric:tabular-nums}
+#learnPager button{padding:4px 10px}
+#tryContent p{margin:5px 0}
+#learnTry p{font-size:13px}
+@media(max-width:735px),(max-height:550px){
+ #learn .learnGrid{grid-template-columns:100%;grid-template-rows:40px minmax(0,1fr)}
+ #learnNav{display:none}
+ #learnCategory{display:block;margin:6px 14px 0}
+ #learnList{grid-template-columns:minmax(0,1fr)}
+ #learn .rvHead,#learn .learnTools,#learn .learnFoot{padding:7px 10px;gap:4px}
+ #learnTry{padding:10px;line-height:1.35}
+ #learnTry p{margin:4px 0}
+ #tryContent{padding:6px;margin:5px 0}
+}
