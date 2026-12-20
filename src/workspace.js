@@ -1544,10 +1544,34 @@ function listItems(){
    const item=stocks.find(s=>s.remote&&s.name===active)
    if(item){top=scroll.scrollTop;left=scroll.scrollLeft;panel.close();choose(item)}
  }
+ const spellings=new WeakMap()
+ let loadingPinyin=false
+ function loadPinyin(){
+   if(loadingPinyin||globalThis.pinyinPro)return
+   loadingPinyin=true
+   const script=document.createElement('script')
+   script.src='/pinyin-pro.js'
+   script.onload=()=>{if(panel.open&&search.value)refresh()}
+   script.onerror=()=>{loadingPinyin=false;search.title='全拼加载失败，请重新打开自选股中心'}
+   document.head.append(script)
+ }
+ function matchesSearch(s,term){
+   if(!term||(s.name+' '+(initials?.get(s.name)||'')+' '+(s.title||'')+' '+(meta[s.name]?.note||'')).toUpperCase().includes(term))return true
+   if(!cn||!s.title||!globalThis.pinyinPro||!/[A-Z]/.test(term))return false
+   let entry=spellings.get(s)
+   if(entry?.title!==s.title){
+     const parts=pinyinPro.pinyin(s.title,{toneType:'none',type:'array'})
+     entry={title:s.title,full:parts.join('').toUpperCase().replaceAll('Ü','V'),short:parts.map(p=>p[0]).join('').toUpperCase()}
+     spellings.set(s,entry)
+   }
+   const key=term.replace(/\s/g,'').replaceAll('Ü','V')
+   return entry.full.includes(key)||entry.short.includes(key)
+ }
  function refresh(reset=false){
+   panel.classList.toggle('wcShort',stocks.length<=5)
    const g=current(),term=search.value.trim().toUpperCase(),now=Date.now()
    rows=orderedStocks(stocks,g?g.names:lists.order,!!g).filter(s=>s.remote&&s.data?.length&&matchesMark(meta[s.name])&&
-     (s.name+' '+(initials?.get(s.name)||'')+' '+(s.title||'')+' '+(meta[s.name]?.note||'')).toUpperCase().includes(term)).map(s=>{
+     matchesSearch(s,term)).map(s=>{
        const r=centerRow(s,ticks.get(s.name),now)
        if(meta[s.name]?.star)r.title='★ '+r.title
        return r
@@ -1673,12 +1697,21 @@ function listItems(){
    group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
    group.value=lists.groups.some(g=>g.name===name)?name:''
    opened=true;targets();selected.clear();status('')
+   if(cn)loadPinyin()
    if(cn&&!initials)api('initials?q=all').then(list=>{
      initials=new Map(list)
      if(panel.open&&search.value)refresh()
-   }).catch(()=>{search.placeholder='代码 / 名称 / 备注';search.title='拼音目录暂不可用，请检查本地服务版本'})
+   }).catch(()=>{search.title='首字母目录不可用，使用本地名称匹配'})
    panel.showModal();layoutColumns();refresh();scroll.scrollTo(left,top);paint();scroll.focus({preventScroll:true})
    timer=setInterval(()=>{if(panel.open&&!document.hidden)refresh()},5000)
+ }
+ const maximize=$('#wcMax')
+ maximize.onclick=()=>{
+   const full=panel.dataset.max!=='true'
+   panel.dataset.max=String(full)
+   maximize.setAttribute('aria-pressed',String(full))
+   maximize.title=full?'还原':'最大化'
+   maximize.setAttribute('aria-label',maximize.title+'自选股中心')
  }
  $('#wcClose').onclick=()=>panel.close()
  panel.addEventListener('close',()=>{clearInterval(timer);cancelAnimationFrame(frame)})

@@ -1096,12 +1096,13 @@ $('#dailyMB').value=dailyCache.limit()||1024
 $('#dailyApply').onclick=()=>{
  const field=$('#dailyMB')
  field.required=true
- if(field.reportValidity())saveLimit(field.valueAsNumber)
+ if($('#dailyLimit').value==='custom'&&field.reportValidity())saveLimit(field.valueAsNumber)
 }
 $('#dailyLimit').onchange=e=>{
  const custom=e.target.value==='custom'
  $('#dailyCustom').hidden=!custom
  if(custom)return $('#dailyMB').focus()
+ $('#dailyMB').value=Number(e.target.value)||1024
  saveLimit(Number(e.target.value))
 }
 function saveLimit(value){
