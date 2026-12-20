@@ -91,7 +91,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await press('Control+k')
  assert.match(await page.textContent('#kgFeedback'),/全部功能/)
  await click('kgNext')
- await click('guideOpen')
+ await page.waitForSelector('#learn[open]')
  await page.click('[data-lesson=restartGuide]')
  for(let step=1;step<=7;step++){
    await click('tourNext')
