@@ -1276,7 +1276,8 @@ function listItems(){
    const template=['38px']
    for(const k of keys){
      const fallback=Math.round((base[k]||92)*ratio)
-     const size=widths[k]===0&&!['title','name'].includes(k)?0:Math.max(66,Math.min(400,+widths[k]||fallback))
+     const minimum=columns[k].length>=4?88:76
+     const size=widths[k]===0&&!['title','name'].includes(k)?0:Math.max(minimum,Math.min(400,+widths[k]||fallback))
      if(size)template.push(size+'px')
      head.querySelector('[data-key="'+k+'"]').hidden=!size
    }
@@ -1585,7 +1586,9 @@ function listItems(){
    if(reset)scroll.scrollTop=0
    for(const b of head.querySelectorAll('button')){
      const k=b.dataset.key,i=sort.findIndex(x=>x[0]===k)
-     b.firstChild.nodeValue=columns[k]+(i<0?'':(sort[i][1]>0?' ↑':' ↓')+(sort.length>1?i+1:''))
+     const suffix=i<0?'':(sort[i][1]>0?'↑':'↓')+(sort.length>1?i+1:'')
+     b.querySelector('small').textContent=suffix
+     b.title=columns[k]+suffix
    }
    preview();buttons();paint()
  }
@@ -1609,7 +1612,7 @@ function listItems(){
      grip.onlostpointercapture=()=>{grip.onpointermove=null;store('wcWidths',widths)}
    }
    grip.onclick=e=>e.stopPropagation()
-   b.append(grip);head.append(b)
+   b.append(el('small',''),grip);head.append(b)
  }
  function targets(){
    dest.replaceChildren(new Option('目标分组',''),...lists.groups.filter(g=>g!==current()).map(g=>new Option(g.name,g.name)))

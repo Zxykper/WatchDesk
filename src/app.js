@@ -782,8 +782,9 @@ function readingWidth(values){
  readingWidths.set(values,size)
  return size
 }
+const hasReading=l=>!['signal','stick','number','fixed','band','candle'].includes(l.kind)
 function indicatorReadings(group,index,stable=false){
- return group.filter(l=>!['signal','stick','number','fixed','band','candle'].includes(l.kind)).map(l=>{
+ return group.filter(hasReading).map(l=>{
    const color=contrast(l.color)
    const size=stable?' style="width:'+readingWidth(l.values)+'ch"':''
    const body='<i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong'+size+'>'+fmt(l.values[index])+'</strong>'
@@ -793,6 +794,23 @@ function indicatorReadings(group,index,stable=false){
  }).join('')
 }
 const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
+let legendView
+function updateLegend(index){
+ if(!legendView||legendView.series!==lines||legendView.theme!==themeName){
+   const group=lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')&&hasReading(l))
+   setReadings(mainValues,indicatorReadings(group,index,true))
+   const values=mainValues.querySelectorAll?.('strong')
+   legendView=values?.length===group.length?{series:lines,theme:themeName,group,values}:null
+   return
+ }
+ const {group,values}=legendView
+ for(let i=0;i<group.length;i++){
+   const text=fmt(group[i].values[index])
+   if(values[i].textContent!==text)values[i].textContent=text
+ }
+ // Cached markup no longer describes the current numbers.
+ readingCache.delete(mainValues)
+}
 mainValues.onclick=event=>{
  const button=event.target.closest('button[data-line]')
  if(!button)return
@@ -800,13 +818,14 @@ mainValues.onclick=event=>{
  if(!key)return
  if(hiddenLines.has(key))hiddenLines.delete(key)
  else hiddenLines.add(key)
+ legendView=null
  chartLayer=null
  draw()
 }
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),r.estimated?'<time>'+readingText(r.date)+'</time> 虚线推算 · 起点 '+fmt(r.o)+' → 终点 '+fmt(r.c)+' · 非真实成交':'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
-   setReadings(mainValues,indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),-1,true))
+   updateLegend(-1)
    return
  }
  const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
@@ -814,8 +833,7 @@ function showReadings(r,index){
  const fields=[['开',fmt(r.o)],['高',fmt(r.h)],['低',fmt(r.l)],['收',fmt(r.c)],['量',volume]]
  setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>
    '<span>'+key+'<strong>'+value+'</strong></span>').join(''))
- const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index,true)
- setReadings(mainValues,main)
+ updateLegend(index)
 }
 // Place day boundaries between bars, with dates taking priority over time ticks.
 const barGuide=$('#barGuide')

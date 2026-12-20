@@ -249,22 +249,35 @@ cv.addEventListener('dblclick',e=>{
 const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'走势'}
 const cols=prefs.cols??={live:true,close:true,change:true,spark:false}
 function score(s,k){
- const close=s.data.at(-1).c,base=s.data.at(-2)?.c
- return {symbol:s.name,live:ticks.get(s.name)?.price,close,change:base?(close/base-1)*100:null}[k]
+ if(k==='symbol')return s.name
+ if(k==='live')return ticks.get(s.name)?.price
+ const close=s.data.at(-1).c
+ if(k==='close')return close
+ const base=s.data.at(-2)?.c
+ return base?(close/base-1)*100:null
 }
+let sortFrame=null
 function paintTick(cell,item,tick){
  if(!item||!tick)return
  const stale=Date.now()-tick.time>90000
  cell.style.color=stale?'var(--warn-ui,#eabd73)':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
  cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收':' ET · 较最近日线收盘')
- if(prefs.sort==='live'&&cell.isConnected)resort()
+ const changed=cell.livePrice!==tick.price
+ cell.livePrice=tick.price
+ if(changed&&prefs.sort==='live'&&cell.isConnected&&sortFrame===null){
+   sortFrame=requestAnimationFrame(()=>{
+     sortFrame=null
+     if(prefs.sort==='live')resort()
+   })
+ }
 }
 function resort(){
  const k=prefs.sort
  if(!k)return
  const list=$('#list'),items=Array.from(list.children)
+ for(const row of items)row.sortValue=score(row.item,k)
  items.sort((a,b)=>{
-   const x=score(a.item,k),y=score(b.item,k)
+   const x=a.sortValue,y=b.sortValue
    if(x==null||y==null)return x==null?Number(y!=null):-1
    return prefs.dir*(k==='symbol'?x.localeCompare(y):x-y)
  })
@@ -321,6 +334,7 @@ function selectRow(item){
  return true
 }
 function watch(){
+ if(sortFrame!==null){cancelAnimationFrame(sortFrame);sortFrame=null}
  watchRows.clear();activeRow=null
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
@@ -350,7 +364,7 @@ function watch(){
      if(globalThis.chinaMarket&&k==='symbol'&&s.remote){cell.textContent=s.title;cell.append(node('small',s.index?s.name:s.name.slice(0,6)));actionBadge(cell.lastChild,s)}
      if(k==='change'&&v!=null)cell.style.color=contrast(v>=0?up:down)
      if(k==='live'&&s.remote){
-       tickCells.set(s.name,cell)
+       tickCells.set(s.name,{cell,item:s})
        const tick=ticks.get(s.name)
        if(tick)paintTick(cell,s,tick)
      }

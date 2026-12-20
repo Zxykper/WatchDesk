@@ -5953,3 +5953,6 @@ body dialog#learn[open]{padding:0;overflow:clip;max-height:96dvh}
  #learnTry p{margin:4px 0}
  #tryContent{padding:6px;margin:5px 0}
 }
+
+#watchCenter #wcHead button{padding-inline:3px 7px;font-size:12px;white-space:nowrap}
+#wcHead button small{color:var(--accent-ui);font-size:10px;letter-spacing:-.4px}

@@ -125,7 +125,14 @@ function displayData(item){
 const minuteGroup=$('#minutes'), extended=$('#extended')
 const sessions={pre:'盘前',regular:'常规',post:'盘后'}
 const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
-const etStamp=t=>new Date(t).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'})
+const stampFormat=new Intl.DateTimeFormat('sv-SE',{
+ timeZone:chinaMarket?'Asia/Shanghai':'America/New_York',
+ year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'
+})
+function etStamp(t){
+ const d=new Date(t)
+ return Number.isFinite(d.getTime())?stampFormat.format(d):'—'
+}
 let feed,subscribed='',state='正在连接',retrying=false,paint,requestId=0,wanted=0
 const ticks=new Map()
 function minuteMode(){return Number.isInteger(mode)}
@@ -629,11 +636,11 @@ function connectQuotes(names){
  }
 }
 function updateTickCell(name){
- const cell=tickCells.get(name),tick=ticks.get(name)
- if(!cell||!tick)return
- cell.textContent=fmt(tick.price)
- cell.title=etStamp(tick.time)+(chinaMarket?' 北京时间':' ET')
- globalThis.dashboard?.paintTick(cell,stocks.find(s=>s.name===name),tick)
+ const target=tickCells.get(name),tick=ticks.get(name)
+ if(!target||!tick)return
+ const {cell,item}=target
+ if(cell.livePrice!==tick.price)cell.textContent=fmt(tick.price)
+ globalThis.dashboard?.paintTick(cell,item,tick)
 }
 function setPeriod(period){
  if(replay)return

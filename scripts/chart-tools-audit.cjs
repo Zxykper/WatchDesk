@@ -47,8 +47,11 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    assert.ok(await page.evaluate(()=>{
      showReadings({date:'2026-12-18',placeholder:true,c:100},0)
      const cells=[...document.querySelectorAll('#legend strong')]
+     const empty=cells.length>=20&&cells.every(e=>e.textContent==='—')
+     showReadings(rows.at(-1),rows.length-1)
+     const reused=cells.every(e=>e.isConnected)&&cells.some(e=>e.textContent!=='—')
      draw()
-     return cells.length>=20&&cells.every(e=>e.textContent==='—')
+     return empty&&reused
    }))
    assert.ok(await page.evaluate(()=>{
      const snapshot=()=>[indicatorStrip.offsetTop,indicatorStrip.offsetHeight,...Array.from(mainValues.children,c=>c.offsetLeft)]
@@ -144,6 +147,20 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    },h)
    assert.ok(railSize[1]<=railSize[0]+1,[h,...railSize].join())
  }
+ const sorted=await page.evaluate(async()=>{
+   const names=Array.from(tickCells.keys())
+   const first=names.at(-1)
+   const live=[...document.querySelectorAll('#watchHead button')].find(b=>b.textContent.includes('快照'))
+   live.click()
+   for(const [i,name] of names.entries()){
+     ticks.set(name,{price:i+1,time:Date.now()})
+     updateTickCell(name)
+   }
+   await new Promise(requestAnimationFrame)
+   const cell=tickCells.get(first).cell
+   return [document.querySelector('#list .row').item.name===first,cell.textContent===fmt(names.length),cell.title.includes('北京时间')]
+ })
+ assert.deepEqual(sorted,[true,true,true])
  assert.deepEqual(errors,[])
  console.log('Chart rail, indicator presets and 40 alert configurations passed')
  await page.close()
