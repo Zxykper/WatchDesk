@@ -19,6 +19,8 @@ async function check(browser,market){
  },{cn,list})
  let resume
  const gate=new Promise(resolve=>resume=resolve)
+ // Model a still-running server with the old asset allowlist.
+ await page.route('**/startup.js',route=>route.fulfill({status:404,body:'Not found'}))
  await page.route('**/app.js',async route=>{await gate;await route.continue()})
  const data=Array.from({length:100},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:10,h:12,l:9,c:11,v:100}))
  await page.route('**/api/**',route=>{
@@ -44,6 +46,10 @@ async function check(browser,market){
  await page.waitForFunction(()=>typeof stocks!=='undefined'&&stocks.length===4,null,{timeout:5000})
  assert.equal(await page.evaluate(()=>stock.name),list[3])
  assert.deepEqual(names().sort(),list.slice().sort())
+ await page.reload({waitUntil:'commit'})
+ await page.waitForFunction(()=>typeof stocks!=='undefined'&&stocks.length===4&&stock.remote,null,{timeout:8000})
+ assert.equal(await page.evaluate(()=>currentMarket),market)
+ assert.deepEqual(await page.evaluate(()=>stocks.map(s=>s.name).sort()),list.slice().sort())
  assert.deepEqual(errors,[])
  await page.close()
  console.log(market,'early history, preferred symbol, source and deduplication passed')
