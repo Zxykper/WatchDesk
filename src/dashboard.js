@@ -593,6 +593,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['aiReviewOpen','AI 投研助手','AI 智能复盘、多周期趋势、自选对比、追问与本地报告'],
     ['reviewOpen','A 股复盘','涨停连板、行业热力图、市场情绪与自选复盘'],
     ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
+    ...(chinaMarket?[['flowOpen','明暗资金','暗盘资金、明盘资金、六星榜单、连续流入']]:[]),
     ['cnMarket','行情中心',chinaMarket?'指数自选、行业板块、资金流向、龙虎榜和市场情绪':'宽基 ETF、行业强弱、自选涨跌和市场情绪'],
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
   ]],

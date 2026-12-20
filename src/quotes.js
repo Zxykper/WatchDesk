@@ -80,9 +80,10 @@ function prepareReferences(item,bars,code){
  const needsIndex=/\bINDEX[COHLVA]\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIndex')
  const needsReport=!item.index&&/\b(FINANCE|HYBLOCK)\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxReport')
  const needsIncome=!item.index&&/FINANCE\s*\(\s*(21|23)\s*\)/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIncome')
- if(!needsIndex&&!needsReport&&!needsIncome)return
+ const flow=!item.index&&globalThis.prepareFlow?.(name,bars,src)
+ if(!needsIndex&&!needsReport&&!needsIncome)return flow||undefined
  const symbol=name.endsWith('.BJ')?'899050.BJ':/^68[89]/.test(name)?'000688.SH':/^30[01]/.test(name)?'399006.SZ':name.endsWith('.SZ')?'399001.SZ':'000001.SH'
- return Promise.all([needsIndex?referenceData('history?q='+symbol):null,needsReport?referenceData('reports?q='+name):null,needsIncome?referenceData('income?q='+name).catch(()=>null):null])
+ return Promise.all([needsIndex?referenceData('history?q='+symbol):null,needsReport?referenceData('reports?q='+name):null,needsIncome?referenceData('income?q='+name).catch(()=>null):null,flow])
    .then(([index,reports,income])=>{
      if((needsIndex&&!Array.isArray(index?.data))||(needsReport&&!Array.isArray(reports?.rows)))throw Error('指数或财报数据不可用')
      if(needsIncome&&!Array.isArray(income?.rows)&&!needsReport&&!needsIndex)throw Error('利润表数据不可用')
