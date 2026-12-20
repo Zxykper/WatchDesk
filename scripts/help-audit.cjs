@@ -25,9 +25,18 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.equal(ids.length,new Set(ids).size)
  assert.ok(ids.length>40)
  console.log(market,ids.length,'lessons')
- for(const width of [400,1100]){
+ for(const width of [400,820,1100]){
    await page.setViewportSize({width,height:720})
-   assert.ok(await page.locator('#learnList').evaluate(n=>n.scrollWidth<=n.clientWidth+1))
+   await page.waitForTimeout(100)
+   for(const id of ['learn','learnList','learnNav']){
+     assert.ok(await page.locator('#'+id).evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1),id+' '+width)
+   }
+   assert.equal(await page.isVisible('#learnTry'),false)
+   if(width===400)await page.selectOption('#learnCategory','常见问题')
+   else await page.click('#learnNav button:has-text("常见问题")')
+   assert.equal(await page.locator('[data-lesson]:visible').count(),3)
+   if(width===400)await page.selectOption('#learnCategory','全部')
+   else await page.click('#learnNav button:has-text("全部")')
  }
  for(const q of ['模拟盘','monipan','mnp']){
    await page.fill('#learnFind',q)
@@ -37,7 +46,9 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.uncheck('#learnAuto')
  for(const id of ids){
    if(!await page.isVisible('#learn'))await click('guideOpen')
-   await page.click('[data-lesson="'+id+'"]')
+   const target=page.locator('[data-lesson="'+id+'"]')
+   while(!await target.isVisible()&&await page.isEnabled('#learnNext'))await page.evaluate(()=>document.getElementById('learnNext').click())
+   await target.click()
    if(id.startsWith('try')){
      for(const label of [['MA5 上穿 MA20','样本自选组','运行选股'],['均线:MA(C,5);','主图','试算公式'],['模拟买入','100 股','核对预计金额']][+id.at(-1)]){
        await page.locator('#tryContent').getByText(label,{exact:true}).click()

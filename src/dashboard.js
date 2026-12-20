@@ -1198,8 +1198,31 @@ $('#moreTools').addEventListener('toggle',e=>{
    const btn=node('button',g)
    btn.onclick=()=>{group=g;find.value='';directory()}
    el('learnNav').append(btn)
+   el('learnCategory').add(new Option(g,g))
  }
- function directory(){
+ el('learnCategory').onchange=e=>{group=e.target.value;find.value='';directory()}
+ let firstLesson=0,pageSize=1
+ function paginate(){
+   const list=el('learnList')
+   if(!list.clientHeight)return
+   const cards=list.querySelectorAll('[data-lesson]')
+   const cols=getComputedStyle(list).gridTemplateColumns.split(' ').length
+   const rows=Math.max(1,Math.floor((list.clientHeight-12)/62))
+   pageSize=cols*rows
+   const total=Math.max(1,Math.ceil(cards.length/pageSize))
+   const page=Math.min(total-1,Math.floor(firstLesson/pageSize))
+   firstLesson=page*pageSize
+   cards.forEach((b,i)=>b.hidden=i<firstLesson||i>=firstLesson+pageSize)
+   el('learnPrev').disabled=page===0
+   el('learnNext').disabled=page===total-1
+   el('learnPage').textContent=(page+1)+' / '+total
+ }
+ el('learnPrev').onclick=()=>{firstLesson=Math.max(0,firstLesson-pageSize);paginate()}
+ el('learnNext').onclick=()=>{firstLesson+=pageSize;paginate()}
+ new ResizeObserver(paginate).observe(el('learnList'))
+ function directory(reset=true){
+   if(reset)firstLesson=0
+   el('learnCategory').value=group
    const visibleLessons=lessons.filter(l=>!l.open||el(l.open))
    const count=visibleLessons.filter(l=>readFlag(l.id)==='done').length
    el('learnCount').textContent='已完成 '+count+' / '+visibleLessons.length
@@ -1220,13 +1243,13 @@ $('#moreTools').addEventListener('toggle',e=>{
      list.append(b)
    }
    if(!list.children.length)list.append(node('p','没有匹配的教程，试试「选股」或「缓存」。'))
-   list.scrollTop=0
+   paginate()
  }
  function openCenter(){
    writeFlag(updateKey,'seen');el('guideOpen').classList.remove('learnNew');el('guideOpen').title='帮助中心 · 教程与练习'
    libraryPage.hidden=false;practicePage.hidden=true
    group='全部';find.value='';directory()
-   center.showModal();find.focus()
+   center.showModal();paginate();find.focus()
  }
  find.oninput=()=>{group='全部';directory()}
  el('learnClose').onclick=()=>center.close()
@@ -1246,8 +1269,9 @@ $('#moreTools').addEventListener('toggle',e=>{
    el('tryTitle').textContent=name
    box.replaceChildren(node('strong',['目标：在样本自选组筛选 MA5 上穿 MA20','目标：在主图试算 5 日均线','目标：模拟买入 100 股'][i]),node('p',i===2?'样本股票 · 每股 10.00 元 · 暂不计费用':'样本股票 · 前 19 日收盘价 10 元，第 20 日 9 元，第 21 日 12 元'))
    function step(n){
+     while(box.childElementCount>2)box.lastElementChild.remove()
      const b=node('button',labels[n+1]||labels[n])
-     box.append(node('p',n<4?labels[n]:'最后一步'),b)
+     box.append(node('p',(n/2+1)+' / 3 · '+(n<4?labels[n]:'最后一步')),b)
      if(n<4){
        const alt=node('button',[
          ['MA5 下穿 MA20','全市场'],['均线:MA(C,20);','副图'],['模拟卖出','1000 股']
@@ -1270,7 +1294,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    }
    step(0)
  }
- el('tryBack').onclick=()=>{practicePage.hidden=true;libraryPage.hidden=false;directory();find.focus()}
+ el('tryBack').onclick=()=>{practicePage.hidden=true;libraryPage.hidden=false;directory(false);find.focus()}
  function launch(l,already=false){
    if(l.practice!=null)return practice(l.practice)
    center.close()
