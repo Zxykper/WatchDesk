@@ -262,7 +262,9 @@ function saveFormula(source){
  refresh()
  if(failed)$('#formulaStatus').textContent='浏览器无法保存，本次更改仅在此页生效'
 }
+const formulaNotices=[]
 function recalculate(){
+ formulaNotices.length=0
  const close=rows.map(r=>r.c)
  lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
  const warnings=[],studyCache=globalThis.indicatorHub?.beginPass?.(rows,mode)??new Map()
@@ -285,7 +287,7 @@ function recalculate(){
      }
      studyCache.set(cacheKey,compiled)
      const {output,report}=compiled
-     if(report.warnings?.length)warnings.push(name+' · '+(report.warnings.some(w=>w.includes('重绘'))?'历史可能重绘 · ':'')+report.warnings.length+' 项提示')
+     if(report.warnings?.length)formulaNotices.push({name,pane,notes:report.warnings})
      if(output.every(item=>item.kind!=='signal'&&item.kind!=='stick'&&!item.values.some(Number.isFinite)))
        warnings.push(name+'暂时没有有效值，请检查周期')
      output.forEach((item,i)=>lines.push({...item,custom:true,panel:pane,color:color||item.color||panelColors[i%6],

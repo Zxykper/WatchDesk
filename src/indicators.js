@@ -566,9 +566,21 @@ function render(){
  }
  list.replaceChildren()
  const items=results()
- $('#hubCount').textContent=items.length+' 项'
+ const filter=$('#hubPane').value,query=$('#hubQuery').value.trim().toLowerCase()
+ const notices=['全部指标','已添加'].includes(category)?formulaNotices.filter(({name,pane,notes})=>
+   (!filter||filter===(pane==='main'?'main':'sub'))&&[name,...notes].join(' ').toLowerCase().includes(query)):[]
+ for(const {name,notes} of notices){
+   const box=el('details'),summary=el('summary')
+   box.className='formulaNotice'
+   summary.title=notes.join('\n')
+   summary.append(el('strong',name),el('span','⚠'))
+   box.append(summary)
+   for(const note of notes)box.append(el('div',note))
+   list.append(box)
+ }
+ $('#hubCount').textContent=items.length+' 项'+(notices.length?' · 公式提示 '+notices.length:'')
  $('#hubDetail').hidden=!items.length
- if(!items.length)list.append(el('p',category==='已添加'&&!active.length?'还没有通过指标中心添加扩展指标。图表默认自带的基础指标（MA / EMA / RSI / VOL 等）可在右上角「基础指标设置」中调整。':'暂无匹配指标'))
+ if(!items.length&&!notices.length)list.append(el('p',category==='已添加'&&!active.length?'还没有通过指标中心添加扩展指标。图表默认自带的基础指标（MA / EMA / RSI / VOL 等）可在右上角「基础指标设置」中调整。':'暂无匹配指标'))
  for(const {d,index} of items){
    const x=active[index],row=el('div','','hubItem')
    row.classList.toggle('chosen',selected===d&&index===edit)

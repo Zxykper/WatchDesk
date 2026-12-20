@@ -5166,3 +5166,7 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
 #indicatorStrip #legend .reading{flex:none;gap:5px;min-width:0;max-width:100%}
 #indicatorStrip .reading span{white-space:normal;overflow-wrap:anywhere}
 #indicatorStrip #legend strong{min-width:5ch;font-size:12px}
+#hubList .formulaNotice{padding:8px 10px;border-bottom:1px solid var(--edge-ui);font-size:12px}
+.formulaNotice summary{cursor:pointer}
+.formulaNotice summary span{color:var(--warn-ui);margin-left:8px}
+.formulaNotice div{color:var(--subtle-ui);margin-top:6px;overflow-wrap:anywhere}
