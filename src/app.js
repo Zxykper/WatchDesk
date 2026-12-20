@@ -841,6 +841,25 @@ function resetChartSurface(canvas,context,w,h,d){
  }
  context.scale(d,d)
 }
+function volumeLabel(value){
+ const units=globalThis.chinaMarket?[[1e8,'亿'],[1e4,'万']]:[[1e9,'B'],[1e6,'M'],[1e3,'K']]
+ for(const [scale,suffix] of units)if(value>=scale)return +((value/scale).toFixed(2))+suffix
+ return String(Math.round(value))
+}
+function volumeAxis(peak,top,base){
+ const height=base-top-26
+ if(!(peak>0)||height<26)return null
+ const unit=peak/height
+ const desired=unit*Math.max(28,height/6)
+ const power=10**Math.floor(Math.log10(desired))
+ const interval=Math.max(1,[1,2,2.5,5,10].find(n=>n*power>=desired)*power)
+ const ticks=[]
+ for(let v=interval;v<=peak;v+=interval){
+   const y=base-2-v/unit
+   if(y>=top+36)ticks.push({y,text:volumeLabel(v)})
+ }
+ return {ticks,unit}
+}
 function draw(){
  if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
@@ -878,9 +897,9 @@ function draw(){
    indicatorStrip.style.top=(A+5)+'px'
  }
  let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end)
- let maxV=1
+ let maxV=0
  for(const bar of data){
-   hi=Math.max(hi,bar.h);lo=Math.min(lo,bar.l);maxV=Math.max(maxV,bar.v)
+   hi=Math.max(hi,bar.h);lo=Math.min(lo,bar.l);if(Number.isFinite(bar.v)&&!bar.placeholder)maxV=Math.max(maxV,bar.v)
  }
  const span=hi-lo||1
  const hasSig=lines.some(l=>l.panel==='main'&&l.kind==='signal'&&signalLook(l).text)
@@ -906,6 +925,8 @@ function draw(){
  const guide=showGuide&&guidePreference[guideMarket()]
  if(barGuide.hidden===showGuide)barGuide.hidden=!showGuide
  if(barGuide.ariaPressed!==String(guide))barGuide.ariaPressed=String(guide)
+ const vol=slots.find(s=>s.panel==='vol'&&!s.fold)
+ const scaleV=vol&&volumeAxis(maxV,vol.top,vol.base)
  const signature=canCache&&JSON.stringify([guide,n,start,end,W,H,d,width,funds.extra,A,slots,themeName,rise,fall,marks])
  const reuse=canCache&&chartLayer?.lines===lines&&chartLayer.rows===rows&&chartLayer.signature===signature
  if(!reuse){
@@ -977,9 +998,10 @@ function draw(){
      if(fold)return
      const panelHeight=base-top
      if(panel==='vol'){
+       if(scaleV)for(const tick of scaleV.ticks)line(0,tick.y,width,tick.y)
        data.forEach((t,i)=>{
          const w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
-         if(t.placeholder||!maxV)return
+         if(t.placeholder||!maxV||!Number.isFinite(t.v))return
          target.fillStyle=(t.c>=t.o?rise:fall)+'99'
          target.fillRect(x(i)-w/2,base-2,w,-t.v/maxV*(panelHeight-26))
        })
@@ -1044,6 +1066,19 @@ function draw(){
  globalThis.paintPlan?.(ctx,{A,width,y,latest:end===rows.length})
  highlightMinuteGap(view,offset,n,A)
  globalThis.capitalView?.paint(ctx,{W,A,y,start,end,i:start+idx,x:rawX,step,width,bottom,...funds})
+ if(scaleV){
+   const tracking=hover&&hover.y>=vol.top+24&&hover.y<vol.base
+   const tagY=tracking?Math.max(vol.top+36,Math.min(vol.base-10,hover.y)):null
+   for(const tick of scaleV.ticks){
+     if(!tracking||Math.abs(tick.y-tagY)>17)label(tick.text,width+7,tick.y+4)
+   }
+   if(tracking){
+     const value=Math.max(0,(vol.base-2-hover.y)*scaleV.unit)
+     ctx.fillStyle='#314962'
+     ctx.fillRect(width,tagY-9,axis,18)
+     label(volumeLabel(value),width+6,tagY+4,'#fff')
+   }
+ }
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-topPad)*span/plotSpan})
