@@ -29,10 +29,12 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    refresh()
  })
  const scale=await page.evaluate(()=>{
+   const histogram=tdx('A:=C-REF(C,1);STICKLINE(A>0,A,0,2,0);STICKLINE(A=0,-0.5,0.3,3,0);DRAWICON(A<0,5,8);',rows)
+   if(!needsVolumePane(histogram)||needsVolumePane(tdx('STICKLINE(C>O,C,O,2,0);',rows)))throw Error('incorrect price scale')
    const ticks=volumeAxis(10000000,0,160).ticks
-   return [volumeLabel(100000000),volumeLabel(2500000),volumeAxis(0,0,160),volumeAxis(100,0,26),ticks.map(t=>t.y)]
+   return [volumeUnit(100000000)[1],ticks.map(t=>t.text),volumeAxis(0,0,160),volumeAxis(100,0,26),ticks.map(t=>t.y)]
  })
- assert.deepEqual(scale.slice(0,4),['1亿','250万',null,null])
+ assert.deepEqual(scale.slice(0,4),['亿股',['250','500','750'],null,null])
  assert.ok(scale[4].length>=2&&scale[4].every(y=>y>=36&&y<160))
  for(const width of [1366,1100,860]){
    await page.setViewportSize({width,height:768})
@@ -48,6 +50,14 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
      draw()
      return cells.length>=20&&cells.every(e=>e.textContent==='—')
    }))
+   assert.ok(await page.evaluate(()=>{
+     const snapshot=()=>[indicatorStrip.offsetTop,indicatorStrip.offsetHeight,...Array.from(mainValues.children,c=>c.offsetLeft)]
+     const before=snapshot()
+     showReadings(rows[0],0)
+     const after=snapshot()
+     draw()
+     return JSON.stringify(before)===JSON.stringify(after)
+   }),'indicator positions should not shift on empty readings')
    assert.ok(strip[0]>70&&strip[1]>32&&strip[2]<=1&&strip[3]<=1)
  }
  await page.setViewportSize({width:1366,height:768})
