@@ -1,11 +1,7 @@
-const online=location.protocol==='http:'||location.protocol==='https:'
 const query=$('#query'), hits=$('#hits'), basis=$('#basis')
 const aliases=chinaMarket?Object.create(null):{__proto__:null,苹果:'AAPL',微软:'MSFT',英伟达:'NVDA',特斯拉:'TSLA',亚马逊:'AMZN',谷歌:'GOOGL',台积电:'TSM',阿里巴巴:'BABA',奈飞:'NFLX',博通:'AVGO'}
-const symbol=chinaMarket?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9]{0,8}(?:-[A-Z]{1,2})?$/
 let generation=0, timer, selection=0
 const notice=text=>$('#message').textContent=text
-const useFutu=!chinaMarket&&(()=>{try{return localStorage.getItem('watchdesk.feed')==='futu'}catch{return false}})()
-const feedPrefs=(()=>{try{return JSON.parse(localStorage.getItem('watchdesk.sources'))||{}}catch{return {}}})()
 const sourceDialog=$('#providers'),probeResult=$('#probeResult')
 let providerInit=null
 function syncProviderDirty(){
@@ -58,18 +54,6 @@ if(useFutu){
  basis.options[1].disabled=true
  $('#source').textContent='富途 OpenD'
 }
-async function api(route,format){
- if(chinaMarket){
-   if(feedPrefs.day==='tencent'&&/^(history|sync)\?/.test(route))route+='&prefer=tencent'
-   if(feedPrefs.tick==='sina'&&route.startsWith('snapshot?'))route+='&prefer=sina'
- }
- if(format==='buffer'||!/^(history|minutes|snapshot|adjusted|spark|trend|five)\?/.test(route))return fetchQuote(route,format)
- // Consumers attach local indicators and live ticks. Only duplicate callers need a copy.
- if(quoteRequests.has(route))return structuredClone(await quoteRequests.get(route))
- const task=requestQuote(route)
- quoteRequests.set(route,task)
- try{return await task}finally{quoteRequests.delete(route)}
-}
 // Coalesce daily reference requests across the editor, chart and watchlist.
 globalThis.formulaShares=bars=>{
  if(!chinaMarket||mode!=='D'||replay||stock.index||bars.at(-1)!==rows.at(-1))return
@@ -98,27 +82,6 @@ function prepareReferences(item,bars,code){
      if((needsIndex&&!Array.isArray(index?.data))||(needsReport&&!Array.isArray(reports?.rows)))throw Error('指数或财报数据不可用')
      return tdx.joinReferences(bars,index?.data,reports?.rows)
    })
-}
-const quoteRequests=new Map()
-async function requestQuote(route){
- if(!useFutu||!/^(history|minutes)\?/.test(route))return fetchQuote(route)
- try{return await fetchQuote('opend/'+route)}
- catch(error){
-   if(feedPrefs.backup!==true)throw error
-   try{
-     const item=await fetchQuote(route)
-     item.fallback=true
-     item.status='Yahoo 备用 · '+(item.status||'分钟线')
-     return item
-   }catch{throw Error('OpenD 和 Yahoo 均不可用 · '+error.message)}
- }
-}
-async function fetchQuote(route,format){
- const res=await fetch((chinaMarket?'/api/cn/':'/api/')+route,{signal:AbortSignal.timeout(18000)})
- if(res.ok&&format==='buffer')return res.arrayBuffer()
- const payload=await res.json()
- if(!res.ok) throw Error(payload.error)
- return payload
 }
 function displayData(item){
  if(!item.remote||basis.value==='close')return item.data
@@ -908,7 +871,11 @@ async function loadBatch(names,progress){
  if(watchFlush)flushWatch()
 }
 function dailyRequest(name,force,background){
- return api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':'')+(chinaMarket&&!background&&(autoRepair.checked||force)?'&repair=1':''))
+ const route=historyRoute(name,force,background,autoRepair.checked)
+ const task=startupWatch.pending.get(route)
+ if(!task)return api(route)
+ startupWatch.pending.delete(route)
+ return task
 }
 async function load(name,force=false,background=false,prepared){
  const ticket=background?0:++selection
@@ -1083,14 +1050,10 @@ $('#remove').onclick=()=>{
  choose(stocks[0]);remember()
 }
 if(online){
- let saved
- try{saved=JSON.parse(localStorage.getItem('watchdesk.v2'))}catch{}
- const initial=Array.isArray(saved)?saved.filter(s=>symbol.test(s)):chinaMarket?['600519.SH','000001.SZ','920001.BJ']:['AAPL','MSFT','SPY']
- savedNames=[...initial]
- const queue=[...initial]
+ const {queue}=startupWatch
+ savedNames=startupWatch.initial
+ startupWatch.initial=startupWatch.queue=null
  async function start(){
-   const pref=globalThis.deskTools?.preferred
-   if(queue.includes(pref))queue.unshift(...queue.splice(queue.indexOf(pref),1))
    if(!queue.length){notice('自选为空，搜索股票代码即可添加');return}
    await load(queue.shift())
    // Restore the period before slow background watchlist loads can overwrite user input.

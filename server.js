@@ -119,7 +119,7 @@ async function history(name,force,fetcher=request,dir=cache) {
 }
 
 const faviconSvg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f1826"/><rect x=".75" y=".75" width="30.5" height="30.5" rx="6.25" fill="none" stroke="#58dacf" stroke-opacity=".35" stroke-width="1.5"/><path d="M5.5 22.5L12 11.5L17 18L26.5 6.5M14.5 25L26.5 13" fill="none" stroke="#58dacf" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-const assets={'/insights.js':'text/javascript','/paper.js':'text/javascript','/sizing.js':'text/javascript','/journal.js':'text/javascript','/funds.js':'text/javascript','/strategy.js':'text/javascript','/plans.js':'text/javascript','/cnview.js':'text/javascript','/welcome.html':'text/html','/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
+const assets={'/startup.js':'text/javascript','/insights.js':'text/javascript','/paper.js':'text/javascript','/sizing.js':'text/javascript','/journal.js':'text/javascript','/funds.js':'text/javascript','/strategy.js':'text/javascript','/plans.js':'text/javascript','/cnview.js':'text/javascript','/welcome.html':'text/html','/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/signals.js':'text/javascript','/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
@@ -189,7 +189,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v1.0.14  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v1.0.15  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')
