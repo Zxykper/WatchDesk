@@ -63,6 +63,13 @@ async function run(){
      await frame();await frame()
      if(document.querySelectorAll('.tile').length!==Number(size)-1)throw Error('Invalid layout')
      output['draw'+size]=measure(21,i=>{hover={x:100+i*7,y:80};draw()})
+     if(size==='4'){
+       output.sameCursor=measure(21,()=>deskTools.redrawTiles())
+       const snapshot=()=>Array.from(document.querySelectorAll('.tile canvas'),c=>c.toDataURL())
+       const cached=snapshot(),saved=hover
+       hover=null;draw();hover=saved;draw()
+       if(JSON.stringify(snapshot())!==JSON.stringify(cached))throw Error('Stale tile on cursor restore')
+     }
      const original=deskTools.overlay
      let paints=0
      deskTools.overlay=(...args)=>{paints++;return original(...args)}

@@ -250,7 +250,18 @@ watchTerm.onkeydown=e=>{
    if(first){watchSearch(false);first.click()}
  }
 }
+const watchRows=new Map()
+let activeRow
+function selectRow(item){
+ const next=watchRows.get(item)
+ if(!next?.isConnected)return false
+ activeRow?.classList.remove('active')
+ next.classList.add('active')
+ activeRow=next
+ return true
+}
 function watch(){
+ watchRows.clear();activeRow=null
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
  header.replaceChildren();list.replaceChildren()
@@ -269,6 +280,7 @@ function watch(){
  }
  for(const s of items){
    const row=node('button',null,'row'+(s===stock?' active':''))
+   watchRows.set(s,row);if(s===stock)activeRow=row
    row.item=s;row.title=(s.title||s.name)+' · 日线截至 '+s.data.at(-1).date
    row.onclick=()=>s.fromScan?load(s.name):choose(s)
    if(!prefs.sort)deskTools.makeDraggable(row,s)
@@ -448,6 +460,7 @@ function restorePanes(panes){
  order.splice(0,order.length,...new Set([...saved.filter(k=>keys.includes(k)),...keys]))
 }
 globalThis.dashboard={
+ selectRow,
  paneUnavailable:k=>['hide','close','fold'].includes(state[k]),
  captureSidebar:()=>structuredClone({cols,sort:prefs.sort,dir:prefs.dir,sideOff:!!prefs.sideOff}),
  applySidebar(s){

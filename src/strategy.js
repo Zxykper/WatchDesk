@@ -83,11 +83,18 @@ function testRule(x,bars,condition){
  const end=bars.length
  if(!end)return null
  const custom=key==='custom'?condition(x.source,bars):null
- let dif,dea
  if(['water','under','macd'].includes(key)){
-   const closes=bars.map(r=>r.c),slow=market.ema(closes,26)
-   dif=market.ema(closes,12).map((v,i)=>v-slow[i])
-   dea=market.ema(dif,9)
+   // Same recurrence as market.ema. A scan only needs the previous pair.
+   let fast=bars[0].c,slow=fast,dif=0,dea=0
+   for(let i=1;i<end;i++){
+     const c=bars[i].c,wasBelow=dif<=dea
+     fast+=(c-fast)*2/13
+     slow+=(c-slow)*2/27
+     dif=fast-slow
+     dea+=(dif-dea)*2/10
+     if(i>=end-within&&wasBelow&&dif>dea&&(key==='macd'||(key==='water'?dea>0:dif<0)))return !x.exclude
+   }
+   return end<=within?null:!!x.exclude
  }
  function at(i){
    const c=bars[i].c
@@ -109,9 +116,6 @@ function testRule(x,bars,condition){
        const sign=key==='cross'?1:-1
        return sign*(mean(a,i-1)-mean(b,i-1))<=0&&sign*(mean(a)-mean(b))>0
      }
-     case 'macd':case 'water':case 'under':
-       if(i<1)return null
-       return dif[i]>dea[i]&&dif[i-1]<=dea[i-1]&&(key==='macd'||(key==='water'?dea[i]>0:dif[i]<0))
      case 'volume':case 'shrink':{
        if(i<a)return null
        const avg=mean(a,i-1,'v')
@@ -120,10 +124,16 @@ function testRule(x,bars,condition){
      }
      case 'peak':case 'breakout':{
        if(i<a)return null
-       const prev=bars.slice(i-a,i)
-       if(key==='breakout')return c>Math.max(...prev.map(r=>r.h))
-       if(prev.some(r=>!Number.isFinite(r.v)))return null
-       const peak=prev.reduce((p,r)=>p.v>r.v?p:r)
+       if(key==='breakout'){
+         for(let j=i-a;j<i;j++)if(!(c>bars[j].h))return false
+         return true
+       }
+       let peak=bars[i-a]
+       for(let j=i-a;j<i;j++){
+         const row=bars[j]
+         if(!Number.isFinite(row.v))return null
+         if(row.v>=peak.v)peak=row
+       }
        return peak.v>0?c>peak.h:null
      }
    }
