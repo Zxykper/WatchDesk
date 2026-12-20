@@ -294,6 +294,16 @@ function recalculate(){
        layer:index>=0?name:undefined,opacity:(opacity??100)/100}))
    }catch(e){warnings.push(name+' · '+e.message)}
  }
+ // A saved overlay may contain both price drawings and zero-centred MACD outputs.
+ const oscillator=lines.filter(l=>l.panel==='main'&&['line','hist'].includes(l.kind)&&/^(DIF{1,2}|DEA|MACD)(?:\(.*\))?$/i.test(l.label))
+ if(oscillator.some(l=>/^MACD\b/i.test(l.label))&&oscillator.some(l=>/^DIF/i.test(l.label))&&oscillator.some(l=>/^DEA/i.test(l.label))){
+   const slot=paneKeys.slice(1).find(k=>!formulas[k]&&!lines.some(l=>l.panel===k))
+   if(slot)for(const l of oscillator)l.panel=slot
+   else{
+     lines=lines.filter(l=>!oscillator.includes(l))
+     warnings.push('MACD 已暂停显示，请腾出一个副图，避免压缩主图价格轴')
+   }
+ }
  $('#manageLayers').textContent='叠加管理'+(overlays.length?' '+overlays.filter(x=>!x.hidden).length:'')
  if(globalThis.signals?.active()){
    lines=lines.filter(l=>!crossLabel(l))
