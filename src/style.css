@@ -5543,3 +5543,11 @@ body.china .exBadge{display:inline-flex;flex:none;align-items:center;vertical-al
 body.china #stockIdentity>.exBadge{order:11;margin:0;padding:2px 6px;font-size:11px}
 body.china .exBadge[data-code=XR]{color:var(--accent-ui)}
 body.china .exBadge[data-code=DR]{color:var(--text-ui,inherit)}
+
+#wcBatchPanel{width:min(390px,94vw);padding:20px;background:var(--panel-ui);color:inherit;border:1px solid var(--edge-ui);border-radius:12px}
+#wcBatchPanel label{justify-content:space-between;margin:14px 0}
+#wcBatchPanel select{width:65%}
+#wcBatchPanel small,#wcBatchScope{color:var(--subtle-ui);line-height:1.6}
+#wcBatchPanel footer{display:flex;justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid var(--edge-ui)}
+#wcBatchSave:not(:disabled),#wcUndoMark,#wcFilter:has(option:checked:not([value=""])){color:var(--accent-ui);background:var(--wash-ui);border-color:var(--accent-ui)}
+#wcUndoMark[hidden]{display:none}

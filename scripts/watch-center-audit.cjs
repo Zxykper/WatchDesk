@@ -13,6 +13,7 @@ for(const market of ['cn','us']){
  const url='http://127.0.0.1:'+server.address().port+'/?market='+market
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
  const cn=market==='cn',name=cn?'600519.SH':'AAPL'
+await page.route('**/initials?*',r=>r.fulfill({json:[[name,'GZMT']]}))
 let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:cn?'贵州茅台':'Apple Incorporated',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:102+i%8,l:99+i%8,c:101+i%8,v:Math.round(1e6*(2+Math.sin(i*.3)))}))}})})
  const other=cn?'000001.SZ':'MSFT'
  const key=(cn?'cn:':'')+'watchdesk.v2'
@@ -24,6 +25,24 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.setViewportSize({width:1100,height:760})
  await page.evaluate(name=>{deskTools.addToGroup('A',[name]);deskTools.addToGroup('B',[])},name)
  await click('wcOpen')
+ if(cn){
+   await page.fill('#wcSearch','gzmt')
+   await page.waitForSelector('#wcItems .wcLine')
+   assert.equal(await page.locator('#wcItems .wcLine').count(),1)
+   await page.fill('#wcSearch','')
+ }
+ await click('wcAll')
+ await click('wcBatch')
+ await page.selectOption('#wcBatchStar','yes')
+ await page.selectOption('#wcBatchColor','#609af0')
+ await click('wcBatchSave')
+ await page.selectOption('#wcFilter','star')
+ assert.equal(await page.locator('#wcItems .wcLine').count(),2)
+ await page.selectOption('#wcFilter','#609af0')
+ assert.equal(await page.locator('#wcItems .wcLine').count(),2)
+ await click('wcUndoMark')
+ assert.equal(await page.locator('#wcItems .wcLine').count(),0)
+ await page.selectOption('#wcFilter','')
  await page.fill('#wcSearch',name)
  await click('wcAll')
  await click('wcCreate')

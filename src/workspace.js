@@ -1153,6 +1153,53 @@ function listItems(){
    widths={...p.widths};sort=structuredClone(p.sort);store('wcWidths',widths);layoutColumns();refresh(true)
  }
  $('#wcDefault').onclick=()=>{widths={};store('wcWidths',widths);layoutColumns();paint()}
+ const markFilter=$('#wcFilter'),markPanel=$('#wcBatchPanel'),star=$('#wcBatchStar'),color=$('#wcBatchColor')
+ const undo=$('#wcUndoMark')
+ let previous=null,batchNames=[],initials=null
+ for(const option of $('#wcColor').options){
+   color.add(new Option(option.text,option.value))
+   if(option.value)markFilter.add(new Option(option.text,option.value))
+ }
+ search.placeholder=globalThis.chinaMarket?'代码 / 名称 / 拼音首字母 / 备注':'代码 / 名称 / 备注'
+ function matchesMark(m={}){
+   switch(markFilter.value){
+     case '':return true
+     case 'star':return m.star
+     case 'note':return !!m.note
+     case 'none':return !m.star&&!m.color&&!m.note
+     default:return m.color===markFilter.value
+   }
+ }
+ function saveMarks(names,patch){
+   previous=names.map(name=>[name,meta[name]])
+   for(const name of names)meta[name]={...meta[name],...patch}
+   undo.hidden=false
+   store('wcMeta',meta)
+   selected.clear();refresh()
+ }
+ undo.onclick=()=>{
+   for(const [name,value] of previous){
+     if(value)meta[name]=value
+     else delete meta[name]
+   }
+   previous=null;undo.hidden=true
+   store('wcMeta',meta);selected.clear();refresh()
+ }
+ $('#wcBatch').onclick=()=>{
+   batchNames=[...selected]
+   if(!batchNames.length)return
+   $('#wcBatchScope').textContent='已选 '+batchNames.length+' 只 · '+batchNames.slice(0,3).join('、')+(batchNames.length>3?' 等':'')
+   star.value='';color.value='keep';$('#wcBatchSave').disabled=true
+   markPanel.showModal()
+ }
+ star.onchange=color.onchange=()=>$('#wcBatchSave').disabled=!star.value&&color.value==='keep'
+ $('#wcBatchClose').onclick=()=>markPanel.close()
+ $('#wcBatchSave').onclick=()=>{
+   const patch={}
+   if(star.value)patch.star=star.value==='yes'
+   if(color.value!=='keep')patch.color=color.value
+   saveMarks(batchNames,patch);markPanel.close()
+ }
  $('#wcMark').onclick=()=>{
    if(!active)return
    $('#wcNote').value=meta[active]?.note||''
@@ -1162,8 +1209,8 @@ function listItems(){
    $('#wcMarkPanel').showModal()
  }
  $('#wcSaveNote').onclick=()=>{
-   meta[$('#wcMarkTitle').textContent]={star:$('#wcStar').checked,note:$('#wcNote').value.trim(),color:$('#wcColor').value}
-   store('wcMeta',meta);$('#wcMarkPanel').close();refresh()
+   saveMarks([$('#wcMarkTitle').textContent],{star:$('#wcStar').checked,note:$('#wcNote').value.trim(),color:$('#wcColor').value})
+   $('#wcMarkPanel').close()
  }
  $('#wcExport').onclick=()=>{
    const names=rows.filter(r=>!selected.size||selected.has(r.name)).map(r=>r.name)
@@ -1245,7 +1292,7 @@ function listItems(){
    all.disabled=!rows.length
    all.checked=!!rows.length&&rows.every(r=>selected.has(r.name))
    all.indeterminate=!all.checked&&rows.some(r=>selected.has(r.name))
-   $('#wcClear').disabled=$('#wcRemove').disabled=$('#wcAlert').disabled=!count
+   $('#wcBatch').disabled=$('#wcClear').disabled=$('#wcRemove').disabled=$('#wcAlert').disabled=!count
    $('#wcAdd').disabled=!count||!dest.value
    $('#wcMove').disabled=$('#wcAdd').disabled||!current()
    $('#wcRemove').textContent=current()?'移出当前分组':'从全部自选删除'
@@ -1323,8 +1370,8 @@ function listItems(){
  }
  function refresh(reset=false){
    const g=current(),term=search.value.trim().toUpperCase(),now=Date.now()
-   rows=orderedStocks(stocks,g?g.names:lists.order,!!g).filter(s=>s.remote&&s.data?.length&&
-     (s.name+' '+(s.title||'')+' '+(meta[s.name]?.note||'')).toUpperCase().includes(term)).map(s=>{
+   rows=orderedStocks(stocks,g?g.names:lists.order,!!g).filter(s=>s.remote&&s.data?.length&&matchesMark(meta[s.name])&&
+     (s.name+' '+(initials?.get(s.name)||'')+' '+(s.title||'')+' '+(meta[s.name]?.note||'')).toUpperCase().includes(term)).map(s=>{
        const r=centerRow(s,ticks.get(s.name),now)
        if(meta[s.name]?.star)r.title='★ '+r.title
        return r
@@ -1369,6 +1416,7 @@ function listItems(){
  }
  function clear(){selected.clear();status('');refresh(true)}
  group.onchange=()=>{targets();clear()}
+ markFilter.onchange=clear
  search.oninput=clear
  dest.onchange=buttons
  $('#wcClear').onclick=()=>{selected.clear();buttons();paint()}
@@ -1449,6 +1497,10 @@ function listItems(){
    group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
    group.value=lists.groups.some(g=>g.name===name)?name:''
    opened=true;targets();selected.clear();status('')
+   if(cn&&!initials)api('initials?q=all').then(list=>{
+     initials=new Map(list)
+     if(panel.open&&search.value)refresh()
+   }).catch(()=>{search.placeholder='代码 / 名称 / 备注';search.title='拼音目录暂不可用，请检查本地服务版本'})
    layoutColumns();panel.showModal();refresh();scroll.scrollTo(left,top);paint();scroll.focus({preventScroll:true})
    timer=setInterval(()=>{if(panel.open&&!document.hidden)refresh()},5000)
  }

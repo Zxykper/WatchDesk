@@ -512,6 +512,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
    }catch(error){if(old)return {...old,stale:true};throw error}
  }
  if(route==='review'||route==='broken')return review(q,force,route==='broken')
+ if(route==='initials')return (await getDirectory()).map(([id,,abbr])=>[id,abbr])
  if(route==='universe'){
    const entries=await getDirectory()
    const saved=new Map(require('./cnstore').store().list().map(r=>[r.name,r]))
