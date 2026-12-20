@@ -1264,6 +1264,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    directory()
  }
  function practice(i){
+   el('tryBack').textContent='返回目录'
    libraryPage.hidden=true;practicePage.hidden=false
    const [name,...labels]=drills[i],box=el('tryContent')
    el('tryTitle').textContent=name
@@ -1289,19 +1290,34 @@ $('#moreTools').addEventListener('toggle',e=>{
        const bars=Array.from({length:21},(_,j)=>({c:j===20?12:j===19?9:10}))
        const value=i===2?100*10:tdx(i?'均线:MA(C,5);':'XG:CROSS(MA(C,5),MA(C,20));',bars)[0].values.at(-1)
        box.append(node('p',i===2?'预计金额 '+value+' 元。实际模拟下单还需核对费用、可用资金和委托方式。':i?'最后一根均线值 '+value.toFixed(2)+'。可在公式编辑器预览并应用。':'命中 '+value+' 只。检查数据日期后，可以在真实扫描结果中选择加入自选或创建预警。'))
-       done('try'+i);el('tryBack').focus()
+       done('try'+i);el('tryBack').textContent='完成并返回帮助中心';el('tryBack').focus()
      }
    }
    step(0)
  }
  el('tryBack').onclick=()=>{practicePage.hidden=true;libraryPage.hidden=false;directory(false);find.focus()}
+ let origin=null
+ function finishGuide(id){
+   done(id)
+   const from=origin
+   origin=null
+   if(!from)return
+   for(const dialog of from.dialogs)if(dialog.open)dialog.close()
+   center.showModal()
+   directory(false)
+   const target=[...el('learnList').children].find(n=>n.dataset.lesson===from.id)
+   ;(target&&!target.hidden?target:find).focus({preventScroll:true})
+ }
  function launch(l,already=false){
    if(l.practice!=null)return practice(l.practice)
+   origin=center.open&&!already?{id:l.id,dialogs:[]}:null
    center.close()
    if(l.open==='kgFromTour'||l.open==='restartGuide')return el(l.open).click()
    launching=true
    const host=el(l.host)
+   const existing=new Set(document.querySelectorAll('dialog[open]'))
    if(l.open&&!already&&!(l.host==='paperDock'&&visible(host)))el(l.open)?.click()
+   if(origin)origin.dialogs=[...document.querySelectorAll('dialog[open]')].filter(d=>d!==modal&&!existing.has(d))
    if(l.id==='backupSave')el('deskBackup').open=true
    if(l.id==='timedScan')el('timedScan').open=true
    if(l.host==='preferences'){
@@ -1357,23 +1373,31 @@ $('#moreTools').addEventListener('toggle',e=>{
  }
  el('guideOpen').onclick=openCenter
  el('restartGuide').onclick=()=>start()
- el('keyGuide').addEventListener('learned',()=>done('kgFromTour'))
+ el('keyGuide').addEventListener('close',()=>{
+   if(el('keyGuide').returnValue==='completed')finishGuide('kgFromTour')
+   else origin=null
+ })
 
  el('tourPrev').onclick=()=>{index--;render();if(index===1)el('tourNext').focus()}
  el('tourSkip').onclick=()=>modal.close()
  el('tourNext').onclick=()=>{
    if(single){const node=single[0];modal.close();node.click()}
-   else if(index===(feature?.list||steps).length-1){done(feature?.id||'restartGuide');modal.close()}
+   else if(index===(feature?.list||steps).length-1)modal.close('completed')
    else{index++;render()}
  }
  modal.addEventListener('cancel',e=>e.preventDefault())
  modal.addEventListener('close',()=>{
+   const completed=modal.returnValue==='completed'
+   modal.returnValue=''
+   const lesson=feature?.id||'restartGuide'
    observer.disconnect()
    if(feature){
      remember(feature.id)
      for(const [node,top,left] of restoreScroll)node.scrollTo(left,top)
      feature=null;restoreScroll=[]
    }else if(!single)try{window.localStorage.setItem(key,'seen')}catch{}
+   if(completed)finishGuide(lesson)
+   else if(!el('keyGuide').open)origin=null
  })
  window.addEventListener('resize',place)
  function offerGuide(){
@@ -1489,12 +1513,12 @@ $('#moreTools').addEventListener('toggle',e=>{
  })
  function teach(){
    keys={...bindings,...fixed}
-   practiced.clear();lesson(0);guide.showModal()
+   practiced.clear();lesson(0);guide.returnValue='';guide.showModal()
  }
  $('#kgFromTour').onclick=()=>{$('#tour').close();teach()}
  $('#kgFromSettings').onclick=()=>{record='';draw();teach();feedback.textContent='按已保存的快捷键练习。未保存的改动会保留在设置中。'}
  $('#kgPrev').onclick=()=>lesson(chapter-1)
- $('#kgNext').onclick=()=>{if(chapter===chapters.length-1){guide.dispatchEvent(new Event('learned'));guide.close()}else lesson(chapter+1)}
+ $('#kgNext').onclick=()=>{if(chapter===chapters.length-1)guide.close('completed');else lesson(chapter+1)}
  $('#kgReset').onclick=()=>{practiced.clear();lesson(0)}
  $('#kgClose').onclick=()=>guide.close()
  document.addEventListener('keydown',e=>{

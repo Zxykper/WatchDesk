@@ -56,15 +56,29 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
      assert.match(await page.innerText('#tryContent'),/命中 1 只|10.20|1000 元/)
      await click('tryBack');continue
    }
-   if(id==='kgFromTour'){await click('kgClose');continue}
+   if(id==='kgFromTour'){
+     while(await page.isVisible('#keyGuide'))await click('kgNext')
+     await page.waitForSelector('#learn[open]')
+     continue
+   }
    await page.waitForSelector('#tour[open]')
-   if(id==='timeBar'){
-     for(let j=0;j<3;j++)await click('tourNext')
+   if(['timeBar','restartGuide','editor'].includes(id)){
+     while(await page.isVisible('#tour'))await click('tourNext')
+     await page.waitForSelector('#learn[open]')
+     assert.ok(await target.isVisible(),id)
+     assert.equal(await page.locator('dialog[open]').count(),1)
+     continue
    }else await click('tourSkip')
    await page.evaluate(()=>{for(const dlg of document.querySelectorAll('dialog[open]'))dlg.close()})
    await page.waitForTimeout(30)
  }
- assert.equal(await page.locator('#learnMeter').evaluate(n=>n.value),4)
+ assert.equal(await page.locator('#learnMeter').evaluate(n=>n.value),7)
+ await page.fill('#learnFind','公式编辑器')
+ await page.click('[data-lesson=editor]')
+ await page.waitForSelector('#tour[open]')
+ while(await page.isVisible('#tour'))await click('tourNext')
+ await page.waitForSelector('#learn[open]')
+ assert.equal(await page.inputValue('#learnFind'),'公式编辑器')
  await click('learnClose')
  await click('preferencesOpen')
  await page.click('#prefNav button:has-text("关于观澜")')
