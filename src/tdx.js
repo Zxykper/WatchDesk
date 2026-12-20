@@ -173,7 +173,7 @@ function convertClock(fn,v){
  return y<=9999&&t>=base&&m>=1&&m<=12&&d>0&&new Date(t).getUTCDate()===d?(t-base)/86400000:null
 }
 const extraArity={
- MULAR:2,REFV:2,NULLIF:2,ISNULL:1,IFNULL:2,IFERROR:2,NVL:2,NZ:2,SGN:1,STRSPACE:1,
+ TTFILTER:5,ALIGNRIGHT:1,IFC:3,XMA:2,REFXV:2,BETAEX:3,MULAR:2,REFV:2,NULLIF:2,ISNULL:1,IFNULL:2,IFERROR:2,NVL:2,NZ:2,SGN:1,STRSPACE:1,
  DATETODAY:1,DAYTODATE:1,TIMETOSEC:1,SECTOTIME:1,EXPMEMA:2,AMA:2,STDDEV:2,SUMBARSX:2,
  HOD:2,LOD:2,FINDHIGH:4,FINDLOW:4,FINDHIGHBARS:4,FINDLOWBARS:4,TOPRANGE:1,LOWRANGE:1,HHVLLV:4,
  EXPMA:2,MEMA:2,TMA:3,IFF:3,IFN:3,ISVALID:1,UPDOWN:1,UPNDAY:2,DOWNNDAY:2,NDAY:3,
@@ -183,6 +183,33 @@ const extraArity={
 function extended(fn,args){
  const [a,b,c]=args
  if(args.length!==extraArity[fn])throw Error(fn+' 需要 '+extraArity[fn]+' 个参数')
+ if(fn==='IFC')return a.at(-1)?b:c
+ if(fn==='ALIGNRIGHT'){
+   const count=a.findLastIndex(v=>v!=null)+1
+   return Array(a.length-count).fill(null).concat(a.slice(0,count))
+ }
+ if(fn==='REFXV'){
+   const result=calc('REFX',args)
+   for(let i=result.length-2;i>=0;i--)result[i]??=result[i+1]
+   return result
+ }
+ if(fn==='XMA'){
+   const ma=calc('MA',args)
+   return b.map((n,i)=>n>0?ma[i+Math.floor(n/2)]??null:null)
+ }
+ if(fn==='BETAEX'){
+   const cov=statistics('COVAR',a,b,c),variance=statistics('COVAR',b,b,c)
+   return cov.map((v,i)=>v!=null&&variance[i]>0?v/variance[i]:null)
+ }
+ if(fn==='TTFILTER'){
+   const mode=constant(args[4],0,4)
+   let position=0
+   return a.map((buy,i)=>{
+     const action=position===1?(b[i]?2:0):position===-1?(args[3][i]?4:0):buy?1:c[i]?3:0
+     if(action)position=action===1?1:action===3?-1:0
+     return mode?+(action===mode):action
+   })
+ }
  if(fn==='REFV'){
    let last=null
    return calc('REF',args).map(v=>v==null?last:(last=v))
@@ -304,6 +331,63 @@ const coreArity={
  ABS:1,NOT:1,BARSNEXT:1,BARSLAST:1,CONST:1,BARSSINCE:1,IF:3,SMA:3,RGB:3,TFILTER:3,DRAWLINE:5,
  MAX:2,MIN:2,CROSS:2,FILTERX:2,REFX:2,FILTER:2,BACKSET:2,REF:2,SUMBARS:2,COUNT:2,
  STRCAT:2,CON2STR:2,EMA:2,MA:2,SUM:2,HHV:2,LLV:2
+}
+function parabolic(rows,n,step,limit,turns){
+ if(step<=0||step>limit||limit>1)throw Error('SAR 步长和上限应满足 0 < S ≤ M ≤ 100')
+ const out=rows.map(()=>null)
+ if(rows.length<n)return out
+ const highs=rolling('HHV',rows.map(r=>r.h),n),lows=rolling('LLV',rows.map(r=>r.l),n)
+ let rising=rows[n-1].c>=rows[0].c,acc=step
+ let extreme=rising?highs[n-1]:lows[n-1],sar=rising?lows[n-1]:highs[n-1]
+ out[n-1]=turns?0:sar
+ for(let i=n;i<rows.length;i++){
+   const r=rows[i]
+   let next=sar+acc*(extreme-sar),turn=0
+   next=rising?Math.min(next,rows[i-1].l,rows[i-2].l):Math.max(next,rows[i-1].h,rows[i-2].h)
+   if(rising?r.l<next:r.h>next){
+     rising=!rising;turn=rising?1:-1
+     next=extreme;extreme=rising?r.h:r.l;acc=step
+   }else if(rising?r.h>extreme:r.l<extreme){
+     extreme=rising?r.h:r.l;acc=Math.min(limit,acc+step)
+   }
+   sar=next;out[i]=turns?turn:sar
+ }
+ return out
+}
+function swings(fn,args,rows){
+ const zig=fn==='ZIG'||fn==='ZIGA',count=zig?2:3
+ if(args.length!==count)throw Error(fn+' 需要 '+count+' 个参数')
+ const key='ohlc'[constant(args[0],0,3)],threshold=args[1][0],m=zig?1:constant(args[2],1)
+ if(!Number.isFinite(threshold)||threshold<=0||args[1].some(v=>v!==threshold))throw Error(fn+' 幅度必须是固定正数')
+ const delta=p=>fn==='ZIGA'?threshold:p*threshold/100
+ const result=Array(rows.length).fill(null),pivots=[]
+ let hi=0,lo=0,dir=0,start=0
+ function segment(end){
+   const base=rows[start][key],slope=(rows[end][key]-base)/(end-start||1)
+   for(let i=start;i<=end;i++)result[i]=base+(i-start)*slope
+   start=end
+ }
+ for(let j=1;j<rows.length;j++){
+   const x=rows[j][key]
+   if(x>rows[hi][key])hi=j
+   if(x<rows[lo][key])lo=j
+   const up=dir<=0&&x-rows[lo][key]>=delta(rows[lo][key])
+   const down=dir>=0&&rows[hi][key]-x>=delta(rows[hi][key])
+   if(!up&&!down)continue
+   const p=up?lo:hi
+   if(zig)segment(p)
+   else if(up===fn.startsWith('TROUGH')){
+     pivots.push(p)
+     if(pivots.length>=m)result[p]=pivots.at(-m)
+   }
+   dir=up?1:-1;hi=lo=j
+ }
+ if(zig){if(rows.length)segment(rows.length-1);return result}
+ let pivot=null
+ return result.map((p,i)=>{
+   pivot=p??pivot
+   return pivot==null?null:fn.endsWith('BARS')?i-pivot:rows[pivot][key]
+ })
 }
 function calc(fn,args){
   const [a,b,c]=args
@@ -557,7 +641,7 @@ function tokenize(src){
     line+=word.split('\n').length-1
   }
   if(tokens.length>6000)throw Error('公式过长，请拆分使用')
-  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['TOTALBARSCOUNT','REFDATE','BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['ZIG','ZIGA','PEAKBARS','TROUGHBARS','XMA','REFXV','ALIGNRIGHT','IFC','TOTALBARSCOUNT','REFDATE','BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
   if(tokens.length<=1200){
     if(parsed.size>=32)parsed.delete(parsed.keys().next().value)
@@ -841,7 +925,7 @@ globalThis.tdx=function(src,rows,notes){
     const prev=rows[i-1]?.c
     return prev==null?r.h-r.l:Math.max(r.h,prev)-Math.min(r.l,prev)
   }))
-  const dateFields=['MONTH','DATE','YEAR','DAY','WEEKDAY','HOUR','MINUTE','TIME','TIME2'].filter(k=>words.has(k))
+  const dateFields=['WEEKOFYEAR','MONTH','DATE','YEAR','DAY','WEEKDAY','HOUR','MINUTE','TIME','TIME2'].filter(k=>words.has(k))
   if(dateFields.length||tokens.some(t=>t.word.startsWith('"'))){
     if(rows.some(r=>!/^\d{4}-\d{2}-\d{2}/.test(r.date)||!Number.isFinite(Date.parse(r.date.slice(0,10)))))throw Error('跨周期引用需要带日期的 K 线')
     for(const field of dateFields)vars.set(field,rows.map(({date})=>{
@@ -850,6 +934,11 @@ globalThis.tdx=function(src,rows,notes){
       if(field==='YEAR')return +d.slice(0,4)
       if(field==='DAY')return +d.slice(8,10)
       if(field==='DATE')return +d.replaceAll('-','')-19000000
+      if(field==='WEEKOFYEAR'){
+        const day=new Date(d)
+        day.setUTCDate(day.getUTCDate()+4-(day.getUTCDay()||7))
+        return 1+Math.floor((day-Date.UTC(day.getUTCFullYear(),0,1))/604800000)
+      }
       if(field==='WEEKDAY')return new Date(d).getUTCDay()
       if(!/[T ]\d\d:\d\d/.test(date)){warnings.add('时分字段需要分钟线');return null}
       const h=+date.slice(11,13),m=+date.slice(14,16)
@@ -895,6 +984,10 @@ globalThis.tdx=function(src,rows,notes){
       return values
     }
     if(s.startsWith("'"))return rows.map(()=>s.slice(1,-1))
+    if(['CODE','STKNAME','SETCODE'].includes(s)&&cnDaily&&!vars.has(s)){
+      if(s==='STKNAME')warnings.add('证券名称为当前名称')
+      return literal(s==='CODE'?security.name.slice(0,6):s==='STKNAME'?security.title:({SZ:0,SH:1,BJ:2})[security.name.slice(-2)])
+    }
     if(s==='HYBLOCK'&&rows.some(r=>r.tdxReport?.industry)){
       if(notes?.analytical)throw Error('行业分类仅供图表展示，未验证历史分类')
       return rows.map(r=>r.tdxReport?.industry??null)
@@ -985,6 +1078,11 @@ globalThis.tdx=function(src,rows,notes){
       if(values.at(-1)==null)warnings.add('历史不足，请加载至少 '+n+' '+ref.unit+'数据')
       return values
     }
+    if(s==='BETA'){
+      if(args.length!==1)throw Error('BETA 需要 1 个参数')
+      const returns=a=>a.map((v,i)=>v!=null&&a[i-1]?v/a[i-1]-1:null)
+      return calc('BETAEX',[returns(rows.map(r=>r.c)),returns(fieldValues('INDEXC',r=>r.tdxIndex?.c)),args[0]])
+    }
     if(s==='REFDATE'){
       if(args.length!==2)throw Error('REFDATE 需要两个参数')
       const byDay=new Map(rows.map((r,j)=>[Number(r.date.slice(0,10).replaceAll('-',''))-19000000,args[0][j]]))
@@ -1004,30 +1102,22 @@ globalThis.tdx=function(src,rows,notes){
         throw Error('INBLOCK 目前支持创业板、科创板和 ST板块')
       })
     }
-    if(s==='PEAK'||s==='TROUGH'){
+    if(['PEAK','TROUGH','PEAKBARS','TROUGHBARS','ZIG','ZIGA'].includes(s))return swings(s,args,rows)
+    if(s==='SAR'||s==='SARTURN'){
       if(args.length!==3)throw Error(s+' 需要 3 个参数')
-      const key='ohlc'[constant(args[0],0,3)],pct=args[1][0]/100,m=constant(args[2],1)
-      if(!(pct>0&&Number.isFinite(pct))||args[1].some(v=>v!==args[1][0]))throw Error(s+' 幅度必须是固定正数')
-      // Only a reversal confirms a pivot. Historical markers repaint at the extreme.
-      let hi=0,lo=0,dir=0
-      const pivots=[],result=literal(null)
-      for(let j=1;j<rows.length;j++){
-        const x=rows[j][key]
-        if(x>rows[hi][key])hi=j
-        if(x<rows[lo][key])lo=j
-        const up=dir<=0&&x>=rows[lo][key]*(1+pct)
-        const down=dir>=0&&x<=rows[hi][key]*(1-pct)
-        if(!up&&!down)continue
-        const p=up?lo:hi
-        if(up===(s==='TROUGH')){
-          pivots.push(rows[p][key])
-          if(pivots.length>=m)result[p]=pivots.at(-m)
-        }
-        dir=up?1:-1
-        hi=lo=j
-      }
-      for(let j=1;j<result.length;j++)result[j]??=result[j-1]
-      return result
+      warnings.add('SAR 按窗口极值初始化，转向点可能与通达信不同')
+      return parabolic(rows,constant(args[0],2),constant(args[1],1,100)/100,constant(args[2],1,100)/100,s==='SARTURN')
+    }
+    if(s==='TFILT'){
+      if(args.length!==5)throw Error('TFILT 需要 5 个参数')
+      const stamp=(day,time)=>day*10000+time
+      const from=stamp(constant(args[1],0,9999999),constant(args[2],0,2359))
+      const to=stamp(constant(args[3],0,9999999),constant(args[4],0,2359))
+      if(from>to)throw Error('TFILT 起始时间晚于结束时间')
+      return rows.map(({date},j)=>{
+        const t=stamp(+date.slice(0,10).replaceAll('-','')-19000000,Number(date.slice(11,16).replace(':','')))
+        return t>=from&&t<=to?args[0][j]:null
+      })
     }
     if(s==='FINANCE'){
       if(args.length!==1)throw Error('FINANCE 需要一个字段编号')
