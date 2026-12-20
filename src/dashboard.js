@@ -1,5 +1,6 @@
 // Local readings for the feature and settings vocabulary (pinyin-pro 3.29.5).
 const wdReadings={
+ 找:'zhao',缩:'suo',诊:'zhen',明:'ming',暗:'an',筹:'chou',码:'ma',读:'du',兼:'jian',容:'rong',评:'ping',
  推:'tui',蜡:'la',烛:'zhu',跳:'tiao',完:'wan',补:'bu',核:'he',取:'qu',空:'kong',牌:'pai',验:'yan',
  不:'bu',与:'yu',业:'ye',东:'dong',中:'zhong',临:'lin',主:'zhu',义:'yi',习:'xi',买:'mai',
  事:'shi',于:'yu',亏:'kui',互:'hu',交:'jiao',产:'chan',仅:'jin',从:'cong',仓:'cang',件:'jian',
@@ -945,10 +946,12 @@ $('#moreTools').addEventListener('toggle',e=>{
  const steps=[
    [null,'用 30 秒认识工作台','跟着高亮区域，找到看盘、选股和预警入口。随时可以跳过，点顶部「帮助」就能重看。'],
    ['finder','从一只股票开始','左侧切换市场，在搜索框输入代码或名称。'+(chinaMarket?'也可以输入拼音首字母。':'例如输入 AAPL。')],
-   ['groupbar','管理自选股','在右侧切换分组，点股票即可换图。点自选标题旁的放大镜，按名称或代码筛选本组股票。'],
+   ["cnMarket","浏览行情中心","查看指数、行业表现与自选涨跌。小图下方显示区间变化，右侧显示当日涨跌。"],
+     ['groupbar','管理自选股','在右侧切换分组，点股票即可换图。点自选标题旁的放大镜，按名称或代码筛选本组股票。'],
    ['chartToolbar','在图表上方做分析','左侧切换分钟、日线和周月线。用指标中心叠加指标，或从公式编辑器导入通达信公式。'],
    ['labOpen','从选股到预警','打开选股，选择策略库中的条件，扫描后可查看记录。'+(chinaMarket?'给命中结果批量设置提醒，':'设置价格或交叉提醒，')+'在旁边的预警中管理。'],
-   ['featuresBtn','随时找回功能','按 Alt + L 调整侧栏模块和快捷键，按 ? 打开快捷键教程。按 Ctrl + K 搜索功能。点 ☆ 收藏，点图钉固定到工作台。开启「定位入口」可以找到原来的按钮。']
+   ["preferencesOpen","设置与帮助","在设置中心更换主题、管理缓存和备份。右上角帮助中心可搜索教程或使用样本练习。"],
+     ['featuresBtn','随时找回功能','按 Alt + L 调整侧栏模块和快捷键，按 ? 打开快捷键教程。按 Ctrl + K 搜索功能。点 ☆ 收藏，点图钉固定到工作台。开启「定位入口」可以找到原来的按钮。']
  ]
  let index=0,single=null
  // Each feature shares the spotlight, but owns its completion flag.
@@ -957,37 +960,43 @@ $('#moreTools').addEventListener('toggle',e=>{
      ['ptSides','先选买入或卖出','右侧显示当前股票，切换股票后请重新核对名称。模拟盘仅作练习，不会发送真实订单。'],
      ['ptKinds','选择成交方式','限价单需要填写价格，市价单依赖有效报价。收盘价练习可按软件显示的日线收盘价模拟成交。'],
      ['ptQty','填写股数','输入数量或使用下方的仓位比例。卖出时注意可卖数量，已冻结的股份不能重复卖出。'],
+     ["ptBill","费用与可用余额","核对金额及税费比例。委托会冻结资金或股数。A 股若启用 T+1，当日买入下一交易日才可卖出。"],
      ['ptSend','核对后再提交','检查方向、价格、数量和预计费用。提交后去底部的委托页查看状态，未成交的委托可以撤销。'],
      ['ptAccount','查看持仓与收益','展开下方模拟盘查看持仓、委托和成交。模拟账户中心展示资产与收益，模拟日志和真实交易日志分开保存。']
    ]],
    alarmDialog:['预警中心','alarmTitle','closeAlarm',[
      ['alarmScope','选择监测范围','可监测当前股票、分组、全部自选或手动多选。先确认选中的股票数量。'],
      ['kind','设置触发条件','选择价格上穿、下穿、均线交叉或公式条件。再填写目标价或参数，核对监测周期。'],
+     ["cnAlarmPeriods","多周期与收盘确认","每个品种、周期分别计数。开启收盘确认后在出现下一根时判断上一根。"],
      ['desktopToggle','选择提醒方式','需要系统通知时，在这里开启并授权。可先点击下方的「测试提醒」确认效果，测试不会创建规则。'],
      ['addAlarm','添加并检查预警','确认条件后点击「添加预警」。保持软件运行并确保行情可用，才能持续监测。'],
-     ['alarmTabs','管理已有规则','在「我的预警」查看或暂停规则，在「最近触发」核对触发时间和股票。']
+     ['alarmTabs','管理已有规则','在信号矩阵对比周期。在「我的预警」查看或暂停规则，在「最近触发」核对触发时间和股票。']
    ]],
    indicatorDialog:['指标中心','hubQuery','hubClose',[
      ['hubViews','指标库与组合','在指标库里搜索或添加指标。切到指标组合，可套用预设或保存当前图表。'],
      ['hubResults','选择主图或副图指标','按位置筛选，点击列表中的指标查看说明和参数。星标可以收藏常用指标。'],
      ['hubTarget','调整参数与位置','选择绘制位置，按需更改周期、颜色和线宽。'],
+     ["hubClassic","基础指标","默认均线等在基础指标设置中调整，扩展指标在已添加中管理。"],
      ['hubApply','应用到图表','确认参数后点击这里。以后从「已添加」查看、调整或移除指标。']
    ]],
    editor:['公式编辑器','codeTitle','closeEditor',[
      ['importText','导入或编写公式','从本机选择公式文件，也可以在代码区直接输入通达信公式。'],
      ['pane','选择显示位置','价格均线等可放在主图，振荡指标可放在副图。叠加管理可以查看已有主图公式。'],
      ['codeBox','编辑与校验','输入公式后查看下方的校验提示。Ctrl + 空格可补全，长公式可在代码区滚动。'],
+     ["compatOpen","兼容库与本地修复","这里可查函数支持情况，先比较本地修复差异再应用。"],
      ['edChart','核对实时预览','检查预览图和输出值。预览不会修改当前图表。'],
      ['apply','应用或保存','确认后点击「应用公式」或按 Ctrl + Enter。需要复用时，在指标库中命名并保存。']
    ]],
    lab:['选股与回测','labHeading','labClose',[
      ['labTabs','选择研究方式','条件选股用于筛选股票，组合选股可搭配多个条件，策略回测用于查看历史表现。'],
      ['strategy','选择策略模板','从模板开始，按需编辑下方条件。选股页还可用 AI 生成日线条件，应用前请核对公式。'],
+     ["dbOpen","准备历史行情","检查选股库的日线日期。手动选股缓存不会被普通行情缓存清理。"],
      ['labRun','运行并检查结果','先核对扫描范围或回测参数，再点击这里。查看结果时留意数据日期和未成功计算的股票。']
    ]],
    journal:['交易日志','journalTitle','jClose',[
      ['jNew','手动记录成交','在这里填写股票、方向、成交价、数量和费用。真实日志和模拟盘日志彼此独立。'],
      ['jSymbol','按股票和月份筛选','选择股票和时间范围，查看对应的交易记录。选择全部时间可回到完整记录。'],
+     ["jExport","备份成交记录","恢复记录前先导出当前日志。模拟账户需要另行备份。"],
      ['jTabs','查看统计与复盘','切换不同页面查看持仓和交易表现。请定期用顶部的备份功能保存日志。']
    ]]
  }
@@ -1002,6 +1011,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    const host=el(id),[name,anchor,,items]=guides[id]
    if(modal.open||!visible(host)||host.classList.contains('paperMode'))return
    if(!manual){
+     if(launching||!auto.checked)return
      if(id==='alarmDialog'&&!visible(el('kind')))return
      if(seen.has(id))return
      try{if(window.localStorage.getItem(guideKey(id))==='seen')return}catch{}
@@ -1090,7 +1100,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    el('tourSkip').textContent=single?'关闭':'跳过'
    el('tourNext').textContent=single?'打开功能':index===total?'完成':index?'下一步':'开始了解'
    observer.disconnect()
-   if(feature)el(id).scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+   if(feature)(typeof id==='string'?el(id):id).scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
    for(const n of [card,el('finder'),el('chartToolbar'),el('watchSidebar'),typeof id==='string'?el(id):id])if(n)observer.observe(n)
    place()
  }
@@ -1100,12 +1110,236 @@ $('#moreTools').addEventListener('toggle',e=>{
    modal.showModal();render()
  }
  window.showDeskGuide=(node,title,path)=>start([node,title,path+' › '+(node.textContent.trim()||title)])
- el('guideOpen').onclick=()=>start()
+ const lessons=[]
+ function add(group,name,open,host,...items){
+   lessons.push({group,name,open,host,items,id:name==='导入日线 CSV'?'csvImport':items[0]?.[0]||open})
+ }
+ const base='快速入门',chart='行情与看盘',study='指标与公式',lab='选股与回测',trade='交易与预警',data='数据与设置',ai='AI 工具'
+ add(base,'工作台导览','restartGuide')
+ add(base,'快捷键练习','kgFromTour')
+ add(base,'找股票与管理自选',null,null,['finder','搜索股票','输入代码、名称或拼音首字母，确认市场后从候选列表选择。'],['groupbar','整理自选','切换分组或在组内搜索。自选较多时打开自选股中心，批量移动或标记。'])
+ add(base,'全部功能与收藏','featuresBtn','features',['featureQuery','找回入口','按 Ctrl + K 搜索功能，支持全拼及首字母。点击星标收藏常用项。'],['shortcutMode','固定常用功能','打开快捷栏选择需要常驻的工具。'],['locateMode','定位入口','开启定位后选择功能，查看它在工作台的位置。'])
+ add(base,'外观与涨跌色','appearanceBtn','appearance',['theme','挑选主题','切换主题查看预览。'],['rise','核对涨跌颜色','可单独选色或互换两种颜色。点击应用才保存，以后按 Ctrl + K 搜索外观。'])
+ add(chart,'K 线缩放与周期',null,null,['timeBar','切换周期','选择分钟、日、周或月线。不同周期会重新计算图中的指标。'],['ohlc','查看单根行情','移动十字光标查看日期、开高低收和成交量。滚轮缩放，拖动平移。'],['reset','回到最新','向左查看历史后，点击最新回到最近一根 K 线。'])
+ add(chart,'画线与测量',null,null,['pens','选择工具','选择线段后依次确定起点和终点。测量工具可查看区间变化。'],['magnet','吸附价格','开启磁吸让端点贴近蜡烛。'],['objects','管理画线','打开列表定位对象，修改或移除已有画线。'])
+ add(chart,'回放与日线事件',null,null,['replay','逐根回放','选择历史日期开始回放，逐根前进或调整播放速度。退出回放后回到正常行情。'],['chartEvents','日线事件','切换到日线，开启事件标记，查看有数据的事件及区间高低点。'])
+ add(chart,'行情中心','cnMarket','marketPanel',['sparkDays','选择观察区间','切换区间查看小图。图下百分比是区间变化，右侧是当日涨跌。'],['marketOrder','切换排序','按当前关注的指标排列自选，留意行情时间。'],['insightTabs','比较市场表现',chinaMarket?'切换行业、资金、龙虎榜与情绪，先确认交易日期。':'比较宽基 ETF 与行业表现，再查看自选股涨跌分布。'])
+ add(chart,'自选股中心','wcOpen','watchCenter',['wcGroup','选择分组','先限定列表范围，再按名称或代码查找。'],['wcHead','排序和筛选','点击列头排序，使用列设置调整显示内容。'],['wcAll','批量管理','先核对所选数量，再执行分组、标记或批量预警。'])
+ add(chart,'股票详情与诊断','profileOpen',chinaMarket?'stockProfile':'usProfile',...(chinaMarket?[['profileQuote','核对快照','确认价格日期和市值口径。'],['profilePeriod','切换报告期','查看财务指标，展开历史同期比较同一报告期。'],['peerOpen','强弱对比','选择基准与区间比较走势。']]:[['usTitle','确认代码与交易所','核对市场和最新报价日期，刷新可重新请求详情。'],['usStats','查看指标','留意数据时间与缺失字段，缺失值不能当作零。']]))
+ add(chart,'智能盯盘','monitorOpen','monitorDesk',['monScope','监测范围','选择自选范围，检查本次覆盖数量。'],['monFilters','筛选信号','按信号或风险分组查看，点击股票回到图表核实。'])
+ if(chinaMarket){
+   add(chart,'A 股复盘','reviewOpen','reviewDesk',['rvTabs','市场复盘','先看涨停和连板分布，再切换热力图查看行业表现。'],['rvRefresh','核对时点','刷新后检查交易日期。龙虎榜及资金流向在行情中心查看。'])
+   add(chart,'异动雷达','pulseOpen','pulsePanel',['pulseMarket','市场异动','留意时间与异常类型，区分市场异动和自选股变化。'],['pulseWatch','自选盯盘','核对自选中的异动品种，再回图表确认。'])
+   add(chart,'明暗资金','flowOpen','flowBoard',['flowDate','选择日期','先确认榜单日期和数据覆盖范围。'],['flowFilter','筛选榜单','根据明暗资金或连续流入条件筛选，再查看个股历史。'])
+   add(chart,'筹码与资金','capitalOpen','capital',['chips','查看筹码','对照成本区间和当前价。筹码是估算结果。'],['flows','资金流向','切换口径，留意单位和数据覆盖日期。'])
+   add(lab,'选股库管理','dbOpen','dbPanel',['dbUsage','查看已存数据','手动选股库独立保存，普通行情缓存清理不会影响它。'],['dbSearch','查找记录','搜索股票并核对日线日期。需要补库时，回条件选股选择范围后更新日线。'])
+   add(lab,'定时选股','labOpen','lab',['timedScan','设置时间','展开定时选股，按北京时间设置工作日运行时间。扫描使用已缓存的日线。'],['labTabs','核对执行结果','保存条件并保持 A 股页面运行。到扫描记录核对日期和失败项。'])
+ }
+ add(study,'读数与隐藏指标线',null,null,['indicatorStrip','查看指标值','移动光标对照 K 线底部的指标读数。点击名称隐藏对应线条，再点恢复。'],['paneMenu','调整副图','通过副图管理显示或隐藏面板。拖动分隔线调整高度。'])
+ add(study,'信号设置','rulesButton','signalConfig',['chartLink','选择判定依据','可沿用图表公式或选择指定交叉指标。选择 MACD 后检查零轴筛选条件。'],['markButton','区分信号','打开信号样式，分别设置图标、颜色和大小。'])
+ add(study,'信号样式','markButton','markDialog',['iconPixels','统一大小','先选默认图标大小。'],['sampleUp','区分方向','用不同符号和颜色区分信号。公式图标还可以单独调整。'])
+ add(study,'兼容检测与批量导入','formula','editor',['importText','批量导入','最多选择 200 个文件。试算后勾选入库，同名或相同源码跳过。二进制 TN6 需要可读源码。'],['compatOpen','检查兼容性','查看函数兼容库，区分缺少数据和未支持函数。核对本地修复预览后再应用到草稿。'])
+ add(lab,'组合选股与策略库','strategiesOpen','lab',['labTabs','组合条件','选择策略预设，分别设置周期、条件和组合关系。'],['labRun','验证策略','先在少量自选上试算，核对命中和未计算项后再扩大范围。'])
+ add(lab,'策略回测','backtestOpen','lab',['btFrom','选择历史区间','指定起止日期与范围，检查是否有足够历史数据。'],['fee','模拟交易成本','设置费用和滑点。'],['labRun','检查结果','同时查看收益、回撤与成交次数，留意重绘函数限制。'])
+ add(lab,'评分与多策略','labOpen','lab',['scoreOptions','配置权重','展开评分权重，检查各条件分值。'],['openScan','组合策略','进入图标与多策略，设置周期和匹配关系，再查看排名。'])
+ add(trade,'交易计划','sizeOpen','sizing',['szCapital','设定资金','输入资金和单次风险预算。'],['szEntry','设定价格','核对入场、止损、目标价和交易单位。'],['sizeResult','检查计划','核对股数和风险收益，创建提醒或带入下单前再次确认。'])
+ add(trade,'模拟交易日志','simLog','journal',['journalTitle','核对账户','模拟成交会自动记入模拟日志，与真实交易日志分开。'],['jTabs','复盘收益','按月份或股票查看成交和盈亏。'],['simExport','导出记录','按需保存模拟交易记录。'])
+ add(trade,'持仓中心','positionsOpen','journal',['jTabs','持仓分析','根据交易日志统计持仓、资产分布及浮动盈亏。'],['jSymbol','按股票核对','若成本与预期不同，先检查历史成交与手续费。'])
+ add(ai,'AI 投研助手','aiReviewOpen','aiLab',['aiConfigSummary','确认服务商','核对模型和接收数据的服务地址。密钥只在当前页面内存临时保留。'],['studyQuestion','提出问题','选择周期和对比范围，确认发送内容后再生成。用行情和原始数据核实回答。'])
+ add(ai,'AI 选股与公式修复','labOpen','lab',['aiOpen','描述选股条件','说明周期、条件和阈值。生成后核对表达式，在少量样本上试算。'],['screenRule','检查公式','公式报错时可到公式编辑器使用兼容检测。AI 修复会将源码发给所选服务，请先移除敏感内容。'])
+ add(data,'自定义工作台','deskOpen','deskPanel',['deskPresets','安排图表','选择单图或多图布局，按需联动光标。'],['deskGeometry','停靠与分屏','展开自由布局设置左右停靠和分屏位置。'],['deskName','保存布局','输入名称保存，之后可在我的布局切换。'])
+ add(data,'备份与恢复','deskOpen','deskPanel',['backupSave','选择备份内容','在本地数据管理，勾选自选、布局、公式库等项目并导出。'],['backupLoad','恢复前核对','先备份当前市场，再打开备份检查覆盖范围。交易日志与模拟账户需单独备份。'])
+ add(data,'缓存设置','preferencesOpen','preferences',['prefLimit','管理容量','普通日线按市场设置上限，最长保留 7 天。'],['prefClearCache','清空范围','只清空当前市场普通日线，不影响自选及手动选股库。'])
+ add(data,'模型与 API 设置','preferencesOpen','preferences',['prefProvider','选择服务商','选股、公式修复和投研共用此服务配置。'],['prefModel','核对模型','记住模型只保存服务商和模型名。生成时密钥会发送给所选服务进行认证。'])
+ add(data,'行情数据源','feedSummary','providers',['providerHeading','核对数据源',chinaMarket?'日线与快照可分别选择优先来源，切换后检查最新时间。':'按需选择 Yahoo Finance 或富途 OpenD，检查连接和行情权限。'],['providerClose','确认切换','保存前留意页面中的重载提示，先保留未完成的编辑。'])
+ add(data,'行情质量','qualityBtn','qualityPanel',['qualityStock','检查时间','核对行情来源和最后一根 K 线时间，区分延迟和停牌。'],['dailySettings','缓存与缺口','本地缓存可能不是最新。推算蜡烛仅供显示，不参与指标和回测。'])
+ add(data,'独立窗口','windowsOpen','windowMenu',['windowTitle','选择窗口','选择图表、自选或其他可用窗口，将它拖至第二块屏幕。'],['windowHint','多屏使用','若窗口未打开，检查浏览器是否允许弹窗。'])
+ add(data,'自选列设置','columns','columnDialog',['columnList','选择行情字段','勾选想看的数据列，按需要调整排列。'],['finishColumns','返回自选栏','点击列标题切换排序，再次点击可恢复手动顺序。'])
+ add(data,'导入日线 CSV','featuresBtn','features',['featureQuery','找到导入入口','按 Ctrl + K 搜索「导入日线 CSV」。先准备日期、开高低收和成交量列。'],['featuresTitle','核对数据','选择本地文件后核对日期顺序与单位。导入历史行情不提供实时推送。'])
+ add(study,'副图管理','paneMenu','panelManager',['panelList','管理副图','选择显示的副图，拖动标题排序，双击副图放大或还原。关闭副图仍会保留公式。'],['resetPanels','调整比例','拖动分隔线调整副图高度，必要时恢复比例。'])
+ add(study,'指标组合','quickCombos','indicatorDialog',['hubCombos','切换组合','选择预设前可先保存当前指标。'],['templateName','创建个人组合','输入容易识别的名称，例如「日线趋势」，再保存当前组合。'])
+ add(trade,'模拟账户中心','ptAccount','paperAccount',['ptSlot','确认模拟账户','核对账户编号与市场，再查看资产与持仓。'],['ptOverview','收益概览','净值曲线按每日估值展示。切换时间范围对比基准。'],['ptReview','交易复盘','按期间查看盈亏贡献和历史交易表现。'],['ptConfig','账户与规则','确认费用和交易规则。重置前先导出模拟账户备份。'])
+ add(data,'自定义快捷键','keyboardSettings','keyPanel',['keyHeading','修改按键','选择操作后按下新组合，注意冲突提示，保存后生效。'],['kgFromSettings','练习按键','用快捷键教程练习已保存的按键，练习不会切换实际图表。'])
+ if(chinaMarket){
+   add(chart,'强弱对比','quickPeer','peerPanel',['peerSymbol','确认对照标的','从股票详情进入，选择需要比较的股票或基准。'],['peerRange','比较同一区间','切换时间范围，留意两者可用数据日期。'])
+   add(lab,'筹码与资金选股','labOpen','lab',['capitalLab','选择筛选条件','打开筹码与资金选股，设置成本分布或资金条件，检查数据日期。'],['labRun','检查覆盖范围','对照成功计算与缺少数据的股票，不能把缺数据视为没有命中。'])
+ }
+ add('常见问题','为什么行情不更新？',null,null,['qualityBtn','检查时间戳','先核对交易时段、行情来源和缓存日期。离线缓存只能显示上次保存的日线。'],['feedSummary','检查连接','查看数据源是否可用。使用 OpenD 时请先确认服务运行和行情权限。'])
+ add('常见问题','为什么预警没有通知？',null,null,['alarmBtn','核对规则','确认规则未暂停、软件保持运行。首次检查通常只建立基准，收盘确认需等下一根出现。'],['preferencesOpen','测试系统通知','在设置中心打开预警与通知，授权后从预警中心测试提醒。'])
+ add('常见问题','为什么公式没有有效值？',null,null,['formula','先看兼容检测','查看依赖字段、数据长度和适用周期。缺少竞价或股本时不能直接用零代替。'],['timeBar','检查周期','长周期均线需要足够的历史数据。切换到日线再检查样本。'])
+ const launchers={paperDock:'paperOpen',alarmDialog:'alarmBtn',indicatorDialog:'settings',editor:'formula',lab:'labOpen',journal:'journalOpen'}
+ for(const [id,[name,,,items]] of Object.entries(guides)){
+   lessons.push({id,name,items,host:id,group:id==='lab'?lab:['indicatorDialog','editor'].includes(id)?study:trade,open:launchers[id]})
+ }
+ const drills=[
+   ['选股实操','选择均线金叉策略','MA5 上穿 MA20','选择范围','样本自选组','运行选股'],
+   ['公式实操','载入样本公式','均线:MA(C,5);','选择绘制位置','主图','试算公式'],
+   ['模拟盘实操','选择委托方向','模拟买入','选择数量','100 股','核对预计金额']
+ ]
+ drills.forEach(([name],i)=>lessons.push({id:'try'+i,group:'动手练习',name,practice:i}))
+ const center=el('learn'),libraryPage=el('learnLibrary'),practicePage=el('learnTry')
+ const auto=el('learnAuto'),find=el('learnFind')
+ const readFlag=k=>{try{return window.localStorage.getItem('watchdesk.learn.'+k)}catch{return null}}
+ const writeFlag=(k,v)=>{try{window.localStorage.setItem('watchdesk.learn.'+k,v)}catch{}}
+ auto.checked=readFlag('auto')!=='off'
+ auto.onchange=()=>writeFlag('auto',auto.checked?'on':'off')
+ const done=id=>writeFlag(id,'done')
+ const updateKey='new.1.4.7'
+ try{
+   if(auto.checked&&window.localStorage.getItem(key)==='seen'&&!readFlag(updateKey)){
+     el('guideOpen').classList.add('learnNew')
+     el('guideOpen').title='新版帮助中心 · 新增选股、公式与模拟盘实操'
+   }
+ }catch{}
+ const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
+ let group='全部',launching=false
+ const groups=['全部','动手练习',...new Set(lessons.map(l=>l.group).filter(g=>g!=='动手练习'))]
+ for(const g of groups){
+   const btn=node('button',g)
+   btn.onclick=()=>{group=g;find.value='';directory()}
+   el('learnNav').append(btn)
+ }
+ function directory(){
+   const visibleLessons=lessons.filter(l=>!l.open||el(l.open))
+   const count=visibleLessons.filter(l=>readFlag(l.id)==='done').length
+   el('learnCount').textContent='已完成 '+count+' / '+visibleLessons.length
+   el('learnMeter').max=visibleLessons.length
+   el('learnMeter').value=count
+   for(const b of el('learnNav').children)b.setAttribute('aria-pressed',String(b.textContent===group))
+   const list=el('learnList'),q=wdSearchKey(find.value)
+   list.replaceChildren()
+   for(const l of visibleLessons){
+     if(group!=='全部'&&group!==l.group)continue
+     l.terms??=wdSearchTerms([l.group,l.name,...(l.items||[]).map(x=>x.slice(1).join(' '))].join(' '))
+     if(q&&!wdMatches(l.terms,q))continue
+     const b=node('button',''),label=node('span','')
+     const complete=readFlag(l.id)==='done'
+     label.append(node('strong',l.name),node('small',l.group+' · '+(l.items?.length?l.items.length+' 步':l.practice!=null?'样本练习':'互动导览')))
+     b.append(label,node('span',complete?'✓ 重看':'开始  ›'))
+     b.dataset.lesson=l.id;b.onclick=()=>launch(l)
+     list.append(b)
+   }
+   if(!list.children.length)list.append(node('p','没有匹配的教程，试试「选股」或「缓存」。'))
+   list.scrollTop=0
+ }
+ function openCenter(){
+   writeFlag(updateKey,'seen');el('guideOpen').classList.remove('learnNew');el('guideOpen').title='帮助中心 · 教程与练习'
+   libraryPage.hidden=false;practicePage.hidden=true
+   group='全部';find.value='';directory()
+   center.showModal();find.focus()
+ }
+ find.oninput=()=>{group='全部';directory()}
+ el('learnClose').onclick=()=>center.close()
+ el('learnReset').onclick=()=>{
+   if(!confirm('清除教程进度并恢复首次提示？不会改动行情或账户。'))return
+   seen.clear()
+   for(const l of lessons){
+     writeFlag(l.id,'');writeFlag('hint.'+l.id,'')
+     try{window.localStorage.removeItem(guideKey(l.id))}catch{}
+   }
+   try{window.localStorage.removeItem(key)}catch{}
+   directory()
+ }
+ function practice(i){
+   libraryPage.hidden=true;practicePage.hidden=false
+   const [name,...labels]=drills[i],box=el('tryContent')
+   el('tryTitle').textContent=name
+   box.replaceChildren(node('strong',['目标：在样本自选组筛选 MA5 上穿 MA20','目标：在主图试算 5 日均线','目标：模拟买入 100 股'][i]),node('p',i===2?'样本股票 · 每股 10.00 元 · 暂不计费用':'样本股票 · 前 19 日收盘价 10 元，第 20 日 9 元，第 21 日 12 元'))
+   function step(n){
+     const b=node('button',labels[n+1]||labels[n])
+     box.append(node('p',n<4?labels[n]:'最后一步'),b)
+     if(n<4){
+       const alt=node('button',[
+         ['MA5 下穿 MA20','全市场'],['均线:MA(C,20);','副图'],['模拟卖出','1000 股']
+       ][i][n/2])
+       const msg=node('small','')
+       alt.onclick=()=>{msg.textContent='本次练习请选择「'+labels[n+1]+'」'}
+       if(n===0)b.before(alt);else b.after(alt)
+       box.append(msg)
+       b.addEventListener('click',()=>{alt.disabled=true;msg.textContent=''})
+     }
+     b.focus()
+     b.onclick=()=>{
+       b.disabled=true
+       if(n<4)return step(n+2)
+       const bars=Array.from({length:21},(_,j)=>({c:j===20?12:j===19?9:10}))
+       const value=i===2?100*10:tdx(i?'均线:MA(C,5);':'XG:CROSS(MA(C,5),MA(C,20));',bars)[0].values.at(-1)
+       box.append(node('p',i===2?'预计金额 '+value+' 元。实际模拟下单还需核对费用、可用资金和委托方式。':i?'最后一根均线值 '+value.toFixed(2)+'。可在公式编辑器预览并应用。':'命中 '+value+' 只。检查数据日期后，可以在真实扫描结果中选择加入自选或创建预警。'))
+       done('try'+i);el('tryBack').focus()
+     }
+   }
+   step(0)
+ }
+ el('tryBack').onclick=()=>{practicePage.hidden=true;libraryPage.hidden=false;directory();find.focus()}
+ function launch(l,already=false){
+   if(l.practice!=null)return practice(l.practice)
+   center.close()
+   if(l.open==='kgFromTour'||l.open==='restartGuide')return el(l.open).click()
+   launching=true
+   const host=el(l.host)
+   if(l.open&&!already&&!(l.host==='paperDock'&&visible(host)))el(l.open)?.click()
+   if(l.id==='backupSave')el('deskBackup').open=true
+   if(l.id==='timedScan')el('timedScan').open=true
+   if(l.host==='preferences'){
+     const pages=[...el('preferences').querySelectorAll('.prefPage')]
+     el('prefNav').children[pages.indexOf(el(l.items[0][0]).closest('.prefPage'))].click()
+   }
+   requestAnimationFrame(()=>{
+     launching=false
+     if(modal.open)return
+     if(guides[l.id]&&visible(host)&&!host.classList.contains('paperMode')){
+       teachFeature(l.id,true)
+       if(modal.open)return
+     }
+     const anchor=host?.open?host.querySelector('h3,button')||host:el('featuresBtn')
+     const list=l.items.map(([id,title,desc])=>[visible(el(id))?el(id):anchor,title,desc])
+     if(host&&!visible(host))list.unshift([visible(el(l.open))?el(l.open):anchor,'当前页面暂不可用','请先加载适用的股票行情并退出回放。可继续阅读步骤，稍后从帮助中心重看。'])
+     feature={id:l.id,name:l.name,list:[null,...list],anchor:anchor.id}
+     restoreScroll=host?[host,...host.querySelectorAll('*')].filter(n=>n.scrollHeight>n.clientHeight).map(n=>[n,n.scrollTop,n.scrollLeft]):[]
+     index=1;single=null;modal.showModal();render();el('tourNext').focus()
+   })
+ }
+ for(const l of lessons){
+   if(!l.host||guides[l.host]||!el(l.host)||l.host==='preferences')continue
+   const host=el(l.host),close=host.querySelector('.dlgClose')
+   if(!close||host.querySelector('.learnHelp'))continue
+   const btn=node('button','?')
+   btn.type='button';btn.className='learnHelp';btn.title='重看'+l.name+'教程';btn.setAttribute('aria-label',btn.title)
+   btn.onclick=()=>launch(l,true)
+   close.before(btn)
+   new MutationObserver(()=>{
+     if(!host.open||launching||!auto.checked||readFlag(l.id)||readFlag('hint.'+l.id))return
+     writeFlag('hint.'+l.id,'seen')
+     btn.classList.add('learnHint')
+     const tip=node('span','点 ? 查看教程')
+     tip.className='learnBubble'
+     btn.append(tip)
+     const hide=()=>{btn.classList.remove('learnHint');tip.remove()}
+     btn.addEventListener('pointerdown',hide,{once:true})
+     setTimeout(hide,4500)
+   }).observe(host,{attributes:true,attributeFilter:['open']})
+ }
+ if(window.chrome?.webview){
+   for(const a of el('aboutDesk').querySelectorAll('a')){
+     const value=a.getAttribute('href').replace(/^mailto:/,'')
+     a.title='点击复制 '+value
+     a.textContent=a.textContent.replace(' ↗','')+' · 复制'
+     a.onclick=async e=>{
+       e.preventDefault()
+       try{await navigator.clipboard.writeText(value);const label=a.textContent;a.textContent='已复制';setTimeout(()=>a.textContent=label,1200)}
+       catch{window.prompt('请复制地址',value)}
+     }
+   }
+ }
+ el('guideOpen').onclick=openCenter
+ el('restartGuide').onclick=()=>start()
+ el('keyGuide').addEventListener('learned',()=>done('kgFromTour'))
+
  el('tourPrev').onclick=()=>{index--;render();if(index===1)el('tourNext').focus()}
  el('tourSkip').onclick=()=>modal.close()
  el('tourNext').onclick=()=>{
    if(single){const node=single[0];modal.close();node.click()}
-   else if(index===(feature?.list||steps).length-1)modal.close()
+   else if(index===(feature?.list||steps).length-1){done(feature?.id||'restartGuide');modal.close()}
    else{index++;render()}
  }
  modal.addEventListener('cancel',e=>e.preventDefault())
@@ -1119,6 +1353,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  })
  window.addEventListener('resize',place)
  function offerGuide(){
+   if(!auto.checked&&!replayGuide)return
    try{if(!replayGuide&&window.localStorage.getItem(key)==='seen')return}catch{}
    const busy=document.querySelector('dialog[open]')
    if(busy){
@@ -1195,6 +1430,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    ['看趋势','从月线、周线看整体趋势，再切回日线查看单日走势。',['periodM','periodW','periodD']],
    ['看分钟','联网股票可切换分钟周期。数字键使用键盘上方的数字行。',['period1','period5','period15','period30','period60']],
    ['做分析','从选股开始，查看指标公式，再为关注的股票设置预警。',['labOpen','formula','alarmBtn','feedSummary']],
+   ['自定义','从设置中心进入工作台与快捷键，选择操作后按新快捷键，处理冲突并保存。可在这里测试绑定。',['workspace','tutorial']],
    ['工作台','在「自定义工作台 → 键盘看盘」修改按键。输入文字、回放或打开弹窗时，看盘快捷键暂停。',['sideToggle','fullView','directory','workspace','tutorial']]
  ]
  const fixed={directory:'Ctrl+K',workspace:'Alt+L',tutorial:'Shift+/'}
@@ -1234,7 +1470,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  $('#kgFromTour').onclick=()=>{$('#tour').close();teach()}
  $('#kgFromSettings').onclick=()=>{record='';draw();teach();feedback.textContent='按已保存的快捷键练习。未保存的改动会保留在设置中。'}
  $('#kgPrev').onclick=()=>lesson(chapter-1)
- $('#kgNext').onclick=()=>chapter===chapters.length-1?guide.close():lesson(chapter+1)
+ $('#kgNext').onclick=()=>{if(chapter===chapters.length-1){guide.dispatchEvent(new Event('learned'));guide.close()}else lesson(chapter+1)}
  $('#kgReset').onclick=()=>{practiced.clear();lesson(0)}
  $('#kgClose').onclick=()=>guide.close()
  document.addEventListener('keydown',e=>{
@@ -1390,7 +1626,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    const button=e.target.closest('[data-open]')
    if(!button)return
    const id=button.dataset.open
-   if(['guideOpen','kgFromTour','editShortcuts'].includes(id))panel.close()
+   if(['guideOpen','restartGuide','kgFromTour','editShortcuts'].includes(id))panel.close()
    $('#'+id).click()
    if(button.id==='prefBackup'&&$('#deskPanel').open)$('#deskBackup').open=true
  })

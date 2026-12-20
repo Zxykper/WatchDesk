@@ -814,6 +814,7 @@
    paintPulse()
    try{
      const data=await api('events?q=latest'+(force?'&refresh=1':''))
+     if(!Array.isArray(data?.rows))throw Error('缺少异动数据')
      events=data.rows
      feedHint=(data.stale?'旧缓存 · ':'')+'东方财富最近 '+events.length+' 条 · '+etStamp(data.fetched)+' 北京时间获取 · 交易时段约 15 秒更新，事件时间由来源提供'
    }catch{feedHint='市场异动获取失败，点击刷新重试'+(events.length?' · 保留旧记录':'')}
