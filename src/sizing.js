@@ -25,7 +25,7 @@ function calculate(plan){
    percent:amount/plan.capital*100,limit:cash===risk?'本金与风险预算':cash<risk?'可用本金':'风险预算'}
 }
 function reached(p,tick,now){
- if(!tick||!Number.isFinite(tick.price)||tick.price<=0||!Number.isFinite(tick.time)||tick.time>now||now-tick.time>90000)return false
+ if(!tick||tick.noTrades||!Number.isFinite(tick.price)||tick.price<=0||!Number.isFinite(tick.time)||tick.time>now||now-tick.time>90000)return false
  return p.alert==='above'?tick.price>=p.entry:p.alert==='below'&&tick.price<=p.entry
 }
 if(typeof module!=='undefined'){module.exports={calculate,reached};return}

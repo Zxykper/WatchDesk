@@ -5170,3 +5170,19 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
 .formulaNotice summary{cursor:pointer}
 .formulaNotice summary span{color:var(--warn-ui);margin-left:8px}
 .formulaNotice div{color:var(--subtle-ui);margin-top:6px;overflow-wrap:anywhere}
+
+/* Keep the market controls and pagination usable with larger text. */
+#insightView .insightControls{min-width:0}
+#insightView .insightControls>*{max-width:100%}
+#insightList{overflow-x:auto;overscroll-behavior-x:contain}
+#insightList td:first-child button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+#insightList td:first-child{max-width:230px}
+#insightPages{position:sticky;bottom:0;background:var(--panel-ui);padding:5px 0}
+#insightPages small{flex:1 1 260px;line-height:1.5}
+#insightPages button{flex:none}
+@media(max-width:950px){
+ #insightView #insightSearch{width:140px}
+ #insightPages small{flex-basis:100%}
+ #insightPages{justify-content:flex-end}
+ #formulaStatus:not(:empty){overflow-wrap:anywhere;max-height:15vh;overflow:auto}
+}

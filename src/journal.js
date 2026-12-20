@@ -138,7 +138,7 @@ function assessRisk(positions,plans,ticks,now){
  let total=0
  for(const p of positions){
    const tick=ticks.get(p.name)
-   if(!tick||!Number.isFinite(tick.time)||tick.time>now||now-tick.time>90000||!Number.isFinite(tick.price)||tick.price<=0)continue
+   if(!tick||tick.noTrades||!Number.isFinite(tick.time)||tick.time>now||now-tick.time>90000||!Number.isFinite(tick.price)||tick.price<=0)continue
    total+=p.qty*tick.price
    values.set(p.name,{price:tick.price,weight:null})
  }

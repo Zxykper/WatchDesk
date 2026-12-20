@@ -27,6 +27,18 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  await page.goto(url)
  await click('tourSkip')
  await page.waitForFunction(()=>stocks.filter(x=>x.remote).length===2)
+ // A delayed, mislabelled or empty history must not overwrite an existing chart.
+ for(const kind of ['mismatch','empty','older']){
+   await page.route('**/history?*',r=>r.fulfill({json:{
+     name:kind==='mismatch'?other:name,remote:true,status:'样本',fetched:Date.now(),
+     data:kind==='empty'?[]:[{date:kind==='older'?'2020-01-01':'2026-12-18',o:5,h:5,l:5,c:5,v:10}]
+   }}),{times:1})
+   assert.ok(await page.evaluate(async symbol=>{
+     const existing=stocks.find(s=>s.name===symbol),prior=existing.data
+     await load(symbol,true)
+     return existing.name===symbol&&existing.data===prior
+   },name))
+ }
  await click('qualityBtn')
  await click('verifyTick')
  await page.waitForFunction(()=>document.querySelector('#verifyStatus').textContent.includes('同秒价格有差异'))

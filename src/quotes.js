@@ -148,15 +148,19 @@ function cnTradingWindow(){
  return new Date(now.slice(0,10)).getUTCDay()%6!==0&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))
 }
 const quoteRejects=new Map(),acceptedTimes=new Map()
+function rememberQuoteState(map,name,value){
+ if(!map.has(name)&&map.size>=2048)map.delete(map.keys().next().value)
+ map.set(name,value)
+}
 function acceptQuote(next){
  const reason=market.rejectQuote(next,{time:acceptedTimes.get(next?.name)})
  if(!reason){
-   acceptedTimes.set(next.name,next.time)
+   rememberQuoteState(acceptedTimes,next.name,next.time)
    return true
  }
  if(next?.name){
    const count=(quoteRejects.get(next.name)?.count||0)+1
-   quoteRejects.set(next.name,{reason,count,time:Date.now()})
+   rememberQuoteState(quoteRejects,next.name,{reason,count,time:Date.now()})
  }
  return false
 }
@@ -178,12 +182,12 @@ function queueSnapshot(){
    try{
      const batches=await Promise.all([names,extra].map(group=>group.length?api('snapshot?q='+group.join(',')).catch(()=>[]):[]))
      if(id!==snapshotId)return
-     const list=[...new Map(batches.flat().filter(acceptQuote).map(t=>[t.name,t])).values()]
+     const allowed=new Set([...names,...extra])
+     const list=[...new Map(batches.flat().filter(t=>allowed.has(t?.name)&&acceptQuote(t)).map(t=>[t.name,t])).values()]
      if(!list.length)throw Error('未返回快照')
      snapshotFailures=0;retrySnapshotAt=0
      snapshotFailed=false
-     const requested=new Set([...names,...extra])
-     for(const name of ticks.keys())if(!requested.has(name))ticks.delete(name)
+     for(const name of ticks.keys())if(!allowed.has(name))ticks.delete(name)
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
      globalThis.cnView?.scan(list)
@@ -457,6 +461,8 @@ function subscribe(){
 }
 function connectQuotes(names){
  feed?.close()
+ const allowed=new Set(names.split(','))
+ for(const n of ticks.keys())if(!allowed.has(n))ticks.delete(n)
  if(!names){feed=null;return}
  state='正在连接'
  const current=feed=new EventSource((useFutu?'/api/opend/live?q=':'/api/live?q=')+encodeURIComponent(names))
@@ -478,7 +484,7 @@ function connectQuotes(names){
      retrying=false
      quoteStatus();return
    }
-   if(!acceptQuote(msg))return
+   if(!allowed.has(msg.name)||!acceptQuote(msg))return
    ticks.set(msg.name,msg)
    globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
    if(msg.name===stock.name){
@@ -531,6 +537,7 @@ async function requestMinutes(interval,keep=false,more=false,target=stock){
    const snap=await api(minuteURL(target,interval,keep&&!more,more))
    if(obsolete())return
    if(replay){$('#loadingBars').textContent='';return}
+   if(snap.name&&snap.name!==target.name)throw Error('返回的分钟线代码不匹配')
    if(chinaMarket&&snap.scale!==interval)throw Error('返回周期不匹配')
    const tick=ticks.get(target.name)
    if(!chinaMarket&&tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
@@ -897,12 +904,17 @@ async function load(name,force=false,background=false){
  if(!background)notice('正在获取 '+name+' …')
  try{
    const item=await api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':'')+(chinaMarket&&!background&&(autoRepair.checked||force)?'&repair=1':''))
+   if(item?.name!==name||!Array.isArray(item.data)||!item.data.length)throw Error('返回的股票代码不匹配或日线为空')
    item.remote=true
    item.stale=!!item.stale
    item.fallback=!!item.fallback
    if(chinaMarket){item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background)return
+   if(existing&&((existing.fetched>item.fetched&&existing.fetched<=Date.now())||existing.data.at(-1)?.date>item.data.at(-1).date)){
+     if(ticket===selection&&!background){choose(existing);notice('返回行情较旧，保留当前日线')}
+     return false
+   }
    if(existing)Object.assign(existing,item)
    else {if(stocks.includes(demoStock))stocks.splice(stocks.indexOf(demoStock),1);stocks.push(item)}
    const current=(ticket===selection&&!background)||(background&&stock===demoStock&&selection===1)

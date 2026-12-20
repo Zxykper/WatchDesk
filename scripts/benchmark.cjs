@@ -93,6 +93,32 @@ async function run(){
    }
    return output
  },stress)
+ if(process.argv.includes('--soak')){
+   const session=await page.context().newCDPSession(page)
+   result.soak=[]
+   for(let round=0;round<6;round++){
+     await page.evaluate(round=>{
+       for(let i=0;i<100;i++){
+         if(i%20===0){
+           $('#layout').value=(i/20+round)%2?'4':'1'
+           $('#layout').onchange()
+         }
+         if(i%10===0){stock=stocks[(i/10+round)%stocks.length];refresh()}
+         hover={x:50+i*3,y:70};draw()
+       }
+       for(let i=0;i<500;i++){
+         const name='TEST'+(round*500+i)
+         acceptQuote({name,time:Date.now(),price:10})
+         acceptQuote({name,time:Date.now(),price:0})
+       }
+       if(acceptedTimes.size>2048||quoteRejects.size>2048)throw Error('Quote state exceeded limit')
+     },round)
+     await session.send('HeapProfiler.collectGarbage')
+     const {usedSize}=await session.send('Runtime.getHeapUsage')
+     result.soak.push({frames:(round+1)*100,heapMiB:+(usedSize/1048576).toFixed(1)})
+   }
+   await session.detach()
+ }
  if(errors.length)throw Error(errors.join(', '))
  console.log(JSON.stringify(result))
  }finally{server.close();await browser.close()}

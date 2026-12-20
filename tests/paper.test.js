@@ -153,3 +153,26 @@ test('benchmark and account start together and never extend a stale benchmark pa
  assert.deepEqual(compareNav(series,[]).map(row=>row[2]),[null,null,null])
  assert.deepEqual(compareNav(series.slice(1),bars)[0],['2026-01-05',1,1])
 })
+
+test('paper backups validate ordinary pending orders before replacing the account',()=>{
+ const {validateBackup}=require('../src/paper')
+ const data=empty()
+ submit(data,false,{...buy,id:0},95,'')
+ assert.doesNotThrow(()=>validateBackup(data,false))
+ for(const patch of [{limit:'90'},{time:'2026-02-30T12:00'},{rates:{min:0,rate:-1,tax:0}},{trail:110},{created:null}]){
+   assert.throws(()=>validateBackup({...data,orders:[{...data.orders[0],...patch}]},false))
+ }
+ assert.throws(()=>validateBackup(data,true))
+})
+test('price alert baselines and triggers exclude future, stale, empty and non-trading quotes',()=>{
+ const {freshAlertQuote}=require('../src/workspace')
+ const t={time:100000,price:10}
+ const quote={...t,noTrades:true}
+ assert.equal(require('../src/sizing').reached({alert:'above',entry:9},quote,100000),false)
+ const risk=require('../src/journal').assessRisk([{name:'AAPL',qty:1}],{},new Map([['AAPL',quote]]),100000)
+ assert.equal(risk.values.size,0)
+ assert.equal(freshAlertQuote(t,190000),true)
+ for(const patch of [{time:190001},{time:99999},{price:0},{price:NaN},{noTrades:true}]){
+   assert.equal(freshAlertQuote({...t,...patch},190000),false)
+ }
+})
