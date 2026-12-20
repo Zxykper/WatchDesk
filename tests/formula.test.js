@@ -259,3 +259,19 @@ test('weekly MA and monthly MACD use only data available on each day',()=>{
    assert.ok(Math.abs(macd.values[i]-tdx('X:MACD.MACD;',market.aggregate(prefix,'M'))[0].values.at(-1))<1e-8)
  }
 })
+
+test('zero EMA, attached DOTLINE and escaped comparisons in chart formulas',()=>{
+ const notes={}
+ const out=editor.compile('P:EMA(REF(C,1),0)DOTLINE,COLORWHITE;IF(P\\<C,P,DRAWNULL),COLORRED;',rows,notes)
+ assert.deepEqual(out[0].values,run('REF(C,1)'))
+ assert.deepEqual(out[0].dash,[4,3])
+ assert.ok(notes.warnings.some(w=>w.includes('零周期')))
+ assert.throws(()=>run('EMA(C,-1)'))
+ assert.throws(()=>run('MA(C,0)'))
+})
+test('skip unreachable chips only, keep dependencies used by markers and outputs',()=>{
+ const src='A:=WINNER(C);B:=COST(89)>C AND A>0;D:=B AND O>C;'
+ assert.deepEqual(tdx(src+'X:C;',rows)[0].values,run('C'))
+ assert.throws(()=>tdx(src+'X:D;',rows),/换手率/)
+ assert.throws(()=>tdx(src+'DRAWICON(D,L,1);',rows),/换手率/)
+})
