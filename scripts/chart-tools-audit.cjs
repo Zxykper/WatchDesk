@@ -28,6 +28,12 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    formulas.main=Array.from({length:20},(_,i)=>'均线'+(i+1)+':MA(C,'+(i+2)+');').join('')
    refresh()
  })
+ const scale=await page.evaluate(()=>{
+   const ticks=volumeAxis(10000000,0,160).ticks
+   return [volumeLabel(100000000),volumeLabel(2500000),volumeAxis(0,0,160),volumeAxis(100,0,26),ticks.map(t=>t.y)]
+ })
+ assert.deepEqual(scale.slice(0,4),['1亿','250万',null,null])
+ assert.ok(scale[4].length>=2&&scale[4].every(y=>y>=36&&y<160))
  for(const width of [1366,1100,860]){
    await page.setViewportSize({width,height:768})
    const height=await page.locator('#readings').evaluate(e=>e.offsetHeight)
