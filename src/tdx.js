@@ -22,9 +22,11 @@ function combine(op,a,b){
 }
 // One pass per series. Extremes use a monotone queue of source indices.
 function rolling(fn,a,n){
-  const queue=[]
-  let head=0,sum=0,missing=0
   const extreme=fn==='HHV'||fn==='LLV'
+  // Store at most one window of candidate indices. No queue for sums.
+  const capacity=Math.min(n||a.length,a.length)
+  const queue=extreme?new Uint32Array(capacity):null
+  let head=0,tail=0,sum=0,missing=0
   const weight=x=>fn==='COUNT'?Number(!!x):x??0
   const out=new Array(a.length)
   for(let i=0;i<a.length;i++){
@@ -34,13 +36,17 @@ function rolling(fn,a,n){
     if(n&&i>=n){
       if(a[i-n]==null)missing--
       sum-=weight(a[i-n])
-      if(queue[head]===i-n)head++
+      if(extreme&&head<tail&&queue[head%capacity]===i-n)head++
     }
     if(extreme&&v!=null){
-      while(queue.length>head&&(fn==='HHV'?v>=a[queue.at(-1)]:v<=a[queue.at(-1)]))queue.pop()
-      queue.push(i)
+      while(tail>head){
+        const prev=a[queue[(tail-1)%capacity]]
+        if(fn==='HHV'?v<prev:v>prev)break
+        tail--
+      }
+      queue[tail++%capacity]=i
     }
-    out[i]=i+1<n||missing||!Number.isFinite(sum)?null:extreme?a[queue[head]]:fn==='MA'?sum/n:sum
+    out[i]=i+1<n||missing||!Number.isFinite(sum)?null:extreme?a[queue[head%capacity]]:fn==='MA'?sum/n:sum
   }
   return out
 }
@@ -679,12 +685,20 @@ function periodSeries(rows,{period,family,field,n}){
  const ema=(prev,v,t)=>prev==null?v:prev+(v-prev)*2/(t+1)
  const smooth=(prev,v)=>prev==null?v:prev+(v-prev)/3
  const size=family==='KDJ'?9:family==='BOLL'?20:n
- const windowed=['MA','JXYY','KDJ','BOLL'].includes(family)
+ const windowed=family==='KDJ'||family==='BOLL'
+ const prices=family==='MA'||family==='JXYY'?new Float64Array(Math.min(rows.length,size-1)):null
+ let completed=0
  return rows.map(row=>{
    const date=row.date.slice(0,10)
    const next=period==='DAY'?date:period==='WEEK'?Math.floor((Date.parse(date)/86400000+3)/7):date.slice(0,7)
    if(key!==next){
      if(key!=null){
+       if(prices&&prices.length){
+         const slot=completed++%prices.length
+         sum+=close
+         sum-=prices[slot]
+         prices[slot]=close
+       }
        if(windowed){
          closed.push({close,high,low});sum+=close
          if(closed.length>=size)sum-=closed.shift().close
@@ -721,7 +735,7 @@ function periodSeries(rows,{period,family,field,n}){
      trialD=smooth(d,trialK)
      return field==='K'?trialK:field==='D'?trialD:3*trialK-2*trialD
    }
-   if(closed.length<size-1)return null
+   if((prices?completed:closed.length)<size-1)return null
    const mid=(sum+close)/size
    if(field!=='UPPER'&&field!=='LOWER')return mid
    const variance=closed.reduce((acc,b)=>acc+(b.close-mid)**2,(close-mid)**2)/(size-1)

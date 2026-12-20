@@ -614,8 +614,10 @@ function batchTools(entries){
  }
  save.onclick=()=>{
    const added=selected(),merged=library.slice()
+   const names=new Set(library.map(x=>x.name.toUpperCase())),sources=new Set(library.map(x=>x.source.trim()))
    for(const {name,source,pane} of added){
-     if(merged.some(l=>l.name.toUpperCase()===name.toUpperCase()||l.source.trim()===source.trim()))continue
+     if(names.has(name.toUpperCase())||sources.has(source.trim()))continue
+     names.add(name.toUpperCase());sources.add(source.trim())
      merged.push({name,source,pane})
    }
    const n=merged.length-library.length
@@ -623,7 +625,7 @@ function batchTools(entries){
    if(n&&library!==merged){summary.textContent='本地空间不足或不可用，未保存';return}
    for(const x of added){
      x.box.disabled=true;x.box.checked=false
-     x.saved=merged.some(l=>l.source===x.source)
+     x.saved=sources.has(x.source.trim())
      x.label.textContent=x.result+(x.saved?' · 已入库':' · 重复跳过')
    }
    shelf();update();summary.textContent+=' · 新增 '+n

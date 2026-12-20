@@ -68,6 +68,21 @@ const {once}=require('node:events')
      return [initial,before,usage,oldest,!!await dailyCache.read('T1'),!!await dailyCache.read('T8')]
    })
    assert.deepEqual(result,[1024,true,'7 只 · 7.0 MB',false,false,true])
+   const afterExpiry=await page.evaluate(async()=>{
+     const db=await new Promise(resolve=>{
+       const req=indexedDB.open('watchdesk-daily-'+currentMarket)
+       req.onsuccess=()=>resolve(req.result)
+     })
+     const tx=db.transaction('days','readwrite'),store=tx.objectStore('days')
+     const req=store.get('usage')
+     req.onsuccess=()=>{
+       store.put({at:Date.now()-8*86400000,bytes:3000000},'expired')
+       store.put({used:req.result.used+3000000,count:req.result.count+1},'usage')
+     }
+     db.close()
+     return [await dailyCache.prune(),await dailyCache.prune(),!!await dailyCache.read('T8')]
+   })
+   assert.deepEqual(afterExpiry,['7 只 · 7.0 MB','7 只 · 7.0 MB',true])
    assert.deepEqual(errors,[])
    console.log('Slow primary, offline daily cache, viewport, reconnect and clear passed')
  }finally{await browser.close();server.closeAllConnections();server.close()}

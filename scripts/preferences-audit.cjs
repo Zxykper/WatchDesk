@@ -34,6 +34,19 @@ for(const market of ['cn','us']){
  await page.evaluate(()=>document.querySelector('#dailyApply').click())
  assert.equal(await page.evaluate(()=>localStorage.getItem('watchdesk.dailyMB')),'64')
  await click('qualityClose')
+ await click('preferencesOpen')
+ for(const term of ['缓存设置','huancunshezhi','hcsz']){
+   await page.fill('#prefSearch',term)
+   assert.equal(await page.isVisible('#prefLimit'),true)
+ }
+ assert.equal(await page.inputValue('#prefLimit'),'64')
+ assert.equal(await page.isVisible('#prefManual'),cn)
+ await page.selectOption('#prefLimit','custom')
+ await page.fill('#prefMB','333')
+ await click('prefApplyMB')
+ assert.equal(await page.inputValue('#dailyMB'),'333')
+ assert.equal(await page.evaluate(()=>dailyCache.limit()),333)
+ await click('prefClose')
  const tab=i=>page.locator('#prefNav button').nth(i).click()
  const launch=id=>page.click('#prefContent [data-open="'+id+'"]')
  if(cn){
@@ -74,7 +87,7 @@ for(const market of ['cn','us']){
  for(const width of [1366,1100,980,640]){
    await page.setViewportSize({width,height:760})
    await click('preferencesOpen')
-   for(let i=0;i<6;i++){
+   for(let i=0;i<7;i++){
      await tab(i)
      if(cn&&i===2){
        const checks=await page.locator('#dailyIntegrity label').evaluateAll(labels=>labels.map(label=>{
