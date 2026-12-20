@@ -316,3 +316,22 @@ test('income data follows its own disclosure date and snapshot shares stay on la
  tdx.joinReferences(bars,null,[{date:'2026-03-31',notice:'2026-04-30',eps:2}],[{date:'2026-03-31',notice:'2026-05-01',cost:6,operatingProfit:3}])
  assert.deepEqual(tdx('A:FINANCE(21);B:FINANCE(23);K:FINANCE(33);S:FINANCE(7);',bars,{shares:{CAPITAL:100}}).map(l=>l.values),[[null,6],[null,3],[8,8],[null,10000]])
 })
+
+test('A-share auction references match dates, normalize lots and preserve missing data',()=>{
+ const bars=['2026-12-16','2026-12-17','2026-12-18'].map(date=>({date,o:10,c:10,v:80000}))
+ tdx.joinAuction(bars,{name:'300001.SZ',title:'XD测试'},[{date:'2026-12-16',notice:'2026-12-17',free:1000000}],
+   bars.map(({date},i)=>({day:date,time:'09:30',price:10,volume:10+i})))
+ const code="分类:FINANCE(3);排除:NAMELIKE('*S') OR CODELIKE('68');换手:V/FINANCE(46)*10000;竞价:IF(CURRBARSCOUNT=1 AND PERIOD=5,DYNAINFO(15)/O/100,GPJYVALUE(25,1,0));"
+ const values=tdx(code,bars,{screen:true,analytical:true}).map(l=>l.values)
+ assert.deepEqual(values,[[3,3,3],[0,0,0],[null,8,8],[10,11,12]])
+ assert.throws(()=>tdx(code,bars,{analytical:true}),/仅供图表/)
+ assert.throws(()=>tdx(code+'末根:CURRBARSCOUNT;',bars,{screen:true,analytical:true}),/仅供图表/)
+ assert.equal(tdx('量:V;',bars)[0].values[0],80000)
+})
+test('week close alias preserves its timeframe through MA and cannot see later closes',()=>{
+ const bars=Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10),c:i+1}))
+ const [alias,direct]=tdx('W:="CLOSE#WEEK";周:MA(W,10);对照:"MA.MA10#WEEK";',bars)
+ assert.deepEqual(alias.values,direct.values)
+ assert.equal(alias.values[62],null)
+ assert.equal(alias.values[63],37.9)
+})
