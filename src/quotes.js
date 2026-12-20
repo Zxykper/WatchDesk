@@ -853,28 +853,69 @@ function commitStock(item,selectionOnly=false){
 const dailyCache=(()=>{
  const scope=(chinaMarket?'cn':'us')+':'+(chinaMarket?feedPrefs.day||'east':useFutu?'opend'+!!feedPrefs.backup:'yahoo')
  const id=name=>scope+':'+name,ttl=7*86400000
- const limit=()=>{try{return Number(localStorage.getItem('watchdesk.dailyMB')??16)}catch{return 16}}
+ const limit=()=>{
+   try{
+     const n=Number(localStorage.getItem('watchdesk.dailyMB')??1024)
+     if([0,8,16,32,64,128,256,512,1024].includes(n))return n
+   }catch{}
+   return 1024
+ }
  const db=new Promise((resolve,reject)=>{
    const req=indexedDB.open('watchdesk-daily-'+currentMarket,1)
    req.onupgradeneeded=()=>req.result.createObjectStore('days').createIndex('time',['at','bytes'])
    req.onerror=req.onblocked=()=>reject(Error('缓存不可用'))
    req.onsuccess=()=>resolve(req.result)
  }).catch(()=>null)
- async function prune(clear=false){
+ async function prune(clear=false,entry=null){
    const conn=await db
    if(!conn)return '本地缓存不可用'
    const max=clear?0:limit()*1048576
    return new Promise((resolve,reject)=>{
      const tx=conn.transaction('days','readwrite'),store=tx.objectStore('days')
      let used=0,count=0
-     const req=store.index('time').openKeyCursor(null,'prev')
-     req.onsuccess=()=>{
-       const cur=req.result
-       if(!cur)return
-       const [at,size]=cur.key
-       if(at<Date.now()-ttl||used+size>max)store.delete(cur.primaryKey)
-       else{used+=size;count++}
-       cur.continue()
+     const time=store.index('time')
+     // No timestamp on the usage record: only daily entries are indexed.
+     function commit(){
+       if(entry)store.put(entry,entry.id)
+       store.put({used,count},'usage')
+     }
+     function trim(){
+       if(entry){used+=entry.bytes;count++}
+       if(used<max||!count)return commit()
+       const target=Math.max(entry?.bytes||0,Math.floor(max*.9))
+       const oldest=time.openKeyCursor()
+       oldest.onsuccess=()=>{
+         const cur=oldest.result
+         if(!cur||used<=target)return commit()
+         used-=cur.key[1];count--
+         store.delete(cur.primaryKey)
+         cur.continue()
+       }
+     }
+     function recount(){
+       const cutoff=Date.now()-ttl
+       const req=time.openKeyCursor()
+       req.onsuccess=()=>{
+         const cur=req.result
+         if(!cur)return trim()
+         const [at,size]=cur.key
+         if(at<cutoff)store.delete(cur.primaryKey)
+         else{used+=size;count++}
+         cur.continue()
+       }
+     }
+     if(entry&&entry.bytes>max)return resolve()
+     if(!max){store.clear();commit()}
+     else if(!entry)recount()
+     else{
+       const stats=store.get('usage'),old=store.get(entry.id)
+       old.onsuccess=()=>{
+         if(old.result)store.delete(entry.id)
+         if(!stats.result)return recount()
+         used=stats.result.used-(old.result?.bytes||0)
+         count=stats.result.count-(old.result?1:0)
+         trim()
+       }
      }
      tx.oncomplete=()=>resolve(count+' 只 · '+(used/1048576).toFixed(1)+' MB')
      tx.onabort=()=>reject(tx.error)
@@ -893,24 +934,12 @@ const dailyCache=(()=>{
    if(item?.name!==name||!Array.isArray(item.data)||!item.data.length)return
    return {...item,stale:true,localDaily:true,status:'本地缓存 · '+item.data.at(-1).date}
  }
- let timer,backgroundBytes=0
- async function save(item,background){
+ async function save(item){
    if(item.stale||!limit()||item.status?.includes('失败'))return
-   const max=limit()*1048576
-   if(background&&backgroundBytes>=max)return
    const raw=JSON.stringify(item),bytes=new Blob([raw]).size
-   if(background){
-     backgroundBytes+=bytes
-     if(backgroundBytes>max)return
-   }
-   const conn=await db
-   if(!conn||bytes>limit()*1048576)return
-   const tx=conn.transaction('days','readwrite')
-   tx.objectStore('days').put({raw,bytes,at:Date.now()},id(item.name))
-   clearTimeout(timer)
-   timer=setTimeout(()=>prune().catch(()=>{}),400)
+   return prune(false,{id:id(item.name),raw,bytes,at:Date.now()})
  }
- return {read:name=>read(name).catch(()=>null),save:(item,background)=>save(item,background).catch(()=>{}),prune,limit}
+ return {read:name=>read(name).catch(()=>null),save:item=>save(item).catch(()=>{}),prune,limit}
 })()
 async function cacheInfo(clear=false){
  try{$('#dailyUsage').textContent=await dailyCache.prune(clear)}
@@ -981,7 +1010,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
      if(ticket===selection&&!background){choose(existing);notice('返回行情较旧，保留当前日线')}
      return false
    }
-   if(!item.localDaily)dailyCache.save(item,background&&stock!==existing)
+   if(!item.localDaily)dailyCache.save(item)
    if(existing&&background){
      if(item.localDaily||!savedNames.includes(name)||replay)return
      Object.assign(existing,item)
