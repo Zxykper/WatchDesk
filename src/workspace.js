@@ -1267,9 +1267,16 @@ function listItems(){
  }
  layoutOptions()
  function layoutColumns(){
+   const base={title:144,name:106,price:118,move:92,five:92,volume:100,ratio:86,amount:104,turn:86,amplitude:86,cap:98,industry:104,date:106}
+   const keys=Object.keys(columns)
+   const hasCustom=Object.keys(widths).length>0
+   const avail=Math.max(1060,(scroll.clientWidth||Math.max(1080,innerWidth-42))-20)
+   const baseSum=38+keys.reduce((s,k)=>s+(base[k]||92),0)
+   const ratio=!hasCustom&&avail<baseSum?Math.max(0.76,(avail-38)/(baseSum-38)):1
    const template=['38px']
-   for(const k of Object.keys(columns)){
-     const size=widths[k]===0&&!['title','name'].includes(k)?0:Math.max(72,Math.min(400,+widths[k]||({title:144,name:106,price:118,move:92,five:92,volume:100,ratio:86,amount:104,turn:86,amplitude:86,cap:98,industry:104,date:106}[k]||92)))
+   for(const k of keys){
+     const fallback=Math.round((base[k]||92)*ratio)
+     const size=widths[k]===0&&!['title','name'].includes(k)?0:Math.max(66,Math.min(400,+widths[k]||fallback))
      if(size)template.push(size+'px')
      head.querySelector('[data-key="'+k+'"]').hidden=!size
    }
@@ -1329,7 +1336,7 @@ function listItems(){
    color.add(new Option(option.text,option.value))
    if(option.value)markFilter.add(new Option(option.text,option.value))
  }
- search.placeholder=globalThis.chinaMarket?'代码 / 名称 / 拼音首字母 / 备注':'代码 / 名称 / 备注'
+ search.placeholder=globalThis.chinaMarket?'搜索代码 / 名称 / 拼音 / 备注':'搜索代码 / 名称 / 备注'
  function matchesMark(m={}){
    switch(markFilter.value){
      case '':return true
@@ -1670,12 +1677,12 @@ function listItems(){
      initials=new Map(list)
      if(panel.open&&search.value)refresh()
    }).catch(()=>{search.placeholder='代码 / 名称 / 备注';search.title='拼音目录暂不可用，请检查本地服务版本'})
-   layoutColumns();panel.showModal();refresh();scroll.scrollTo(left,top);paint();scroll.focus({preventScroll:true})
+   panel.showModal();layoutColumns();refresh();scroll.scrollTo(left,top);paint();scroll.focus({preventScroll:true})
    timer=setInterval(()=>{if(panel.open&&!document.hidden)refresh()},5000)
  }
  $('#wcClose').onclick=()=>panel.close()
  panel.addEventListener('close',()=>{clearInterval(timer);cancelAnimationFrame(frame)})
- new ResizeObserver(paint).observe(scroll)
+ new ResizeObserver(()=>requestAnimationFrame(()=>{if(panel.open&&!Object.keys(widths).length)layoutColumns();paint()})).observe(scroll)
 })()
 let draggingName=''
 function makeDraggable(button,item){

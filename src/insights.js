@@ -5,7 +5,7 @@
  const dateInput=$('#insightDate'),search=$('#insightSearch'),refresh=$('#insightRefresh')
  const labels=cn?{home:'指数与自选',sector:'行业板块',flow:'资金流向',bill:'龙虎榜',mood:'市场情绪'}:
    {base:'宽基 ETF',sector:'行业 ETF',watch:'自选排行',mood:'市场情绪'}
- const columns={inflow:'流入',outflow:'流出',rate:'净额占比',change:'日涨跌',price:'收盘 / 最新',week:'5 日',month:'20 日',relative:'20 日超额',net:'主力净额',
+ const columns={inflow:'流入',outflow:'流出',rate:'净额占比',change:'日涨跌',price:'收盘 / 最新',week:'5 日',month:'20 日',relative:'20 日超额 (pct)',net:'主力净额',
    amount:'成交额',huge:'超大单',large:'大单',medium:'中单',small:'小单',rise:'涨',flat:'平',fall:'跌',
    leader:'领涨股',buy:'榜买入',sell:'榜卖出',reason:'上榜原因',series:'近 20 日',share:'上涨占比'}
  const first=cn?'home':'base'
@@ -25,7 +25,7 @@
  function format(k,n){
    if(n==null||n==='')return '—'
    if(['change','week','month','share','rate'].includes(k))return (k==='share'?n.toFixed(1):signed(n))+'%'
-   if(k==='relative')return signed(n)+' 个百分点'
+   if(k==='relative')return signed(n)
    if(['inflow','outflow','net','buy','sell','amount','huge','large','medium','small'].includes(k)){
      const x=Math.abs(n)
      return x>=1e8?(n/1e8).toFixed(2)+' 亿':x>=1e4?(n/1e4).toFixed(1)+' 万':n.toFixed(0)
