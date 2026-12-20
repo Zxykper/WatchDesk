@@ -513,6 +513,15 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  if(route==='universe'){
    const entries=await getDirectory()
    const saved=new Map(require('./cnstore').store().list().map(r=>[r.name,r]))
+   if(entries===directory&&q==='local'){
+     const db=require('./cnstore').store(),rows=[]
+     for(const row of saved.values()){
+       const item=db.get(row.name)
+       if(item)rows.push({...row,title:item.title||row.name})
+       if(rows.length%24===0)await new Promise(resolve=>setImmediate(resolve))
+     }
+     return rows
+   }
    if(entries===directory)throw Error('完整股票目录暂不可用，请联网更新目录')
    return entries.filter(([name])=>!indexNames.has(name)).map(([name,title])=>({name,title,...saved.get(name)}))
  }
@@ -550,7 +559,13 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  const task=(async()=>{
    let db,stored
    if((route==='history'||route==='sync')&&!indexNames.has(q)){
-     try{db=require('./cnstore').store();stored=db.get(q)}
+     try{
+       db=require('./cnstore').store()
+       stored=db.get(q)
+       // A first explicit sync can reuse the chart's in-memory tail without persisting chart reads.
+       if(!stored&&route==='sync')stored=cache.get((tencentFirst?'tencent/':'')+'history'+q)
+       if(!stored&&route==='history')stored=old
+     }
      catch{if(route==='sync')throw Error('本地库不可用，请使用 Node.js 22.13 或更高版本并检查写入权限')}
    }
    const recent=stored&&((route==='sync'&&!inspect)||route==='history'&&!force&&stored.data.length>=250)&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
@@ -596,7 +611,8 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        }catch{item.missing=null}
      }
      if(db){
-       try{db.put(item)}catch{if(route==='sync')throw Error('本地库写入失败')}
+       // The scanner owns persistent records. Chart reads may reuse but never replace them.
+       if(route==='sync')try{db.put(item)}catch{throw Error('本地库写入失败')}
        for(const prefix of ['','tencent/']){
          for(const type of ['history','sync']){
            cache.delete(prefix+type+q);cache.delete(prefix+type+q+'/repair')

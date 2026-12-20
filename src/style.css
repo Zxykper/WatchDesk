@@ -5529,3 +5529,12 @@ body[data-theme=light] dialog#preferences .prefThemeRow button[aria-pressed=true
  opacity:.65;
  cursor:help;
 }
+
+#scanStorage:not([hidden]){border-top:1px solid var(--edge-ui);padding-top:10px}
+#scanStorage p,#dbPanel small{color:var(--subtle-ui);line-height:1.6}
+#dbUsage{font-weight:600;font-variant-numeric:tabular-nums}
+#dbRows button+button{margin-left:6px;color:var(--danger-ui)}
+#dbRows button{padding:4px 8px}
+
+#dailySettings .qualityLine{flex-wrap:wrap;gap:8px}
+#dailyCustom[hidden]{display:none}
