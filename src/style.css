@@ -5538,3 +5538,8 @@ body[data-theme=light] dialog#preferences .prefThemeRow button[aria-pressed=true
 
 #dailySettings .qualityLine{flex-wrap:wrap;gap:8px}
 #dailyCustom[hidden]{display:none}
+
+body.china .exBadge{display:inline-flex;flex:none;align-items:center;vertical-align:middle;margin-left:4px;padding:0 4px;border-radius:4px;border:1px solid color-mix(in srgb,currentColor 36%,transparent);font:600 10px/1.25 "Segoe UI",sans-serif;white-space:nowrap;color:var(--warn-ui,#dfab56);background:color-mix(in srgb,currentColor 9%,transparent)}
+body.china #stockIdentity>.exBadge{order:11;margin:0;padding:2px 6px;font-size:11px}
+body.china .exBadge[data-code=XR]{color:var(--accent-ui)}
+body.china .exBadge[data-code=DR]{color:var(--text-ui,inherit)}

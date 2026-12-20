@@ -25,10 +25,11 @@ async function check(browser,market){
  const data=Array.from({length:100},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:10,h:12,l:9,c:11,v:100}))
  await page.route('**/api/**',route=>{
    const url=new URL(route.request().url())
+   if(url.pathname.endsWith('/search'))return route.fulfill({json:[{name:list[0],title:'贵州茅台'}]})
    if(url.pathname.endsWith('/catalog'))return route.fulfill({json:[{name:list[0],fetched:123,last:'2026-01-01',bytes:2048}]})
    if(!url.pathname.endsWith('/history'))return route.abort()
    requests.push(url)
-   return route.fulfill({json:{name:url.searchParams.get('q'),data,status:'fixture',fetched:Date.now()}})
+   return route.fulfill({json:{name:url.searchParams.get('q'),title:cn&&url.searchParams.get('q')===list[0]?'XD贵州茅':'测试',data,status:'fixture',fetched:Date.now()}})
  })
  const names=()=>requests.map(u=>u.searchParams.get('q'))
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market,{waitUntil:'commit'})
@@ -52,6 +53,21 @@ async function check(browser,market){
  assert.equal(await page.evaluate(()=>currentMarket),market)
  assert.deepEqual(await page.evaluate(()=>stocks.map(s=>s.name).sort()),list.slice().sort())
  if(cn){
+   await page.waitForFunction(()=>stocks.find(s=>s.name==='600519.SH')?.title==='贵州茅台')
+   const labels=await page.evaluate(()=>{
+     const item=stocks.find(s=>s.name==='600519.SH')
+     choose(item)
+     const badge=()=>document.querySelector('#stockIdentity .exBadge')?.textContent
+     const result=[badge()||'',document.querySelector('#name').firstChild.textContent]
+     item.exDay=etStamp(Date.now()).slice(0,10)
+     for(const code of ['XD','XR','DR']){
+       item.exCode=code
+       quoteStatus();renderList()
+       result.push(badge(),document.querySelector('#list .active .exBadge')?.textContent)
+     }
+     return result
+   })
+   assert.deepEqual(labels,['','贵州茅台','XD 除息','XD','XR 除权','XR','DR 除权除息','DR'])
    await page.evaluate(()=>document.querySelector('#qualityBtn').click())
    await page.waitForFunction(()=>document.querySelector('#scanUsage').textContent.includes('2.0 KB'))
    await page.evaluate(()=>{
