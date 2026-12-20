@@ -725,7 +725,7 @@ function indicatorReadings(group,index){
 const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
 function showReadings(r,index){
  if(r.placeholder){
-   setReadings($('#ohlc'),'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
+   setReadings($('#ohlc'),r.estimated?'<time>'+readingText(r.date)+'</time> 虚线推算 · 起点 '+fmt(r.o)+' → 终点 '+fmt(r.c)+' · 非真实成交':'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
    setReadings(mainValues,indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),-1))
    return
  }
@@ -848,7 +848,8 @@ function draw(){
  resetChartSurface(cv,ctx,W,H,d);ctx.font='12px Consolas,monospace'
  const start=end-Math.min(count,rows.length),osc=lines.find(x=>x.sub)
  const minutes=globalThis.chinaMarket&&Number.isInteger(mode)
- const view=minutes?minuteProjection():null
+ const view=minutes?minuteProjection():globalThis.dailyView?.()
+ if(!minutes)projected=view?{...view,rows,mode}:null
  const offset=view?view.slots[start]:start
  const data=view?view.bars.slice(offset,view.slots[end-1]+1):rows.slice(start,end)
  const n=data.length
@@ -862,7 +863,7 @@ function draw(){
  const rawAt=px=>view?view.source[offset+slotAt(px)]-start:slotAt(px)
  const cursor=hover?slotAt(hover.x):n-1,idx=hover?rawAt(hover.x):end-start-1,r=data[cursor]
  showReadings(r,start+idx)
- const rangeText=data[0].date+' — '+data.at(-1).date+(n>end-start?' · 灰线补位 '+(n-end+start)+' 根':'')
+ const rangeText=data[0].date+' — '+data.at(-1).date+(n>end-start?(minutes?' · 灰线补位 ':' · 虚线推算 ')+(n-end+start)+' 根':'')
  if($('#range').textContent!==rangeText)$('#range').textContent=rangeText
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29
@@ -905,7 +906,7 @@ function draw(){
  const guide=showGuide&&guidePreference[guideMarket()]
  if(barGuide.hidden===showGuide)barGuide.hidden=!showGuide
  if(barGuide.ariaPressed!==String(guide))barGuide.ariaPressed=String(guide)
- const signature=canCache&&JSON.stringify([guide,start,end,W,H,d,width,funds.extra,A,slots,themeName,rise,fall,marks])
+ const signature=canCache&&JSON.stringify([guide,n,start,end,W,H,d,width,funds.extra,A,slots,themeName,rise,fall,marks])
  const reuse=canCache&&chartLayer?.lines===lines&&chartLayer.rows===rows&&chartLayer.signature===signature
  if(!reuse){
    const prior=chartLayer?.canvas
@@ -942,6 +943,18 @@ function draw(){
    }
    if(A)data.forEach((t,i)=>{
      const col=t.c>=t.o?rise:fall,w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
+     if(t.estimated){
+       const top=Math.min(y(t.o),y(t.c)),height=Math.max(2,Math.abs(y(t.o)-y(t.c)))
+       target.save()
+       target.strokeStyle=target.fillStyle=themeName==='light'?'#805506':'#ffca68'
+       target.globalAlpha=.16
+       target.fillRect(x(i)-w/2,top,w,height)
+       target.globalAlpha=.85
+       target.setLineDash([3,2])
+       target.strokeRect(x(i)-w/2,top,w,height)
+       target.restore()
+       return
+     }
      if(t.placeholder){
        target.fillStyle=themeName==='light'?'#8498af':'#788da7'
        target.fillRect(x(i)-w/2,Math.round(y(t.c)),w,1)
@@ -1030,7 +1043,7 @@ function draw(){
  globalThis.paperDesk?.overlay?.({start,end,x:rawX,y,width,A})
  globalThis.paintPlan?.(ctx,{A,width,y,latest:end===rows.length})
  highlightMinuteGap(view,offset,n,A)
- globalThis.capitalView?.paint(ctx,{W,A,y,start,end,i:start+idx,x,step,width,bottom,...funds})
+ globalThis.capitalView?.paint(ctx,{W,A,y,start,end,i:start+idx,x:rawX,step,width,bottom,...funds})
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
  globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-topPad)*span/plotSpan})

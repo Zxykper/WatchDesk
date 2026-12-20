@@ -13,7 +13,9 @@ for(const market of ['cn','us']){
  const url='http://127.0.0.1:'+server.address().port+'/?market='+market
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
  const cn=market==='cn',name=cn?'600519.SH':'AAPL'
-let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:cn?'贵州茅台':'Apple Incorporated',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:102+i%8,l:99+i%8,c:101+i%8,v:Math.round(1e6*(2+Math.sin(i*.3)))}))}})})
+ const gap='2025-11-03'
+ if(cn)await page.route('**/adjusted?*',r=>r.fulfill({json:{name,data:[{date:gap,v:200}]}}))
+ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:cn?'贵州茅台':'Apple Incorporated',venue:'NASDAQ',remote:true,status:'样本',gapDates:cn?[gap]:[],fetched:Date.now(),data:Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:102+i%8,l:99+i%8,c:101+i%8,v:Math.round(1e6*(2+Math.sin(i*.3)))})).filter(b=>!cn||b.date!==gap)}})})
  const other=cn?'000001.SZ':'MSFT'
  const key=(cn?'cn:':'')+'watchdesk.v2'
  await page.addInitScript(({key,name,other})=>window.localStorage.setItem(key,JSON.stringify([name,other])),{key,name,other})
@@ -23,6 +25,25 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.waitForSelector('#list .row:nth-child(2)')
  const tab=i=>page.locator('#prefNav button').nth(i).click()
  const launch=id=>page.click('#prefContent [data-open="'+id+'"]')
+ if(cn){
+   await click('preferencesOpen')
+   await tab(2)
+   await page.check('#estimateDaily')
+   await page.waitForFunction(()=>document.querySelector('#estimateStatus').textContent.includes('推算 1 根'))
+   assert.deepEqual(await page.evaluate(()=>[rows.length,stock.data.length,dailyView().bars.length,dailyView().bars.find(b=>b.estimated).date]),[319,319,320,gap])
+   await click('prefClose')
+   const point=await page.evaluate(()=>{
+     const rect=cv.getBoundingClientRect(),view=dailyView()
+     return [rect.left+(view.bars.findIndex(b=>b.estimated)-view.slots[end-Math.min(count,rows.length)]+.5)*step,rect.top+100]
+   })
+   await page.mouse.move(...point)
+   await page.waitForFunction(()=>document.querySelector('#ohlc').textContent.includes('虚线推算'))
+   await click('preferencesOpen')
+   await tab(2)
+   await page.uncheck('#estimateDaily')
+   assert.equal(await page.evaluate(()=>dailyView()),null)
+   await click('prefClose')
+ }
  await page.setViewportSize({width:866,height:1250})
  await press('Control+k')
  for(const [q,id] of [['HQZX','cnMarket'],['hang qing zhong xin','cnMarket'],['yj','alarmBtn'],['monipan','paperOpen'],['gsbjq','formula'],['celueku','strategiesOpen'],['zhibiaozhongxin','settings']]){

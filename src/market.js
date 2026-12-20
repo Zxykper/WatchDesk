@@ -126,6 +126,32 @@ function minuteLink(a,b,scale){
  return Number.isInteger(steps)&&steps>0?steps-1:null
 }
 // Project sparse sessions onto a regular time axis without changing study inputs.
+// Only dates with independent evidence of trading may occupy display slots.
+function dailyDisplay(rows,missing,evidence){
+ const traded=new Set(evidence.filter(b=>b.v>0).map(b=>b.date))
+ const dates=[...new Set(missing)].filter(date=>traded.has(date)&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)&&
+   [1,2,3,4,5].includes(new Date(date).getUTCDay())).sort()
+ if(!dates.length)return null
+ const bars=[],slots=[],source=[]
+ let k=0
+ for(let i=0;i<rows.length;i++){
+   const next=rows[i],prev=rows[i-1],first=k
+   while(k<dates.length&&dates[k]<next.date)k++
+   if(prev?.c>0&&next.o>0&&prev.v>0&&next.v>0){
+     const price=j=>Math.round((prev.c+(next.o-prev.c)*j/(k-first))*100)/100
+     for(let j=first;j<k;j++){
+       const o=price(j-first),c=price(j-first+1)
+       bars.push({date:dates[j],o,c,h:Math.max(o,c),l:Math.min(o,c),v:0,placeholder:true,estimated:true})
+       source.push(i-1)
+     }
+   }
+   if(dates[k]===next.date)k++
+   slots.push(bars.length)
+   bars.push(next)
+   source.push(i)
+ }
+ return bars.length===rows.length?null:{bars,slots,source,gaps:[]}
+}
 function minuteDisplay(rows,scale){
  const bars=[],slots=[],source=[],gaps=[]
  let missing=0
@@ -247,5 +273,5 @@ function dailyReview(data){
  }
  return out
 }
-root.market={dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

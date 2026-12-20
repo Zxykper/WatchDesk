@@ -472,7 +472,7 @@ async function alternateDay(name,end=''){
 async function repairDaily(item,calendar,fetchRange,backup){
  const dates=new Set(item.data.map(b=>b.date))
  const missing=calendar.filter(b=>b.date>item.data[0].date&&b.date<item.data.at(-1).date&&!dates.has(b.date))
- const result={...item,missing:missing.length,recovered:0}
+ const result={...item,missing:missing.length,recovered:0,gapDates:[]}
  if(!missing.length)return result
  try{
    const end=missing.at(-1).date
@@ -494,6 +494,8 @@ async function repairDaily(item,calendar,fetchRange,backup){
      result.secondary=extra.length;result.recovered+=extra.length
    }catch{result.backupFailed=true}
  }
+ const present=new Set(result.data.map(b=>b.date))
+ result.gapDates=missing.map(b=>b.date).filter(date=>date>result.data[0].date&&!present.has(date))
  return result
 }
 async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer=''){
