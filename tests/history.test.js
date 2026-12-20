@@ -53,7 +53,7 @@ test('only serve application files on loopback',async t=>{
  await new Promise(done=>server.listen(0,'127.0.0.1',done))
  t.after(()=>server.close())
  const url='http://127.0.0.1:'+server.address().port
- for(const route of ['/','/app.js','/quotes.js','/market.js','/tdx.js','/style.css'])
+ for(const route of ['/','/app.js','/startup.js','/quotes.js','/market.js','/tdx.js','/style.css'])
    assert.equal((await fetch(url+route)).status,200)
  for(const route of ['/.git/config','/private/history-v2/us-AAPL.json','/api/history?q=..','/server.js'])
    assert.equal((await fetch(url+route)).status,404)
