@@ -190,7 +190,10 @@ function compute(id,p,bars,mode='D',columns={}){
    const adx=one(smooth(map(i=>a[i]==null?null:a[i]+b[i]?100*Math.abs(a[i]-b[i])/(a[i]+b[i]):0),n,true),'ADX')
    return id==='ADX'?adx:[...one(a,'+DI'),...one(b,'−DI'),...adx]
  }
- case 'RSI':return one(market.rsi(C,n))
+ case 'RSI':{
+   const state={}
+   return one(checkpoint(market.rsi(C,n,state),state))
+ }
  case 'KDJ':case 'WR':case 'Stochastic':{
    const r=position(C,L,H,n)
    if(id==='WR')return one(r.map(v=>v==null?null:v-100))
@@ -207,7 +210,7 @@ function compute(id,p,bars,mode='D',columns={}){
  }
  case 'Stoch RSI':{const r=market.rsi(C,n);return one(position(r,r,r,m))}
  case 'BIAS':return one(market.sma(C,n).map((v,i)=>v?100*(C[i]/v-1):null))
- case 'VOL':return one(V,id,'bar')
+ case 'VOL':return one(V.slice(),id,'bar')
  case 'VMA':return one(average(true))
  case 'VWAP':{
    let amt=0,vol=0
@@ -330,23 +333,28 @@ function named(list,name,snapshot,index=-1){
 }
 // Retain one pass. Copy input fields because live feeds also edit bars in place.
 function createStudyCache(){
- let snapshot=[],mode,last
+ // Private input columns double as the input to compute(). Never expose them as outputs.
+ const D=[],O=[],H=[],L=[],C=[],V=[]
+ let mode,last
  return (bars,period)=>{
-   const start=snapshot.length-1
-   const reuse=period===mode&&start>0&&bars.length>=snapshot.length
-   let valid=reuse
-   if(reuse)for(let i=0;i<start;i++){
-     const a=snapshot[i],b=bars[i]
-     if(a.date!==b.date||a.o!==b.o||a.h!==b.h||a.l!==b.l||a.c!==b.c||a.v!==b.v){valid=false;break}
+   const start=D.length-1
+   let valid=period===mode&&start>0&&bars.length>=D.length
+   let i=0
+   if(valid)for(;i<D.length;i++){
+     const bar=bars[i]
+     if(D[i]!==bar.date||C[i]!==bar.c||V[i]!==bar.v||O[i]!==bar.o||H[i]!==bar.h||L[i]!==bar.l)break
    }
-   const a=snapshot[start],b=bars[start]
-   const unchanged=valid&&bars.length===snapshot.length&&a.date===b.date&&a.o===b.o&&a.h===b.h&&a.l===b.l&&a.c===b.c&&a.v===b.v
-   snapshot.length=bars.length
-   for(let i=valid?start:0;i<bars.length;i++){
-     const {date,o,h,l,c,v}=bars[i]
-     snapshot[i]={date,o,h,l,c,v}
+   valid=valid&&i>=start
+   const unchanged=valid&&i===bars.length
+   if(!unchanged){
+     D.length=O.length=H.length=L.length=C.length=V.length=bars.length
+     for(;i<bars.length;i++){
+       const bar=bars[i]
+       D[i]=bar.date;O[i]=bar.o;H[i]=bar.h;L[i]=bar.l;C[i]=bar.c;V[i]=bar.v
+     }
    }
    const pass=new Map()
+   pass.columns={C,H,L,V,ready:true}
    if(last){delete last.previous;delete last.columns}
    if(valid){pass.previous=last;pass.start=start;pass.unchanged=unchanged}
    mode=period
@@ -360,6 +368,32 @@ function updateTail(id,p,bars,period,old,start){
  // Append or replace without mutating older snapshots used by chart layers.
  const copy=()=>old.map(line=>({...line,values:line.values.slice()}))
  const state=checkpoints.get(old[0].values)
+ if(id==='RSI'&&finite(state?.u)&&finite(state.d)){
+   let {u,d}=state
+   const out=copy(),values=out[0].values
+   for(let i=start;i<bars.length;i++){
+     if(i===bars.length-1)checkpoint(values,{u,d})
+     const v=bars[i].c-bars[i-1].c,k=i<=n?1:(n-1)/n
+     u=u*k+Math.max(v,0);d=d*k+Math.max(-v,0)
+     values[i]=i<n?null:u+d===0?50:100*u/(u+d)
+   }
+   return out
+ }
+ if(['ATR','OBV','PVT','A/D'].includes(id)){
+   let acc=old[0].values[start-1]
+   if(!finite(acc))return
+   const out=copy()
+   for(let i=start;i<bars.length;i++){
+     const {c,h,l,v}=bars[i],prev=bars[i-1].c
+     if(id==='ATR')acc+=(Math.max(h,prev??c)-Math.min(l,prev??c)-acc)/n
+     else if(id==='OBV')acc+=Math.sign(c-prev)*v
+     else if(id==='PVT')acc+=prev?v*(c/prev-1):0
+     else acc+=h===l?0:v*(c-(h+l)/2)*2/(h-l)
+     if(!finite(acc))return
+     out[0].values[i]=acc
+   }
+   return out
+ }
  if(id==='MACD'&&state){
    let {fast,slow}=state,dea=old[1].values[start-1]
    const out=copy()
@@ -437,12 +471,20 @@ function updateTail(id,p,bars,period,old,start){
    return {...line,values}
  })
 }
+const verifiedPrefixes=new WeakMap(),displayCache=new WeakMap()
 function calculated(id,p,bars,period,cache){
  const key=JSON.stringify([id,p,period])
  if(!cache)return compute(id,p,bars,period)
  if(!cache.has(key)){
    const old=cache.previous?.get(key)
    const updated=cache.unchanged?old:old&&updateTail(id,p,bars,period,old,cache.start)
+   // Only skip validation for the exact prefix copied from a clean, immutable output.
+   if(updated&&updated!==old){
+     updated.forEach((line,i)=>{
+       const prior=old[i].values
+       if(displayCache.get(prior)===prior)verifiedPrefixes.set(line.values,cache.start)
+     })
+   }
    cache.set(key,updated??compute(id,p,bars,period,cache.columns??={}))
  }
  return cache.get(key)
@@ -492,12 +534,12 @@ try{
  recent=data.recent.filter(lookup)
 }catch{}
 // Chart lines are read-only. Only allocate a sanitized copy for invalid samples.
-const displayCache=new WeakMap()
 function displayValues(values){
  const prior=displayCache.get(values)
  if(prior)return prior
  let result=values
- for(let i=0;i<values.length;i++){
+ const cleanPrefix=verifiedPrefixes.get(values)??0
+ for(let i=cleanPrefix;i<values.length;i++){
    const v=values[i]
    if(v===null||finite(v))continue
    if(result===values)result=values.slice()
@@ -509,6 +551,7 @@ function displayValues(values){
 api.series=(bars,period,cache=new Map())=>active.flatMap(x=>{
  if(x.hidden)return []
  const series=calculated(x.id,x.p,bars,period,cache)
+
  return series.map((l,i)=>({...l,values:displayValues(l.values),hub:true,panel:x.panel,
    label:l.label+(x.p.length?'('+x.p.join(',')+')':''),color:i?palette[(palette.indexOf(x.color)+i+palette.length+1)%palette.length]:x.color,
    thickness:x.width,dash:[[],[6,4],[2,3]][x.style]}))

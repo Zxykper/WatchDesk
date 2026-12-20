@@ -16,11 +16,12 @@ function ema(a,n){
  for(let i=0;i<a.length;i++)result[i]=p+=(a[i]-p)*2/(n+1)
  return result
 }
-function rsi(a,n){
+function rsi(a,n,state){
  const result=new Array(a.length)
  let u=0,d=0
  if(a.length)result[0]=null
  for(let i=1;i<a.length;i++){
+   if(state&&i===a.length-1){state.u=u;state.d=d}
    const v=a[i]-a[i-1],k=i<=n?1:(n-1)/n
    u=u*k+Math.max(v,0);d=d*k+Math.max(-v,0)
    result[i]=i<n?null:u+d===0?50:100*u/(u+d)
@@ -29,7 +30,12 @@ function rsi(a,n){
 }
 function bands(a,n){
  let m=sma(a,n)
- let s=m.map((v,i)=>v===null?null:2*Math.sqrt(a.slice(i-n+1,i+1).reduce((t,x)=>t+(x-v)**2,0)/n))
+ const s=m.map((v,i)=>{
+   if(v===null)return null
+   let sum=0
+   for(let j=i-n+1;j<=i;j++)sum+=(a[j]-v)**2
+   return 2*Math.sqrt(sum/n)
+ })
  return [m,m.map((x,i)=>x===null?null:x+s[i]),m.map((x,i)=>x===null?null:x-s[i])]
 }
 function parseCSV(src){
