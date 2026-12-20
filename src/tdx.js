@@ -420,7 +420,7 @@ function tokenize(src){
   for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|"[^"\r\n]*"|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
     const word=m[0]
     // Ignore pasted Markdown escapes only outside quoted text and brace comments.
-    if(word==='\\'&&/^(?:\*|[ \t]*(?:\r?\n|$))/.test(src.slice(m.index+1))){
+    if(word==='\\'&&/^(?:[<>*]|[ \t]*(?:\r?\n|$))/.test(src.slice(m.index+1))){
       escapes.push(m.index)
       continue
     }
@@ -612,6 +612,24 @@ globalThis.tdx=function(src,rows,notes){
   const {tokens,escapes,risks,words}=tokenize(src)
   if(escapes.length)notes?.escapes?.push(...escapes)
   if(risks.length&&notes?.analytical)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
+  // Trace visible outputs backwards. Hidden drawing assignments can also emit markers.
+  const unusedChipLines=new Set()
+  if(words.has('WINNER')||words.has('COST')){
+    const needed=new Set()
+    let end=tokens.length
+    for(let j=end-1;j>=-1;j--){
+      if(j>=0&&tokens[j].word!==';')continue
+      const start=j+1,statement=tokens.slice(start,end)
+      end=j
+      if(!statement.length)continue
+      if(statement[1]?.word===':='&&!needed.has(statement[0].word)&&!statement.some(t=>drawings.has(t.word))){
+        if(statement.some(t=>t.word==='WINNER'||t.word==='COST'))unusedChipLines.add(start)
+        continue
+      }
+      for(const t of statement)needed.add(t.word)
+    }
+  }
+  let statementStart=0
   const warnings=new Set()
   const hasMacd=words.has('MACD')&&words.has('.')
   if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
@@ -770,8 +788,16 @@ globalThis.tdx=function(src,rows,notes){
       warnings.add('财报按公告日之后的日线生效，可能含后续修订')
       return fieldValues('FINANCE('+id+')',r=>r.tdxReport?.[key])
     }
+    if(s==='EMA'&&args.length===2&&tokens[i-3]?.word===','&&tokens[i-2]?.word==='0'){
+      warnings.add('EMA 零周期按 1 期兼容，直接使用输入值，请核对原指标')
+      return args[0]
+    }
     if(s==='WINNER'||s==='COST'){
       if(args.length!==1)throw Error(s+' 需要一个参数')
+      if(unusedChipLines.has(statementStart)){
+        warnings.add('未参与输出的筹码变量已跳过')
+        return rows.map(()=>null)
+      }
       warnings.add('筹码为日线换手率估算，最多 250 日、241 档，按成交均价加权，非真实持仓')
       const values=chipValues(s,rows,args[0],chipCache)
       if(values.at(-1)==null)warnings.add('末根筹码不可用，请检查历史换手率')
@@ -876,7 +902,7 @@ globalThis.tdx=function(src,rows,notes){
     return obj
   }
   function style(obj){
-    while(peek()===','||peek()?.startsWith('COLOR')){
+    while(peek()===','||peek()==='DOTLINE'||peek()?.startsWith('COLOR')){
       if(peek()===',')next()
       const s=next()
       if(/^COLOR[0-9A-F]{6}$/.test(s))obj.color='#'+s.slice(9)+s.slice(7,9)+s.slice(5,7)
@@ -895,6 +921,7 @@ globalThis.tdx=function(src,rows,notes){
   }
   try{
     while(i<tokens.length){
+      statementStart=i
       const name=next()
       if(name===';')continue
       let obj
