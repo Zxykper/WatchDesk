@@ -29,7 +29,7 @@ Copy-Item "$SdkCache\build\native\x64\WebView2Loader.dll" $Output
 foreach ($part in @('Core','WinForms')) { Copy-Item "$SdkCache\lib\net462\Microsoft.Web.WebView2.$part.dll" $Output }
 Copy-Item "$project\server.js" $runtime
 New-Item -ItemType Directory -Force -Path "$runtime\src" | Out-Null
-foreach ($name in @('app.js','china.js','cnstore.js','cnview.js','insights.js','overview.js','dashboard.js','editor.js','funds.js','index.html','indicators.js','intraday.js','journal.js','market.js','opend.js','paper.js','plans.js','quotes.js','research.js','signals.js','sizing.js','strategy.js','style.css','tdx.js','welcome.html','workspace.js')) {
+foreach ($name in @('app.js','china.js','cnstore.js','cnview.js','insights.js','overview.js','dashboard.js','editor.js','funds.js','index.html','indicators.js','intraday.js','journal.js','market.js','opend.js','paper.js','pinyin-pro.js','plans.js','quotes.js','research.js','signals.js','sizing.js','strategy.js','style.css','tdx.js','welcome.html','workspace.js')) {
     Copy-Item -LiteralPath (Join-Path "$project\src" $name) -Destination "$runtime\src"
 }
 Copy-Item "$PSScriptRoot\host.js" "$runtime\desktop"
