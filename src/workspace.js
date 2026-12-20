@@ -405,7 +405,7 @@ const tag=p=>({D:'日线',W:'周线',M:'月线'})[p]||p+' 分钟'
 function saveLayout(){
  if(!ready||replay)return
  const data={size:+layout.value,periods:independent,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
-   name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
+   anchor:stock.remote&&!wanted&&end<rows.length?rows[end-1]?.date:null,name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
  const raw=JSON.stringify(data)
  if(lastLayout!==raw){store('layout',data);lastLayout=raw}
 }
@@ -1050,7 +1050,7 @@ function listItems(){
  if(dynamic&&lists.selected===dynamicName){$('#emptyGroup').hidden=dynamicRows.length>0;return dynamicRows}
  const group=currentGroup()
  const order=group?group.names:lists.order
- const sorted=orderedStocks(stocks,order,!!group)
+ const sorted=orderedStocks(online&&stocks.includes(demoStock)?stocks.filter(s=>s!==demoStock):stocks,order,!!group)
  $('#emptyGroup').hidden=!group||sorted.length>0
  return sorted
 }
@@ -2027,6 +2027,7 @@ function fire(r,text){
  if(panel.open)renderAlarms()
 }
 function checkAlerts(item,tick){
+ if(item?.localDaily&&!tick)return
  if(cn||replay)return
  if(!item?.remote)return
  for(const r of rules){
@@ -2573,8 +2574,13 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
     requestedPeriod=prefs.mode
     build()
     requestedPeriod=null
-    if(stock.remote&&[1,5,15,30,60].includes(prefs.mode))requestMinutes(prefs.mode)
-    else setPeriod(['D','W','M'].includes(prefs.mode)?prefs.mode:'D')
+    const restored=stock.remote&&navigator.onLine&&[1,5,15,30,60].includes(prefs.mode)
+      ?requestMinutes(prefs.mode):setPeriod(['D','W','M'].includes(prefs.mode)?prefs.mode:'D')
+    Promise.resolve(restored).then(()=>{
+      if(!prefs.anchor||stock.name!==prefs.name||mode!==prefs.mode||replay)return
+      const pos=rows.findIndex(r=>r.date>=prefs.anchor)
+      if(pos>=0){end=Math.max(Math.min(rows.length,count),pos+1);draw()}
+    })
     syncMonitoring()
     for(const item of stocks)checkAlerts(item)
   }

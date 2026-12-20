@@ -1,0 +1,60 @@
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const {server}=require('../server')
+const {once}=require('node:events')
+;(async()=>{
+ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+ try{
+   server.listen(0,'127.0.0.1')
+   await once(server,'listening')
+   const page=await browser.newPage()
+   const errors=[]
+   page.on('pageerror',e=>errors.push(e.message))
+   await page.addInitScript(()=>{
+     window.localStorage.setItem('watchdesk.guide.1','seen')
+     window.localStorage.setItem('watchdesk.v2','["AAA","BBB","CCC"]')
+     Object.defineProperty(navigator,'onLine',{get:()=>!sessionStorage.offline})
+   })
+   let slow=true,release,price=12
+   const gate=new Promise(resolve=>release=resolve)
+   await page.route('**/api/**',async r=>{
+     const url=new URL(r.request().url())
+     if(url.pathname!=='/api/history')return r.abort()
+     const name=url.searchParams.get('q')
+     if(slow&&name==='AAA')await gate
+     const data=Array.from({length:200},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:10,h:25,l:8,c:price,v:500}))
+     await r.fulfill({json:{name,title:name,data,status:'fixture',fetched:Date.now()}})
+   })
+   const wait=fn=>page.waitForFunction(fn,null,{timeout:8000})
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
+   await wait(()=>stock.remote)
+   const first=await page.evaluate(()=>stock.name)
+   assert.notEqual(first,'AAA')
+   slow=false;release()
+   await wait(()=>stocks.length===3)
+   assert.equal(await page.evaluate(()=>stock.name),first)
+   await wait(async()=>!!(await dailyCache.read(stock.name)))
+   const anchor=await page.evaluate(()=>{
+     count=50;end=102;draw();deskTools.saveLayout()
+     sessionStorage.offline='yes'
+     return rows[end-1].date
+   })
+   await page.reload()
+   await wait(()=>typeof stocks!=='undefined'&&stocks.length===3&&stock.localDaily)
+   assert.deepEqual(await page.evaluate(()=>[stock.name,rows[end-1].date,count,document.querySelector('#dailyBoot').hidden]),[first,anchor,50,true])
+   price=21
+   await page.evaluate(()=>{delete sessionStorage.offline;window.dispatchEvent(new Event('online'))})
+   await wait(()=>stocks.every(s=>!s.localDaily&&s.data.at(-1).c===21))
+   assert.equal(await page.evaluate(()=>rows[end-1].date),anchor)
+   await page.evaluate(()=>cacheInfo(true))
+   assert.equal(await page.evaluate(async()=>!!await dailyCache.read(stock.name)),false)
+   await page.evaluate(()=>{sessionStorage.offline='yes'})
+   await page.reload()
+   await wait(()=>document.querySelector('#bootRetry')?.hidden===false)
+   assert.equal(await page.evaluate(()=>document.querySelector('#name').textContent),'等待行情')
+   await page.evaluate(()=>{delete sessionStorage.offline;window.dispatchEvent(new Event('online'))})
+   await wait(()=>stocks.length===3&&stock.remote)
+   assert.deepEqual(errors,[])
+   console.log('Slow primary, offline daily cache, viewport, reconnect and clear passed')
+ }finally{await browser.close();server.closeAllConnections();server.close()}
+})()

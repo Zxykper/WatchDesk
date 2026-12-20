@@ -5186,3 +5186,11 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
  #insightPages{justify-content:flex-end}
  #formulaStatus:not(:empty){overflow-wrap:anywhere;max-height:15vh;overflow:auto}
 }
+
+#dailyBoot:not([hidden]){position:absolute;inset:0;z-index:12;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:var(--panel-ui);color:var(--muted);font-size:13px}
+#dailyBoot i{width:min(320px,60%);height:78px;background:repeating-linear-gradient(90deg,var(--edge-ui) 0 8px,transparent 8px 15px);clip-path:polygon(0 55%,20% 20%,38% 50%,65% 0,82% 25%,100% 5%,100% 50%,80% 70%,65% 45%,38% 100%,20% 65%,0 98%)}
+@media(prefers-reduced-motion:no-preference){#dailyBoot:has(button[hidden]) i{animation:dailyPulse 1.3s ease-in-out infinite alternate}}
+@keyframes dailyPulse{to{opacity:.35}}
+#dailySettings{border-top:1px solid var(--edge-ui);padding:10px 0}
+#dailySettings summary{cursor:pointer}
+#dailySettings .qualityLine{margin:10px 0}
