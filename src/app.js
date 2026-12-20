@@ -29,7 +29,15 @@ function setAppearance(pref){
  themeName=['night','carbon','light'].includes(pref.theme)?pref.theme:'night'
  up=/^#[a-f0-9]{6}$/i.test(pref.up)?pref.up:themeDefaults.up
  down=/^#[a-f0-9]{6}$/i.test(pref.down)?pref.down:themeDefaults.down
- if(document.body)document.body.dataset.theme=themeName
+ if(document.body){
+   const changed=document.body.dataset.theme&&document.body.dataset.theme!==themeName
+   if(changed)document.body.classList.add('themeSwitching')
+   document.body.dataset.theme=themeName
+   if(changed){
+     void document.body.offsetHeight
+     requestAnimationFrame(()=>document.body.classList.remove('themeSwitching'))
+   }
+ }
 }
 try{setAppearance(JSON.parse(localStorage.getItem('wd7.appearance'))||themeDefaults)}catch{}
 function previewAppearance(){

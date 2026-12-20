@@ -1541,13 +1541,33 @@ function mountAI(){
    state.textContent=code.value=$('#aiExplain').textContent=''
  }
  let repair=null
+ function syncConfigSummary(){
+   const summary=$('#aiSummaryText')
+   if(!summary)return
+   const svc=provider.value==='custom'?'自定义接口':provider.value
+   const keyState=provider.value==='Ollama'?'无需密钥':key.value.trim()?'已填密钥':'未填密钥'
+   summary.textContent=[svc,model.value.trim()||'默认模型',keyState].join(' · ')
+ }
+ function setConfigCollapsed(collapsed){
+   dialog.classList.toggle('aiConfigCollapsed',!!collapsed)
+   const bar=$('#aiConfigSummary')
+   if(bar)bar.hidden=!collapsed
+   syncConfigSummary()
+ }
+ if($('#aiConfigFold'))$('#aiConfigFold').onclick=()=>setConfigCollapsed(true)
+ if($('#aiConfigExpand'))$('#aiConfigExpand').onclick=()=>setConfigCollapsed(false)
+ key.addEventListener('input',syncConfigSummary)
+ model.addEventListener('input',syncConfigSummary)
  function address(){
    key.value=''
    reset()
    const endpoint=url.value.trim()
-   $('#aiDest').textContent=provider.value==='Ollama'?'本地 Ollama · 无需密钥 · '+endpoint:endpoint?'请求地址 · '+endpoint:'请在上方填写完整 HTTPS 接口地址'
+   const dest=$('#aiDest')
+   dest.textContent=provider.value==='Ollama'?'本地 Ollama · 无需密钥 · '+endpoint:endpoint?'请求地址 · '+endpoint:'请在上方填写完整 HTTPS 接口地址'
+   dest.title=endpoint||''
    const badge=$('#aiModeBadge')
    if(badge)badge.textContent=provider.value==='Ollama'?'本地无需密钥':'本机直连'
+   syncConfigSummary()
  }
  provider.onchange=()=>{
    ;[url.value,model.value]=services.get(provider.value)
@@ -1732,6 +1752,7 @@ function mountAI(){
  $('#aiClose').onclick=()=>dialog.close()
  dialog.onclose=()=>{
    review=null;repair=null;reset()
+   setConfigCollapsed(false)
    key.value=prompt.value=book.value=question.value=preview.textContent=''
    $('#studySaved').replaceChildren();peer.replaceChildren()
  }

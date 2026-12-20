@@ -34,7 +34,7 @@
  }
  function spark(cell,r){
    const data=r.series
-   if(!data?.length||data.some(v=>!Number.isFinite(v)||v<=0)){cell.title='区间行情不完整';return}
+   if(!data?.length||data.some(v=>!Number.isFinite(v)||v<=0)){cell.title='近 20 日数据不完整，暂无法绘制走势';cell.className='insightMissingSpark';return}
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
    const line=document.createElementNS(svg.namespaceURI,'polyline'),lo=Math.min(...data),delta=Math.max(...data)-lo
    svg.setAttribute('viewBox','0 0 88 26')
@@ -67,7 +67,8 @@
      const box=node('div'),v=node('strong',value)
      ink(v,direction);box.append(node('small',label),v);stats.append(box)
    }
-   if(tab==='mood'&&n){
+   const isBreadthSummary=!(tab==='bill'||!member&&tab==='flow'||member&&!dataSource.sina)
+   if(isBreadthSummary&&n){
      const bar=node('div');bar.className='insightBar'
      for(const [v,c] of [[pos,up],[flat,'var(--muted)'],[neg,down]]){
        const part=node('span');part.style.background=c;part.style.width=100*v/n+'%';bar.append(part)
@@ -96,8 +97,10 @@
    const count=innerWidth<=950||innerHeight<745?8:12
    const max=Math.max(1,Math.ceil(matches.length/count))
    page=Math.max(0,Math.min(page,max-1))
+   const paged=max>1
+   $('#insightPrev').hidden=$('#insightNext').hidden=!paged
    $('#insightPrev').disabled=!page;$('#insightNext').disabled=page+1>=max
-   $('#insightPage').textContent=matches.length+' 条 · '+(page+1)+' / '+max
+   $('#insightPage').textContent=paged?(matches.length+' 条 · '+(page+1)+' / '+max):(matches.length+' 条')
    const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody()
    head.append(node('th',member?'成分股':tab==='bill'?'上榜股票':cn?(tab==='mood'?'市场':'行业'):'标的'))
    for(const k of fields){
@@ -109,10 +112,12 @@
      const tr=body.insertRow(),cell=tr.insertCell(),fixed=cn&&tab==='mood'
      const name=fixed?node('strong',r.title):button(r.title,()=>open(r))
      if(!fixed)name.title=cn&&!member&&['sector','flow'].includes(tab)?'查看成分股':stocks.some(s=>s.name===r.symbol)?'查看 K 线':'加入自选并看图'
-     cell.append(name,node('small',r.symbol))
+     const showCode=r.symbol&&!(cn&&!member&&['sector','flow'].includes(tab)&&/^new_/i.test(r.symbol))
+     cell.append(name)
+     if(showCode)cell.append(node('small',r.symbol))
      for(const k of fields){
        const c=tr.insertCell()
-       if(k==='series'){if(r.series?.length<2){c.textContent='—';continue}c.textContent='—';spark(c,r);continue}
+       if(k==='series'){if(r.series?.length<2){c.textContent='—';c.title='近 20 日数据不完整，暂无法绘制走势';c.className='insightMissingSpark';continue}c.textContent='—';spark(c,r);continue}
        if(k==='leader'&&r.leaderCode&&r.leader){
          const b=button(r.leader,()=>{panel.close();openName(r.leaderCode)})
          b.title='查看领涨股 · 未自选时加入自选';c.append(b)
@@ -153,6 +158,7 @@
    if(rows.length)summary(data)
    render()
    $('#insightPages').hidden=!rows.length
+   search.hidden=rows.length<=4&&!search.value
    sort.disabled=search.disabled=!rows.length
  }
  async function show(next,force=false,restore=null){
@@ -193,8 +199,16 @@
  $('#insightPrev').onclick=()=>{page--;render()}
  $('#insightNext').onclick=()=>{page++;render()}
  $('#cnMarket').hidden=false
+ function syncSchemeBadge(){
+   const badge=$('#marketSchemeBadge')
+   if(!badge)return
+   const dot=(c)=>{const i=document.createElement('i');i.style.backgroundColor=c;return i}
+   badge.replaceChildren(dot(up),'涨 ',dot(down),'跌 · '+(cn?'A 股':'美股'))
+   badge.title='当前市场涨跌色：上涨 '+up+' / 下跌 '+down
+ }
  $('#cnMarket').onclick=()=>{
    if(replay)return
+   syncSchemeBadge()
    panel.showModal();member=null;requestedDay=dateInput.value=''
    show(first)
  }
