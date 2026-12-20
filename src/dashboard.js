@@ -1,3 +1,61 @@
+// Local readings for the feature and settings vocabulary (pinyin-pro 3.29.5).
+const wdReadings={
+不:'bu',与:'yu',业:'ye',东:'dong',中:'zhong',临:'lin',主:'zhu',义:'yi',习:'xi',买:'mai',
+ 事:'shi',于:'yu',亏:'kui',互:'hu',交:'jiao',产:'chan',仅:'jin',从:'cong',仓:'cang',件:'jian',
+ 价:'jia',份:'fen',优:'you',位:'wei',低:'di',住:'zhu',作:'zuo',使:'shi',例:'li',依:'yi',
+ 侧:'ce',保:'bao',信:'xin',修:'xiu',停:'ting',先:'xian',光:'guang',入:'ru',全:'quan',公:'gong',
+ 共:'gong',关:'guan',具:'ju',内:'nei',出:'chu',击:'ji',分:'fen',切:'qie',划:'hua',列:'lie',
+ 则:'ze',判:'pan',别:'bie',到:'dao',制:'zhi',前:'qian',副:'fu',力:'li',功:'gong',加:'jia',
+ 务:'wu',动:'dong',助:'zhu',势:'shi',包:'bao',匹:'pi',区:'qu',十:'shi',卖:'mai',占:'zhan',
+ 即:'ji',历:'li',参:'can',叉:'cha',发:'fa',口:'kou',可:'ke',台:'tai',史:'shi',右:'you',
+ 号:'hao',各:'ge',合:'he',名:'ming',向:'xiang',含:'han',启:'qi',告:'gao',周:'zhou',命:'ming',
+ 和:'he',商:'shang',器:'qi',回:'hui',固:'gu',图:'tu',在:'zai',地:'di',场:'chang',址:'zhi',
+ 均:'jun',块:'kuai',型:'xing',域:'yu',基:'ji',墨:'mo',处:'chu',备:'bei',复:'fu',外:'wai',
+ 多:'duo',夜:'ye',大:'da',始:'shi',委:'wei',字:'zi',存:'cun',定:'ding',实:'shi',宽:'kuan',
+ 密:'mi',富:'fu',对:'dui',导:'dao',小:'xiao',局:'ju',屏:'ping',展:'zhan',工:'gong',左:'zuo',
+ 市:'shi',布:'bu',帮:'bang',常:'chang',并:'bing',序:'xu',库:'ku',度:'du',建:'jian',开:'kai',
+ 异:'yi',式:'shi',引:'yin',弱:'ruo',强:'qiang',当:'dang',录:'lu',形:'xing',心:'xin',志:'zhi',
+ 快:'kuai',态:'tai',性:'xing',恢:'hui',息:'xi',情:'qing',成:'cheng',或:'huo',户:'hu',所:'suo',
+ 手:'shou',打:'da',托:'tuo',扫:'sao',批:'pi',技:'ji',投:'tou',报:'bao',拆:'chai',拟:'ni',
+ 择:'ze',持:'chi',指:'zhi',按:'an',换:'huan',据:'ju',捷:'jie',排:'pai',接:'jie',描:'miao',
+ 提:'ti',搜:'sou',撤:'che',播:'bo',收:'shou',放:'fang',故:'gu',效:'xiao',教:'jiao',数:'shu',
+ 整:'zheng',文:'wen',断:'duan',新:'xin',方:'fang',日:'ri',时:'shi',易:'yi',显:'xian',智:'zhi',
+ 月:'yue',有:'you',服:'fu',期:'qi',本:'ben',术:'shu',机:'ji',条:'tiao',板:'ban',析:'xi',
+ 查:'cha',柱:'zhu',标:'biao',栏:'lan',样:'yang',根:'gen',格:'ge',案:'an',桌:'zhuo',检:'jian',
+ 概:'gai',榜:'bang',模:'mo',次:'ci',此:'ci',死:'si',段:'duan',比:'bi',池:'chi',没:'mei',
+ 流:'liu',浅:'qian',测:'ce',浪:'lang',浮:'fu',海:'hai',涨:'zhang',深:'shen',添:'tian',清:'qing',
+ 源:'yuan',炒:'chao',点:'dian',热:'re',片:'pian',独:'du',理:'li',生:'sheng',用:'yong',画:'hua',
+ 留:'liu',略:'lve',的:'de',盈:'ying',益:'yi',监:'jian',盘:'pan',盯:'ding',看:'kan',知:'zhi',
+ 石:'shi',研:'yan',确:'que',示:'shi',票:'piao',称:'cheng',程:'cheng',窗:'chuang',立:'li',符:'fu',
+ 策:'ce',筛:'shai',算:'suan',管:'guan',类:'lei',索:'suo',红:'hong',级:'ji',线:'xian',练:'lian',
+ 组:'zu',绑:'bang',给:'gei',统:'tong',绪:'xu',绿:'lv',缓:'huan',编:'bian',缺:'que',置:'zhi',
+ 股:'gu',能:'neng',腾:'teng',自:'zi',航:'hang',色:'se',蓝:'lan',藏:'cang',虎:'hu',虚:'xu',
+ 行:'hang',表:'biao',见:'jian',观:'guan',规:'gui',视:'shi',览:'lan',警:'jing',计:'ji',认:'ren',
+ 讯:'xun',记:'ji',设:'she',证:'zheng',识:'shi',试:'shi',详:'xiang',调:'tiao',财:'cai',账:'zhang',
+ 质:'zhi',资:'zi',起:'qi',趋:'qu',跌:'die',跨:'kua',轴:'zhou',辑:'ji',输:'shu',达:'da',
+ 近:'jin',返:'fan',这:'zhe',连:'lian',追:'zhui',退:'tui',选:'xuan',逐:'zhu',途:'tu',通:'tong',
+ 部:'bu',配:'pei',醒:'xing',里:'li',重:'chong',量:'liang',金:'jin',钟:'zhong',钥:'yao',键:'jian',
+ 镜:'jing',闭:'bi',问:'wen',间:'jian',附:'fu',际:'ji',除:'chu',险:'xian',随:'sui',隐:'yin',
+ 障:'zhang',零:'ling',雷:'lei',需:'xu',靠:'kao',面:'mian',页:'ye',顺:'shun',预:'yu',题:'ti',
+ 颜:'yan',风:'feng',高:'gao',黑:'hei',默:'mo',龙:'long'
+}
+function wdSearchKey(value){
+ return value.normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/ü/g,'v').replace(/([ln])ve/g,'$1ue')
+}
+function wdSearchTerms(value){
+ const raw=wdSearchKey(value)
+ let full='',initials=''
+ for(const ch of raw){
+   const syllable=wdReadings[ch]||ch
+   full+=syllable
+   initials+=syllable[0]
+ }
+ return [raw,wdSearchKey(full),initials]
+}
+function wdMatches(terms,q){
+ return terms.some(word=>word.includes(q))
+}
+
 (function(){
 const keys=['vol','rsi','sub','sub2','sub3']
 function geometry(height,visible,state,large){
@@ -581,7 +639,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['resetSplit','重置比例','恢复图表分区比例']
   ]]
  ]
- const normalize=s=>s.toLowerCase().replace(/\s/g,'')
+
  const nav=$('#featureNav'),storageKey='watchdesk.favoriteFeatures'
  let categoryFilter='',saved=[]
  try{const v=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(v))saved=v}catch{}
@@ -756,6 +814,24 @@ $('#moreTools').addEventListener('toggle',e=>{
  $('#editShortcuts').onclick=()=>{open();editBar(true)}
  drawBar()
  const alias={alarmBtn:'条件预警 股价提醒',formula:'公式管理 导入指标',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
+ const index=new Map()
+ for(const [category,entries] of groups){
+   for(const [id,title,desc] of entries){
+     index.set(id,[wdSearchTerms(title),wdSearchTerms(desc+' '+(alias[id]||'')),wdSearchTerms(category)])
+   }
+ }
+ function searchGroups(q){
+   if(!q)return groups
+   const ranks=new Map()
+   for(const [id,[name,detail,category]] of index){
+     if(!available(id))continue
+     const rank=name.includes(q)?0:wdMatches(name,q)?1:wdMatches(detail,q)?2:wdMatches(category,q)?3:null
+     if(rank!==null)ranks.set(id,rank)
+   }
+   const rank=entry=>ranks.get(entry[0])
+   return groups.map(([category,entries])=>[category,entries.filter(([id])=>ranks.has(id)).sort((a,b)=>rank(a)-rank(b))])
+     .filter(([,entries])=>entries.length).sort((a,b)=>rank(a[1][0])-rank(b[1][0]))
+ }
  for(const label of ['', '我的常用',...groups.map(g=>g[0])]){
    const tab=document.createElement('button')
    tab.textContent=label||'全部';tab.dataset.category=label
@@ -812,16 +888,16 @@ $('#moreTools').addEventListener('toggle',e=>{
    return {tile,refreshTile}
  }
  function render(){
-   const term=normalize(query.value)
+   const term=wdSearchKey(query.value)
    items.replaceChildren()
    for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab.dataset.category===(term?'':categoryFilter)))
-   for(const [category,entries] of groups){
+   for(const [category,entries] of searchGroups(term)){
      if(!term&&categoryFilter&&categoryFilter!=='我的常用'&&category!==categoryFilter)continue
      const group=document.createElement('div')
      for(const [id,title,desc] of entries){
        if(!available(id))continue
        if(!term&&categoryFilter==='我的常用'&&!favorites.has(id))continue
-       if(!normalize(category+title+desc+(alias[id]||'')).includes(term))continue
+
        if(!tiles.has(id))tiles.set(id,createTile(id,title,desc,category))
        const card=tiles.get(id)
        card.refreshTile()
@@ -1207,15 +1283,15 @@ $('#moreTools').addEventListener('toggle',e=>{
  let selected=0
  const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱',guideOpen:'新手引导 帮助'}
  function filter(){
-   const normalize=s=>s.toLowerCase().replace(/\s+/g,'')
-   const q=normalize(search.value)
+
+   const q=wdSearchKey(search.value)
    let count=0
    pages.forEach((page,i)=>{
-     const group=normalize(page.getAttribute('aria-label'))
+     const group=wdSearchTerms(page.getAttribute('aria-label'))
      let matched=false
      for(const item of page.querySelectorAll(':scope > button,:scope > .prefCard')){
        const words=[item.textContent,aliases[item.dataset.open]||'',item.dataset.search||''].join(' ')
-       item.hidden=!!q&&!group.includes(q)&&!normalize(words).includes(q)
+       item.hidden=!!q&&!wdMatches(group,q)&&!wdMatches(wdSearchTerms(words),q)
        matched||=!item.hidden
      }
      page.hidden=q?!matched:i!==selected
