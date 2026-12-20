@@ -1,6 +1,7 @@
 // Synthetic, deterministic workload; no user data or network.
-require('../src/market')
-const {open}=require('../src/cnstore'),kit=require('../src/strategy')
+const root=require('node:path').resolve(process.argv[2]||__dirname+'/..')
+require(root+'/src/market')
+const {open}=require(root+'/src/cnstore'),kit=require(root+'/src/strategy')
 const db=open(':memory:'),names=[],items=[]
 for(let i=0;i<240;i++){
  const name=(600000+i)+'.SH'
@@ -28,4 +29,11 @@ bench('local JSON',()=>{
  return len
 })
 bench('multi-period',()=>items.filter(x=>kit.evaluate(kit.templates[2],x.data)).length)
+const cross={join:'AND',groups:[{join:'AND',rules:[]}]}
+cross.groups[0].rules[0]={key:'macd',period:'D',within:5}
+bench('MACD x 2400',()=>{
+ let hits=0
+ for(let i=0;i<10;i++)for(const item of items)if(kit.evaluate(cross,item.data))hits++
+ return hits
+})
 db.close()

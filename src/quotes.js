@@ -847,7 +847,7 @@ let savedNames=[]
 function remember(){
  try{localStorage.setItem('watchdesk.v2',JSON.stringify(savedNames))}catch{}
 }
-function choose(item){
+function choose(item,selectionOnly=true){
  if(replay)return
  const desired=wanted||(minuteMode()?mode:0)
  requestId++;wanted=0
@@ -859,7 +859,7 @@ function choose(item){
    item.minutes=cached
    mode=desired
  }else if(desired)mode='D'
- commitStock(item)
+ commitStock(item,selectionOnly===true)
  if(desired&&item.remote&&(item.minutes.stale||Date.now()-item.minutes.fetched>=20000))requestMinutes(desired,true)
 }
 async function loadChartNotices(item){
@@ -872,7 +872,7 @@ async function loadChartNotices(item){
  }catch{if(stock===item&&showEvents)notice('未获取到财报公告日期')}
  finally{item.loadingNotices=false}
 }
-function commitStock(item){
+function commitStock(item,selectionOnly=false){
  stock=item
  if(showEvents)loadChartNotices(item)
  if(chinaMarket&&item.remote&&!ticks.has(item.name))queueSnapshot()
@@ -881,7 +881,7 @@ function commitStock(item){
  if(!chinaMarket&&item.remote&&basis.value==='adj'&&!market.adjust(item.data)){
    basis.value='close';notice('复权数据不完整，已切回收盘价')
  }
- refresh()
+ refresh(false,selectionOnly)
  if(chinaMarket&&preferForward&&!item.forward)applyForward(item)
 }
 let watchFlush
@@ -892,18 +892,29 @@ function flushWatch(){
 }
 async function loadBatch(names,progress){
  let done=0
- // Keep restoration ordered and avoid rebuilding the entire sidebar for every response.
+ // Prefetch a bounded window, but commit in watchlist order. Handle early failures immediately.
+ const prefetch=name=>{
+   const request=dailyRequest(name,false,true)
+   request.catch(()=>{})
+   return request
+ }
+ const queue=names.slice(0,3).map(prefetch)
+ let next=queue.length
  for(const name of names){
-   await load(name,false,true)
+   await load(name,false,true,queue.shift())
+   if(next<names.length)queue.push(prefetch(names[next++]))
    progress?.(++done)
  }
  if(watchFlush)flushWatch()
 }
-async function load(name,force=false,background=false){
+function dailyRequest(name,force,background){
+ return api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':'')+(chinaMarket&&!background&&(autoRepair.checked||force)?'&repair=1':''))
+}
+async function load(name,force=false,background=false,prepared){
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
  try{
-   const item=await api('history?q='+encodeURIComponent(name)+(force?'&refresh=1':'')+(chinaMarket&&!background&&(autoRepair.checked||force)?'&repair=1':''))
+   const item=prepared?await prepared:await dailyRequest(name,force,background)
    if(item?.name!==name||!Array.isArray(item.data)||!item.data.length)throw Error('返回的股票代码不匹配或日线为空')
    item.remote=true
    item.stale=!!item.stale
@@ -919,7 +930,7 @@ async function load(name,force=false,background=false){
    else {if(stocks.includes(demoStock))stocks.splice(stocks.indexOf(demoStock),1);stocks.push(item)}
    const current=(ticket===selection&&!background)||(background&&stock===demoStock&&selection===1)
    if(current){
-     choose(existing||item)
+     choose(existing||item,false)
      if(item.status.includes('失败'))notice('更新失败，正在显示旧缓存')
    }else if(background){watchFlush??=setTimeout(flushWatch,180)}else {renderList();subscribe()}
    if(!savedNames.includes(name))savedNames.push(name)

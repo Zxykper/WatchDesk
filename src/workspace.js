@@ -1645,6 +1645,8 @@ function syncTiles(){
  const index=companions.indexOf(stock.name)
  if(index!==-1&&lastPrimary&&available.some(s=>s.name===lastPrimary))companions[index]=lastPrimary
  lastPrimary=stock.name
+ if(!tiles.length)return
+ const signature=stock.name+":"+available.map(s=>s.name).join('|')
  const used=new Set([stock.name])
  for(const t of tiles){
    let item=available.find(s=>s.name===companions[t.i])
@@ -1660,7 +1662,6 @@ function syncTiles(){
    t.period.options[0].textContent='跟随 · '+tag(mode)
    for(const opt of t.period.options)opt.disabled=!item.remote&&Number(opt.value)>0
    if(t.item!==item){t.item=item;t.cache=null;t.offset=0}
-   const signature=stock.name+":"+available.map(s=>s.name).join('|')
    if(signature!==t.signature){
      t.signature=signature
      t.select.replaceChildren(new Option(stock.name+' · 主图','@'),...available.map(s=>new Option(s.name,s.name)))
@@ -1675,13 +1676,16 @@ function syncTiles(){
 function renderTile(t,W,H){
  const c=t.canvas,g=c.getContext('2d'),d=devicePixelRatio
  if(!W||!H)return
- resetChartSurface(c,g,W,H,d)
  const item=t.item
- t.info.style.color=''
- if(!item){t.info.textContent='搜索添加更多股票';return}
+ function clearTile(){
+   resetChartSurface(c,g,W,H,d)
+   t.info.style.color=''
+   if(t.cache)t.cache.layer=null
+ }
+ if(!item){clearTile();t.info.textContent='搜索添加更多股票';return}
  const period=tilePeriod(t),solo=!!independent[t.i]
  if(globalThis.chinaMarket&&item.remote&&!item.index&&!tileMinutes(t)&&basis.value==='adj'&&!item.forward){
-   t.visible=[]
+   clearTile();t.visible=[]
    if(t.failedForward===item.data){t.info.textContent='前复权不可用';return}
    t.info.textContent='加载前复权…'
    if(t.loadingForward!==item.data){
@@ -1698,13 +1702,17 @@ function renderTile(t,W,H){
    bars.forEach((r,i)=>{byDate.set(r.date,r);indices.set(r,i)})
    t.cache={id,bars,byDate,indices}
  }
- const data=!solo?frame.data.map(r=>t.cache.byDate.get(r.date)):anchorTime?
+ const cacheable=(hover||sourceTile)&&!drag&&!t.drag&&typeof OffscreenCanvas==='function'&&W*H*d*d<=2000000
+ const key=cacheable&&[W,H,d,themeName,up,down,frame.start,end,solo,t.offset,t.zoom||count,anchorTime,frame.data.length,frame.data[0]?.date,frame.data.at(-1)?.date].join('/')
+ const layer=t.cache.layer
+ const reuse=cacheable&&layer?.key===key&&layer.rows===rows
+ const data=reuse?layer.data:!solo?frame.data.map(r=>t.cache.byDate.get(r.date)):anchorTime?
    anchoredBars(t.cache.bars,t.zoom||count,frame.data.at(-1)?.date):tileRange(t.cache.bars,t.zoom||count,t.offset)
  t.visible=data
- const valid=data.filter(Boolean)
- if(!valid.length){t.info.textContent=item.issue||(inFlight.has(flightKey(item,period))?'加载中…':item.cnFailure?.[period]?'分钟数据不可用':'此区间暂无数据');return}
- let hi=-Infinity,lo=Infinity
- for(const r of valid){hi=Math.max(hi,r.h);lo=Math.min(lo,r.l)}
+ const valid=reuse?layer.valid:data.filter(Boolean)
+ if(!valid.length){clearTile();t.info.textContent=item.issue||(inFlight.has(flightKey(item,period))?'加载中…':item.cnFailure?.[period]?'分钟数据不可用':'此区间暂无数据');return}
+ let hi=reuse?layer.hi:-Infinity,lo=reuse?layer.lo:Infinity
+ if(!reuse)for(const r of valid){hi=Math.max(hi,r.h);lo=Math.min(lo,r.l)}
  const w=W-56,step=w/data.length,x=i=>(i+.5)*step,y=v=>14+(hi-v)/(hi-lo||1)*(H-54)
  t.total=t.cache.bars.length;t.length=data.length;t.step=step
  const stamp=sourceTile?sourceTile.visible?.[Math.floor(sourceTile.cursor*sourceTile.visible.length)]?.date:hover?frame.data[frame.cursor]?.date:null
@@ -1712,7 +1720,11 @@ function renderTile(t,W,H){
  const point=cursor>=0?data[cursor]:valid.at(-1)
  const prev=point&&!point.placeholder?t.cache.bars[t.cache.indices.get(point)-1]?.c:null
  const delta=prev?(point.c/prev-1)*100:null
- t.info.textContent=(point?fmt(point.c):'—')+(point?.placeholder?' · 自动补位':'')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(snapshotFor(item,period)?.stale||item.issue)?' · 旧数据':'')
+ const label=(point?fmt(point.c):'—')+(point?.placeholder?' · 自动补位':'')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(snapshotFor(item,period)?.stale||item.issue)?' · 旧数据':'')
+ const cursorY=sourceTile===t?t.cursorY:null
+ if(reuse&&layer.cursor===cursor&&layer.cursorY===cursorY&&layer.label===label)return
+ resetChartSurface(c,g,W,H,d)
+ if(t.info.textContent!==label)t.info.textContent=label
  t.info.title=item.name+' · '+tag(period)+' · 相对前一根收盘价 · '+t.info.textContent
  t.info.style.color=delta==null?'':contrast(delta>=0?up:down)
  g.font='11px Consolas, monospace'
@@ -1721,10 +1733,7 @@ function renderTile(t,W,H){
    surface.strokeStyle=themeColor(color);surface.beginPath()
    surface.moveTo(a,b);surface.lineTo(u,v);surface.stroke()
  }
- const cacheable=(hover||sourceTile)&&!drag&&!t.drag&&typeof OffscreenCanvas==='function'&&c.width*c.height<=2000000
- const key=cacheable&&[W,H,d,themeName,up,down,frame.start,end,solo,t.offset,data.length].join('/')
- const layer=t.cache.layer
- if(!cacheable||layer?.key!==key||layer.rows!==rows){
+ if(!reuse){
    t.cache.layer=null
    if(cacheable){
      const canvas=layer?.canvas.width===c.width&&layer.canvas.height===c.height?layer.canvas:new OffscreenCanvas(c.width,c.height)
@@ -1732,7 +1741,7 @@ function renderTile(t,W,H){
      if(surface!==g){
        surface.setTransform(d,0,0,d,0,0);surface.clearRect(0,0,W,H)
        surface.font=g.font
-       t.cache.layer={key,rows,canvas}
+       t.cache.layer={key,rows,canvas,data,valid,hi,lo}
      }
    }
    for(let i=0;i<5;i++){
@@ -1755,6 +1764,7 @@ function renderTile(t,W,H){
  }
  surface=g
  if(t.cache.layer){
+   Object.assign(t.cache.layer,{cursor,cursorY,label})
    g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(t.cache.layer.canvas,0,0);g.restore()
  }
  if(cursor>=0){g.setLineDash([3,3]);line(x(cursor),0,x(cursor),H-24,'#9cb4d0');if(point){const py=sourceTile===t?t.cursorY:y(point.c);line(0,py,w,py,'#9cb4d0')}}

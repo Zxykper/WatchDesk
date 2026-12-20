@@ -673,7 +673,7 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
 let withExtended=false
 let stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
-function refresh(deferDraw=false){
+function refresh(deferDraw=false,selectionOnly=false){
  rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  recalculate()
  if(document.body)document.documentElement.style.setProperty('--studyHeight',(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px')
@@ -681,7 +681,9 @@ function refresh(deferDraw=false){
  $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
  $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
  if(typeof details==='function')details()
- renderList();if(deferDraw!==true)draw()
+ if(selectionOnly&&globalThis.dashboard?.selectRow?.(stock))globalThis.deskTools?.syncTiles()
+ else renderList()
+ if(deferDraw!==true)draw()
 }
 const tickCells=new Map()
 function renderList(){
