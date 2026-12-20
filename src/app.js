@@ -681,6 +681,13 @@ function refresh(deferDraw=false,selectionOnly=false){
  $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
  $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
  if(typeof details==='function')details()
+ const waiting=stock===demoStock&&!!globalThis.location?.protocol.startsWith('http')
+ $('#dailyBoot').hidden=!waiting
+ if(waiting){
+   $('#name').textContent='等待行情'
+   $('#source').textContent=navigator.onLine?'等待数据':'网络离线'
+   $('#company').textContent=$('#name').title=$('#company').title=$('#note').textContent=''
+ }
  if(selectionOnly&&globalThis.dashboard?.selectRow?.(stock))globalThis.deskTools?.syncTiles()
  else renderList()
  if(deferDraw!==true)draw()
