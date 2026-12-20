@@ -1282,7 +1282,10 @@ $('#moreTools').addEventListener('toggle',e=>{
 ;(()=>{
  if(typeof document==='undefined')return
  const panel=$('#preferences'),nav=$('#prefNav'),pages=[...panel.querySelectorAll('.prefPage')]
- if(!chinaMarket)$('#dailyIntegrity').remove()
+ if(!chinaMarket){$('#dailyIntegrity').remove();$('#prefManual').remove()}
+ const terms=new WeakMap()
+ let cacheVisible=false
+ panel.addEventListener('close',()=>{cacheVisible=false})
  const search=$('#prefSearch'),empty=$('#prefEmpty')
  let selected=0
  const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱',guideOpen:'新手引导 帮助'}
@@ -1295,13 +1298,17 @@ $('#moreTools').addEventListener('toggle',e=>{
      let matched=false
      for(const item of page.querySelectorAll(':scope > button,:scope > .prefCard')){
        const words=[item.textContent,aliases[item.dataset.open]||'',item.dataset.search||''].join(' ')
-       item.hidden=!!q&&!wdMatches(group,q)&&!wdMatches(wdSearchTerms(words),q)
+       if(q&&terms.get(item)?.words!==words)terms.set(item,{words,index:wdSearchTerms(words)})
+       item.hidden=!!q&&!wdMatches(group,q)&&!wdMatches(terms.get(item).index,q)
        matched||=!item.hidden
      }
      page.hidden=q?!matched:i!==selected
      if(!page.hidden)count++
      nav.children[i].setAttribute('aria-pressed',String(!q&&i===selected))
    })
+   const visible=panel.open&&!$('#prefCache').hidden
+   if(visible&&!cacheVisible)refreshCacheSettings()
+   cacheVisible=visible
    empty.hidden=count!==0
    $('#prefContent').scrollTop=0
  }

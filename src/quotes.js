@@ -1039,6 +1039,7 @@ const dailyCache=(()=>{
    req.onerror=req.onblocked=()=>reject(Error('缓存不可用'))
    req.onsuccess=()=>resolve(req.result)
  }).catch(()=>null)
+ let lastBytes=0
  async function prune(clear=false,entry=null){
    const conn=await db
    if(!conn)return '本地缓存不可用'
@@ -1079,7 +1080,23 @@ const dailyCache=(()=>{
      }
      if(entry&&entry.bytes>max)return resolve()
      if(!max){store.clear();commit()}
-     else if(!entry)recount()
+     else if(!entry){
+       // Load compact totals and walk only the expired prefix of the time index.
+       const stats=store.get('usage')
+       stats.onsuccess=()=>{
+         if(!stats.result)return recount()
+         ;({used,count}=stats.result)
+         const cutoff=Date.now()-ttl
+         const expired=time.openKeyCursor(IDBKeyRange.upperBound([cutoff],true))
+         expired.onsuccess=()=>{
+           const cur=expired.result
+           if(!cur)return trim()
+           used-=cur.key[1];count--
+           store.delete(cur.primaryKey)
+           cur.continue()
+         }
+       }
+     }
      else{
        const stats=store.get('usage'),old=store.get(entry.id)
        old.onsuccess=()=>{
@@ -1090,7 +1107,7 @@ const dailyCache=(()=>{
          trim()
        }
      }
-     tx.oncomplete=()=>resolve(count+' 只 · '+(used/1048576).toFixed(1)+' MB')
+     tx.oncomplete=()=>{lastBytes=used;resolve(count+' 只 · '+(used/1048576).toFixed(1)+' MB')}
      tx.onabort=()=>reject(tx.error)
    })
  }
@@ -1112,7 +1129,7 @@ const dailyCache=(()=>{
    const raw=JSON.stringify(item),bytes=new Blob([raw]).size
    return prune(false,{id:id(item.name),raw,bytes,at:Date.now()})
  }
- return {read:name=>read(name).catch(()=>null),save:item=>save(item).catch(()=>{}),prune,limit}
+ return {read:name=>read(name).catch(()=>null),save:item=>save(item).catch(()=>{}),prune,limit,ratio:()=>lastBytes/((limit()||1)*1048576)}
 })()
 function scanStorageSize(list){
  const bytes=list.reduce((total,row)=>total+(row.bytes||0),0)
@@ -1123,27 +1140,56 @@ async function cacheInfo(clear=false){
  try{$('#dailyUsage').textContent=await dailyCache.prune(clear)}
  catch{$('#dailyUsage').textContent='本地缓存不可用'}
 }
-$('#dailyLimit').value=String(dailyCache.limit())
-if(!$('#dailyLimit').value)$('#dailyLimit').value='custom'
-$('#dailyCustom').hidden=$('#dailyLimit').value!=='custom'
-$('#dailyMB').value=dailyCache.limit()||1024
-$('#dailyApply').onclick=()=>{
- const field=$('#dailyMB')
- field.required=true
- if($('#dailyLimit').value==='custom'&&field.reportValidity())saveLimit(field.valueAsNumber)
+const cacheControls=['daily','pref'].map(prefix=>({
+ select:$('#'+prefix+'Limit'),custom:$('#'+prefix+'Custom'),field:$('#'+prefix+'MB'),
+ apply:$(prefix==='daily'?'#dailyApply':'#prefApplyMB')
+}))
+$('#prefLimit').replaceChildren(...Array.from($('#dailyLimit').options,o=>o.cloneNode(true)))
+function syncCapacity(){
+ const n=dailyCache.limit()
+ for(const {select,custom,field} of cacheControls){
+   select.value=String(n)
+   if(!select.value)select.value='custom'
+   custom.hidden=select.value!=='custom'
+   field.value=n||1024
+ }
 }
-$('#dailyLimit').onchange=e=>{
- const custom=e.target.value==='custom'
- $('#dailyCustom').hidden=!custom
- if(custom)return $('#dailyMB').focus()
- $('#dailyMB').value=Number(e.target.value)||1024
- saveLimit(Number(e.target.value))
+let cacheRequest=0
+async function cacheInfo(clear=false){
+ const request=++cacheRequest
+ let message
+ try{message=await dailyCache.prune(clear)}catch{message='本地缓存不可用'}
+ if(request!==cacheRequest)return
+ $('#dailyUsage').textContent=$('#prefUsage').textContent=message
+ const meter=$('#cacheMeter')
+ meter.hidden=!dailyCache.limit()||!message.includes(' MB')
+ meter.value=dailyCache.ratio()
 }
 function saveLimit(value){
  try{localStorage.setItem('watchdesk.dailyMB',String(value));cacheInfo()}
- catch{$('#dailyUsage').textContent='无法保存容量设置'}
+ catch{$('#dailyUsage').textContent=$('#prefUsage').textContent='无法保存容量设置'}
+ syncCapacity()
+}
+for(const {select,custom,field,apply} of cacheControls){
+ field.required=true
+ apply.onclick=()=>{if(select.value==='custom'&&field.reportValidity())saveLimit(field.valueAsNumber)}
+ select.onchange=()=>{
+   custom.hidden=select.value!=='custom'
+   if(!custom.hidden)return field.focus()
+   saveLimit(Number(select.value))
+ }
 }
 $('#dailyClear').onclick=()=>cacheInfo(true)
+$('#prefClearCache').onclick=()=>{
+ if(confirm('清空当前市场的普通日线缓存？自选股和手动选股库会保留。'))cacheInfo(true)
+}
+$('#prefManageDB').onclick=()=>{$('#preferences').close();$('#dbOpen').click()}
+function refreshCacheSettings(){
+ syncCapacity()
+ cacheInfo()
+ if(chinaMarket)api('catalog?q=all').then(list=>$('#prefScanUsage').textContent=scanStorageSize(list)).catch(()=>$('#prefScanUsage').textContent='选股库暂不可用')
+}
+syncCapacity()
 cacheInfo()
 let watchFlush
 function flushWatch(){
