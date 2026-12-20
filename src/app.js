@@ -327,7 +327,7 @@ function recalculate(){
      }
      const cacheKey='tdx:'+(code.includes('"')?libraryRevision+':':'')+code
      // Index, financial and turnover inputs can arrive after the OHLCV snapshot.
-     const external=/"|INDEX[COHLVA]|GPJYVALUE|DYNAINFO|NAMELIKE|CODELIKE|DARKFLOW|LIGHTFLOW|FINANCE|HYBLOCK|CAPITAL|AMO|TURN|WINNER|COST/i.test(code)
+     const external=/"|INDEX[COHLVA]|GPJYVALUE|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|FINANCE|HYBLOCK|CAPITAL|AMO|TURN|WINNER|COST/i.test(code)
      let compiled=studyCache.get(cacheKey)??(studyCache.unchanged&&!external?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
        const report={}

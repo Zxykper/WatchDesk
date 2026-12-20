@@ -122,7 +122,60 @@ function statistics(fn,x,y,period){
    return fn==='SLOPE'?slope:base+mean+slope*(n-1)/2
  })
 }
+// Rolling order statistics. Coordinate compression keeps ranks logarithmic
+// even for expanding windows. Equal values are ordered newest first.
+function orderSeries(fn,args){
+ const [a,b,c,d]=args,rankOnly=fn==='HOD'||fn==='LOD'
+ const offset=rankOnly?0:constant(b),n=rankOnly?constant(b):constant(c,1)
+ const high=fn==='HOD'||fn.startsWith('FINDHIGH')
+ const k=rankOnly?0:constant(d,1,n)
+ const ids=a.map((_,i)=>i).filter(i=>Number.isFinite(a[i])).sort((i,j)=>(high?a[j]-a[i]:a[i]-a[j])||j-i)
+ const pos=new Int32Array(a.length),tree=new Int32Array(ids.length+1)
+ ids.forEach((idx,i)=>{pos[idx]=i+1})
+ function update(i,delta){
+   if(i<0||!pos[i])return
+   for(let p=pos[i];p<tree.length;p+=p&-p)tree[p]+=delta
+ }
+ return a.map((v,i)=>{
+   const end=i-offset
+   if(end<0)return null
+   update(end,1)
+   if(n)update(end-n,-1)
+   if(rankOnly){
+     if(!pos[i])return null
+     let rank=0
+     for(let p=pos[i];p>0;p-=p&-p)rank+=tree[p]
+     return rank
+   }
+   let p=0,left=k
+   for(let bit=2**Math.floor(Math.log2(tree.length));bit>=1;bit=Math.floor(bit/2)){
+     const next=p+bit
+     if(next<tree.length&&tree[next]<left){left-=tree[next];p=next}
+   }
+   if(p>=ids.length)return null
+   return fn.endsWith('BARS')?i-ids[p]:a[ids[p]]
+ })
+}
+function convertClock(fn,v){
+ if(!Number.isInteger(v)||v<0)return null
+ if(fn==='SECTOTIME')return v<86400?Math.floor(v/3600)*10000+Math.floor(v/60)%60*100+v%60:null
+ if(fn==='TIMETOSEC'){
+   const h=Math.floor(v/10000),m=Math.floor(v/100)%100,s=v%100
+   return h<24&&m<60&&s<60?h*3600+m*60+s:null
+ }
+ const base=Date.UTC(1990,11,19)
+ if(fn==='DAYTODATE'){
+   const date=new Date(base+v*86400000)
+   return date.getUTCFullYear()<=9999?+date.toISOString().slice(0,10).replaceAll('-','')-19000000:null
+ }
+ const y=1900+Math.floor(v/10000),m=Math.floor(v/100)%100,d=v%100
+ const t=Date.UTC(y,m-1,d)
+ return y<=9999&&t>=base&&m>=1&&m<=12&&d>0&&new Date(t).getUTCDate()===d?(t-base)/86400000:null
+}
 const extraArity={
+ MULAR:2,REFV:2,NULLIF:2,ISNULL:1,IFNULL:2,IFERROR:2,NVL:2,NZ:2,SGN:1,STRSPACE:1,
+ DATETODAY:1,DAYTODATE:1,TIMETOSEC:1,SECTOTIME:1,EXPMEMA:2,AMA:2,STDDEV:2,SUMBARSX:2,
+ HOD:2,LOD:2,FINDHIGH:4,FINDLOW:4,FINDHIGHBARS:4,FINDLOWBARS:4,TOPRANGE:1,LOWRANGE:1,HHVLLV:4,
  EXPMA:2,MEMA:2,TMA:3,IFF:3,IFN:3,ISVALID:1,UPDOWN:1,UPNDAY:2,DOWNNDAY:2,NDAY:3,
  EXISTR:3,LAST:3,BARSLASTS:2,BARSSINCEN:2,BETWEEN:3,RANGE:3,MAX6:6,MIN6:6,
  ROUND2:2,MOD:2,ZTPRICE:2,DTPRICE:2,SLOPE:2,FORCAST:2,DEVSQ:2,AVEDEV:2,COVAR:3,RELATE:3
@@ -130,6 +183,60 @@ const extraArity={
 function extended(fn,args){
  const [a,b,c]=args
  if(args.length!==extraArity[fn])throw Error(fn+' 需要 '+extraArity[fn]+' 个参数')
+ if(fn==='REFV'){
+   let last=null
+   return calc('REF',args).map(v=>v==null?last:(last=v))
+ }
+ if(fn==='MULAR'){
+   const n=constant(b)
+   let product=1,zeros=0,valid=0
+   return a.map((v,i)=>{
+     if(!Number.isFinite(v)){product=1;valid=zeros=0;return null}
+     if(n&&valid>=n){
+       if(a[i-n]===0)zeros--
+       else product/=a[i-n]
+     }
+     valid++
+     if(v===0)zeros++
+     else product*=v
+     if(valid<n)return null
+     return zeros?0:Number.isFinite(product)?product:null
+   })
+ }
+ if(fn==='NULLIF')return a.map((v,i)=>v===b[i]?null:v)
+ if(fn==='ISNULL')return a.map(v=>+(v==null))
+ if(['IFNULL','IFERROR','NVL','NZ'].includes(fn))return a.map((v,i)=>v??b[i])
+ if(fn==='STRSPACE')return a.map(v=>v==null?null:(String(v)+' ').slice(0,256))
+ if(fn==='SGN')return calc('SIGN',args)
+ if(['DATETODAY','DAYTODATE','TIMETOSEC','SECTOTIME'].includes(fn))return a.map(v=>convertClock(fn,v))
+ if(fn==='HOD'||fn==='LOD'||fn.startsWith('FIND'))return orderSeries(fn,args)
+ if(fn==='TOPRANGE'||fn==='LOWRANGE'){
+   const stack=[]
+   return a.map((v,i)=>{
+     if(v==null)return null
+     while(stack.length&&(fn==='TOPRANGE'?a[stack.at(-1)]<=v:a[stack.at(-1)]>=v))stack.pop()
+     const span=i-(stack.at(-1)??-1)
+     stack.push(i)
+     return span
+   })
+ }
+ if(fn==='HHVLLV'){
+   const type=constant(b,0,1),from=constant(c),to=constant(args[3])
+   if(from&&from<to)throw Error('HHVLLV 起始周期不能小于结束周期')
+   const series=rolling(type?'LLV':'HHV',a,from?from-to+1:0)
+   return a.map((_,i)=>i<to?null:series[i-to])
+ }
+ if(fn==='EXPMEMA'){
+   const n=constant(b,1)
+   let seen=0
+   return calc('EMA',args).map(v=>{seen=v==null?0:seen+1;return seen<n?null:v})
+ }
+ if(fn==='AMA'){
+   if(b.some(v=>v!=null&&(v<0||v>=1)))throw Error('AMA 系数应大于等于 0 且小于 1')
+   return calc('DMA',args)
+ }
+ if(fn==='STDDEV')return calc('STD',args)
+ if(fn==='SUMBARSX')return calc('SUMBARS',args)
  if(fn==='EXPMA')return calc('EMA',args)
  if(fn==='MEMA')return calc('SMA',[a,b,a.map(()=>1)])
  if(fn==='TMA'){
@@ -193,9 +300,19 @@ function extended(fn,args){
  })
 }
 const math={REVERSE:x=>-x,FRACPART:x=>x-Math.trunc(x),SIN:Math.sin,COS:Math.cos,TAN:Math.tan,ASIN:Math.asin,ACOS:Math.acos,ATAN:Math.atan,SQRT:Math.sqrt,LN:Math.log,LOG:Math.log10,EXP:Math.exp,INTPART:Math.trunc,ROUND:Math.round,CEILING:Math.ceil,FLOOR:Math.floor,SIGN:Math.sign}
+const coreArity={
+ ABS:1,NOT:1,BARSNEXT:1,BARSLAST:1,CONST:1,BARSSINCE:1,IF:3,SMA:3,RGB:3,TFILTER:3,DRAWLINE:5,
+ MAX:2,MIN:2,CROSS:2,FILTERX:2,REFX:2,FILTER:2,BACKSET:2,REF:2,SUMBARS:2,COUNT:2,
+ STRCAT:2,CON2STR:2,EMA:2,MA:2,SUM:2,HHV:2,LLV:2
+}
 function calc(fn,args){
   const [a,b,c]=args
   if(args.length===2&&['MA','SUM','EVERY','HHV','LLV','HHVBARS','LLVBARS'].includes(fn)&&b.some(n=>n==null||n!==b[0]))return variableWindow(fn,a,b)
+  if(fn==='NZ'&&args.length===1)return a.map(v=>v??0)
+  if(fn==='COALESCE'){
+    if(args.length<2)throw Error('COALESCE 至少需要两个参数')
+    return a.map((_,i)=>{for(const xs of args)if(xs[i]!=null)return xs[i];return null})
+  }
   if(Object.hasOwn(extraArity,fn))return extended(fn,args)
   if(Object.hasOwn(math,fn)||fn==='POW'){
     const n=fn==='POW'?2:1
@@ -285,7 +402,8 @@ function calc(fn,args){
       return args.map(x=>x[i]).join('').slice(0,256)
     })
   }
-  const arity=['ABS','NOT','BARSNEXT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB','TFILTER'].includes(fn)?3:fn==='DRAWLINE'?5:2
+  if(!Object.hasOwn(coreArity,fn))throw Error('暂不支持函数 '+fn)
+  const arity=coreArity[fn]
   if(args.length!==arity)throw Error(fn+' 需要 '+arity+' 个参数')
   if(fn==='IF')return a.map((v,i)=>v==null?null:v?b[i]:c[i])
   if(fn==='ABS'||fn==='NOT')return a.map(v=>v==null?null:fn==='ABS'?Math.abs(v):Number(!v))
@@ -439,7 +557,7 @@ function tokenize(src){
     line+=word.split('\n').length-1
   }
   if(tokens.length>6000)throw Error('公式过长，请拆分使用')
-  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['TOTALBARSCOUNT','REFDATE','BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
   if(tokens.length<=1200){
     if(parsed.size>=32)parsed.delete(parsed.keys().next().value)
@@ -631,7 +749,9 @@ globalThis.tdx=function(src,rows,notes){
   if(escapes.length)notes?.escapes?.push(...escapes)
   // A scan may switch between today's opening match and historical opening matches.
   const auctionScan=notes?.screen&&risks.length===1&&risks[0]==='CURRBARSCOUNT'&&
-    tokens.every((t,j)=>t.word!=='CURRBARSCOUNT'||/^IF\(CURRBARSCOUNT={1,2}1(?:ANDPERIOD={1,2}5)?,DYNAINFO\(15\)\/(?:O|OPEN)\/100,GPJYVALUE\(25,1,0\)\)/.test(tokens.slice(j-2,j+28).map(x=>x.word).join('')))
+    tokens.every((t,j)=>t.word!=='CURRBARSCOUNT'||
+      /^IF\(CURRBARSCOUNT={1,2}1ANDDYNAINFO\(15\)>0AND(?:O|OPEN)>0,DYNAINFO\(15\)\/(?:O|OPEN)\/100,DRAWNULL\)/.test(tokens.slice(j-2,j+32).map(x=>x.word).join(''))||
+      /^IF\(CURRBARSCOUNT={1,2}1(?:ANDPERIOD={1,2}5)?,DYNAINFO\(15\)\/(?:O|OPEN)\/100,GPJYVALUE\(25,1,0\)\)/.test(tokens.slice(j-2,j+28).map(x=>x.word).join('')))
   if(risks.length&&notes?.analytical&&!auctionScan)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
   // Trace visible outputs backwards. Hidden drawing assignments can also emit markers.
   const unusedChipLines=new Set()
@@ -656,6 +776,7 @@ globalThis.tdx=function(src,rows,notes){
   const security=rows.at(-1)?.tdxSecurity||instrument
   const cnDaily=security&&/^\d{6}\.(SH|SZ|BJ)$/.test(security.name)&&/^\d{4}-\d{2}-\d{2}$/.test(rows.at(-1)?.date)
   const lots=cnDaily&&(words.has('GPJYVALUE')||words.has('DYNAINFO')||/FINANCE\s*\(\s*46\s*\)/i.test(src))
+  if(words.has('GPJYVALUE')&&tdx.hasAuctionFallback(src))warnings.add('竞价缺失时按公式回退，代理量不代表真实竞价')
   if(lots)warnings.add('竞价及自由换手公式中 VOL / V 使用手，股本使用股')
   const chartOnly=instrument&&words.has('DRAWTEXT_FIX')
   const hasMacd=words.has('MACD')&&words.has('.')
@@ -675,6 +796,7 @@ globalThis.tdx=function(src,rows,notes){
     vars.set(name,values);vars.set(name[0],values)
   }
   if(words.has('PERIOD')&&cnDaily)vars.set('PERIOD',rows.map(()=>5))
+  if(words.has('TOTALBARSCOUNT'))vars.set('TOTALBARSCOUNT',rows.map(()=>rows.length))
   if(words.has('BARSTATUS'))vars.set('BARSTATUS',rows.map((_,j)=>j===0?1:j===rows.length-1?2:0))
   if(words.has('DCLOSE')){
     warnings.add('DCLOSE 使用当前周期收盘价，无法还原盘中快照')
@@ -713,7 +835,8 @@ globalThis.tdx=function(src,rows,notes){
     return series
   }
   const chipCache=[]
-  const periods=new Map(),closePeriods=new WeakMap()
+  const periods=new Map(),closePeriods=new WeakMap(),optional=new WeakSet()
+  if(words.has('DRAWNULL'))optional.add(vars.get('DRAWNULL'))
   if(words.has('TR'))vars.set('TR',rows.map((r,i)=>{
     const prev=rows[i-1]?.c
     return prev==null?r.h-r.l:Math.max(r.h,prev)-Math.min(r.l,prev)
@@ -835,13 +958,14 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
     if(s==='ZTPRICE'||s==='DTPRICE')warnings.add('限价按 0.01 取整，请核对涨跌幅及复权口径')
     if(chartOnly&&s==='CON2STR')return calc(s,args).map(value=>value??'—')
-    if(['NAMELIKE','CODELIKE','DYNAINFO','GPJYVALUE'].includes(s)){
+    if(['NAMELIKE','NAMEINCLUDE','CODELIKE','DYNAINFO','GPJYVALUE'].includes(s)){
       if(!cnDaily)throw Error(s+' 需要 A 股个股日线')
-      if(s==='NAMELIKE'||s==='CODELIKE'){
+      if(s==='NAMELIKE'||s==='NAMEINCLUDE'||s==='CODELIKE'){
         if(args.length!==1||typeof args[0][0]!=='string')throw Error(s+' 需要一个字符串前缀')
         const text=s==='CODELIKE'?security.name.slice(0,6):security.title?.replace(/^(XD|XR|DR)\s*/i,'')
         if(!text||text===security.name)throw Error('缺少证券名称')
-        if(s==='NAMELIKE')warnings.add('按当前证券名称匹配，历史更名不回溯')
+        if(s!=='CODELIKE')warnings.add('按当前证券名称匹配，历史更名不回溯')
+        if(s==='NAMEINCLUDE')return literal(+text.toUpperCase().includes(args[0][0].toUpperCase()))
         return literal(+text.toUpperCase().startsWith(args[0][0].replaceAll('\\*','*').toUpperCase()))
       }
       if(s==='DYNAINFO'){
@@ -851,13 +975,20 @@ globalThis.tdx=function(src,rows,notes){
         if(id!==15)throw Error('DYNAINFO 仅支持 8、15')
       }else if(args.length!==3||constant(args[0])!==25||constant(args[1])!==1||constant(args[2])!==0)throw Error('仅支持 GPJYVALUE(25,1,0)')
       warnings.add('近五日竞价按 09:30 首笔分时近似，缺失留空')
-      return rows.map(r=>s==='DYNAINFO'?r.tdxOpen?.amount??null:r.tdxOpen?.lots??null)
+      const opening=rows.map(r=>s==='DYNAINFO'?r.tdxOpen?.amount??null:r.tdxOpen?.lots??null)
+      optional.add(opening)
+      return opening
     }
     if((s==='MA'||s==='EMA')&&args.length===2&&closePeriods.has(args[0])){
       const ref=closePeriods.get(args[0]),n=constant(args[1],1)
       const values=periodSeries(rows,{...ref,family:s,n,field:s+n})
       if(values.at(-1)==null)warnings.add('历史不足，请加载至少 '+n+' '+ref.unit+'数据')
       return values
+    }
+    if(s==='REFDATE'){
+      if(args.length!==2)throw Error('REFDATE 需要两个参数')
+      const byDay=new Map(rows.map((r,j)=>[Number(r.date.slice(0,10).replaceAll('-',''))-19000000,args[0][j]]))
+      return args[1].map(v=>byDay.get(v)??null)
     }
     if(s==='INBLOCK'){
       if(args.length!==1||typeof args[0][0]!=='string')throw Error('INBLOCK 需要一个板块名称')
@@ -954,13 +1085,20 @@ globalThis.tdx=function(src,rows,notes){
         args[1]=weights.map(w=>w==null?null:Math.max(0,Math.min(1,w)))
       }
     }
-    return calc(s,args)
+    // Only explicit missing values may select an IF fallback. Unwarmed
+    // moving averages and missing ordinary price data remain unknown.
+    if(['IF','IFF','IFN'].includes(s)&&optional.has(args[0]))args[0]=args[0].map(v=>v??0)
+    const series=calc(s,args)
+    if(s==='NULLIF'||(['IF','IFF','IFN'].includes(s)&&args.slice(1).some(x=>optional.has(x))))optional.add(series)
+    return series
   }
   function expr(p=1){
     let a=atom()
     while(rank.get(peek())>=p){
       const op=next()
-      a=combine(op,a,expr(rank.get(op)+1))
+      const left=a,right=expr(rank.get(op)+1)
+      a=combine(op,left,right)
+      if(optional.has(left)||optional.has(right))optional.add(a)
     }
     return a
   }
@@ -1142,6 +1280,14 @@ globalThis.tdx=function(src,rows,notes){
   }
 }
 globalThis.tdx.periodReference=periodReference
+globalThis.tdx.hasAuctionFallback=source=>{
+ const clean=source.replace(/\{[^{}]*\}|'[^']*'/g,'').replace(/\s|\\/g,'')
+ for(const m of clean.matchAll(/([A-Z_0-9一-龥]+):=GPJYVALUE\(25,1,0\);/gi)){
+   const id=m[1].toUpperCase()
+   if(clean.toUpperCase().includes('IF('+id+'>0,'+id+','))return true
+ }
+ return /(?:NZ|IFNULL|COALESCE|NVL|IFERROR)\(GPJYVALUE\(25,1,0\),/i.test(clean)
+}
 globalThis.tdx.joinReferences=joinReferences
 globalThis.tdx.joinAuction=(bars,security,equity,points)=>{
  const events=(equity||[]).map(r=>({...r,from:r.date>r.notice?r.date:r.notice})).sort((a,b)=>a.from.localeCompare(b.from))

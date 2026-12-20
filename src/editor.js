@@ -1,5 +1,38 @@
 ;(function(){
 const functions={
+ NULLIF:["X,Y","相等时返回空值，否则取 X"],
+ ISNULL:["X","空值返回 1"],
+ IFNULL:["X,Y","空值取 Y"],
+ IFERROR:["X,Y","无效数值取 Y，不忽略语法错误"],
+ NZ:["X[,Y]","空值取 Y，默认 0"],
+ NVL:["X,Y","空值取 Y"],
+ COALESCE:["X,Y,…","第一个非空值"],
+ SGN:["X","符号值"],
+ STRSPACE:["文本","追加一个空格"],
+ HOD:["X,N","当前值从高到低的名次"],
+ LOD:["X,N","当前值从低到高的名次"],
+ TOPRANGE:["X","连续最高的周期数"],
+ LOWRANGE:["X","连续最低的周期数"],
+ FINDHIGH:["X,N,M,T","N 周期前 M 根中第 T 高值"],
+ FINDLOW:["X,N,M,T","N 周期前 M 根中第 T 低值"],
+ FINDHIGHBARS:["X,N,M,T","距第 T 高值的周期数"],
+ FINDLOWBARS:["X,N,M,T","距第 T 低值的周期数"],
+ HHVLLV:["X,T,N1,N2","区间极值，0 最高、1 最低"],
+ MULAR:["X,N","滚动累乘，0 为累计"],
+ REFV:["X,N","平滑引用前值"],
+ SUMBARSX:["X,A","累加达到 A 的周期数，不足留空"],
+ EXPMEMA:["X,N","满 N 个有效周期后显示 EMA"],
+ AMA:["X,A","自适应均线，0 ≤ A < 1"],
+ STDDEV:["X,N","按样本标准差计算"],
+ DATETODAY:["日期","从 1990-12-19 起的天数"],
+ DAYTODATE:["天数","转换为通达信日期"],
+ TIMETOSEC:["HHMMSS","时分秒转秒数"],
+ SECTOTIME:["秒数","秒数转时分秒"],
+ NAMEINCLUDE:["字符串","当前 A 股名称包含指定文本"],
+ REFDATE:["X,日期","引用指定日期的值，仅图表"],
+ TOTALBARSCOUNT:["","样本总周期数，仅图表"],
+ CURRBARSCOUNT:["","距末根的周期数，末根为 1，选股限竞价分支"],
+
  NAMELIKE:['名称前缀','当前 A 股名称匹配'],CODELIKE:['代码前缀','A 股代码匹配'],DYNAINFO:['编号','8 日成交量（手），15 近五日开盘竞价金额估算'],GPJYVALUE:['25,1,0','近五日 09:30 分时成交量（手）'],PERIOD:['','A 股日线为 5'],
  DARKFLOW:['','A 股日线暗盘资金（元），近 5 个交易日，盘后发布'],LIGHTFLOW:['','A 股日线明盘资金（元），近 5 个交易日，盘后发布'],
  BARSTATUS:['','首根 1、末根 2、其他 0'],DCLOSE:['','以当前周期收盘价近似'],BARSNEXT:['条件','到下次成立的周期数，仅图表'],REFX:['X,N','引用未来 N 周期，仅图表'],
@@ -101,9 +134,10 @@ function inspectCompatibility(source){
    if(tokens[i+1]?.word!== '('&&(!known||functions[name][0])&&!['ISLASTBAR','CURRBARSCOUNT','GNBLOCK','DYBLOCK','ZDBLOCK','FGBLOCK'].includes(name))continue
    if(['AND','OR','NOTEXT'].includes(name))continue
    let status='已接入',desc=known?functions[name][1]:'暂未接入此函数'
-   if(['BARSTATUS','BARSNEXT','REFX','PEAK','TROUGH','CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
+   if(name==='CURRBARSCOUNT'&&/GPJYVALUE|DYNAINFO/i.test(source))status='有限支持'
+   else if(['TOTALBARSCOUNT','REFDATE','BARSTATUS','BARSNEXT','REFX','PEAK','TROUGH','CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
    else if(!known)status='未支持'
-   else if(['DCLOSE','COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
+   else if(['GPJYVALUE','DYNAINFO','NAMELIKE','NAMEINCLUDE','CODELIKE','DCLOSE','COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
    items.set(name,{name,status,desc,start:token.start})
  }
  return [...items.values()]

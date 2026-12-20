@@ -1132,7 +1132,7 @@ async function runMarket(){
  const days=Number($('#lookback').value)
  const example=target.data
  const auctionCode=JSON.stringify(src)
- const useAuction=!hv&&/NAMELIKE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(3|46)\s*\)/i.test(auctionCode)
+ const useAuction=!hv&&/NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(3|46)\s*\)/i.test(auctionCode)
  if(useAuction)await prepareAuction(target,example,auctionCode)
  const useFlow=!hv&&/\b(DARKFLOW|LIGHTFLOW)\b/i.test(JSON.stringify(src))
  if(useFlow)await globalThis.prepareFlow(target.name,example,JSON.stringify(src))
@@ -1948,7 +1948,7 @@ async function screen(id){
    while(i<items.length&&size<12000&&batch.length<24){
      const {data}=items[i++];batch.push({data});size+=data.length
    }
-   if(globalThis.chinaMarket&&/INDEX[COHLVA]|FINANCE|DARKFLOW|LIGHTFLOW|NAMELIKE|CODELIKE|GPJYVALUE|DYNAINFO/i.test(JSON.stringify(src))){
+   if(globalThis.chinaMarket&&/INDEX[COHLVA]|FINANCE|DARKFLOW|LIGHTFLOW|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO/i.test(JSON.stringify(src))){
      for(let k=0;k<batch.length;k++){
        if(ticket!==id)return
        await prepareReferences(items[list.length+k],batch[k].data,src)?.catch(()=>{})
