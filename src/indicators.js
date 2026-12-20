@@ -621,11 +621,12 @@ function pick(d,index=-1){
  const target=$('#hubTarget');target.replaceChildren()
  const empty=paneKeys.slice(1).find(k=>!formulas[k]&&!active.some(x=>x.panel===k))
  for(const k of paneKeys){
+   if(k==='main'&&d.id==='MACD')continue
    const used=k!=='main'&&(formulas[k]||active.some((x,i)=>i!==index&&x.panel===k))
    target.add(new Option(paneName(k)+(used?' · 叠加':''),k))
  }
  if(!empty&&!d.main&&!item)target.add(new Option('选择叠加位置',''))
- target.value=item?.panel??(d.main?'main':empty||'')
+ target.value=d.id==='MACD'&&item?.panel==='main'?empty||'':item?.panel??(d.main?'main':empty||'')
  $('#hubColor').value=item?.color??palette[active.length%palette.length]
  $('#hubWidth').value=item?.width??1.5
  $('#hubStyle').value=item?.style??0
