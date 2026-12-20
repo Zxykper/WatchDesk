@@ -9,7 +9,7 @@
    amount:'成交额',huge:'超大单',large:'大单',medium:'中单',small:'小单',rise:'涨',flat:'平',fall:'跌',
    leader:'领涨股',buy:'榜买入',sell:'榜卖出',reason:'上榜原因',series:'近 20 日',share:'上涨占比'}
  const first=cn?'home':'base'
- let sinaSource=false,tab=first,member=null,ticket=0,page=0,rows=[],fields=[],controller,previous
+ let requestedDay='',sinaSource=false,tab=first,member=null,ticket=0,page=0,rows=[],fields=[],controller,previous
  function node(tag,value){
    const e=document.createElement(tag)
    if(value!=null)e.textContent=value
@@ -171,7 +171,7 @@
    search.disabled=sort.disabled=refresh.disabled=true
    status.textContent='正在加载…';status.classList.remove('insightWarn')
    if(tab==='watch'){display({rows:watch(),source:'本地日线'},restore);refresh.disabled=false;return}
-   const scope=!cn?'us':member?.symbol||(bill?'billboard'+(dateInput.value?':'+dateInput.value:''):tab==='mood'?'breadth':'sectors')
+   const scope=!cn?'us':member?.symbol||(bill?'billboard'+(requestedDay?':'+requestedDay:''):tab==='mood'?'breadth':'sectors')
    try{
      const res=await fetch('/api/overview?q='+encodeURIComponent(scope)+(force?'&refresh=1':''),{signal:controller.signal})
      const data=await res.json()
@@ -185,8 +185,8 @@
    const b=button(title,()=>{member=null;show(key)})
    b.dataset.tab=key;tabs.append(b)
  }
- dateInput.onchange=()=>show('bill')
- $('#insightLatest').onclick=()=>{dateInput.value='';show('bill',true)}
+ dateInput.onchange=()=>{requestedDay=dateInput.value;show('bill')}
+ $('#insightLatest').onclick=()=>{requestedDay=dateInput.value='';show('bill',true)}
  $('#insightBack').onclick=()=>{member=null;show(tab,false,previous)}
  refresh.onclick=()=>show(tab,true,sort.value?{q:search.value,sort:sort.value,page}:null)
  search.oninput=sort.onchange=()=>{page=0;render()}
@@ -195,7 +195,7 @@
  $('#cnMarket').hidden=false
  $('#cnMarket').onclick=()=>{
    if(replay)return
-   panel.showModal();member=null;dateInput.value=''
+   panel.showModal();member=null;requestedDay=dateInput.value=''
    show(first)
  }
  $('#marketClose').onclick=()=>panel.close()

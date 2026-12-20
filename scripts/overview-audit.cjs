@@ -55,7 +55,15 @@ for(const market of ['cn','us']){
      assert.equal(await page.locator('#insightList tbody tr').count(),1)
      await tab('bill')
      assert.equal(await page.locator('#insightList img').count(),0)
-     await page.fill('#insightDate','2026-12-18')
+     const refreshScope=async(action,scope)=>{
+       const request=page.waitForRequest(r=>r.url().includes('/api/overview?'))
+       await action()
+       assert.equal(new URL((await request).url()).searchParams.get('q'),scope)
+       await page.waitForSelector('#insightRefresh:enabled')
+     }
+     await refreshScope(()=>click('insightRefresh'),'billboard')
+     await refreshScope(()=>page.fill('#insightDate','2026-12-17'),'billboard:2026-12-17')
+     await refreshScope(()=>click('insightLatest'),'billboard')
    }else{
      await tab('base')
      await tab('watch')

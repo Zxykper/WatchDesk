@@ -295,9 +295,17 @@ function recalculate(){
    }catch(e){warnings.push(name+' · '+e.message)}
  }
  // A saved overlay may contain both price drawings and zero-centred MACD outputs.
- const oscillator=lines.filter(l=>l.panel==='main'&&['line','hist'].includes(l.kind)&&/^(DIF{1,2}|DEA|MACD)(?:\(.*\))?$/i.test(l.label))
- if(oscillator.some(l=>/^MACD\b/i.test(l.label))&&oscillator.some(l=>/^DIF/i.test(l.label))&&oscillator.some(l=>/^DEA/i.test(l.label))){
-   const slot=paneKeys.slice(1).find(k=>!formulas[k]&&!lines.some(l=>l.panel===k))
+ const groups=new Map()
+ for(const line of lines){
+   if(line.panel!=='main'||!['line','hist'].includes(line.kind)||!/^(DIF{1,2}|DEA|MACD)(?:\(.*\))?$/i.test(line.label))continue
+   const key=line.hub?'hub':line.layer==null?'primary':'layer:'+line.layer
+   if(!groups.has(key))groups.set(key,[])
+   groups.get(key).push(line)
+ }
+ const oscillator=[...groups.values()].flatMap(group=>group.some(l=>/^MACD\b/i.test(l.label))&&group.some(l=>/^DIF/i.test(l.label))&&group.some(l=>/^DEA/i.test(l.label))?group:[])
+ if(oscillator.length){
+   const free=paneKeys.slice(1).filter(k=>!formulas[k]&&!lines.some(l=>l.panel===k))
+   const slot=free.find(k=>!globalThis.dashboard?.paneUnavailable?.(k))||free[0]
    if(slot)for(const l of oscillator)l.panel=slot
    else{
      lines=lines.filter(l=>!oscillator.includes(l))
@@ -691,7 +699,7 @@ const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
-   setReadings($('#legend'),'')
+   setReadings(mainValues,indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),-1))
    return
  }
  const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
