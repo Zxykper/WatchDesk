@@ -1,5 +1,72 @@
 ;(function(){
+// Identifier index from https://help.tdx.com.cn/gspt/docs/markdown/redword/functionlist.html
+const official=new Set(`ABS ACOS ACTINVOL ACTOUTVOL ADVANCE ALIGNRIGHT AMA AMO AMOUNT AND
+ASIN ATAN AUTOFILTER AVEDEV AVGBIDPX AVGOFFERPX BACKSET BARSCOUNT BARSLAST BARSLASTCOUNT
+BARSLASTS BARSNEXT BARSSINCE BARSSINCEN BARSTATUS BETA BETAEX BETAVALUE BETWEEN BIDCANCELVOL
+BIDORDERVOL BLOCKSETNUM BUY BUYAVGPRICE BUYBARS BUYPOSITION BUYPRICE BUYPROFITLOSS BUYSHORT BUYSHORTBARS
+BUYSHORTPRICE BUYSHORT_BUY BUYVOL C CALCSTOCKINDEX CANSELLGP CANUSEMONEY CANUSEPOSITION CAPITAL CEILING
+CIRCLEDOT CLOSE CLOSEALLD CLOSEALLK CLOSEPROFIT CLOUDREF.T? CODE CODELIKE COLORSTICK CON2STR
+CONST COS COST COSTEX COUNT COVAR CROSS CROSSDOT CURRBARSCOUNT CURRENTEQUITY
+CUR_BUYORDER CUR_SELLORDER DATE DATETODAY DAY DAYSTOTODAY DAYTODATE DCLOSE DECLINE DEVSQ
+DHIGH DIVFACTOR DLOW DMA DOPEN DOTLINE DOWNNDAY DPZSCODE DPZSNAME DRAWABOVE
+DRAWBAND DRAWBMP DRAWGBK DRAWGBK_DIV DRAWICON DRAWKLINE DRAWLINE DRAWNULL DRAWNUMBER DRAWNUMBER_DIF
+DRAWNUMBER_FIX DRAWRECTREL DRAWSL DRAWTEXT DRAWTEXT_FIX DTPRICE DVOL DYBLOCK DYNAINFO(10) DYNAINFO(100)
+DYNAINFO(101) DYNAINFO(102) DYNAINFO(103) DYNAINFO(104) DYNAINFO(105) DYNAINFO(106) DYNAINFO(107) DYNAINFO(108) DYNAINFO(109) DYNAINFO(11)
+DYNAINFO(110) DYNAINFO(111) DYNAINFO(117) DYNAINFO(118) DYNAINFO(119) DYNAINFO(12) DYNAINFO(13) DYNAINFO(14) DYNAINFO(15) DYNAINFO(16)
+DYNAINFO(17) DYNAINFO(18) DYNAINFO(19) DYNAINFO(20) DYNAINFO(21) DYNAINFO(22) DYNAINFO(23) DYNAINFO(24) DYNAINFO(25) DYNAINFO(26)
+DYNAINFO(27) DYNAINFO(28) DYNAINFO(29) DYNAINFO(3) DYNAINFO(30) DYNAINFO(31) DYNAINFO(34) DYNAINFO(35) DYNAINFO(36) DYNAINFO(37)
+DYNAINFO(38) DYNAINFO(39) DYNAINFO(4) DYNAINFO(40) DYNAINFO(49) DYNAINFO(5) DYNAINFO(50) DYNAINFO(51) DYNAINFO(52) DYNAINFO(53)
+DYNAINFO(54) DYNAINFO(55) DYNAINFO(57) DYNAINFO(58) DYNAINFO(59) DYNAINFO(6) DYNAINFO(60) DYNAINFO(61) DYNAINFO(62) DYNAINFO(63)
+DYNAINFO(64) DYNAINFO(65) DYNAINFO(66) DYNAINFO(67) DYNAINFO(68) DYNAINFO(69) DYNAINFO(7) DYNAINFO(70) DYNAINFO(71) DYNAINFO(72)
+DYNAINFO(73) DYNAINFO(74) DYNAINFO(75) DYNAINFO(76) DYNAINFO(77) DYNAINFO(78) DYNAINFO(79) DYNAINFO(8) DYNAINFO(80) DYNAINFO(81)
+DYNAINFO(82) DYNAINFO(83) DYNAINFO(84) DYNAINFO(85) DYNAINFO(86) DYNAINFO(88) DYNAINFO(89) DYNAINFO(9) DYNAINFO(90) DYNAINFO(91)
+DYNAINFO(92) DYNAINFO(93) DYNAINFO(94) DYNAINFO(95) DYNAINFO(96) DYNAINFO(99) EMA EVERY EXIST EXISTR
+EXP EXPMA EXPMEMA EXTDATA_USER EXTERNSTR EXTERNVALUE FEERATE FGBKZSCODE FGBLOCK FGBLOCKNUM
+FILTER FILTERX FINANCE(1) FINANCE(10) FINANCE(101) FINANCE(102) FINANCE(11) FINANCE(12) FINANCE(13) FINANCE(15)
+FINANCE(16) FINANCE(17) FINANCE(18) FINANCE(19) FINANCE(2) FINANCE(20) FINANCE(21) FINANCE(22) FINANCE(23) FINANCE(24)
+FINANCE(25) FINANCE(26) FINANCE(27) FINANCE(28) FINANCE(29) FINANCE(3) FINANCE(30) FINANCE(31) FINANCE(32) FINANCE(33)
+FINANCE(34) FINANCE(35) FINANCE(36) FINANCE(37) FINANCE(38) FINANCE(39) FINANCE(4) FINANCE(40) FINANCE(41) FINANCE(42)
+FINANCE(43) FINANCE(44) FINANCE(45) FINANCE(46) FINANCE(47) FINANCE(48) FINANCE(49) FINANCE(5) FINANCE(50) FINANCE(51)
+FINANCE(52) FINANCE(53) FINANCE(54) FINANCE(55) FINANCE(56) FINANCE(57) FINANCE(58) FINANCE(59) FINANCE(6) FINANCE(60)
+FINANCE(61) FINANCE(62) FINANCE(63) FINANCE(64) FINANCE(65) FINANCE(66) FINANCE(67) FINANCE(68) FINANCE(69) FINANCE(7)
+FINANCE(8) FINANCE(80) FINANCE(81) FINANCE(82) FINANCE(83) FINANCE(84) FINANCE(85) FINANCE(86) FINANCE(87) FINANCE(88)
+FINANCE(89) FINANCE(9) FINANCE(90) FINANCE(91) FINANCE(99) FINDHIGH FINDHIGHBARS FINDLOW FINDLOWBARS FINDSTR
+FLOOR FORCAST FRACPART FREEMONEY FROMOPEN GETNAMEOFCODE GNBKZSCODE GNBLOCK GNBLOCKNUM H
+HHV HHVBARS HHVLLV HIGH HKSHORTVOL HOD HORCALC HOUR HQCRBK HYBLOCK
+HYSJL HYSYL HYZSCODE HY_INDEXA HY_INDEXADV HY_INDEXC HY_INDEXDEC HY_INDEXH HY_INDEXL HY_INDEXO
+HY_INDEXV IF IFC IFF IFN INBLOCK INDEXA INDEXADV INDEXC INDEXDEC
+INDEXH INDEXL INDEXO INDEXV INSORT INSUM INTPART ISBUYORDER ISJYDATE ISLASTBAR
+ISLASTBUY ISLASTBUYSHORT ISLASTSELL ISLASTSELLSHORT IST0CODE ISVALID IVOLAT L L2_AMO L2_VOL
+L2_VOLNUM LARGEINTRDVOL LARGEOUTTRDVOL LARGETRDINNUM LARGETRDOUTNUM LAST LASTSIGNAL LEVEL1HYBLOCK LFS LINESTICK
+LINETHICK LLV LLVBARS LN LOCALDAYNUM LOD LOG LONGCROSS LOW LOWRANGE
+LWINNER MA MACHINEDATE MACHINEWEEK MAINBUSINESS MAINZSHQ MARGINRATE MAX MAX6 MEMA
+MIN MIN1 MIN15 MIN30 MIN5 MIN6 MIN60 MINDIFF MINUTE MOD
+MONTH MOREHYBLOCK MULAR MULTIPLIER NAMEINCLUDE NAMELIKE NDAY NEWSAR NODRAW NOFRAME
+NOT NOTEXT O OFFERCANCELVOL OFFERORDERVOL OPEN OR ORDERBUY ORDERSELL PARTLINE
+PEAK PEAKBARS PERIOD PLOYLINE POINTDOT POW PPART PREVIOUSEQUITY PROFITLOSS PWINNER
+QHJSJ RAND RANGE REF REFDATE REFV REFX REFXV RELATE REVERSE
+RGB ROUND ROUND2 SAFESCORE SAR SARTURN SEASON SECTOTIME SELL SELLAVGPRICE
+SELLBARS SELLPOSITION SELLPRICE SELLPROFITLOSS SELLSHORT SELLSHORTBARS SELLSHORTPRICE SELLVOL SELL_SELLSHORT SETCODE
+SGN SHAPE_LONG SHAPE_MID SHAPE_SHORT SIGN SIGNALS_QS SIGNALS_SYS SIGNALS_USER SIN SLOPE
+SMA SPLIT SPLITBARS SQRT STD STDDEV STDP STICK STICKLINE STKNAME
+STR2CON STRCAT STRCAT6 STRCMP STRLEN STRSPACE SUBSTR SUM SUMBARS SUMBARSX
+TAN TDXDLL1 TDXDLL10 TDXDLL2 TDXDLL3 TDXDLL4 TDXDLL5 TDXDLL6 TDXDLL7 TDXDLL8
+TDXDLL9 TESTSKIP TFILT TFILTER TIME TIME2 TIMETOSEC TMA TODAYBUY TODAYSELL
+TOKENWORD TOPRANGE TOTALAVGPRICE TOTALBARSCOUNT TOTALCAPITAL TOTALFZNUM TOTALHQINFO TOTALMARGIN TOTALMMORAMO TOTALMMPAMO
+TOTALPOSITION TQFLAG TR TRADEINNUM TRADENUM TRADEOUTNUM TROUGH TROUGHBARS TTFILTER UNDERCODE
+UNDERLYC UPDOWN UPNDAY USEDDATANUM USERFUNC0 USERFUNC1 USERFUNC2 USERFUNC3 USERFUNC4 V
+VALUEWHEN VAR VAR2STR VARCAT VARCAT6 VARP VOL VOLINSTK VOLSTICK WEEK
+WEEKDAY WEEKOFYEAR WINNER WMA XMA YEAR ZDBLOCK ZDBLOCKNUM ZHBLOCK ZHBLOCKNUM
+ZIG ZIGA ZSBLOCK ZSBLOCKNUM ZSTJJ ZTPRICE`.split(/\s+/))
 const functions={
+ ALIGNRIGHT:['X','有效序列右对齐'],REFXV:['X,N','向后引用并平滑'],XMA:['X,N','向未来偏移半个窗口，尾部留空'],
+ IFC:['条件,A,B','按末根条件选择整条序列，两支均计算'],TFILT:['X,D1,M1,D2,M2','只保留日期与时间区间内的数据'],
+ TTFILTER:['买开,卖平,卖开,买平,模式','多空配对，0 全部，1–4 指定方向'],
+ BETA:['N','相对基准指数的收益贝塔'],BETAEX:['X,Y,N','协方差除以 Y 方差'],
+ SAR:['N,S,M','抛物转向，步长与上限为百分数'],SARTURN:['N,S,M','向上 1，向下 -1，未转向 0'],
+ ZIG:['K,N','按百分比转向，K 为 0–3'],ZIGA:['K,X','按绝对价差转向，K 为 0–3'],
+ PEAKBARS:['K,N,M','距第 M 个波峰的周期数'],TROUGHBARS:['K,N,M','距第 M 个波谷的周期数'],
+ WEEKOFYEAR:['','ISO 周序号'],CODE:['','A 股代码'],STKNAME:['','当前 A 股名称'],SETCODE:['','深 0、沪 1、京 2'],
  NULLIF:["X,Y","相等时返回空值，否则取 X"],
  ISNULL:["X","空值返回 1"],
  IFNULL:["X,Y","空值取 Y"],
@@ -118,6 +185,58 @@ function inspectFormula(filename,bytes){
  if(tn6&&!/[:：]|(?:STICKLINE|DRAWICON|DRAWTEXT)\s*\(/i.test(source))throw Error('未知 TN6 格式')
  return {name,source,size:bytes.length}
 }
+const restricted=new Set('ZIG ZIGA PEAKBARS TROUGHBARS XMA REFXV ALIGNRIGHT IFC TOTALBARSCOUNT REFDATE BARSTATUS PEAK TROUGH BARSNEXT REFX CONST BACKSET FILTERX DRAWLINE ISLASTBAR CURRBARSCOUNT'.split(' '))
+const basic=new Set('OPEN HIGH LOW CLOSE VOL O H L C V DRAWNULL COLORSTICK VOLSTICK LINESTICK CROSSDOT CIRCLEDOT POINTDOT DOTLINE NODRAW STICK LINETHICK AND OR NOT'.split(' '))
+function catalog(){
+ const names=new Set([...official,...Object.keys(functions),...basic])
+ return [...names].sort().map(name=>{
+   const def=Object.hasOwn(functions,name)?functions[name]:null
+   let status='未支持',desc=def?.[1]||'尚未实现'
+   if(name==='CLOUDREF.T?'){status='缺少数据';desc='未接入云端引用'}
+   else if(['GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(name)){status='缺少数据';desc='识别字段，缺少板块信息时文字留空'}
+   else if(restricted.has(name))status='重绘风险'
+   else if(/^(FINANCE|DYNAINFO)\(/.test(name)){
+     const ok=/^(FINANCE\((3|7|20|21|23|30|33|34|38|43|44|46)\)|DYNAINFO\((8|15)\))$/.test(name)
+     status=ok?'依赖数据':'缺少数据'
+     desc=ok?'按市场与样本可用字段计算':'尚未接入该字段'
+   }else if(def||basic.has(name)){
+     if(!def)desc='行情字段、运算符或绘图样式'
+     status=/^(COST|WINNER|DRAWGBK|DRAWICON|DRAWSL|SAR|SARTURN|TTFILTER|ZTPRICE|DTPRICE|DCLOSE)$/.test(name)?'近似支持':
+       /^(INDEX.|BETA|AMO|AMOUNT|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE|INBLOCK|.*BLOCK|.*CAPITAL|SETCODE|STKNAME|CODE)$/.test(name)?'依赖数据':'已接入'
+   }else if(/^(L2_|LEVEL2|FINANCE|DYNAINFO|GPJY|BID|ASK|HQ|EXTERN|ADVANCE|DECLINE)/.test(name)){
+     status='缺少数据';desc='未接入对应数据'
+   }
+   return {name,status,desc,args:def?.[0]||'',official:official.has(name)}
+ })
+}
+function localRepair(text){
+ const protectedParts=[]
+ let s=text.replace(/\{[^}]*\}|'[^'\n]*'|"[^"\n]*"|‘[^’\n]*’|“[^”\n]*”/g,x=>{
+   if(/^'¡¾[\x20-\xff]+¡¿'$/.test(x)){
+     try{x=new TextDecoder('gb18030',{fatal:true}).decode(Uint8Array.from(x,c=>c.charCodeAt(0)))}catch{}
+   }
+   if(x.startsWith('‘'))x="'"+x.slice(1,-1)+"'"
+   if(x.startsWith('“'))x='"'+x.slice(1,-1)+'"'
+   return '\u0001'+(protectedParts.push(x)-1)+'\u0002'
+ })
+ s=s.replace(/[，；：（）＋－＊／＝＜＞]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))
+   .replace(/\\(?=[*<>]|[ \t]*(?:\r?\n|$))/g,'')
+   .replace(/\b(IIF|CEIL|POWER)(?=\s*\()/gi,k=>({IIF:'IF',CEIL:'CEILING',POWER:'POW'})[k.toUpperCase()])
+   .replace(/(\)|\bNODRAW|\bLINETHICK\d+|\bDOTLINE)[ \t]*(?=NODRAW\b|COLOR[A-Z0-9]+\b|LINETHICK\d+\b|DOTLINE\b)/gi,'$1,')
+   .replace(/([\w)\u4e00-\u9fff】])[ \t]*(?=\r?\n[ \t]*(?:[\w\u4e00-\u9fff【】▲]+\s*:|(?:STICKLINE|DRAWICON|DRAWTEXT)\s*\())/gi,'$1;')
+ s=s.split(';').map(x=>{
+   const balance=(x.match(/\(/g)||[]).length-(x.match(/\)/g)||[]).length
+   return balance===1?x.trimEnd()+')'+x.slice(x.trimEnd().length):x
+ }).join(';')
+ if(/[\w)\u4e00-\u9fff】]\s*$/.test(s))s=s.trimEnd()+';'+s.slice(s.trimEnd().length)
+ return s.replace(/\u0001(\d+)\u0002/g,(_,i)=>protectedParts[i]??_)
+}
+function suggestPane(out,bars){
+ const lines=out.filter(x=>!['fixed','hidden','signal'].includes(x.kind))
+ if(lines.length&&lines.every(x=>/^(DIF[F]?|DEA|MACD|RSI\d*|K|D|J|VOL|XG|选股)$/i.test(x.label)))return 'sub'
+ return globalThis.paneDrawings?.(out,bars)===out?'sub':'main'
+}
+const supportByName=new Map(catalog().map(x=>[x.name,x]))
 function inspectCompatibility(source){
  const tokens=lex(source).filter(x=>!['comment'].includes(x.type)&&x.word.trim())
  const items=new Map()
@@ -135,10 +254,14 @@ function inspectCompatibility(source){
    if(['AND','OR','NOTEXT'].includes(name))continue
    let status='已接入',desc=known?functions[name][1]:'暂未接入此函数'
    if(name==='CURRBARSCOUNT'&&/GPJYVALUE|DYNAINFO/i.test(source))status='有限支持'
-   else if(['TOTALBARSCOUNT','REFDATE','BARSTATUS','BARSNEXT','REFX','PEAK','TROUGH','CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
+   else if(restricted.has(name)||['TOTALBARSCOUNT','REFDATE','BARSTATUS','BARSNEXT','REFX','PEAK','TROUGH','CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
    else if(!known)status='未支持'
    else if(['GPJYVALUE','DYNAINFO','NAMELIKE','NAMEINCLUDE','CODELIKE','DCLOSE','COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
-   items.set(name,{name,status,desc,start:token.start})
+   const field=['FINANCE','DYNAINFO'].includes(name)&&/^\d+$/.test(tokens[i+2]?.word)&&tokens[i+3]?.word===')'?name+'('+tokens[i+2].word+')':name
+   const entry=supportByName.get(field)
+   if(entry?.status==='缺少数据'){status=entry.status;desc=entry.desc}
+   else if(status==='已接入'&&entry?.status==='近似支持')status=entry.status
+   items.set(field,{name:field,status,desc,start:token.start})
  }
  return [...items.values()]
 }
@@ -151,7 +274,7 @@ function compile(source,bars,notes){
  }
  return output
 }
-if(typeof document==='undefined'){module.exports={inspectCompatibility,lex,completions,compile,inspectFormula};return}
+if(typeof document==='undefined'){module.exports={localRepair,catalog,suggestPane,inspectCompatibility,lex,completions,compile,inspectFormula};return}
 const modal=$('#editor'),paint=$('#paint'),gutter=$('#gutter'),popup=$('#suggest'),error=$('#error')
 const canvas=$('#edChart'),ctx9=canvas.getContext('2d')
 let debounce,output=[],chosen=0,options=[],snapshot=[],bad=0,composing=false
@@ -431,7 +554,87 @@ function report(){
    $('#compat').close()
    globalThis.repairFormula(draft.value,detail,source=>{draft.value=source;sync()})
  }
- $('#compat').showModal()
+ if(!$('#compat').open)$('#compat').showModal()
+}
+function trial(source){
+ const notes={}
+ const out=compile(source,snapshot,notes)
+ const pane=suggestPane(out,snapshot)
+ return {pane,warnings:notes.warnings||[],info:'样本通过 · 建议'+(pane==='sub'?'副图':'主图')}
+}
+function previewRepair(source,apply){
+ const fixed=localRepair(source),before=source.split('\n'),after=fixed.split('\n')
+ const diff=$('#localDiff')
+ diff.replaceChildren()
+ after.forEach((line,i)=>{
+   if(line===before[i])return
+   diff.append(el('small','第 '+(i+1)+' 行'),el('pre','− '+before[i]),el('pre','+ '+line,'newLine'))
+ })
+ const ok=$('#applyLocal')
+ ok.disabled=source===fixed
+ let info='没有可安全建议的语法修改'
+ if(!ok.disabled){
+   try{info=trial(fixed).info}catch(e){info='修改后仍需检查 · '+e.message}
+ }
+ $('#localResult').textContent=info
+ ok.onclick=()=>{$('#localPreview').close();apply(fixed)}
+ $('#localPreview').showModal()
+}
+$('#cancelLocal').onclick=()=>$('#localPreview').close()
+$('#repairLocal').onclick=()=>previewRepair(draft.value,s=>{$('#compat').close();draft.value=s;sync()})
+const directory=[...supportByName.values()]
+const filter=$('#fnFilter'),query=$('#fnQuery')
+for(const s of new Set(directory.map(x=>x.status)))filter.add(new Option(s,s))
+function renderDirectory(){
+ const q=query.value.trim().toUpperCase()
+ const items=directory.filter(x=>(!filter.value||filter.value===x.status)&&(x.name+' '+x.desc).toUpperCase().includes(q))
+ $('#fnTotal').textContent=items.length+' 项'
+ $('#fnRows').replaceChildren(...items.map(x=>{
+   const row=el('div')
+   row.append(el('strong',x.name),el('span',x.status),el('small',(x.official?'':'扩展 · ')+(x.args?'('+x.args+') ':'')+x.desc))
+   return row
+ }))
+}
+query.oninput=filter.onchange=renderDirectory
+$('#fnDirectory').onclick=()=>{renderDirectory();$('#fnBrowser').showModal();query.focus()}
+$('#fnExit').onclick=()=>$('#fnBrowser').close()
+function batchTools(entries){
+ const bar=$('#batchTools'),summary=el('span'),all=el('button','全选可存项'),save=el('button','保存所选'),exportBtn=el('button','导出报告')
+ bar.replaceChildren(summary,all,save,exportBtn)
+ const selected=()=>entries.filter(x=>x.box?.checked&&!x.box.disabled)
+ function update(){
+   const n=selected().length
+   summary.textContent=entries.length+' 份 · 可存 '+entries.filter(x=>x.box&&!x.box.disabled).length+' · 已选 '+n
+   save.disabled=!n
+ }
+ all.onclick=()=>{
+   const check=entries.some(x=>x.box&&!x.box.disabled&&!x.box.checked)
+   for(const x of entries)if(x.box&&!x.box.disabled)x.box.checked=check
+   update()
+ }
+ save.onclick=()=>{
+   const added=selected(),merged=library.slice()
+   for(const {name,source,pane} of added){
+     if(merged.some(l=>l.name.toUpperCase()===name.toUpperCase()||l.source.trim()===source.trim()))continue
+     merged.push({name,source,pane})
+   }
+   const n=merged.length-library.length
+   if(n)persistLibrary(merged,-1,'批量保存 '+n+' 项')
+   if(n&&library!==merged){summary.textContent='本地空间不足或不可用，未保存';return}
+   for(const x of added){
+     x.box.disabled=true;x.box.checked=false
+     x.saved=merged.some(l=>l.source===x.source)
+     x.label.textContent=x.result+(x.saved?' · 已入库':' · 重复跳过')
+   }
+   shelf();update();summary.textContent+=' · 新增 '+n
+ }
+ exportBtn.onclick=()=>{
+   const data=entries.map(({file,result,pane,issues,saved})=>({file,result,pane,issues,saved:!!saved}))
+   const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+   a.href=url;a.download='WatchDesk-公式兼容报告.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+ }
+ importRows.onchange=update
+ update()
 }
 $('#compatOpen').onclick=report
 $('#compatClose').onclick=()=>$('#compat').close()
@@ -450,7 +653,8 @@ $('#txt').onchange=async event=>{
  const files=[...event.target.files],batch=++readBatch,original=draft.value,pane=editing
  event.target.value=''
  if(!files.length)return
- if(files.length>50){error.textContent='每次最多选择 50 个文件';return}
+ if(files.length>200){error.textContent='每次最多选择 200 个文件';return}
+ if(files.reduce((sum,f)=>sum+f.size,0)>16*1024*1024){error.textContent='单批文件总量请控制在 16 MB 内';return}
  const entries=[]
  for(const file of files){
    try{
@@ -466,10 +670,17 @@ $('#txt').onchange=async event=>{
    sync()
  }
  if(entries.length===1&&entries[0].source&&!/\.tn6$/i.test(entries[0].file)){
-   loadText(entries[0],entries[0].source);return
+   const item=entries[0]
+   if(localRepair(item.source)===item.source){loadText(item,item.source);return}
  }
  importRows.replaceChildren()
+ const names=new Set(library.map(x=>x.name.toUpperCase())),sources=new Set(library.map(x=>x.source.trim()))
  for(const item of entries){
+   if(entries.length>1&&importRows.childElementCount%4===0){
+     error.textContent='本地试算 '+(importRows.childElementCount+1)+' / '+entries.length
+     await new Promise(r=>setTimeout(r,0))
+     if(batch!==readBatch||!modal.open||pane!==editing||original!==draft.value)return
+   }
    const line=el('div',null,'fileLine'),label=el('div')
    label.append(el('strong',item.file))
    line.append(label)
@@ -482,7 +693,31 @@ $('#txt').onchange=async event=>{
      else if(!same.length&&saved.length===1){source=saved[0].source;info+='同名本地指标'}
      else info+='待补源码'
    }
-   label.append(el('small',info))
+   if(source){
+     item.issues=inspectCompatibility(source).filter(x=>x.status!=='已接入').map(x=>x.name+' · '+x.status)
+     try{
+       const t=trial(source)
+       item.pane=t.pane
+       item.issues.push(...t.warnings)
+       info+=' · '+t.info
+       if(item.issues.length)info+=' · 核对 '+item.issues.length+' 项 · '+item.issues[0]
+       if(item.family||!item.name.trim()||names.has(item.name.toUpperCase())||sources.has(source.trim()))info+=' · 仅预览或重复'
+       else{
+         names.add(item.name.toUpperCase());sources.add(source.trim())
+         item.box=el('input');item.box.type='checkbox';item.box.setAttribute('aria-label','保存 '+item.file)
+         line.prepend(item.box)
+       }
+     }catch(e){info+=' · '+e.message}
+     if(localRepair(source)!==source){
+       const fix=el('button','修复预览')
+       fix.onclick=()=>previewRepair(source,s=>loadText(item,s))
+       line.append(fix)
+     }
+   }
+   item.result=info
+   item.label=el('small',info)
+   label.append(item.label)
+   if(item.issues?.length)label.title=item.issues.join('\n')
    if(!item.error){
      const btn=el('button',source?'载入编辑器':'补充源码')
      btn.onclick=()=>{
@@ -500,6 +735,8 @@ $('#txt').onchange=async event=>{
    importRows.append(line)
  }
  $('#fileSource').hidden=$('#useSource').hidden=true
+ error.textContent=''
+ batchTools(entries)
  importDialog.showModal()
 }
 globalThis.formulaUI={open,shelf,sync}

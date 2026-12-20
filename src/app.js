@@ -259,6 +259,8 @@ const panelColors=['#5ce1ef','#ff89b0','#bdd779','#e99b68','#ac93fc','#fff']
 const activePane=()=>paneKeys.includes($('#pane').value)?$('#pane').value:'main'
 // A zero-based histogram and its annotations must share a non-price scale.
 function paneDrawings(output,bars=rows){
+ const plots=output.filter(x=>!['fixed','hidden','signal'].includes(x.kind))
+ if(plots.length&&plots.every(x=>['volume','hist','bar'].includes(x.kind)||/^(DIF[F]?|DEA|MACD|RSI\d*)$/i.test(x.label)))return output
  if(output.length===1&&output[0].kind==='line'&&/^(XG|选股)$/i.test(output[0].label)&&output[0].values.every(v=>v==null||v===0||v===1))return output
  const sticks=output.filter(l=>l.kind==='stick')
  if(!sticks.length)return []
@@ -327,7 +329,7 @@ function recalculate(){
      }
      const cacheKey='tdx:'+(code.includes('"')?libraryRevision+':':'')+code
      // Index, financial and turnover inputs can arrive after the OHLCV snapshot.
-     const external=/"|INDEX[COHLVA]|GPJYVALUE|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|FINANCE|HYBLOCK|CAPITAL|AMO|TURN|WINNER|COST/i.test(code)
+     const external=/"|INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|GPJYVALUE|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|FINANCE|HYBLOCK|CAPITAL|AMO|TURN|WINNER|COST/i.test(code)
      let compiled=studyCache.get(cacheKey)??(studyCache.unchanged&&!external?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
        const report={}

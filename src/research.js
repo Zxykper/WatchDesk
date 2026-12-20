@@ -1948,7 +1948,7 @@ async function screen(id){
    while(i<items.length&&size<12000&&batch.length<24){
      const {data}=items[i++];batch.push({data});size+=data.length
    }
-   if(globalThis.chinaMarket&&/INDEX[COHLVA]|FINANCE|DARKFLOW|LIGHTFLOW|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO/i.test(JSON.stringify(src))){
+   if(globalThis.chinaMarket&&/INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|FINANCE|DARKFLOW|LIGHTFLOW|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO/i.test(JSON.stringify(src))){
      for(let k=0;k<batch.length;k++){
        if(ticket!==id)return
        await prepareReferences(items[list.length+k],batch[k].data,src)?.catch(()=>{})

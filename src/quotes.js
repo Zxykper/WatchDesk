@@ -75,7 +75,7 @@ function referenceData(route){
  return promise
 }
 function prepareAuction(item,bars,src){
- if(!bars.length||item.index||!/NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
+ if(!bars.length||item.index||!/\b(?:STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
  const last=bars.at(-1),name=item.name
  last.tdxSecurity={name,title:item.title}
  const equity=/FINANCE\s*\(\s*46\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxFree')
@@ -103,7 +103,7 @@ function prepareAuction(item,bars,src){
 function prepareReferences(item,bars,code){
  if(!chinaMarket||!item?.remote||!bars?.length||bars.at(-1).date.length!==10)return
  const name=item.name,src=typeof code==='string'?code:JSON.stringify(code||'')
- const needsIndex=/\bINDEX[COHLVA]\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIndex')
+ const needsIndex=/\b(?:INDEX[COHLVA]|BETA)\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIndex')
  const needsReport=!item.index&&/\b(?:FINANCE\s*\(\s*(?:20|21|23|30|33|34|38|43|44)\s*\)|HYBLOCK\b)/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxReport')
  const needsIncome=!item.index&&/FINANCE\s*\(\s*(21|23)\s*\)/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIncome')
  const flow=!item.index&&globalThis.prepareFlow?.(name,bars,src)

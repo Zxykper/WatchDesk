@@ -5857,3 +5857,15 @@ body dialog#preferences[open] .prefBody{height:min(515px,calc(94dvh - 68px));min
 #timedScan .labRow{flex-wrap:wrap}
 #timedScan .labRow label{display:inline-flex;align-items:center;gap:8px;flex:none;white-space:nowrap}
 #timedScan #scanTime{box-sizing:border-box;width:10.5em;min-width:134px;max-width:none;flex:none;padding-inline:9px;font-variant-numeric:tabular-nums}
+
+#formulaFiles,#fnBrowser,#localPreview{width:min(800px,95vw);max-height:86dvh;overflow:auto;padding:18px}
+.kitActions,#batchTools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.kitActions>:last-child,#batchTools span{margin-left:auto}
+#fnRows,#localDiff{max-height:58dvh;overflow:auto}
+#fnRows>div{display:grid;grid-template-columns:28% 20% 1fr;gap:6px;padding:9px 0;border-bottom:1px solid var(--edge-ui);overflow-wrap:anywhere}
+#fnRows small,#localDiff small{color:var(--subtle-ui)}
+#localDiff pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;color:var(--warn-ui)}
+#localDiff .newLine,#fnRows span{color:var(--accent-ui)}
+#formulaFiles .fileLine>div{flex:1;min-width:100px}
+#formulaFiles .fileLine{flex-wrap:wrap}
+#formulaFiles input[type=checkbox]{width:16px}
