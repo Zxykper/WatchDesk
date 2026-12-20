@@ -110,7 +110,11 @@ function inspectCompatibility(source){
 }
 function compile(source,bars,notes){
  const output=tdx(source,bars,notes)
- if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite)))throw Error('没有有效值，请检查周期和数据长度')
+ if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite))){
+   if(/FINANCE\s*\(\s*46/i.test(source)&&!bars.some(r=>r.tdxFree>0))throw Error('当前日线缺少对应日期的自由流通股本')
+   if(/GPJYVALUE|DYNAINFO\s*\(\s*15/i.test(source)&&!bars.some(r=>r.tdxOpen))throw Error('当前日线与近五日 09:30 竞价记录没有重合，请更新日线')
+   throw Error('没有有效值，请检查周期和数据长度')
+ }
  return output
 }
 if(typeof document==='undefined'){module.exports={inspectCompatibility,lex,completions,compile,inspectFormula};return}
@@ -170,7 +174,12 @@ clean.onclick=()=>{
  draft.value=draft.value.split('').filter((_,i)=>!skip.has(i)).join('')
  colorize();validate();draft.focus()
 }
+let validationId=0,retryReference=false
 function validate(){
+ const id=++validationId
+ retryReference=false
+ error.title='点击选中出错位置'
+ $('#apply').disabled=false
  clearTimeout(debounce)
  error.textContent=''
  flag(0)
@@ -179,9 +188,24 @@ function validate(){
    issue=null;clean.hidden=true
    const current=snapshot,source=draft.value
    if(mode==='D'&&typeof prepareReferences==='function'){
-     prepareReferences(stock,snapshot,source)?.then(()=>{
-       if(modal.open&&current===snapshot&&source===draft.value)validate()
-     }).catch(()=>{})
+     const pending=prepareReferences(stock,snapshot,source)
+     const active=()=>id===validationId&&modal.open&&current===snapshot&&source===draft.value
+     if(pending&&/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*46/i.test(source)){
+       output=[]
+       $('#apply').disabled=true
+       $('#validation').textContent='正在加载公式所需的股本与竞价数据…'
+       preview()
+       pending.then(()=>{if(active())validate()}).catch(e=>{
+         if(!active())return
+         issue=e
+         retryReference=true
+         $('#validation').textContent=''
+         error.title='重试加载'
+         error.textContent=e.message+' · 点击重试'
+       })
+       return
+     }
+     pending?.then(()=>{if(active())validate()}).catch(()=>{})
    }
    output=compile(source,snapshot,notes)
    escapes=notes.escapes
@@ -316,6 +340,7 @@ const marker=el('div','')
 marker.id='badLine';marker.hidden=true;$('#sourceBox').prepend(marker)
 new MutationObserver(()=>{error.hidden=!error.textContent;if(error.textContent)$('#validation').textContent=''}).observe(error,{childList:true})
 error.onclick=()=>{
+ if(retryReference){validate();return}
  if(!bad)return
  const a=draft.value.split('\n'),pos=a.slice(0,bad-1).join('\n').length+(bad>1?1:0)
  const start=issue?.position??pos

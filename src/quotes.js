@@ -81,9 +81,15 @@ function prepareAuction(item,bars,src){
  const equity=/FINANCE\s*\(\s*46\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxFree')
  const auction=/GPJYVALUE|DYNAINFO\s*\(\s*15/i.test(src)&&!Object.hasOwn(last,'tdxOpen')
  if(!equity&&!auction)return
- return Promise.all([equity?referenceData('equity?q='+name):null,auction?referenceData('five?q='+name):null])
+ const loadField=(route,label)=>referenceData(route+'?q='+name).catch(e=>{
+   const reason=e.message.includes('无效的 A 股请求')?'请重启 WatchDesk 服务并刷新页面':e.message
+   throw Error(label+'加载失败 · '+reason)
+ })
+ return Promise.all([equity?loadField('equity','自由流通股本'):null,auction?loadField('five','竞价分时'):null])
    .then(([capital,minutes])=>{
      if((equity&&capital?.name!==name)||(auction&&minutes?.name!==name))throw Error('股本或竞价数据不匹配')
+     if(equity&&!capital?.rows?.length)throw Error('没有自由流通股本记录')
+     if(auction&&!minutes?.points?.length)throw Error('没有竞价分时记录')
      tdx.joinAuction(bars,item,capital?.rows,minutes?.points)
    })
 }
