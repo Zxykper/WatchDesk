@@ -3738,6 +3738,13 @@ body[data-theme=light] #preferences #prefNav button[aria-pressed=true]{
  gap:10px;
  margin:4px 0 9px;
 }
+#preferences #dailyIntegrity label:not([hidden]){
+ grid-template-columns:minmax(0,1fr) auto;
+ min-height:30px;
+ margin:4px 0;
+ cursor:pointer;
+}
+#dailyIntegrity input[type=checkbox]{margin:0;width:15px;height:15px}
 #preferences .prefCard label#prefOptions:not([hidden]){
  display:flex;
  align-items:center;
