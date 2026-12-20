@@ -65,6 +65,15 @@ for(const market of ['cn','us']){
    await click('preferencesOpen')
    for(let i=0;i<6;i++){
      await tab(i)
+     if(cn&&i===2){
+       const checks=await page.locator('#dailyIntegrity label').evaluateAll(labels=>labels.map(label=>{
+         const range=document.createRange()
+         range.selectNodeContents(label.firstChild)
+         return [range.getClientRects().length,label.querySelector('input').getBoundingClientRect().right]
+       }))
+       assert.deepEqual(checks.map(([lines])=>lines),[1,1],String(width))
+       assert.equal(checks[0][1],checks[1][1])
+     }
      assert.equal(await page.locator('.prefPage:visible').count(),1)
      assert.ok(await page.locator('#prefContent').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
    }
