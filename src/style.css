@@ -5194,3 +5194,338 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
 #dailySettings{border-top:1px solid var(--edge-ui);padding:10px 0}
 #dailySettings summary{cursor:pointer}
 #dailySettings .qualityLine{margin:10px 0}
+
+/* v1.0.21 UI Audit & Stitch Polish */
+
+/* 1. Header status pill: crisp, untruncated at 1440px and 1280px */
+body header #feedSummary{
+ border:1px solid var(--edge-ui);
+ background:var(--wash-ui);
+ border-radius:7px;
+ padding:0 10px;
+ max-width:none;
+ gap:7px;
+}
+body header #feedSummary #feedState{
+ flex:0 0 auto;
+ max-width:none;
+ overflow:visible;
+ text-overflow:clip;
+}
+body header #feedSummary #source{
+ flex:0 1 auto;
+ max-width:170px;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+body header #feedSummary #source:not(:empty){
+ border-left:1px solid var(--edge-ui);
+ padding-left:7px;
+}
+@media(max-width:1540px) and (min-width:1361px){
+ body header #finder{max-width:196px}
+ body header #feedSummary{max-width:255px;padding:0 9px}
+ body header #feedSummary #feedState{max-width:none}
+ body header #feedSummary #source{max-width:148px}
+}
+@media(max-width:1360px) and (min-width:1201px){
+ body header #finder{max-width:176px}
+ body header #feedSummary{max-width:none;padding:0 9px}
+ body header #feedSummary #source{display:none}
+}
+
+/* 2. Keep #chartToolbar single-row at 1280px-1360px without losing chart height */
+@media(max-width:1360px) and (min-width:1180px){
+ body #chartToolbar{
+  flex-wrap:nowrap;
+  gap:4px;
+  padding:3px 6px;
+ }
+ body #chartToolbar #periods button{
+  padding:0 4.5px;
+  font-size:11.5px;
+ }
+ body #chartToolbar #studyTools{
+  padding:2px 3px;
+  margin-left:0;
+  gap:1px;
+  border-right:0;
+ }
+ body #chartToolbar #studyTools svg{display:none}
+ body #chartToolbar #studyTools button{
+  padding:0 5px;
+  font-size:11.5px;
+ }
+ body #chartToolbar #workbar{
+  flex-wrap:nowrap;
+  margin-left:auto;
+  gap:2px;
+ }
+ body #chartToolbar #workbar :is(button,select):not([hidden]),
+ body #chartToolbar #moreTools summary{
+  padding:0 5px;
+  font-size:11.5px;
+ }
+ body #chartToolbar #workbar #deskOpen span,
+ body #chartToolbar #workbar #reset span,
+ body #chartToolbar #workbar #fullView span{
+  display:none;
+ }
+}
+
+/* 3. Light theme contrast for delayed snapshots & streaming prices */
+body[data-theme=light] .row .oldTick{color:#9a5200;font-weight:500}
+body[data-theme=light] .row .streamPrice{color:#0b6e63;font-weight:500}
+body[data-theme=light] header #feedSummary{background:#eef4f8;border-color:#c6d5e3}
+
+/* 4. Watchlist Center: unified 34px toolbar height, full-width fill, compact footer */
+#watchCenter[data-view=list] .wcLine{width:max(100%,var(--wcWidth))}
+#watchCenter[data-view=list] #wcItems{width:max(100%,var(--wcWidth))}
+#watchCenter .wcBar:not(.wcFooter) :is(button,select,input[type=search],label.wcFile){
+ height:34px;
+ box-sizing:border-box;
+ padding-top:0;
+ padding-bottom:0;
+}
+#watchCenter label.wcFile{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ gap:5px;
+ padding:0 12px;
+ border-radius:7px;
+ border:1px solid var(--edge-ui);
+ background:var(--surface-card);
+ color:inherit;
+ font-size:13px;
+ font-weight:500;
+ line-height:1;
+ cursor:pointer;
+ transition:background .12s,border-color .12s,color .12s;
+}
+#watchCenter label.wcFile:hover{
+ background:var(--hover-ui);
+ border-color:color-mix(in srgb,var(--accent-ui) 55%,var(--edge-ui));
+ color:var(--accent-ui);
+}
+#watchCenter label.wcFile:focus-within{
+ outline:2px solid var(--accent-ui);
+ outline-offset:2px;
+}
+#watchCenter .wcFooter{
+ justify-content:space-between;
+ padding-top:2px;
+}
+#watchCenter .wcMeta{
+ cursor:help;
+ border-bottom:1px dotted var(--subtle-ui);
+}
+
+/* 5. Settings Center: inline theme & rise/fall quick switcher (zero scrollbar on desktop) */
+body.themeSwitching,body.themeSwitching *{
+ transition:none!important;
+}
+@media(min-width:781px){
+ body dialog#preferences[open]{
+  height:auto;
+ }
+ body dialog#preferences .prefBody{
+  height:min(515px,calc(90dvh - 68px));
+ }
+}
+body[data-theme=light] #preferences #prefNav button:not([aria-pressed=true]){
+ color:#334155;
+}
+#preferences #prefContent{
+ padding:12px 14px;
+}
+#preferences #prefContent .prefCard,
+#preferences #prefContent button[data-open]{
+ padding-top:10px;
+ padding-bottom:10px;
+ margin-bottom:8px;
+}
+#preferences .prefQuickTheme{
+ display:grid;
+ gap:9px;
+}
+#preferences .prefQuickHead{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+}
+#preferences .prefQuickTag{
+ font-size:11px;
+ font-weight:600;
+ padding:2px 8px;
+ border-radius:99px;
+ background:var(--wash-ui);
+ color:var(--accent-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 30%,transparent);
+}
+#preferences .prefThemeRow{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:8px;
+}
+body dialog#preferences .prefThemeRow button{
+ padding:7px 10px;
+ border-radius:8px;
+ border:1px solid var(--edge-ui);
+ background:var(--surface-well);
+ color:var(--subtle-ui);
+ font-size:13px;
+ font-weight:500;
+}
+body dialog#preferences .prefThemeRow button:hover{
+ color:inherit;
+ border-color:color-mix(in srgb,var(--accent-ui) 55%,var(--edge-ui));
+}
+body dialog#preferences .prefThemeRow button[aria-pressed=true]{
+ background:color-mix(in srgb,var(--accent-ui) 16%,var(--surface-card));
+ color:var(--accent-ui);
+ border-color:var(--accent-ui);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-ui) 35%,transparent);
+ font-weight:650;
+}
+body[data-theme=light] dialog#preferences .prefThemeRow button[aria-pressed=true]{
+ background:#e6f6f3;
+ color:#075e54;
+ border-color:#0b7569;
+ box-shadow:inset 0 0 0 1px rgba(11,117,105,.25);
+ font-weight:650;
+}
+#preferences .prefColorRow{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:8px;
+ padding-top:6px;
+ border-top:1px solid var(--edge-ui);
+}
+#preferences #prefQuickColors{
+ display:flex;
+ align-items:center;
+ gap:12px;
+ font-size:12px;
+ color:var(--subtle-ui);
+ font-variant-numeric:tabular-nums;
+}
+#preferences #prefQuickColors span{
+ display:inline-flex;
+ align-items:center;
+ gap:5px;
+}
+#preferences #prefQuickColors i{
+ display:inline-block;
+ width:10px;
+ height:10px;
+ border-radius:3px;
+}
+#preferences #prefSwapColors{
+ padding:5px 10px;
+ font-size:12px;
+}
+
+/* 6. AI Research Assistant 2.0: single-line URL chip & collapsible model config */
+#aiLab #aiDest{
+ display:block;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ overflow-wrap:normal;
+ font-family:Consolas,"SFMono-Regular",monospace;
+ font-size:11.5px;
+ cursor:default;
+}
+#aiLab #aiConfigFold{
+ margin-left:auto;
+ padding:2px 7px;
+ font-size:11.5px;
+ color:var(--subtle-ui);
+ background:transparent;
+ border:1px solid var(--edge-ui);
+ border-radius:6px;
+}
+#aiLab #aiConfigFold:hover{
+ color:var(--accent-ui);
+ border-color:var(--accent-ui);
+ background:var(--wash-ui);
+}
+#aiLab #aiConfigSummary:not([hidden]){
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:8px 12px;
+ margin-bottom:12px;
+ border-radius:8px;
+ border:1px solid var(--edge-ui);
+ background:var(--surface-well);
+ font-size:12.5px;
+ color:var(--subtle-ui);
+}
+#aiLab #aiConfigExpand{
+ padding:4px 10px;
+ font-size:12px;
+}
+#aiLab.aiConfigCollapsed .aiGrid{
+ grid-template-columns:minmax(0,1fr);
+}
+#aiLab.aiConfigCollapsed .aiConfigCol{
+ display:none;
+}
+
+/* 7. Market Center & Indicator Center: stable height, index alignment, scheme badge */
+@media(min-width:781px){
+ body dialog#marketPanel[open]{
+  min-height:min(700px,84dvh);
+ }
+ body dialog#indicatorDialog[open]{
+  height:min(746px,86dvh);
+  min-height:min(746px,86dvh);
+ }
+}
+#marketPanel .marketHead h3{
+ margin:0;
+}
+#marketPanel #indexCards button{
+ min-height:66px;
+}
+#marketPanel #insightTabs button{
+ display:inline-flex;
+ align-items:center;
+ line-height:1.35;
+}
+#marketPanel .marketSchemeBadge{
+ display:inline-flex;
+ align-items:center;
+ gap:5px;
+ padding:3px 9px;
+ margin-right:auto;
+ border-radius:99px;
+ border:1px solid var(--edge-ui);
+ background:var(--wash-ui);
+ color:var(--subtle-ui);
+ font-size:11.5px;
+ font-weight:500;
+ white-space:nowrap;
+}
+#marketPanel .marketSchemeBadge i{
+ display:inline-block;
+ width:8px;
+ height:8px;
+ border-radius:50%;
+}
+#marketPanel #insightStats .insightBar{
+ margin-top:2px;
+ border-radius:99px;
+ height:6px;
+}
+#marketPanel #insightList td.insightMissingSpark{
+ color:var(--subtle-ui);
+ opacity:.65;
+ cursor:help;
+}

@@ -797,7 +797,7 @@ function details(){
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
    return
  }
- $('#source').textContent=useFutu?'富途 OpenD':'Yahoo Finance   ·   可能延迟'
+ $('#source').textContent=useFutu?'富途 OpenD':'Yahoo Finance · 延迟'
  $('#note').textContent='日线截至 '+stock.data.at(-1).date+'（纽约）\n'+stock.status+' · 获取于 '+time+' ET\n'+(stock.skipped?'跳过 '+stock.skipped+' 条异常记录。\n':'')+'盘中当日数据可能不完整。列表使用原始收盘字段，图表按所选口径计算。'
  if(useFutu)$('#note').textContent='富途 OpenD · 纽约时间 · 不复权 · '+(minuteMode()?'常规时段分钟线':'日线截至 '+stock.data.at(-1).date)+' · 行情时效以账户授权为准'
  else if(minuteMode())$('#note').textContent='近 5 个交易日 · 纽约时间 · 未额外复权\n'+(withExtended?'蓝底为盘前，紫底为盘后。\n':'仅显示常规交易时段。\n')+'分钟同步于 '+nyClock.format(stock.minutes.fetched)+' ET。成交量按分钟源更新，缺失或零值显示为 —。'

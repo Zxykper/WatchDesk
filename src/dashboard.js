@@ -266,7 +266,7 @@ function watch(){
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
  header.replaceChildren();list.replaceChildren()
  $('#watchGrid').style.setProperty('--listMin',(73+55*(columns.length-1))+'px')
- $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(82px,1.55fr)':'minmax(48px,0.9fr)').join(' '))
+ $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(98px,1.85fr)':'minmax(48px,0.85fr)').join(' '))
  for(const k of columns){
    if(k==='spark'){header.append(node('span','20日'));continue}
    const text=fields[k]+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
@@ -1256,6 +1256,20 @@ $('#moreTools').addEventListener('toggle',e=>{
      dot.title=color
      palette.append(dot,label)
    }
+   const quickColors=$('#prefQuickColors')
+   if(quickColors){
+     quickColors.replaceChildren()
+     for(const [label,color] of [['上涨',up],['下跌',down]]){
+       const chip=document.createElement('span')
+       const dot=document.createElement('i')
+       dot.style.backgroundColor=color
+       chip.append(dot,label+' '+color.toUpperCase())
+       quickColors.append(chip)
+     }
+   }
+   for(const btn of panel.querySelectorAll('[data-theme-pick]')){
+     btn.setAttribute('aria-pressed',String(btn.dataset.themePick===themeName))
+   }
    $('#prefMarket').textContent=chinaMarket?'A 股':'美股'
    $('#prefFeed').textContent=chinaMarket?'日线优先 '+(feedPrefs.day==='tencent'?'腾讯':'东方财富')+' · 快照优先 '+(feedPrefs.tick==='sina'?'新浪':'腾讯'):(useFutu?'富途 OpenD':'Yahoo Finance')
    const noChart=$('#qualityBtn').hidden
@@ -1274,7 +1288,17 @@ $('#moreTools').addEventListener('toggle',e=>{
    search.focus()
  }
  $('#prefClose').onclick=()=>panel.close()
+ function applyQuickAppearance(pref){
+   setAppearance(pref)
+   $('#theme').value=themeName;$('#rise').value=up;$('#fall').value=down
+   try{localStorage.setItem('wd7.appearance',JSON.stringify({theme:themeName,up,down}))}catch{}
+   recalculate();renderList();globalThis.paperDesk?.refreshAppearance?.();draw()
+   refresh()
+ }
  panel.addEventListener('click',e=>{
+   const pick=e.target.closest('[data-theme-pick]')
+   if(pick){applyQuickAppearance({theme:pick.dataset.themePick,up,down});return}
+   if(e.target.closest('#prefSwapColors')){applyQuickAppearance({theme:themeName,up:down,down:up});return}
    const button=e.target.closest('[data-open]')
    if(!button)return
    const id=button.dataset.open

@@ -1100,7 +1100,7 @@ function listItems(){
  function layoutColumns(){
    const template=['38px']
    for(const k of Object.keys(columns)){
-     const size=widths[k]===0&&!['title','name'].includes(k)?0:Math.max(80,Math.min(400,+widths[k]||({title:152,name:110,price:120,date:115}[k]||100)))
+     const size=widths[k]===0&&!['title','name'].includes(k)?0:Math.max(72,Math.min(400,+widths[k]||({title:144,name:106,price:118,move:92,five:92,volume:100,ratio:86,amount:104,turn:86,amplitude:86,cap:98,industry:104,date:106}[k]||92)))
      if(size)template.push(size+'px')
      head.querySelector('[data-key="'+k+'"]').hidden=!size
    }
