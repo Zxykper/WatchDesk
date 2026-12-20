@@ -75,22 +75,29 @@ function referenceData(route){
  return promise
 }
 function prepareAuction(item,bars,src){
- if(!bars.length||item.index||!/NAMELIKE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
+ if(!bars.length||item.index||!/NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
  const last=bars.at(-1),name=item.name
  last.tdxSecurity={name,title:item.title}
  const equity=/FINANCE\s*\(\s*46\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxFree')
+ if(last.tdxRetryAt&&Date.now()>=last.tdxRetryAt){delete last.tdxOpen;delete last.tdxRetryAt}
  const auction=/GPJYVALUE|DYNAINFO\s*\(\s*15/i.test(src)&&!Object.hasOwn(last,'tdxOpen')
  if(!equity&&!auction)return
  const loadField=(route,label)=>referenceData(route+'?q='+name).catch(e=>{
    const reason=e.message.includes('无效的 A 股请求')?'请重启 WatchDesk 服务并刷新页面':e.message
    throw Error(label+'加载失败 · '+reason)
  })
- return Promise.all([equity?loadField('equity','自由流通股本'):null,auction?loadField('five','竞价分时'):null])
+ const allowFallback=auction&&tdx.hasAuctionFallback(src)
+ const five=auction?loadField('five','竞价分时').catch(e=>{
+   if(!allowFallback)throw e
+   return {name,points:[]}
+ }):null
+ return Promise.all([equity?loadField('equity','自由流通股本'):null,five])
    .then(([capital,minutes])=>{
      if((equity&&capital?.name!==name)||(auction&&minutes?.name!==name))throw Error('股本或竞价数据不匹配')
      if(equity&&!capital?.rows?.length)throw Error('没有自由流通股本记录')
-     if(auction&&!minutes?.points?.length)throw Error('没有竞价分时记录')
+     if(auction&&!allowFallback&&!minutes?.points?.length)throw Error('没有竞价分时记录')
      tdx.joinAuction(bars,item,capital?.rows,minutes?.points)
+     if(allowFallback&&!minutes?.points?.length)last.tdxRetryAt=Date.now()+60000
    })
 }
 function prepareReferences(item,bars,code){
