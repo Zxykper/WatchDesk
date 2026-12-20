@@ -508,6 +508,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
 }
 async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer=''){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
+ if(route==='darkflow')return require('./darkflow').api(q)
  if(route==='income'||route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'&&q==='capital'){
    const old=reviewCache.get(q)

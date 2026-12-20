@@ -781,6 +781,11 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='+')return atom()
     if(/^[.\d]/.test(s)&&Number.isFinite(Number(s)))return literal(Number(s))
     if(peek()!=='('){
+      if(s==='DARKFLOW'||s==='LIGHTFLOW'){
+        if(!vars.has(s))vars.set(s,fieldValues(s,r=>r.tdxFlow?.[s==='DARKFLOW'?'dark':'light']))
+        warnings.add('明暗资金仅近期 A 股日线有效，盘后发布，避免当日回测引用')
+        return vars.get(s)
+      }
       if(!vars.has(s)&&/^INDEX[COHLVA]$/.test(s)){
         const key=s==='INDEXA'?'amount':s.at(-1).toLowerCase()
         vars.set(s,fieldValues(s,r=>r.tdxIndex?.[key]))

@@ -2167,7 +2167,12 @@ async function monitorCN(force=false){
    const s=stateCN(r)
    if(!s.attempt)return true
    if(force)return true
-   if(!trading&&!s.trading)return false
+   if(!trading&&!s.trading){
+     // Post-close snapshots can arrive after the standard quote loop stops.
+     const local=new Date(now+8*3600000)
+     return r.kind==='formula'&&/\b(DARKFLOW|LIGHTFLOW)\b/i.test(r.source)&&
+       local.getUTCDay()>=1&&local.getUTCDay()<=5&&local.getUTCHours()>=15&&local.getUTCHours()<21&&now-s.attempt>=600000
+   }
    return now-s.attempt>=(t.scale?15000:60000)
  }))
  if(!tasks.length)return
@@ -2187,6 +2192,12 @@ async function monitorCN(force=false){
          if(!valid(r,s))continue
          try{
            const bars=alertBars(snap,r.period)
+           if(r.kind==='formula'&&/\b(DARKFLOW|LIGHTFLOW)\b/i.test(r.source)){
+             if(r.period!=='D')throw Error('明暗资金仅支持日线')
+             await globalThis.prepareFlow(t.name,bars,r.source)
+             if(!valid(r,s))continue
+             if(!bars.at(r.confirm?-2:-1)?.tdxFlow)throw Error('等待对应交易日的盘后资金快照')
+           }
            const hit=evaluateCN(r,bars)
            s.checked=Date.now();r.error=''
            if(hit)fire(r,hit)
@@ -2659,7 +2670,7 @@ panel.addEventListener('close',()=>{
  }
 })
 $('#closeAlarm').onclick=()=>panel.close()
-$('#addAlarm').onclick=()=>{
+$('#addAlarm').onclick=async()=>{
  try{
    const type=kind.value
    if(usBatch){
@@ -2716,6 +2727,12 @@ $('#addAlarm').onclick=()=>{
      const periods=live?[null]:cnPeriods.filter((p,i)=>checks[i].checked)
      if(!periods.length)throw Error('请至少选择一个监测周期')
      if(type==='formula'){
+       if(/\b(DARKFLOW|LIGHTFLOW)\b/i.test(r.source)){
+         if(periods.some(p=>p!=='D'))throw Error('明暗资金请仅选择日线')
+         const item=stock
+         await globalThis.prepareFlow(item.name,item.data,r.source)
+         if(stock!==item||!panel.open)return
+       }
        const out=tdx(r.source,stock.data,{analytical:true})
        if(out.length!==1||out[0].kind!=='line')throw Error('请只输出一条数值条件，例如 信号:C>100;')
      }
