@@ -258,9 +258,29 @@ const paneName=k=>k==='main'?'主图':'副图 '+paneKeys.indexOf(k)
 const panelColors=['#5ce1ef','#ff89b0','#bdd779','#e99b68','#ac93fc','#fff']
 const activePane=()=>paneKeys.includes($('#pane').value)?$('#pane').value:'main'
 // A zero-based histogram and its annotations must share a non-price scale.
+function paneDrawings(output,bars=rows){
+ const sticks=output.filter(l=>l.kind==='stick')
+ if(!sticks.length)return []
+ if(output.some(l=>l.zeroBased)){
+   if(output.every(l=>['signal','fixed','hidden'].includes(l.kind)||l.kind==='stick'&&(l.zeroBased||l.fixedRange)))return output
+   return output.filter(l=>l.kind==='stick'&&l.fixedRange||l.kind==='signal'&&l.fixedHeight)
+ }
+ // Synthetic volume candles and their average share a scale far above prices.
+ const visible=output.filter(l=>['line','stick'].includes(l.kind))
+ let samples=0
+ for(const l of visible){
+   let count=0
+   for(let j=bars.length-1;j>=0&&count<12;j--){
+     const v=l.values[j]
+     if(!Number.isFinite(v)||!(bars[j].c>0))continue
+     if(v<=100*bars[j].c)return []
+     count++;samples++
+   }
+ }
+ return samples>=3?output:[]
+}
 function needsVolumePane(output){
- return output.some(l=>l.zeroBased)&&output.every(l=>
-   ['signal','fixed','hidden'].includes(l.kind)||l.kind==='stick'&&(l.zeroBased||l.fixedRange))
+ return output.length>0&&paneDrawings(output)===output
 }
 function openStudySlot(){
  const free=paneKeys.slice(1).filter(k=>!formulas[k]&&!lines.some(l=>l.panel===k))
@@ -317,11 +337,14 @@ function recalculate(){
      if(report.warnings?.length)formulaNotices.push({name,pane,notes:report.warnings})
      if(output.every(item=>item.kind!=='signal'&&item.kind!=='stick'&&!item.values.some(Number.isFinite)))
        warnings.push(name+'暂时没有有效值，请检查周期')
-     const separate=pane==='main'&&needsVolumePane(output)
-     const target=separate?openStudySlot():pane
-     if(!target){warnings.push(name+' 需要独立副图，请腾出一个副图');continue}
-     output.forEach((item,i)=>lines.push({...item,custom:true,panel:target,color:color||item.color||panelColors[i%6],
-       layer:index>=0?name:undefined,opacity:(opacity??100)/100}))
+     const separate=new Set(pane==='main'?paneDrawings(output):[])
+     const target=separate.size?openStudySlot():pane
+     if(!target)warnings.push(name+' 需要独立副图，请腾出一个副图')
+     output.forEach((item,i)=>{
+       if(!target&&separate.has(item))return
+       lines.push({...item,custom:true,panel:separate.has(item)?target:pane,color:color||item.color||panelColors[i%6],
+       layer:index>=0?name:undefined,opacity:(opacity??100)/100})
+     })
    }catch(e){warnings.push(name+' · '+e.message)}
  }
  // A saved overlay may contain both price drawings and zero-centred MACD outputs.

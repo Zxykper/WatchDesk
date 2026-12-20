@@ -79,12 +79,14 @@ function prepareReferences(item,bars,code){
  const name=item.name,src=typeof code==='string'?code:JSON.stringify(code||'')
  const needsIndex=/\bINDEX[COHLVA]\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIndex')
  const needsReport=!item.index&&/\b(FINANCE|HYBLOCK)\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxReport')
- if(!needsIndex&&!needsReport)return
+ const needsIncome=!item.index&&/FINANCE\s*\(\s*(21|23)\s*\)/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIncome')
+ if(!needsIndex&&!needsReport&&!needsIncome)return
  const symbol=name.endsWith('.BJ')?'899050.BJ':/^68[89]/.test(name)?'000688.SH':/^30[01]/.test(name)?'399006.SZ':name.endsWith('.SZ')?'399001.SZ':'000001.SH'
- return Promise.all([needsIndex?referenceData('history?q='+symbol):null,needsReport?referenceData('reports?q='+name):null])
-   .then(([index,reports])=>{
+ return Promise.all([needsIndex?referenceData('history?q='+symbol):null,needsReport?referenceData('reports?q='+name):null,needsIncome?referenceData('income?q='+name).catch(()=>null):null])
+   .then(([index,reports,income])=>{
      if((needsIndex&&!Array.isArray(index?.data))||(needsReport&&!Array.isArray(reports?.rows)))throw Error('指数或财报数据不可用')
-     return tdx.joinReferences(bars,index?.data,reports?.rows)
+     if(needsIncome&&!Array.isArray(income?.rows)&&!needsReport&&!needsIndex)throw Error('利润表数据不可用')
+     return tdx.joinReferences(bars,index?.data,reports?.rows,income?.rows)
    })
 }
 function displayData(item){

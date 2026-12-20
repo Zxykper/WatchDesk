@@ -285,7 +285,7 @@ function calc(fn,args){
       return args.map(x=>x[i]).join('').slice(0,256)
     })
   }
-  const arity=['ABS','NOT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB','TFILTER'].includes(fn)?3:fn==='DRAWLINE'?5:2
+  const arity=['ABS','NOT','BARSNEXT','BARSLAST','CONST','BARSSINCE'].includes(fn)?1:['IF','SMA','RGB','TFILTER'].includes(fn)?3:fn==='DRAWLINE'?5:2
   if(args.length!==arity)throw Error(fn+' 需要 '+arity+' 个参数')
   if(fn==='IF')return a.map((v,i)=>v==null?null:v?b[i]:c[i])
   if(fn==='ABS'||fn==='NOT')return a.map(v=>v==null?null:fn==='ABS'?Math.abs(v):Number(!v))
@@ -303,11 +303,21 @@ function calc(fn,args){
     let last=-1
     return a.map((v,i)=>{if(v)last=i;return last<0?null:i-last})
   }
-  if(fn==='FILTERX'){
-    const n=constant(b)
+  if(fn==='BARSNEXT'){
+    let next=-1
+    const out=Array(a.length).fill(null)
+    for(let i=a.length-1;i>=0;i--){
+      if(a[i])next=i
+      if(next>=0)out[i]=next-i
+    }
+    return out
+  }
+  if(fn==='REFX'||fn==='FILTERX'){
+    if(b.some(n=>n!=null&&(!Number.isInteger(n)||n<0)))throw Error(fn+' 周期必须为非负整数')
+    if(fn==='REFX')return b.map((n,i)=>n==null?null:a[i+n]??null)
     let first=a.length
     const out=a.map(()=>0)
-    for(let i=a.length-1;i>=0;i--)if(a[i]&&i<first){out[i]=1;first=i-n}
+    for(let i=a.length-1;i>=0;i--)if(a[i]&&i<first&&b[i]!=null){out[i]=1;first=i-b[i]}
     return out
   }
   if(fn==='CONST')return a.map(()=>a.at(-1))
@@ -384,7 +394,7 @@ function calc(fn,args){
       }
       if(a[i]&&Number.isFinite(from[i]))start=i
     }
-    if(last>=0&&constant(extend,0,1))for(let i=last+1;i<a.length;i++)result[i]=result[last]+(i-last)*slope
+    if(constant(extend,-1,1)&&last>=0)for(let i=last+1;i<a.length;i++)result[i]=result[last]+(i-last)*slope
     return result
   }
 
@@ -417,7 +427,7 @@ function tokenize(src){
   if(prior)return prior
   const tokens=[],escapes=[]
   let line=1
-  for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|"[^"\r\n]*"|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
+  for(const m of src.matchAll(/\s+|\{[^{}]*\}|'[^'\r\n]*'|"[^"\r\n]*"|:=|>=|<=|<>|!=|==|&&|\|\||[A-Za-z_\u4e00-\u9fff【】▲▼◆★][A-Za-z_0-9\u4e00-\u9fff【】▲▼◆★]*|\d+(?:\.\d+)?|\.\d+|[^\s]/g)){
     const word=m[0]
     // Ignore pasted Markdown escapes only outside quoted text and brace comments.
     if(word==='\\'&&/^(?:[<>*]|[ \t]*(?:\r?\n|$))/.test(src.slice(m.index+1))){
@@ -429,7 +439,7 @@ function tokenize(src){
     line+=word.split('\n').length-1
   }
   if(tokens.length>6000)throw Error('公式过长，请拆分使用')
-  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
   if(tokens.length<=1200){
     if(parsed.size>=32)parsed.delete(parsed.keys().next().value)
@@ -510,9 +520,10 @@ function periodSeries(rows,{period,family,field,n}){
    return mid+(field==='UPPER'?2:-2)*Math.sqrt(variance)
  })
 }
-const financeKeys={20:'revenue',30:'profit',34:'bps',38:'eps',43:'profitGrowth',44:'salesGrowth'}
+const financeKeys={21:'cost',23:'operatingProfit',33:'eps',20:'revenue',30:'profit',34:'bps',38:'eps',43:'profitGrowth',44:'salesGrowth'}
 // Never apply a report to its announcement day's close: publication may be after hours.
-function joinReferences(bars,index,reports){
+function joinReferences(bars,index,reports,income){
+ if(income)joinStatements(bars,income,'tdxIncome')
  if(index){
    const dates=new Map(index.map(b=>[b.date,b]))
    for(const bar of bars){
@@ -520,7 +531,9 @@ function joinReferences(bars,index,reports){
      bar.tdxIndex=r?{o:r.o,h:r.h,l:r.l,c:r.c,v:r.v,amount:r.amount}:null
    }
  }
- if(reports){
+ if(reports)joinStatements(bars,reports,'tdxReport')
+}
+function joinStatements(bars,reports,key){
    const sorted=reports.filter(r=>/^\d{4}-\d\d-\d\d$/.test(r.notice)&&r.date<=r.notice)
      .sort((a,b)=>a.notice.localeCompare(b.notice))
    let j=0,known=null
@@ -529,9 +542,8 @@ function joinReferences(bars,index,reports){
        const r=sorted[j++]
        if(!known||known.date<=r.date)known=r
      }
-     bar.tdxReport=known
+     bar[key]=known
    }
- }
 }
 function estimateChips(data,index=data.length-1){
  const bars=data.slice(Math.max(0,index-249),index+1)
@@ -636,7 +648,7 @@ globalThis.tdx=function(src,rows,notes){
   const hasMacd=words.has('MACD')&&words.has('.')
   if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
   if(words.has('DRAWGBK'))warnings.add('背景以半透明渐变近似显示')
-  if(words.has('DRAWLINE'))warnings.add('DRAWLINE 仅支持延长参数 0 或 1')
+  if(words.has('DRAWLINE'))warnings.add('DRAWLINE 延长参数 -1 与 1 均按向右延长绘制')
   if(risks.length)warnings.add('历史可能重绘：'+risks.join('、'))
   let i=0,at
   const studyResults=new Map(),vars=new Map(),out=[]
@@ -648,6 +660,11 @@ globalThis.tdx=function(src,rows,notes){
       for(let j=0;j<rows.length;j++)values[j]=rows[j][key]
     }
     vars.set(name,values);vars.set(name[0],values)
+  }
+  if(words.has('BARSTATUS'))vars.set('BARSTATUS',rows.map((_,j)=>j===0?1:j===rows.length-1?2:0))
+  if(words.has('DCLOSE')){
+    warnings.add('DCLOSE 使用当前周期收盘价，无法还原盘中快照')
+    vars.set('DCLOSE',rows.map(r=>r.c))
   }
   vars.set('VOLUME',vars.get('V'))
   vars.set('DRAWNULL',words.has('DRAWNULL')?Array(rows.length).fill(null):undefined)
@@ -807,16 +824,55 @@ globalThis.tdx=function(src,rows,notes){
         throw Error('INBLOCK 目前支持创业板、科创板和 ST板块')
       })
     }
+    if(s==='PEAK'||s==='TROUGH'){
+      if(args.length!==3)throw Error(s+' 需要 3 个参数')
+      const key='ohlc'[constant(args[0],0,3)],pct=args[1][0]/100,m=constant(args[2],1)
+      if(!(pct>0&&Number.isFinite(pct))||args[1].some(v=>v!==args[1][0]))throw Error(s+' 幅度必须是固定正数')
+      // Only a reversal confirms a pivot. Historical markers repaint at the extreme.
+      let hi=0,lo=0,dir=0
+      const pivots=[],result=literal(null)
+      for(let j=1;j<rows.length;j++){
+        const x=rows[j][key]
+        if(x>rows[hi][key])hi=j
+        if(x<rows[lo][key])lo=j
+        const up=dir<=0&&x>=rows[lo][key]*(1+pct)
+        const down=dir>=0&&x<=rows[hi][key]*(1-pct)
+        if(!up&&!down)continue
+        const p=up?lo:hi
+        if(up===(s==='TROUGH')){
+          pivots.push(rows[p][key])
+          if(pivots.length>=m)result[p]=pivots.at(-m)
+        }
+        dir=up?1:-1
+        hi=lo=j
+      }
+      for(let j=1;j<result.length;j++)result[j]??=result[j-1]
+      return result
+    }
     if(s==='FINANCE'){
       if(args.length!==1)throw Error('FINANCE 需要一个字段编号')
       const id=constant(args[0]),key=financeKeys[id]
-      if(!key&&chartOnly&&[7,21,23,33,42].includes(id)){
+      if(id===7&&!notes?.analytical&&!notes?.collectSignals){
+        const lots=(notes?.shares||globalThis.formulaShares?.(rows))?.CAPITAL
+        if(Number.isFinite(lots)){
+          warnings.add('FINANCE(7) 由流通市值与现价估算，仅末根有效')
+          return rows.map((_,j)=>j===rows.length-1?Math.round(lots*100):null)
+        }
+      }
+      if(!key&&chartOnly&&[7,42].includes(id)){
         warnings.add('FINANCE('+id+') 未接入，相关值留空')
         return literal(null)
       }
-      if(!key)throw Error('未接入 FINANCE('+id+')，支持 20、30、34、38、43、44')
+      if(!key)throw Error('未接入 FINANCE('+id+')，支持 20、21、23、30、33、34、38、43、44')
       warnings.add('财报按公告日之后的日线生效，可能含后续修订')
-      return fieldValues('FINANCE('+id+')',r=>r.tdxReport?.[key])
+      if(id===33)warnings.add('FINANCE(33) 按基本每股收益和报告期月份年化估算')
+      return fieldValues('FINANCE('+id+')',r=>{
+        if(id===21||id===23)return r.tdxIncome?.[key]
+        const value=r.tdxReport?.[key]
+        if(id!==33)return value
+        const month=Number(r.tdxReport?.date?.slice(5,7))
+        return Number.isFinite(value)&&[3,6,9,12].includes(month)?value*12/month:null
+      })
     }
     if(s==='EMA'&&args.length===2&&tokens[i-3]?.word===','&&tokens[i-2]?.word==='0'){
       warnings.add('EMA 零周期按 1 期兼容，直接使用输入值，请核对原指标')
@@ -835,6 +891,13 @@ globalThis.tdx=function(src,rows,notes){
     }
     if(['COSTEX','LWINNER','PWINNER'].includes(s))throw Error(s+' 需要筹码分布数据，当前公式引擎未接入')
     if(s.startsWith('L2_'))throw Error(s+' 需要 Level-2 行情，当前公式引擎未接入')
+    if(s==='DMA'&&args.length===2&&!notes?.analytical&&!notes?.collectSignals){
+      const weights=args[1]
+      if(weights.some(w=>w!=null&&(w<0||w>1))&&weights.some(w=>w!=null&&w>=0&&w<=1)){
+        warnings.add('DMA 部分动态权重越界，图表按 0 至 1 截断，结果为近似值')
+        args[1]=weights.map(w=>w==null?null:Math.max(0,Math.min(1,w)))
+      }
+    }
     return calc(s,args)
   }
   function expr(p=1){
@@ -907,6 +970,7 @@ globalThis.tdx=function(src,rows,notes){
     const priceEnd=i
     take(',')
     let obj={values,kind:'signal',label:name}
+    if(Number.isFinite(Number(tokens.slice(conditionEnd+1,priceEnd).map(t=>t.word).join(''))))obj.fixedHeight=true
     if(name==='DRAWTEXT'){
       const txt=next()
       if(!/^'[^']{1,24}'$/.test(txt))throw Error('文字需用单引号包围，限 24 字符')
@@ -947,7 +1011,7 @@ globalThis.tdx=function(src,rows,notes){
     return obj
   }
   function style(obj){
-    while(peek()===','||peek()==='DOTLINE'||peek()==='NODRAW'||peek()?.startsWith('COLOR')){
+    while(peek()===','||peek()==='DOTLINE'||/^LINETHICK[0-6]$/.test(peek())||peek()==='NODRAW'||peek()?.startsWith('COLOR')){
       if(peek()===',')next()
       const s=next()
       if(/^COLOR[0-9A-F]{6}$/.test(s))obj.color='#'+s.slice(9)+s.slice(7,9)+s.slice(5,7)
@@ -960,7 +1024,7 @@ globalThis.tdx=function(src,rows,notes){
       else if(s==='LINESTICK')obj.lineStick=true
       else if(s==='CROSSDOT')obj.kind='crossdot'
       else if(s==='CIRCLEDOT')obj.kind='dots'
-      else if(s==='NODRAW')obj.kind='hidden'
+      else if(s==='NODRAW'||s==='LINETHICK0')obj.kind='hidden'
       else throw Error('暂不支持样式 '+s)
     }
   }
@@ -971,10 +1035,10 @@ globalThis.tdx=function(src,rows,notes){
       if(name===';')continue
       let obj
       if(['DRAWBAND','DRAWKLINE','DRAWNUMBER','DRAWTEXT_FIX','DRAWNUMBER_FIX','DRAWGBK','PARTLINE','DRAWSL','DRAWRECTREL'].includes(name)&&peek()==='(')obj=graphic(name)
-      else if(name==='IF'&&peek()==='('){i--;obj={kind:'line',label:'条件线',values:expr()}}
+      else if(['IF','DRAWLINE'].includes(name)&&peek()==='('){i--;obj={kind:'line',label:name==='IF'?'条件线':'连线',values:expr()}}
       else if(drawings.has(name)&&peek()==='(')obj=drawing(name)
       else{
-        if(!/^[A-Z_\u4e00-\u9fff]/.test(name)||vars.has(name))throw Error('名称无效或重复 '+name)
+        if(!/^[A-Z_\u4e00-\u9fff【】▲▼◆★]/.test(name)||vars.has(name))throw Error('名称无效或重复 '+name)
         const show=peek()!==':='
         take(show?':':':=')
         if(drawings.has(peek())&&tokens[i+1]?.word==='('){
