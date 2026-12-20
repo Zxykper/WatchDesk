@@ -123,7 +123,7 @@ test('drawing references serve as conditions, not price values',()=>{
  assert.throws(()=>tdx('A:=C,COLORFAKE;选股:A;',rows),/暂不支持样式/)
 })
 test('only the width accepts fractions, diagnostics identify offending source',()=>{
- for(const bad of ['-1','10.1','C'])assert.throws(()=>tdx('STICKLINE(1,H,L,'+bad+',0);',rows),/宽度/)
+ for(const bad of ['-2','-0.5','10.1','C'])assert.throws(()=>tdx('STICKLINE(1,H,L,'+bad+',0);',rows),/宽度/)
  assert.throws(()=>tdx('STICKLINE(1,H,L,1.8,0.5);',rows),/空心/)
  assert.throws(()=>tdx('X:MA(C,1.8);',rows),/固定整数/)
  const src='A:=C;\nX:BAD(C,2);'
@@ -274,4 +274,17 @@ test('skip unreachable chips only, keep dependencies used by markers and outputs
  assert.deepEqual(tdx(src+'X:C;',rows)[0].values,run('C'))
  assert.throws(()=>tdx(src+'X:D;',rows),/换手率/)
  assert.throws(()=>tdx(src+'DRAWICON(D,L,1);',rows),/换手率/)
+})
+
+test('chart board membership, unavailable finance values and omitted style separators',()=>{
+ const notes={instrument:{name:'300001.SZ',title:'测试'}}
+ const result=tdx("A:INBLOCK('创业板');B:INBLOCK('科创板');K:EMA(C,3)NODRAW,COLORGREEN;STICKLINE(A,C,O,-1,0);DRAWTEXT_FIX(1,0,0,0,CON2STR(FINANCE(42),0)),COLORLIMAGENTA;",rows,notes)
+ assert.equal(result[0].values[0],1)
+ assert.equal(result[1].values[0],0)
+ assert.equal(result[2].kind,'hidden')
+ assert.equal(result[3].size,0)
+ assert.equal(result[4].text,'—')
+ assert.throws(()=>tdx("A:INBLOCK('未知');",rows,notes),/INBLOCK/)
+ assert.throws(()=>tdx('A:FINANCE(42);',rows,{analytical:true}),/未接入/)
+ assert.equal(tdx("DRAWTEXT_FIX(1,0,0,0,'¡¾ÖÐÌì¡¿');",rows)[0].text,'【中天】')
 })

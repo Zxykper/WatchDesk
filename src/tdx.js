@@ -1,5 +1,5 @@
 (() => {
-const palette = {LIGREEN:'#90ee90',LIRED:'#ff8080',RED:'#ff627b',GREEN:'#36cf9b',BLUE:'#629aff',CYAN:'#5ce1ef',
+const palette = {LIMAGENTA:'#ff80ff',LIGREEN:'#90ee90',LIRED:'#ff8080',RED:'#ff627b',GREEN:'#36cf9b',BLUE:'#629aff',CYAN:'#5ce1ef',
   YELLOW:'#ffcc60',WHITE:'#edf3fc',MAGENTA:'#ed89eb',GRAY:'#97a3b4',BLACK:'#000000'}
 const rank = new Map(Object.entries({OR:1,'||':1,AND:2,'&&':2,'=':3,'==':3,'<>':3,'!=':3,
   '>':3,'<':3,'>=':3,'<=':3,'+':4,'-':4,'*':5,'/':5}))
@@ -407,7 +407,7 @@ const drawings=new Set(['STICKLINE','DRAWTEXT','DRAWICON'])
 function width(values){
   const n=values[0]
   if(!Number.isFinite(n)||n<0||n>10||values.some(v=>v!==n))
-    throw Error('STICKLINE 宽度需为 0–10 的固定数值，例如 1.8')
+    throw Error('STICKLINE 宽度需为 -1 或 0–10 的固定数值，例如 1.8')
   return n
 }
 // Cache source metadata only. No price series or caller-owned notes survive a call.
@@ -631,6 +631,8 @@ globalThis.tdx=function(src,rows,notes){
   }
   let statementStart=0
   const warnings=new Set()
+  const instrument=!notes?.analytical&&(notes?.instrument||globalThis.formulaStock?.(rows))
+  const chartOnly=instrument&&words.has('DRAWTEXT_FIX')
   const hasMacd=words.has('MACD')&&words.has('.')
   if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
   if(words.has('DRAWGBK'))warnings.add('背景以半透明渐变近似显示')
@@ -668,8 +670,13 @@ globalThis.tdx=function(src,rows,notes){
     if(literals.size<12)literals.set(n,values)
     return values
   }
+  if(chartOnly&&words.has('N')&&[0,1,2].every(n=>tokens.some((t,j)=>t.word==='N'&&tokens[j+1]?.word==='='&&tokens[j+2]?.word===String(n)))&&!tokens.some((t,j)=>t.word==='N'&&[':=',':'].includes(tokens[j+1]?.word))){
+    vars.set('N',literal(0))
+    warnings.add('未提供模式参数 N，按 N=0 绘图，可在开头指定 N:=0;')
+  }
   const fieldValues=(name,get)=>{
     const series=rows.map(r=>{const n=get(r);return Number.isFinite(n)?n:null})
+    if(!series.some(Number.isFinite)&&chartOnly){warnings.add(name+' 暂无数据，相关值留空');return series}
     if(!series.some(Number.isFinite))throw Error(name+' 缺少对应的逐周期行情数据，请检查日线和数据源')
     if(series.includes(null))warnings.add(name+' 存在缺失期，已保留空值')
     return series
@@ -769,6 +776,10 @@ globalThis.tdx=function(src,rows,notes){
           return rows.map((_,j)=>j===rows.length-1?v:null)
         }
       }
+      if(chartOnly&&!vars.has(s)&&['CAPITAL','TOTALCAPITAL'].includes(s)){
+        warnings.add(s+' 缺少股本，相关值留空')
+        return literal(null)
+      }
       if(!vars.has(s)&&['AMOUNT','AMO','CAPITAL','TOTALCAPITAL','INDEXC','INDEXH','INDEXL','INDEXO','INDEXV'].includes(s))throw Error(s+' 缺少对应的逐周期行情数据，不能用当前快照代替')
       if(!vars.has(s))throw Error('未知变量或符号 '+s)
       return vars.get(s)
@@ -781,9 +792,28 @@ globalThis.tdx=function(src,rows,notes){
     if(drawings.has(s))throw Error('绘图函数请单独使用，或用 A:='+s+'(...) 保存条件')
     if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
     if(s==='ZTPRICE'||s==='DTPRICE')warnings.add('限价按 0.01 取整，请核对涨跌幅及复权口径')
+    if(chartOnly&&s==='CON2STR')return calc(s,args).map(value=>value??'—')
+    if(s==='INBLOCK'){
+      if(args.length!==1||typeof args[0][0]!=='string')throw Error('INBLOCK 需要一个板块名称')
+      if(!instrument||!/^\d{6}\.(SH|SZ|BJ)$/.test(instrument.name))throw Error('INBLOCK 需要 A 股个股图表')
+      const {name,title}=instrument
+      return args[0].map(block=>{
+        if(block==='创业板')return +/^30[01]\d{3}\.SZ$/.test(name)
+        if(block==='科创板')return +/^68[89]\d{3}\.SH$/.test(name)
+        if(block==='ST板块'){
+          warnings.add('ST 板块按当前证券名称判断，历史状态可能不同')
+          return title&&title!==name?+(/^(?:XD|XR|DR)?S?\*?ST/i.test(title)):null
+        }
+        throw Error('INBLOCK 目前支持创业板、科创板和 ST板块')
+      })
+    }
     if(s==='FINANCE'){
       if(args.length!==1)throw Error('FINANCE 需要一个字段编号')
       const id=constant(args[0]),key=financeKeys[id]
+      if(!key&&chartOnly&&[7,21,23,33,42].includes(id)){
+        warnings.add('FINANCE('+id+') 未接入，相关值留空')
+        return literal(null)
+      }
       if(!key)throw Error('未接入 FINANCE('+id+')，支持 20、30、34、38、43、44')
       warnings.add('财报按公告日之后的日线生效，可能含后续修订')
       return fieldValues('FINANCE('+id+')',r=>r.tdxReport?.[key])
@@ -833,7 +863,13 @@ globalThis.tdx=function(src,rows,notes){
     if(name==='DRAWBAND')return {kind:'band',values:a,base:c,colors:b,reverse:d}
     if(name==='DRAWKLINE')return {kind:'candle',values:a,base:c,open:b,close:d}
     if(name==='DRAWNUMBER')return {kind:'number',values:b.map((v,j)=>a[j]?v:null),numbers:c}
-    const text=a.at(-1)?e.at(-1):null
+    let text=a.at(-1)?e.at(-1):null
+    if(typeof text==='string'&&/^¡¾[\x20-\xff]+¡¿$/.test(text)){
+      try{
+        const decoded=new TextDecoder('gb18030',{fatal:true}).decode(Uint8Array.from(text,ch=>ch.charCodeAt(0)))
+        if(/^【.*[一-龥].*】$/.test(decoded)){text=decoded;warnings.add('已修复固定文字的中文编码')}
+      }catch{}
+    }
     return {kind:'fixed',values:a,text,x:b.at(-1),y:c.at(-1),align:d.at(-1)}
   }
   const aliases=new Map([['V','成交量'],['VOL','成交量'],['C','收盘价'],['CLOSE','收盘价']])
@@ -887,8 +923,17 @@ globalThis.tdx=function(src,rows,notes){
       if(obj.icon>2)warnings.add('图标使用近似符号')
       obj.color=({1:'#ffda55',2:'#74c5ff',9:'#ffe15c',23:'#c9a0ff',27:'#82deff',32:'#ffba55',33:'#ed9cff'})[obj.icon]||'#ffda55'
     }else{
-      obj.kind='stick';obj.base=expr().map((v,j)=>when[j]?v:null);take(',')
-      obj.size=width(expr());take(',')
+      const baseStart=i
+      obj.kind='stick';obj.base=expr().map((v,j)=>when[j]?v:null)
+      const first=tokens.slice(conditionEnd+1,priceEnd).map(t=>t.word).join('')
+      const second=expressionText(baseStart)
+      if([first,second].some(v=>/^0(?:\.0+)?$/.test(v)))obj.zeroBased=true
+      if([first,second].every(v=>Number.isFinite(Number(v))))obj.fixedRange=true
+      take(',')
+      const size=expr()
+      if(size.every(v=>v===-1)){obj.size=0;warnings.add('STICKLINE 宽度 -1 按细线显示')}
+      else obj.size=width(size)
+      take(',')
       const hollow=expr()
       try{obj.hollow=constant(hollow,0,1)}catch{throw Error('STICKLINE 最后一项请填 0（实心）或 1（空心）')}
     }
@@ -902,7 +947,7 @@ globalThis.tdx=function(src,rows,notes){
     return obj
   }
   function style(obj){
-    while(peek()===','||peek()==='DOTLINE'||peek()?.startsWith('COLOR')){
+    while(peek()===','||peek()==='DOTLINE'||peek()==='NODRAW'||peek()?.startsWith('COLOR')){
       if(peek()===',')next()
       const s=next()
       if(/^COLOR[0-9A-F]{6}$/.test(s))obj.color='#'+s.slice(9)+s.slice(7,9)+s.slice(5,7)

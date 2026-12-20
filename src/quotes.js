@@ -55,6 +55,10 @@ if(useFutu){
  $('#source').textContent='富途 OpenD'
 }
 // Coalesce daily reference requests across the editor, chart and watchlist.
+globalThis.formulaStock=bars=>{
+ if(!chinaMarket||!stock.remote||stock.index||bars.at(-1)!==rows.at(-1))return
+ return {name:stock.name,title:stock.title}
+}
 globalThis.formulaShares=bars=>{
  if(!chinaMarket||mode!=='D'||replay||stock.index||bars.at(-1)!==rows.at(-1))return
  const t=ticks.get(stock.name)

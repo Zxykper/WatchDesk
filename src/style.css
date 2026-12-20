@@ -5177,10 +5177,10 @@ body dialog#alarmDialog[open]:not(.wideMatrix){max-height:min(95dvh,870px)}
 #plot>#indicatorStrip{position:absolute;left:8px;width:fit-content;max-width:calc(100% - 80px);padding:3px 9px;z-index:4;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
  background:color-mix(in srgb,var(--panel-ui) 80%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb,var(--edge-ui) 90%,rgba(255,255,255,.08));border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.18);font-variant-numeric:tabular-nums}
 #indicatorStrip[hidden]{display:none}
-#indicatorStrip #legend{display:flex;position:static;width:auto;flex-wrap:wrap;gap:2px 14px;padding:0;font-size:12px;line-height:18px}
-#indicatorStrip #legend .reading{flex:none;gap:5px;min-width:0;max-width:100%}
+#indicatorStrip #legend{display:flex;position:static;width:auto;flex-wrap:wrap;gap:2px 9px;padding:0;font-size:12px;line-height:18px}
+#indicatorStrip #legend .reading{flex:none;gap:4px;min-width:0;max-width:100%}
 #indicatorStrip .reading span{white-space:normal;overflow-wrap:anywhere}
-#indicatorStrip #legend strong{min-width:5ch;font-size:12px}
+#indicatorStrip #legend strong{flex:none;min-width:5ch;font:600 12px/18px Consolas,monospace;font-variant-numeric:tabular-nums;text-align:right}
 #hubList .formulaNotice{padding:8px 10px;border-bottom:1px solid var(--edge-ui);font-size:12px}
 .formulaNotice summary{cursor:pointer}
 .formulaNotice summary span{color:var(--warn-ui);margin-left:8px}

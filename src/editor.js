@@ -6,7 +6,7 @@ const functions={
  WINNER:['价格','估算获利比例，需日线换手率'],COST:['百分位','估算持仓成本，0 至 100'],
  INDEXC:['','大盘收盘价'],INDEXO:['','大盘开盘价'],INDEXH:['','大盘最高价'],INDEXL:['','大盘最低价'],INDEXV:['','大盘成交量，股'],INDEXA:['','大盘成交额，元'],
  AMOUNT:['','成交额，元'],AMO:['','成交额，元'],CAPITAL:['','估算流通股本，手，仅末根'],TOTALCAPITAL:['','估算总股本，手，仅末根'],
- FINANCE:['编号','20 营收、30 归母净利、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
+ INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','20 营收、30 归母净利、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
  STRCAT:['A,B','拼接文字'],STRCAT6:['A,B,C,D,E,F','拼接六段文字'],VARCAT:['A,B','拼接文字序列'],VARCAT6:['A,B,C,D,E,F','拼接六段文字序列'],
  CON2STR:['X,N','转为保留 N 位小数的文字'],VAR2STR:['X,N','数值序列转文字'],STR2CON:['文字','文字转数字'],STRLEN:['文字','字符数'],SUBSTR:['文字,位置,长度','截取文字，从 1 开始'],STRCMP:['A,B','文字相等'],FINDSTR:['文字,子串','是否包含子串'],
 
@@ -37,7 +37,7 @@ const functions={
  HHVBARS:['X,N','距最近最高值的周期数'],LLVBARS:['X,N','距最近最低值的周期数'],
  COUNT:['条件,N','条件成立次数'],BARSLAST:['条件','距上次成立的周期数'],CROSS:['A,B','A 上穿 B'],
  IF:['条件,A,B','条件选择'],ABS:['X','绝对值'],MIN:['A,B','较小值'],MAX:['A,B','较大值'],NOT:['条件','逻辑非'],
- DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','编号 1–49，部分使用近似符号'],STICKLINE:['条件,A,B,宽度,空心','宽度 0–10（可用 1.8），0 实心 / 1 空心']
+ DRAWTEXT:["条件,价格,'文字'",'文字标记'],DRAWICON:['条件,价格,编号','编号 1–49，部分使用近似符号'],STICKLINE:['条件,A,B,宽度,空心','宽度 -1 为细线，或 0–10（可用 1.8），0 实心 / 1 空心']
 }
 function lex(source){
  const items=[]
@@ -99,7 +99,7 @@ function inspectCompatibility(source){
    let status='已接入',desc=known?functions[name][1]:'暂未接入此函数'
    if(['CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
    else if(!known)status='未支持'
-   else if(['COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
+   else if(['COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
    items.set(name,{name,status,desc,start:token.start})
  }
  return [...items.values()]
@@ -203,7 +203,9 @@ function preview(){
  const start=Math.max(0,snapshot.length-100),bars=snapshot.slice(start)
  $('#previewInfo').textContent=output.length?'最近 '+bars.length+' 根 · '+bars.at(-1).date:'等待有效公式'
  if(!output.length)return
- const main=editing==='main',vals=main?bars.flatMap(r=>[r.l,r.h]):[]
+ const separate=editing==='main'&&needsVolumePane(output)
+ if(separate)$('#previewInfo').textContent+=' · 零轴柱状指标，自动分配副图'
+ const main=editing==='main'&&!separate,vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
    if(l.kind==='fixed'||l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue
    if(['hist','bar','volume'].includes(l.kind)||l.lineStick)vals.push(0)

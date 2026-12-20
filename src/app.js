@@ -257,6 +257,15 @@ try{
 const paneName=k=>k==='main'?'主图':'副图 '+paneKeys.indexOf(k)
 const panelColors=['#5ce1ef','#ff89b0','#bdd779','#e99b68','#ac93fc','#fff']
 const activePane=()=>paneKeys.includes($('#pane').value)?$('#pane').value:'main'
+// A zero-based histogram and its annotations must share a non-price scale.
+function needsVolumePane(output){
+ return output.some(l=>l.zeroBased)&&output.every(l=>
+   ['signal','fixed','hidden'].includes(l.kind)||l.kind==='stick'&&(l.zeroBased||l.fixedRange))
+}
+function openStudySlot(){
+ const free=paneKeys.slice(1).filter(k=>!formulas[k]&&!lines.some(l=>l.panel===k))
+ return free.find(k=>!globalThis.dashboard?.paneUnavailable?.(k))||free[0]
+}
 function saveFormula(source){
  if(source)globalThis.dashboard?.reopen(activePane())
  if(activePane()==='main'&&formulas.primary){
@@ -308,7 +317,10 @@ function recalculate(){
      if(report.warnings?.length)formulaNotices.push({name,pane,notes:report.warnings})
      if(output.every(item=>item.kind!=='signal'&&item.kind!=='stick'&&!item.values.some(Number.isFinite)))
        warnings.push(name+'暂时没有有效值，请检查周期')
-     output.forEach((item,i)=>lines.push({...item,custom:true,panel:pane,color:color||item.color||panelColors[i%6],
+     const separate=pane==='main'&&needsVolumePane(output)
+     const target=separate?openStudySlot():pane
+     if(!target){warnings.push(name+' 需要独立副图，请腾出一个副图');continue}
+     output.forEach((item,i)=>lines.push({...item,custom:true,panel:target,color:color||item.color||panelColors[i%6],
        layer:index>=0?name:undefined,opacity:(opacity??100)/100}))
    }catch(e){warnings.push(name+' · '+e.message)}
  }
@@ -322,8 +334,7 @@ function recalculate(){
  }
  const oscillator=[...groups.values()].flatMap(group=>group.some(l=>/^MACD\b/i.test(l.label))&&group.some(l=>/^DIF/i.test(l.label))&&group.some(l=>/^DEA/i.test(l.label))?group:[])
  if(oscillator.length){
-   const free=paneKeys.slice(1).filter(k=>!formulas[k]&&!lines.some(l=>l.panel===k))
-   const slot=free.find(k=>!globalThis.dashboard?.paneUnavailable?.(k))||free[0]
+   const slot=openStudySlot()
    if(slot)for(const l of oscillator)l.panel=slot
    else{
      lines=lines.filter(l=>!oscillator.includes(l))
@@ -716,17 +727,32 @@ function setReadings(el,html){
 function readingText(text){
  return String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 }
-function indicatorReadings(group,index){
+// Reserve the widest formatted reading once per series, including negative values.
+const readingWidths=new WeakMap()
+function readingWidth(values){
+ if(readingWidths.has(values))return readingWidths.get(values)
+ let min=0,max=0
+ for(const value of values){
+   if(!Number.isFinite(value))continue
+   if(value<min)min=value
+   if(value>max)max=value
+ }
+ const size=Math.max(5,fmt(min).length,fmt(max).length)
+ readingWidths.set(values,size)
+ return size
+}
+function indicatorReadings(group,index,stable=false){
  return group.filter(l=>!['signal','stick','number','fixed','band','candle'].includes(l.kind)).map(l=>{
    const color=contrast(l.color)
-   return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong>'+fmt(l.values[index])+'</strong></span>'
+   const size=stable?' style="width:'+readingWidth(l.values)+'ch"':''
+   return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong'+size+'>'+fmt(l.values[index])+'</strong></span>'
  }).join('')
 }
 const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),r.estimated?'<time>'+readingText(r.date)+'</time> 虚线推算 · 起点 '+fmt(r.o)+' → 终点 '+fmt(r.c)+' · 非真实成交':'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
-   setReadings(mainValues,indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),-1))
+   setReadings(mainValues,indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),-1,true))
    return
  }
  const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
@@ -734,7 +760,7 @@ function showReadings(r,index){
  const fields=[['开',fmt(r.o)],['高',fmt(r.h)],['低',fmt(r.l)],['收',fmt(r.c)],['量',volume]]
  setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>
    '<span>'+key+'<strong>'+value+'</strong></span>').join(''))
- const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index)
+ const main=indicatorReadings(lines.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),index,true)
  setReadings(mainValues,main)
 }
 // Place day boundaries between bars, with dates taking priority over time ticks.
@@ -841,10 +867,9 @@ function resetChartSurface(canvas,context,w,h,d){
  }
  context.scale(d,d)
 }
-function volumeLabel(value){
- const units=globalThis.chinaMarket?[[1e8,'亿'],[1e4,'万']]:[[1e9,'B'],[1e6,'M'],[1e3,'K']]
- for(const [scale,suffix] of units)if(value>=scale)return +((value/scale).toFixed(2))+suffix
- return String(Math.round(value))
+function volumeUnit(peak){
+ const units=globalThis.chinaMarket?[[1e8,'亿股'],[1e4,'万股']]:[[1e9,'B'],[1e6,'M'],[1e3,'K']]
+ return units.find(([scale])=>peak>=scale)||[1,'股']
 }
 function volumeAxis(peak,top,base){
  const height=base-top-26
@@ -852,11 +877,12 @@ function volumeAxis(peak,top,base){
  const unit=peak/height
  const desired=unit*Math.max(28,height/6)
  const power=10**Math.floor(Math.log10(desired))
- const interval=Math.max(1,[1,2,2.5,5,10].find(n=>n*power>=desired)*power)
+ const interval=Math.max(1,[1,2,2.5,3,4,5,10].find(n=>n*power>=desired)*power)
+ const [divisor]=volumeUnit(peak)
  const ticks=[]
  for(let v=interval;v<=peak;v+=interval){
    const y=base-2-v/unit
-   if(y>=top+36)ticks.push({y,text:volumeLabel(v)})
+   if(y>=top+36)ticks.push({y,text:String(+(v/divisor).toFixed(3))})
  }
  return {ticks,unit}
 }
@@ -913,8 +939,8 @@ function draw(){
    legend.hidden=false
    legend.style.top=(top+1)+'px'
    const group=panel==='rsi'?[osc]:lines.filter(l=>l.panel===panel)
-   const title=panel==='vol'?'VOL':panel==='rsi'?'强弱':paneName(panel)
-   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')):indicatorReadings(group,start+idx)
+   const title=panel==='vol'?'VOL · '+volumeUnit(maxV)[1]:panel==='rsi'?'强弱':paneName(panel)
+   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')+' 股'):indicatorReadings(group,start+idx)
    setReadings(legend,'<span class="paneTitle">'+title+'</span>'+readings)
  })
  const ticksY=A<150?3:5
@@ -1069,15 +1095,23 @@ function draw(){
  if(scaleV){
    const tracking=hover&&hover.y>=vol.top+24&&hover.y<vol.base
    const tagY=tracking?Math.max(vol.top+36,Math.min(vol.base-10,hover.y)):null
+   ctx.save()
+   ctx.textAlign='right'
+   const right=width+axis-7
    for(const tick of scaleV.ticks){
-     if(!tracking||Math.abs(tick.y-tagY)>17)label(tick.text,width+7,tick.y+4)
+     ctx.fillStyle=themeColor('#899bb3')
+     if(!tracking||Math.abs(tick.y-tagY)>17)ctx.fillText(tick.text,right,tick.y+4)
    }
    if(tracking){
      const value=Math.max(0,(vol.base-2-hover.y)*scaleV.unit)
      ctx.fillStyle='#314962'
-     ctx.fillRect(width,tagY-9,axis,18)
-     label(volumeLabel(value),width+6,tagY+4,'#fff')
+     const text=Math.round(value).toLocaleString('en-US')+' 股'
+     const tagWidth=Math.max(axis,ctx.measureText(text).width+14)
+     ctx.fillRect(width+axis-tagWidth,tagY-9,tagWidth,18)
+     ctx.fillStyle='#fff'
+     ctx.fillText(text,right,tagY+4)
    }
+   ctx.restore()
  }
  // Keep the axis labels, drawing previews and cursor live on every frame.
  if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
@@ -1163,6 +1197,12 @@ $('#apply').onclick=()=>{
  try{
    const result=tdx(draft.value,rows)
    if(result.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite)))throw Error('没有有效值，请检查周期和数据长度')
+   if(activePane()==='main'&&needsVolumePane(result)&&formulas.main!==draft.value){
+     const slot=openStudySlot()
+     if(!slot)throw Error('该柱状指标需要独立副图，请先腾出一个副图')
+     $('#pane').value=slot
+     editing=slot
+   }
    saveFormula(draft.value)
  }catch(e){$('#error').textContent=e.message}
 }
