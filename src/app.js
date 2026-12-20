@@ -265,9 +265,17 @@ function saveFormula(source){
 const formulaNotices=[]
 function recalculate(){
  formulaNotices.length=0
- const close=rows.map(r=>r.c)
- lines=defs.flatMap(([name,n,on,calc],i)=>on?calc({close,n,rows}).map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]})):[])
- const warnings=[],studyCache=globalThis.indicatorHub?.beginPass?.(rows,mode)??new Map()
+ const hub=globalThis.indicatorHub
+ const warnings=[],studyCache=hub?.beginPass?.(rows,mode)??new Map()
+ const close=studyCache.columns?.C??rows.map(r=>r.c)
+ lines=defs.flatMap(([name,n,on,calc],i)=>{
+   if(!on)return []
+   // The basic Bollinger study uses its own variance convention.
+   const outputs=hub?.calculated&&name!=='BOLL'
+     ?hub.calculated(name,[n],rows,mode,studyCache).map(l=>l.values)
+     :calc({close,n,rows})
+   return outputs.map((values,j)=>({values,label:name+n+(['','↑','↓'][j]||''),sub:name==='RSI',color:colors[i],thickness:studyWidths[i]}))
+ })
  if(globalThis.indicatorHub?.series)lines.push(...indicatorHub.series(rows,mode,studyCache))
  const overlays=mainLayers(formulas)
  const studies=overlays.map(item=>({...item,pane:'main'}))
@@ -280,7 +288,9 @@ function recalculate(){
        prepareReferences(stock,base,code)?.then(()=>{if(base===rows){recalculate();draw()}}).catch(()=>{})
      }
      const cacheKey='tdx:'+(code.includes('"')?libraryRevision+':':'')+code
-     let compiled=studyCache.get(cacheKey)??(studyCache.unchanged?studyCache.previous?.get(cacheKey):null)
+     // Index, financial and turnover inputs can arrive after the OHLCV snapshot.
+     const external=/"|INDEX[COHLVA]|FINANCE|HYBLOCK|CAPITAL|AMO|TURN|WINNER|COST/i.test(code)
+     let compiled=studyCache.get(cacheKey)??(studyCache.unchanged&&!external?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
        const report={}
        compiled={output:tdx(code,rows,report),report}

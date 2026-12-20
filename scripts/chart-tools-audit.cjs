@@ -52,6 +52,17 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  })
  assert.deepEqual(await page.evaluate(()=>lines.filter(l=>l.custom).map(l=>l.panel)),['main','main','main','sub','sub','sub'])
  assert.ok(await page.evaluate(()=>extent(lines.filter(l=>l.panel==='main'),100,300).low>90))
+ await page.evaluate(()=>{
+   formulas.layers=[];formulas.main='成交金额:AMOUNT;'
+   rows.at(-1).amount=125
+   recalculate()
+ })
+ assert.equal(await page.evaluate(()=>lines.find(l=>l.custom).values.at(-1)),125)
+ assert.equal(await page.evaluate(()=>{
+   rows.at(-1).amount=250
+   recalculate()
+   return lines.find(l=>l.custom).values.at(-1)
+ }),250)
  await page.evaluate(()=>{formulas.layers=[];formulas.main='末价:CONST(C);';refresh()})
  assert.equal(await page.textContent('#formulaStatus'),'')
  await click('settings')

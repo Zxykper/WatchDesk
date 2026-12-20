@@ -121,7 +121,7 @@ test('unchanged pass reuses studies but never caches a changed last candle',()=>
 test('live checkpoints preserve exact decimal windows, warm-up and old snapshots',()=>{
  const {createStudyCache,calculated}=require('../src/indicators')
  const begin=createStudyCache(),bars=[]
- const studies=[['MA',[1]],['MA',[17]],['VMA',[7]],['RVOL',[7]],['MACD',[3,9,4]],
+ const studies=[['RSI',[1]],['RSI',[14]],['ATR',[5]],['ATR',[1]],['OBV',[]],['A/D',[]],['PVT',[]],['VOL',[]],['MA',[1]],['MA',[17]],['VMA',[7]],['RVOL',[7]],['MACD',[3,9,4]],
    ['KDJ',[8,2,3]],['KDJ',[1,1,1]],['BOLL',[17,2.5]],['BBW',[17,2.5]],['%B',[17,2.5]]]
  let previous=[]
  function check(){
@@ -144,5 +144,25 @@ test('live checkpoints preserve exact decimal windows, warm-up and old snapshots
    bars.at(-1).v+=.5;bars.at(-1).c-=.0001
    if(i===15)bars[3].c+=.01
    check()
+ }
+})
+
+test('column snapshots keep published volume independent across replacement and truncation',()=>{
+ const {calculated,createStudyCache}=require('../src/indicators')
+ const bars=data.slice(0,20).map(r=>({...r})),begin=createStudyCache()
+ const study=()=>calculated('VOL',[],bars,'D',begin(bars,'D'))[0].values
+ const first=study(),copy=first.slice()
+ bars[3].v+=200
+ assert.deepEqual(study(),bars.map(r=>r.v))
+ bars.length=5
+ assert.deepEqual(study(),bars.map(r=>r.v))
+ assert.deepEqual(first,copy)
+})
+test('basic Bollinger output stays bit-identical to the original variance window',()=>{
+ const c=data.map(r=>r.c)
+ for(const n of [2,20,250]){
+   const m=market.sma(c,n)
+   const s=m.map((v,i)=>v===null?null:2*Math.sqrt(c.slice(i-n+1,i+1).reduce((t,x)=>t+(x-v)**2,0)/n))
+   assert.deepEqual(market.bands(c,n),[m,m.map((v,i)=>v===null?null:v+s[i]),m.map((v,i)=>v===null?null:v-s[i])])
  }
 })
