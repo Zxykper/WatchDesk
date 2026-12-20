@@ -363,6 +363,12 @@ function profileDate(date){
  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===date
 }
 function parseProfile(name,route,raw){
+ if(route==='income'){
+   const list=raw?.result?.data
+   if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的利润表')
+   return list.map(r=>({date:r.REPORT_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
+     cost:r.OPERATE_COST,operatingProfit:r.OPERATE_PROFIT})).filter(r=>profileDate(r.date)&&profileDate(r.notice))
+ }
  if(route==='reports'){
    const list=raw?.result?.data
    if(!Array.isArray(list)||!list.length||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的财报')
@@ -388,7 +394,9 @@ async function profile(name,route,force){
  if(!force&&old&&Date.now()-old.fetched<(route==='reports'?3600000:60000))return old
  if(pending.has(key))return pending.get(key)
  const id=name.slice(0,6)
- const url=route==='reports'?
+ const url=route==='income'?
+ 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DMSK_FN_INCOME&columns=ALL&pageSize=12&sortColumns=REPORT_DATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
+ route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
  const task=request(url).then(text=>{
@@ -500,7 +508,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
 }
 async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer=''){
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
- if(route==='reports'||route==='flow')return profile(q,route,force)
+ if(route==='income'||route==='reports'||route==='flow')return profile(q,route,force)
  if(route==='review'&&q==='capital'){
    const old=reviewCache.get(q)
    if(!force&&old&&Date.now()-old.fetched<60000)return old

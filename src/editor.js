@@ -1,12 +1,14 @@
 ;(function(){
 const functions={
+ BARSTATUS:['','首根 1、末根 2、其他 0'],DCLOSE:['','以当前周期收盘价近似'],BARSNEXT:['条件','到下次成立的周期数，仅图表'],REFX:['X,N','引用未来 N 周期，仅图表'],
+ PEAK:['K,N,M','第 M 个波峰，历史会重绘'],TROUGH:['K,N,M','第 M 个波谷，历史会重绘'],
  FILTERX:['条件,N','反向过滤，仅图表，历史会重绘'],TFILTER:['买,卖,模式','交替过滤，0 双向、1 买、2 卖'],
  DRAWNUMBER_FIX:['条件,X,Y,对齐,数值','固定位置显示数字'],PARTLINE:['数值,颜色,方向','分段变色线，方向 0 或 1'],DRAWSL:['条件,价格,斜率,长度,方向','绘制斜线，方向 0 右 1 左 2 双向'],
  DRAWRECTREL:['左,上,右,下,颜色','按千分比绘制矩形'],DRAWGBK:['条件,颜色1,颜色2,方向,0,0','透明渐变背景，不支持图片'],
  WINNER:['价格','估算获利比例，需日线换手率'],COST:['百分位','估算持仓成本，0 至 100'],
  INDEXC:['','大盘收盘价'],INDEXO:['','大盘开盘价'],INDEXH:['','大盘最高价'],INDEXL:['','大盘最低价'],INDEXV:['','大盘成交量，股'],INDEXA:['','大盘成交额，元'],
  AMOUNT:['','成交额，元'],AMO:['','成交额，元'],CAPITAL:['','估算流通股本，手，仅末根'],TOTALCAPITAL:['','估算总股本，手，仅末根'],
- INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','20 营收、30 归母净利、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
+ INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','7 流通股本估算（仅末根）、20 营收、21 营业成本、23 营业利润、30 归母净利、33 年化每股收益估算、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
  STRCAT:['A,B','拼接文字'],STRCAT6:['A,B,C,D,E,F','拼接六段文字'],VARCAT:['A,B','拼接文字序列'],VARCAT6:['A,B,C,D,E,F','拼接六段文字序列'],
  CON2STR:['X,N','转为保留 N 位小数的文字'],VAR2STR:['X,N','数值序列转文字'],STR2CON:['文字','文字转数字'],STRLEN:['文字','字符数'],SUBSTR:['文字,位置,长度','截取文字，从 1 开始'],STRCMP:['A,B','文字相等'],FINDSTR:['文字,子串','是否包含子串'],
 
@@ -41,7 +43,7 @@ const functions={
 }
 function lex(source){
  const items=[]
- for(const m of source.matchAll(/\{[^}]*\}?|"[^"\n]*"|'[^'\n]*'?|[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*|\d+(?:\.\d+)?|\.\d+|:=|>=|<=|<>|!=|==|&&|\|\||\s+|./gu)){
+ for(const m of source.matchAll(/\{[^}]*\}?|"[^"\n]*"|'[^'\n]*'?|[a-zA-Z_\u4e00-\u9fff【】▲▼◆★][a-zA-Z0-9_\u4e00-\u9fff【】▲▼◆★]*|\d+(?:\.\d+)?|\.\d+|:=|>=|<=|<>|!=|==|&&|\|\||\s+|./gu)){
    const word=m[0],key=word.toUpperCase()
    const type=word.startsWith('{')?'comment':(word.startsWith("'")||word.startsWith('"'))?'string':Object.hasOwn(functions,key)?'fn':
     /^(O|H|L|C|V|OPEN|HIGH|LOW|CLOSE|VOL|DRAWNULL|AND|OR)$/.test(key)?'field':
@@ -53,7 +55,7 @@ function lex(source){
 function completions(source,pos,manual){
  const before=source.slice(0,pos)
  if(/\{[^}]*$/.test(before)||((before.split('\n').at(-1).match(/'/g)||[]).length%2))return []
- const prefix=before.match(/[a-zA-Z_0-9\u4e00-\u9fff]+$/)?.[0]||''
+ const prefix=before.match(/[a-zA-Z_0-9\u4e00-\u9fff【】▲▼◆★]+$/)?.[0]||''
  if(!prefix&&!manual)return []
  return Object.keys(functions).filter(k=>k.startsWith(prefix.toUpperCase())).map(k=>({key:k,start:pos-prefix.length}))
 }
@@ -97,9 +99,9 @@ function inspectCompatibility(source){
    if(tokens[i+1]?.word!== '('&&(!known||functions[name][0])&&!['ISLASTBAR','CURRBARSCOUNT','GNBLOCK','DYBLOCK','ZDBLOCK','FGBLOCK'].includes(name))continue
    if(['AND','OR','NOTEXT'].includes(name))continue
    let status='已接入',desc=known?functions[name][1]:'暂未接入此函数'
-   if(['CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
+   if(['BARSTATUS','BARSNEXT','REFX','PEAK','TROUGH','CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
    else if(!known)status='未支持'
-   else if(['COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
+   else if(['DCLOSE','COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
    items.set(name,{name,status,desc,start:token.start})
  }
  return [...items.values()]
@@ -194,7 +196,8 @@ function validate(){
  }
  preview()
 }
-function preview(){
+function preview(){renderPreview(output)}
+function renderPreview(output){
  if(!modal.open||!canvas.clientWidth)return
  const d=devicePixelRatio,W=canvas.clientWidth,H=canvas.clientHeight
  canvas.width=W*d;canvas.height=H*d;ctx9.scale(d,d)
@@ -203,8 +206,10 @@ function preview(){
  const start=Math.max(0,snapshot.length-100),bars=snapshot.slice(start)
  $('#previewInfo').textContent=output.length?'最近 '+bars.length+' 根 · '+bars.at(-1).date:'等待有效公式'
  if(!output.length)return
- const separate=editing==='main'&&needsVolumePane(output)
- if(separate)$('#previewInfo').textContent+=' · 零轴柱状指标，自动分配副图'
+ const split=editing==='main'?paneDrawings(output,snapshot):[]
+ const separate=split.length===output.length
+ if(split.length&&!separate){output=output.filter(l=>!split.includes(l));$('#previewInfo').textContent+=' · 柱状信号另绘于副图'}
+ if(separate)$('#previewInfo').textContent+=' · 量纲独立，自动分配副图'
  const main=editing==='main'&&!separate,vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){
    if(l.kind==='fixed'||l.kind==='hidden'||(main&&l.kind==='signal')||(l.kind==='signal'&&!signalLook(l).text))continue

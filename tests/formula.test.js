@@ -288,3 +288,31 @@ test('chart board membership, unavailable finance values and omitted style separ
  assert.throws(()=>tdx('A:FINANCE(42);',rows,{analytical:true}),/未接入/)
  assert.equal(tdx("DRAWTEXT_FIX(1,0,0,0,'¡¾ÖÐÌì¡¿');",rows)[0].text,'【中天】')
 })
+
+test('decorated identifiers, hidden lines and candle references',()=>{
+ const out=tdx('【价】:C,LINETHICK0;【5日】:MA(【价】,5);今▲日▲值:REF(【价】,1),LINETHICK0;STICKLINE(C>0,【价】,0,2,0);',rows)
+ assert.equal(out[0].kind,'hidden')
+ assert.equal(out[1].values[4],2.2)
+ assert.equal(out[2].values[2],2)
+ assert.equal(out[3].zeroBased,true)
+})
+test('future references, dynamic filters and confirmed swings remain chart-only',()=>{
+ assert.deepEqual(run('REFX(C,BARSNEXT(C>2))'),[4,4,4,4,5,5,5])
+ assert.deepEqual(run('FILTERX(C>0,BARSCOUNT(C))'),[0,0,0,0,0,0,1])
+ assert.deepEqual(run('PEAK(3,30,1)'),[null,null,null,4,4,4,4])
+ assert.equal(run('TROUGH(3,30,1)').at(-1),1)
+ assert.equal(tdx('DRAWLINE(BARSTATUS=1,C,BARSTATUS=2,C,-1);',rows)[0].values.at(-1),5)
+ for(const expr of ['REFX(C,1)','BARSNEXT(C)','PEAK(3,10,1)','TROUGH(3,10,1)','BARSTATUS'])
+   assert.throws(()=>tdx('X:'+expr+';',rows,{analytical:true}),/仅供图表/)
+})
+test('dynamic DMA reports chart approximation and rejects analytical use',()=>{
+ const notes={},source='X:DMA(C,IF(C>3,1.1,0.5));'
+ assert.equal(tdx(source,rows,notes)[0].values[3],4)
+ assert.ok(notes.warnings.some(w=>w.includes('截断')))
+ assert.throws(()=>tdx(source,rows,{analytical:true}),/权重/)
+})
+test('income data follows its own disclosure date and snapshot shares stay on last bar',()=>{
+ const bars=['2026-05-01','2026-05-02'].map(date=>({date,c:10}))
+ tdx.joinReferences(bars,null,[{date:'2026-03-31',notice:'2026-04-30',eps:2}],[{date:'2026-03-31',notice:'2026-05-01',cost:6,operatingProfit:3}])
+ assert.deepEqual(tdx('A:FINANCE(21);B:FINANCE(23);K:FINANCE(33);S:FINANCE(7);',bars,{shares:{CAPITAL:100}}).map(l=>l.values),[[null,6],[null,3],[8,8],[null,10000]])
+})
