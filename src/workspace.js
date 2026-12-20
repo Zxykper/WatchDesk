@@ -830,6 +830,170 @@ function paintShape({tool,a,b,color,role,weight,offset,text,hidden},preview=fals
  if(preview){ctx.beginPath();ctx.arc(x1,y1,3,0,Math.PI*2);ctx.fill()}
  ctx.restore()
 }
+// Detached views share the owner's data. Never initialize another trading or alert engine.
+const detached=new Map()
+const windowMenu=$('#windowMenu')
+$('#windowsOpen').onclick=()=>{
+ $('#moreTools').open=false
+ $('#windowHint').textContent='每类可打开一个窗口，拖到副屏即可使用。刷新或关闭主窗口会关闭联动窗口。'
+ windowMenu.showModal()
+}
+$('#windowClose').onclick=()=>windowMenu.close()
+const windowNames={chart:'K 线投屏',watch:'自选行情',market:'市场概览',paper:'模拟盘监视'}
+function sendChart(){
+ const view=detached.get('chart')
+ if(!view?.canvas||view.paused||view.win.closed)return
+ if(stock===demoStock&&online||globalThis.cnView?.active){
+   view.canvas.hidden=true
+   view.note.textContent=stock===demoStock?'等待行情':'请在主窗口切换到 K 线'
+   return
+ }
+ view.canvas.hidden=false
+ const c=view.canvas
+ if(c.width!==cv.width||c.height!==cv.height){c.width=cv.width;c.height=cv.height}
+ const g=c.getContext('2d')
+ g.clearRect(0,0,c.width,c.height);g.drawImage(cv,0,0)
+ view.note.textContent=(stock.title||stock.name)+' · '+stock.name+' · '+tag(mode)+(replay?' · 回放':'')+(stock.stale?' · 缓存':'')
+ if(view.chartTheme!==themeName){view.chartTheme=themeName;c.style.background=getComputedStyle($('#plot')).backgroundColor}
+}
+function fillWindow(v){
+ const {win:w,type}=v,d=w.document
+ const make=(tag,text='')=>{const n=d.createElement(tag);n.textContent=text;return n}
+ const title=windowNames[type]+' · '+(chinaMarket?'A 股':'美股')
+ d.title=title+' · WatchDesk'
+ const css=make('style',`
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+ header{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--edge);position:sticky;top:0;background:var(--bg);z-index:1}
+ strong{white-space:nowrap}small{opacity:.8}button,input{font:inherit;color:inherit;background:transparent;border:1px solid var(--edge);padding:5px 10px;border-radius:6px;margin-left:auto;min-width:0}
+ button{cursor:pointer;white-space:nowrap}button:hover,tr[data-id]:hover,tr.active{background:color-mix(in srgb,var(--accent) 13%,transparent)}
+ table{width:100%;border-spacing:0;white-space:nowrap}td,th{text-align:right;padding:10px 14px;border-bottom:1px solid var(--edge)}td:first-child,th:first-child{text-align:left}
+ tr[data-id]{cursor:pointer}td button{margin:0;padding:0;border:0;text-align:left}td small{display:block}main{padding:12px 16px;overflow:auto}
+ canvas:not([hidden]){display:block;width:100%;height:calc(100vh - 75px);object-fit:contain}p{padding:0 16px}input{width:155px}
+ `)
+ d.head.append(css)
+ const head=make('header'),note=v.note=make('small'),main=make('main')
+ head.append(make('strong',title),note)
+ d.body.replaceChildren(head,main)
+ function theme(){
+   const style=getComputedStyle(document.body)
+   for(const [k,value] of Object.entries({bg:style.backgroundColor,fg:style.color,edge:style.getPropertyValue('--edge-ui'),accent:style.getPropertyValue('--accent-ui')}))
+     d.body.style.setProperty('--'+k,value)
+ }
+ theme();v.theme=theme
+ if(type==='chart'){
+   const lock=make('button','暂停联动')
+   lock.onclick=()=>{v.paused=!v.paused;lock.textContent=v.paused?'恢复联动':'暂停联动';sendChart()}
+   head.append(lock);v.canvas=make('canvas');main.replaceWith(v.canvas);sendChart()
+   return
+ }
+ let signature=''
+ function table(labels,entries){
+   const key=JSON.stringify([labels,entries,stock.name,up,down])
+   if(key===signature)return
+   signature=key
+   const t=make('table'),tr=t.insertRow()
+   for(const text of labels)tr.append(make('th',text))
+   for(const {name,cells,move} of entries){
+     const line=t.insertRow()
+     if(name){
+       line.dataset.id=name
+       if(name===stock.name)line.className='active'
+       line.onclick=()=>{
+         if(replay)return
+         const item=stocks.find(s=>s.name===name&&s.remote)
+         if(item)choose(item)
+         else if(w.confirm('将 '+name+' 加入自选并在主图查看？'))openName(name)
+       }
+     }
+     cells.forEach((text,i)=>{
+       const cell=line.insertCell()
+       if(!i&&name){
+         cell.append(make('button',text),make('small',name))
+       }else cell.textContent=text
+       if(i===2&&Number.isFinite(move)&&move)cell.style.color=contrast(move>0?up:down)
+     })
+   }
+   main.replaceChildren(entries.length?t:make('p','暂无记录'))
+ }
+ if(type==='paper'){
+   v.update=()=>{
+     if(!globalThis.paperDesk?.layout().enabled){
+       signature='';note.textContent='只读';main.textContent='请在主窗口开启模拟盘';return
+     }
+     note.textContent='只读 · '+$('#ptSummary').innerText.replace(/\s+/g,' ')
+     const data=Array.from($('#ptTable').rows,r=>Array.from(r.cells,c=>c.innerText.trim()||c.textContent))
+     const labels=data.shift()||[],n=labels.at(-1)==='操作'?labels.length-1:labels.length
+     table(labels.slice(0,n),data.map(cells=>({cells:cells.slice(0,n)})))
+   }
+ }else{
+   function show(list){
+     table(['品种','价格','涨跌幅','数据'],list.map(({name,title,price,move,source})=>({name,move,cells:[title,fmt(price),move==null?'—':(move>0?'+':'')+fmt(move)+'%',source]})))
+   }
+   if(type==='watch'){
+     const search=make('input');search.placeholder='代码 / 名称';head.append(search)
+     v.update=()=>{
+       const term=search.value.trim().toUpperCase()
+       const list=stocks.filter(s=>s.remote&&(s.name+' '+s.title).toUpperCase().includes(term))
+       note.textContent=list.length+' 只 · 点击联动主图'
+       show(list.map(s=>centerRow(s,ticks.get(s.name),Date.now())))
+     }
+     search.oninput=v.update
+   }else{
+     const refresh=make('button','刷新');head.append(refresh)
+     v.update=async()=>{
+       if(refresh.disabled)return
+       refresh.disabled=true;note.textContent='更新中…'
+       try{
+         if(chinaMarket){
+           const list=await api('search?q='+encodeURIComponent('指数'))
+           const quotes=await api('snapshot?q='+list.map(s=>s.name).join(','))
+           show(quotes.map(q=>({name:q.name,title:list.find(s=>s.name===q.name)?.title||q.name,price:q.price,move:q.prev?(q.price/q.prev-1)*100:null,source:etStamp(q.time).slice(5,16)})))
+           note.textContent='主要指数 · 北京时间快照'
+         }else{
+           const data=await api('overview?q=us')
+           show(data.rows.map(r=>({name:r.symbol,title:r.title,price:r.price,move:r.change,source:r.day})))
+           note.textContent='宽基与行业 ETF · 日线'
+         }
+       }catch{note.textContent='更新失败 · 请重试'}
+       finally{refresh.disabled=false}
+     }
+     refresh.onclick=v.update
+   }
+ }
+ v.update()
+}
+const popSession=Math.random().toString(36).slice(2)
+for(const btn of windowMenu.querySelectorAll('[data-pop]'))btn.onclick=()=>{
+ const type=btn.dataset.pop,old=detached.get(type)
+ if(old&&!old.win.closed){old.win.focus();windowMenu.close();return}
+ const pos=read('pop.'+type,{})
+ const size=type==='chart'||type==='paper'?1050:620
+ const features='popup=yes,width='+(pos.width||size)+',height='+(pos.height||700)+(Number.isFinite(pos.x)?',left='+pos.x+',top='+pos.y:'')
+ const win=window.open('about:blank','watchdesk_'+type+'_'+popSession,features)
+ if(!win){$('#windowHint').textContent='弹窗被拦截，请允许本地站点打开窗口后重试。';return}
+ const view={win,type}
+ detached.set(type,view)
+ windowMenu.close()
+ let last='',next=0
+ function sync(){
+   if(win.closed){clearInterval(timer);if(detached.get(type)===view)detached.delete(type);return}
+   try{
+     if(win.location.href!=='about:blank'||!win.document.body)return
+     if(!view.theme){fillWindow(view);next=Date.now()+(type==='market'?60000:2000)}
+     const now=Date.now()
+     if(now>=next){
+       next=now+(type==='market'?60000:2000)
+       view.theme();view.update?.()
+     }
+     const bounds={x:win.screenX,y:win.screenY,width:win.innerWidth,height:win.innerHeight}
+     const value=JSON.stringify(bounds)
+     if(bounds.width>200&&bounds.height>150&&last!==value){last=value;store('pop.'+type,bounds)}
+   }catch{clearInterval(timer);detached.delete(type);notice('独立窗口初始化失败，请重新打开')}
+ }
+ const timer=setInterval(sync,600)
+ sync()
+}
+window.addEventListener('pagehide',()=>{for(const v of detached.values())if(!v.win.closed)v.win.close()})
 function overlay(view){
  frame=view
  if(chosen&&replay&&[chosen.a,chosen.b].some(p=>locate(rows,p.date)<0))selectShape(null)
@@ -848,6 +1012,11 @@ function overlay(view){
  highlight()
  }
  redrawTiles()
+ const mirror=detached.get('chart')
+ if(mirror&&!mirror.paused&&!mirror.scheduled){
+   mirror.scheduled=true
+   setTimeout(()=>{mirror.scheduled=false;sendChart()},32)
+ }
  saveLayout()
 }
 const inFlight=new Set()

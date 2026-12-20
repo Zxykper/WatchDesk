@@ -5551,3 +5551,8 @@ body.china .exBadge[data-code=DR]{color:var(--text-ui,inherit)}
 #wcBatchPanel footer{display:flex;justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid var(--edge-ui)}
 #wcBatchSave:not(:disabled),#wcUndoMark,#wcFilter:has(option:checked:not([value=""])){color:var(--accent-ui);background:var(--wash-ui);border-color:var(--accent-ui)}
 #wcUndoMark[hidden]{display:none}
+
+#windowMenu{width:min(510px,96vw);padding:20px;background:var(--panel-ui);border:1px solid var(--edge-ui);border-radius:12px}
+.popGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}
+.popGrid button{display:block;text-align:left;font-weight:600;padding:14px;color:var(--accent-ui)}
+.popGrid small,#windowHint{display:block;color:var(--subtle-ui);font-size:12px;font-weight:400;margin:6px 0 0}

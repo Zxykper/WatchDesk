@@ -569,6 +569,7 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['objects','画线管理','形态识别、复制与编辑图表画线'],
     ['preferencesOpen','设置中心','主题、工作台、数据源、通知、AI 模型、备份与教程'],
     ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
+    ['windowsOpen','独立窗口','多显示器 · K 线投屏、自选行情、市场概览和模拟盘监视'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],

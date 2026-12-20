@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
 
 sealed class Desk : Form {
     [DllImport("dwmapi.dll")]
@@ -116,7 +116,37 @@ sealed class Desk : Form {
             web.Settings.IsStatusBarEnabled=false;
             web.Settings.AreHostObjectsAllowed=false;
             web.Settings.AreDevToolsEnabled=false;
-            web.NewWindowRequested+=(o,a)=>a.Handled=true;
+            web.NewWindowRequested+=async (o,a)=>{
+                a.Handled=true;
+                if(closing||!a.IsUserInitiated||a.Uri!="about:blank"||
+                   !System.Text.RegularExpressions.Regex.IsMatch(a.Name??"", @"^watchdesk_(chart|watch|paper|market)_[a-z0-9]+$"))return;
+                var deferral=a.GetDeferral();
+                var child=new Form {Text=title,StartPosition=FormStartPosition.Manual,MinimumSize=new Size(420,300)};
+                try {
+                    var bounds=a.WindowFeatures;
+                    var screen=Screen.FromControl(this).WorkingArea;
+                    var x=bounds.HasPosition?(int)bounds.Left:screen.X+60;
+                    var y=bounds.HasPosition?(int)bounds.Top:screen.Y+60;
+                    if(!Array.Exists(Screen.AllScreens,s=>s.WorkingArea.Contains(x,y))){x=screen.X+60;y=screen.Y+60;}
+                    child.Location=new Point(x,y);
+                    child.ClientSize=bounds.HasSize?new Size(Math.Min(4096,(int)bounds.Width),Math.Min(2160,(int)bounds.Height)):new Size(880,620);
+                    var pane=new WebView2 {Dock=DockStyle.Fill};
+                    child.Controls.Add(pane);
+                    child.Show();
+                    await pane.EnsureCoreWebView2Async(env);
+                    if(closing||child.IsDisposed){child.Dispose();return;}
+                    var target=pane.CoreWebView2;
+                    target.Settings.AreHostObjectsAllowed=false;
+                    target.Settings.AreDevToolsEnabled=false;
+                    target.Settings.IsStatusBarEnabled=false;
+                    target.NavigationStarting+=(sender,args)=>args.Cancel=args.Uri!="about:blank";
+                    target.NewWindowRequested+=(sender,args)=>args.Handled=true;
+                    target.WindowCloseRequested+=(sender,args)=>child.Close();
+                    target.DocumentTitleChanged+=(sender,args)=>child.Text=target.DocumentTitle;
+                    a.NewWindow=target;
+                }catch(Exception){child.Dispose();}
+                finally{deferral.Complete();}
+            };
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
             web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report("加载失败，请退出后重新启动观澜。");};
