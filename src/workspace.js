@@ -1,4 +1,7 @@
 (() => {
+function freshAlertQuote(t,now=Date.now()){
+ return !!t&&!t.noTrades&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.time)&&t.time<=now&&now-t.time<=90000
+}
 async function importReview(names,exists,add,progress,stop=()=>false){
  const unique=[...new Set(names)],queue=unique.slice()
  let done=0
@@ -75,7 +78,7 @@ function cnBatch(existing,targets,templates,ticks,now){
      seen.add(id)
      if(!next.period){
        const tick=ticks.get(name)
-       if(tick&&now-tick.time<=90000)next.previous=tick.price
+       if(freshAlertQuote(tick,now))next.previous=tick.price
      }
      added.push(next)
    }
@@ -378,7 +381,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -1672,7 +1675,7 @@ function syncTiles(){
 function renderTile(t,W,H){
  const c=t.canvas,g=c.getContext('2d'),d=devicePixelRatio
  if(!W||!H)return
- c.width=W*d;c.height=H*d;g.scale(d,d)
+ resetChartSurface(c,g,W,H,d)
  const item=t.item
  t.info.style.color=''
  if(!item){t.info.textContent='搜索添加更多股票';return}
@@ -1874,7 +1877,7 @@ function livePrices(){
  return [...new Set(rules.filter(r=>!r.period&&priceRule(r)&&activeCN(r)).map(r=>r.name))]
 }
 function cnTick(tick){
- if(!cn||replay||Date.now()-tick.time>90000)return
+ if(!cn||replay||!freshAlertQuote(tick))return
  for(const r of rules){
    if(!r.active||r.period||!priceRule(r)||tick.name!==r.name)continue
    const s=stateCN(r)
@@ -2020,7 +2023,7 @@ function checkAlerts(item,tick){
    if(!r.active||r.name!==item.name)continue
    try{
      if(priceRule(r)){
-       if(tick&&Date.now()-tick.time<=90000&&evaluateRule(r,tick.price))fire(r,'推送价 '+fmt(tick.price))
+       if(freshAlertQuote(tick)&&evaluateRule(r,tick.price))fire(r,'推送价 '+fmt(tick.price))
        continue
      }
      if(typeof r.period==='number'){
@@ -2050,7 +2053,7 @@ function ruleState(r,item){
    if(!subscribed.split(',').includes(r.name))return '未订阅'
    if(state!=='推送已连接')return state
    const last=ticks.get(r.name)
-   if(!last||Date.now()-last.time>90000)return '等待新报价'
+   if(!freshAlertQuote(last))return '等待新报价'
  }else if(typeof r.period==='number'){
    if(!item.minutes||item.minutes.stale||item.issue)return '等待分钟数据'
  }else if(item.issueDaily||item.status?.includes('失败'))return '等待日线更新'
@@ -2409,7 +2412,7 @@ $('#addAlarm').onclick=()=>{
      r.level=Number($('#level').value)
      if(!Number.isFinite(r.level)||r.level<=0)throw Error('目标价必须为正数')
      const tick=ticks.get(r.name)
-     if(tick&&Date.now()-tick.time<=90000)r.previous=tick.price
+     if(freshAlertQuote(tick))r.previous=tick.price
    }else{
      r.period=mode;r.extended=minuteMode()&&withExtended
      if(type==='engine'||type==='linked'){

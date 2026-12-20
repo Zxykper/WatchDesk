@@ -15,6 +15,26 @@ function ledger(state,cn){
  }
  return {cash,free:round(cash-locked),available,realized,book}
 }
+function validateBackup(s,cn){
+ const validRates=r=>r&&[r.rate,r.min,r.tax].every(n=>Number.isFinite(n)&&n>=0)
+ const symbol=cn?/^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ|92\d{4}\.BJ)$/:/^[A-Z][A-Z0-9]{0,8}(-[A-Z]{1,2})?$/
+ if(!Number.isFinite(s.seed)||s.seed<=0||!Array.isArray(s.fills)||!Array.isArray(s.orders)||Object.hasOwn(s,'__proto__'))throw Error()
+ if(s.rules!=null&&!validRates(s.rules))throw Error()
+ for(const [i,o] of s.orders.entries()){
+   if(o.id!==i||!['pending','filled','cancelled'].includes(o.status)||!['buy','sell'].includes(o.side)||
+     typeof o.name!=='string'||!symbol.test(o.name)||!Number.isSafeInteger(o.qty)||o.qty<=0||!Number.isFinite(o.fee)||o.fee<0)throw Error()
+   if(o.rates!=null&&!validRates(o.rates))throw Error()
+   if(o.trigger&&(!Object.hasOwn(triggers,o.trigger)||!validRates(o.rates)))throw Error()
+   if(o.trigger==='exit'&&(o.side!=='sell'||!(o.tp>0||o.sl>0)))throw Error()
+   if(o.status!=='pending')continue
+   if(!Number.isFinite(o.limit)||o.limit<=0||o.type!=='limit'||!Number.isFinite(o.created))throw Error()
+   if(typeof o.time!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(o.time)||new Date(o.time+'Z').toISOString().slice(0,16)!==o.time)throw Error()
+   if(o.relative&&![o.relative.tp,o.relative.sl].every(n=>Number.isFinite(n)&&n>=0))throw Error()
+   if([o.tp,o.sl,o.trail].some(n=>n!=null&&(!Number.isFinite(n)||n<0))||o.trail>99)throw Error()
+ }
+ const a=ledger(s,cn)
+ if(!Number.isFinite(a.free)||a.free<0||[...a.available.values()].some(n=>n<0))throw Error()
+}
 function fresh(t,ms){
  return t&&!t.noTrades&&Number.isFinite(t.time)&&ms>=t.time&&ms-t.time<=90000&&Number.isFinite(t.price)&&t.price>0?t.price:null
 }
@@ -150,7 +170,7 @@ function submit(state,cn,o,price,stamp){
  if(!limit||!o.trigger&&price!=null&&(o.side==='buy'?price<=v:price>=v))execute(state,order,price,o.time,stamp)
  return order.status
 }
-if(typeof module!=='undefined'){module.exports={compareNav,protectPosition,sellable,review,crossAt,frozenShares,fees,maxBuy,ledger,fresh,match,submit};return}
+if(typeof module!=='undefined'){module.exports={validateBackup,compareNav,protectPosition,sellable,review,crossAt,frozenShares,fees,maxBuy,ledger,fresh,match,submit};return}
 const picker=$('#ptSlot'),slotKey='watchdesk.paper.slot'
 const slot=['2','3'].includes(localStorage.getItem(slotKey))?localStorage.getItem(slotKey):'1'
 picker.value=slot
@@ -487,6 +507,8 @@ function check(){
    const ms=Date.now(),eligible=new Map(ticks)
    for(const n of quoteCoverage().missing)eligible.delete(n)
    const start=state.fills.length
+   // Avoid copying the whole account on unrelated or stale quote updates.
+   if(!state.orders.some(o=>o.status==='pending'&&fresh(eligible.get(o.name),ms)!=null))return
    if(change(s=>match(s,eligible,ms,local(ms),stamp,n=>getItem(n)?.data))){
      sync();render();scheduleDraw();globalThis.refreshPaperLog?.()
      for(const f of state.fills.slice(start))announce(f)
@@ -899,12 +921,8 @@ $('#ptFile').onchange=async e=>{
  try{
    if(file.size>5000000)throw Error()
    const {unit:u,state:s}=JSON.parse(await file.text())
-   if(u!==unit||!Number.isFinite(s.seed)||s.seed<=0||!Array.isArray(s.fills)||!Array.isArray(s.orders)||Object.hasOwn(s,'__proto__'))throw Error()
-   if(s.orders.some((o,i)=>o.id!==i||!['pending','filled','cancelled'].includes(o.status)||!['buy','sell'].includes(o.side)||!(cn?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9-]{0,10}$/).test(o.name)||!Number.isSafeInteger(o.qty)||o.qty<=0||!Number.isFinite(o.fee)||o.fee<0||o.status==='pending'&&!(o.limit>0)))throw Error()
-   if(s.orders.some(o=>o.trigger&&(!Object.hasOwn(triggers,o.trigger)||!o.rates||![o.rates.min,o.rates.rate,o.rates.tax].every(n=>Number.isFinite(n)&&n>=0)||o.trigger==='exit'&&(o.side!=='sell'||!(o.tp>0||o.sl>0)))))throw Error()
-   if(s.rules&&![s.rules.rate,s.rules.min,s.rules.tax].every(v=>Number.isFinite(v)&&v>=0))throw Error()
-   const a=ledger(s,cn)
-   if(a.free<0||[...a.available.values()].some(n=>n<0))throw Error()
+   if(u!==unit)throw Error()
+   validateBackup(s,cn)
    if(confirm('使用备份替换当前市场的模拟账户？'))restore(s)
  }catch{$('#ptMessage').textContent='无法恢复，请检查备份内容及市场'}
 }

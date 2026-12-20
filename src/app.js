@@ -804,11 +804,21 @@ function minuteProjection(){
  if(projected?.rows!==rows||projected.mode!==mode)projected={rows,mode,...market.minuteDisplay(rows,mode)}
  return projected
 }
+// Reuse the backing store between frames while clearing clipping, transforms and paths.
+function resetChartSurface(canvas,context,w,h,d){
+ const width=Math.floor(w*d),height=Math.floor(h*d)
+ if(canvas.width===width&&canvas.height===height&&context.reset)context.reset()
+ else{
+   canvas.width=width
+   if(canvas.height!==height)canvas.height=height
+ }
+ context.scale(d,d)
+}
 function draw(){
  if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
  if(!W||!H){globalThis.deskTools?.redrawTiles?.();return}
- cv.width=W*d;cv.height=H*d;ctx.scale(d,d);ctx.font='12px Consolas,monospace'
+ resetChartSurface(cv,ctx,W,H,d);ctx.font='12px Consolas,monospace'
  const start=end-Math.min(count,rows.length),osc=lines.find(x=>x.sub)
  const minutes=globalThis.chinaMarket&&Number.isInteger(mode)
  const view=minutes?minuteProjection():null
@@ -825,14 +835,16 @@ function draw(){
  const rawAt=px=>view?view.source[offset+slotAt(px)]-start:slotAt(px)
  const cursor=hover?slotAt(hover.x):n-1,idx=hover?rawAt(hover.x):end-start-1,r=data[cursor]
  showReadings(r,start+idx)
- $('#range').textContent=data[0].date+' — '+data.at(-1).date+(n>end-start?' · 灰线补位 '+(n-end+start)+' 根':'')
+ const rangeText=data[0].date+' — '+data.at(-1).date+(n>end-start?' · 灰线补位 '+(n-end+start)+' 根':'')
+ if($('#range').textContent!==rangeText)$('#range').textContent=rangeText
  const panels=paneKeys.slice(1).filter(p=>lines.some(l=>l.panel===p))
  const bottom=H-29
  const panes=globalThis.dashboard?.arrange(bottom-funds.extra,osc,panels,start+idx)??{A:bottom,slots:panels.map(panel=>({panel,top:0,base:bottom}))}
- indicatorStrip.hidden=panes.A<120||!mainValues.childElementCount
+ const hideStrip=panes.A<120||!mainValues.childElementCount
+ if(indicatorStrip.hidden!==hideStrip)indicatorStrip.hidden=hideStrip
  let A=panes.A
  const slots=panes.slots
- if(!indicatorStrip.hidden){
+ if(!hideStrip){
    indicatorStrip.style.maxHeight=Math.floor(panes.A*.4)+'px'
    A-=indicatorStrip.offsetHeight+10
    indicatorStrip.style.top=(A+5)+'px'
