@@ -370,6 +370,7 @@ function recalculate(){
    try{lines.push(...signals.markers(signals.snapshot(),rows,mode,studyCache))}
    catch(err){warnings.push('信号 · '+err.message)}
  }
+ indexLegendLines(lines)
  $('#formulaStatus').textContent=warnings.join(' / ')
  $('#formula').classList.toggle('on',!!overlays.length||paneKeys.some(k=>!!formulas[k]))
  globalThis.dashboard?.events()
@@ -741,10 +742,24 @@ function renderList(){
  globalThis.dashboard?.watch()
 }
 // Keep each reading in its own pane. Reuse the markup between bars.
+const hiddenLines=new Set(),legendKeys=new WeakMap()
+function indexLegendLines(series){
+ const counts=new Map()
+ for(const line of series){
+   if(line.sub||(line.panel&&line.panel!=='main')||['hidden','fixed','signal','stick','number','band','candle'].includes(line.kind))continue
+   const family=JSON.stringify([line.hub?'hub':line.custom?'formula':'basic',line.layer,line.label,line.kind])
+   const n=counts.get(family)||0
+   counts.set(family,n+1)
+   legendKeys.set(line,family+n)
+ }
+}
+const lineVisible=line=>!hiddenLines.has(legendKeys.get(line))
 const readingCache=new WeakMap()
 function setReadings(el,html){
  if(readingCache.get(el)===html)return
+ const focus=el===mainValues&&document.activeElement&&el.contains(document.activeElement)?document.activeElement.dataset.line:null
  el.innerHTML=html
+ if(focus!=null)el.querySelector('button[data-line="'+focus+'"]')?.focus({preventScroll:true})
  readingCache.set(el,html)
 }
 function readingText(text){
@@ -768,10 +783,23 @@ function indicatorReadings(group,index,stable=false){
  return group.filter(l=>!['signal','stick','number','fixed','band','candle'].includes(l.kind)).map(l=>{
    const color=contrast(l.color)
    const size=stable?' style="width:'+readingWidth(l.values)+'ch"':''
-   return '<span class="reading"><i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong'+size+'>'+fmt(l.values[index])+'</strong></span>'
+   const body='<i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong'+size+'>'+fmt(l.values[index])+'</strong>'
+   if(!stable||!legendKeys.has(l))return '<span class="reading">'+body+'</span>'
+   const visible=lineVisible(l),action=visible?'隐藏':'显示'
+   return '<button type="button" class="reading" data-line="'+lines.indexOf(l)+'" aria-pressed="'+visible+'" title="点击'+action+'指标线">'+body+'</button>'
  }).join('')
 }
 const indicatorStrip=$('#indicatorStrip'),mainValues=$('#legend')
+mainValues.onclick=event=>{
+ const button=event.target.closest('button[data-line]')
+ if(!button)return
+ const key=legendKeys.get(lines[Number(button.dataset.line)])
+ if(!key)return
+ if(hiddenLines.has(key))hiddenLines.delete(key)
+ else hiddenLines.add(key)
+ chartLayer=null
+ draw()
+}
 function showReadings(r,index){
  if(r.placeholder){
    setReadings($('#ohlc'),r.estimated?'<time>'+readingText(r.date)+'</time> 虚线推算 · 起点 '+fmt(r.o)+' → 终点 '+fmt(r.c)+' · 非真实成交':'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
@@ -945,7 +973,7 @@ function draw(){
    A-=indicatorStrip.offsetHeight+10
    indicatorStrip.style.top=(A+5)+'px'
  }
- let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)),start,end)
+ let {high:hi,low:lo}=extent(lines.filter(l=>!l.sub&&!panels.includes(l.panel)&&lineVisible(l)),start,end)
  let maxV=0
  for(const bar of data){
    hi=Math.max(hi,bar.h);lo=Math.min(lo,bar.l);if(Number.isFinite(bar.v)&&!bar.placeholder)maxV=Math.max(maxV,bar.v)
@@ -1076,7 +1104,7 @@ function draw(){
    })
    const order=l=>l.background?-3:l.kind==='band'?-2:l.kind==='candle'?-1:['signal','number','fixed'].includes(l.kind)?2:['hist','stick','bar'].includes(l.kind)?0:1
    const ordered=[...lines].sort((a,b)=>order(a)-order(b))
-   if(A)plotSeries(target,ordered.filter(l=>!l.sub&&(!l.panel||l.panel==='main')),start,end,rawX,()=>y,A,0,A)
+   if(A)plotSeries(target,ordered.filter(l=>lineVisible(l)&&!l.sub&&(!l.panel||l.panel==='main')),start,end,rawX,()=>y,A,0,A)
    for(const [panel,{map,top,base}] of scales){
      plotSeries(target,ordered.filter(l=>l.panel===panel),start,end,rawX,()=>map,A,top,base)
    }
