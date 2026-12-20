@@ -525,3 +525,26 @@ test('normal chart uses recent history tail while manual refresh asks for full d
  await cn.api('history',name,true)
  assert.deepEqual(limits,[1250,20,20,1250])
 })
+
+test('daily estimates require an index session and independent volume, never mutate prices',async()=>{
+ require('../src/market')
+ const bar=(date,c)=>({date,o:c,c,h:c,l:c,v:100})
+ const a=bar('2026-08-14',1341.99),b=bar('2026-08-17',1295),c=bar('2026-08-18',1300),d=bar('2026-08-19',1305)
+ const weekend=bar('2026-08-15',1310)
+ const item={name:'600519.SH',data:[a,d]}
+ const failed=async()=>{throw Error()}
+ const check=await cn.repairDaily(item,[a,b,c,d],failed,failed)
+ assert.deepEqual(check.gapDates,[b.date,c.date])
+ const project=globalThis.market.dailyDisplay
+ assert.equal(project([a,b],[weekend.date],[weekend]),null)
+ assert.equal(project(item.data,check.gapDates,[{...b,v:0}]),null)
+ const view=project(item.data,check.gapDates,[b,c])
+ assert.deepEqual(view.slots,[0,3])
+ assert.deepEqual(view.source,[0,0,0,1])
+ assert.equal(view.bars[1].o,a.c)
+ assert.equal(view.bars[1].c,view.bars[2].o)
+ assert.equal(view.bars[2].c,d.o)
+ assert.equal(view.bars[1].v,0)
+ assert.equal(item.data.length,2)
+ assert.equal(project([a,b,c,d],check.gapDates,[b,c]),null)
+})

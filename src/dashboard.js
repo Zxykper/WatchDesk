@@ -1,6 +1,7 @@
 // Local readings for the feature and settings vocabulary (pinyin-pro 3.29.5).
 const wdReadings={
-不:'bu',与:'yu',业:'ye',东:'dong',中:'zhong',临:'lin',主:'zhu',义:'yi',习:'xi',买:'mai',
+ 推:'tui',蜡:'la',烛:'zhu',跳:'tiao',完:'wan',补:'bu',核:'he',取:'qu',空:'kong',牌:'pai',验:'yan',
+ 不:'bu',与:'yu',业:'ye',东:'dong',中:'zhong',临:'lin',主:'zhu',义:'yi',习:'xi',买:'mai',
  事:'shi',于:'yu',亏:'kui',互:'hu',交:'jiao',产:'chan',仅:'jin',从:'cong',仓:'cang',件:'jian',
  价:'jia',份:'fen',优:'you',位:'wei',低:'di',住:'zhu',作:'zuo',使:'shi',例:'li',依:'yi',
  侧:'ce',保:'bao',信:'xin',修:'xiu',停:'ting',先:'xian',光:'guang',入:'ru',全:'quan',公:'gong',
@@ -1279,6 +1280,7 @@ $('#moreTools').addEventListener('toggle',e=>{
 ;(()=>{
  if(typeof document==='undefined')return
  const panel=$('#preferences'),nav=$('#prefNav'),pages=[...panel.querySelectorAll('.prefPage')]
+ if(!chinaMarket)$('#dailyIntegrity').remove()
  const search=$('#prefSearch'),empty=$('#prefEmpty')
  let selected=0
  const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱',guideOpen:'新手引导 帮助'}

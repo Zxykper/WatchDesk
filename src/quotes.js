@@ -281,7 +281,85 @@ function chinaStatus(){
 const autoRepair=$('#autoRepair')
 autoRepair.checked=true
 try{autoRepair.checked=localStorage.getItem('watchdesk.autoRepair')!=='off'}catch{}
+const prefRepair=$('#prefRepair'),estimateDaily=$('#estimateDaily'),estimateStatus=$('#estimateStatus')
+const dayChecks=new WeakMap()
+try{estimateDaily.checked=localStorage.getItem('wd.cn.estimateDaily')==='on'}catch{}
+function syncRepair(){
+ prefRepair.checked=autoRepair.checked
+ estimateDaily.disabled=!autoRepair.checked
+}
+syncRepair()
+prefRepair.onchange=()=>{autoRepair.checked=prefRepair.checked;autoRepair.onchange()}
+estimateDaily.onchange=()=>{
+ try{localStorage.setItem('wd.cn.estimateDaily',estimateDaily.checked?'on':'off')}catch{}
+ updateQuality()
+ draw()
+}
+function dailyView(){
+ if(mode!=='D'||replay||!autoRepair.checked||!estimateDaily.checked||basis.value!=='close'||rows!==stock.data)return null
+ return dayChecks.get(rows)?.view||null
+}
+function checkDailyDisplay(item){
+ if(!chinaMarket||!autoRepair.checked||!estimateDaily.checked){estimateStatus.textContent='';return}
+ if(item.index||mode!=='D'||basis.value!=='close'||item.stale||item.localDaily){
+   estimateStatus.textContent='请切换到联网的 A 股个股不复权日线'
+   return
+ }
+ const raw=item.data,known=dayChecks.get(raw)
+ if(known){estimateStatus.textContent=known.message;return}
+ const check={message:'正在核对交易日期…'}
+ dayChecks.set(raw,check)
+ estimateStatus.textContent=check.message
+ const finish=message=>{
+   check.message=message
+   if(stock===item&&item.data===raw&&!replay){updateQuality();draw()}
+ }
+ if(!Array.isArray(item.gapDates)){
+   // Watchlist preloads skip repair. Recheck only the selected stock.
+   if(item.checkedDaily||!savedNames.includes(item.name))return finish('暂无核查结果，请刷新行情')
+   const task=dailyRequest(item.name,false,false).then(result=>({...result,checkedDaily:true}))
+   load(item.name,false,true,task,true).finally(()=>{
+     if(item.data===raw)finish('复查未完成，请刷新行情')
+   })
+   return
+ }
+ if(!item.gapDates.length){
+   check.message=estimateStatus.textContent='当前日线未发现缺失交易日'
+   return
+ }
+ // Cross-check volume only. Never mix adjusted or intraday prices into raw daily bars.
+ const gaps=item.gapDates
+ async function verify(){
+   const evidence=[]
+   let verified=false
+   try{
+     const result=await api('adjusted?q='+encodeURIComponent(item.name))
+     if(result.name===item.name&&!result.stale&&Array.isArray(result.data)){
+       evidence.push(...result.data)
+       verified=true
+     }
+   }catch{}
+   const traded=new Set(evidence.filter(b=>b.v>0).map(b=>b.date))
+   if(item.data!==raw)return
+   if(gaps.some(date=>!traded.has(date))&&stock===item&&estimateDaily.checked&&autoRepair.checked){
+     try{
+       const result=await api(minuteURL(item,60,false))
+       if(result.name===item.name&&!result.stale&&result.scale===60){
+         for(const bar of result.data)if(bar.v>0)evidence.push({date:new Date((bar.t+28800)*1000).toISOString().slice(0,10),v:bar.v})
+         verified=true
+       }
+     }catch{}
+   }
+   if(!verified)return finish('成交核验失败，未推算日线')
+   check.view=market.dailyDisplay(raw,gaps,evidence)
+   const n=check.view?check.view.bars.length-raw.length:0
+   finish('缺少 '+gaps.length+' 日 · 虚线推算 '+n+' 根 · 未核实的日期不补')
+ }
+ verify().catch(()=>finish('成交核验失败，未推算日线'))
+}
 autoRepair.onchange=()=>{
+ syncRepair()
+ draw()
  try{localStorage.setItem('watchdesk.autoRepair',autoRepair.checked?'on':'off')}catch{}
  updateQuality()
 }
@@ -332,6 +410,7 @@ $('#gapNext').onclick=()=>{gapPage++;renderGaps(shownGaps)}
 function updateQuality(){
  qualityBtn.hidden=!stock.remote||!!replay||!!globalThis.cnView?.active
  if(qualityBtn.hidden){if(qualityPanel.open)qualityPanel.close();return}
+ checkDailyDisplay(stock)
  const tick=ticks.get(stock.name),snap=minuteMode()?stock.minutes:stock
  const age=tick?Math.floor((Date.now()-tick.time)/1000):null
  const stale=snap?.stale||snap?.status?.includes('失败')
@@ -370,7 +449,7 @@ function updateQuality(){
  $('#dayRepair').hidden=!chinaMarket||minuteMode()||stock.index||basis.value!=='close'
  const report=stock.stale?'旧缓存，暂未复查':stock.missing==null?'可点击重新获取行情以核查':
    '对照上证指数缺少 '+stock.missing+' 日，联网补回 '+stock.recovered+' 根'+(stock.retryFailed?'（复查失败）':'')
- $('#repairInfo').textContent=(autoRepair.checked?'':'自动复查已关闭 · ')+'本地补回 '+(stock.restored||0)+' 根 · '+report+(stock.secondary?'，其中腾讯 '+stock.secondary+' 根':'')+'。缺记录可能是停牌，未确认时不补。相邻交易日价格跳空保持原样。'
+ $('#repairInfo').textContent=(autoRepair.checked?'':'自动复查已关闭 · ')+'本地补回 '+(stock.restored||0)+' 根 · '+report+(stock.secondary?'，其中腾讯 '+stock.secondary+' 根':'')+'。缺记录可能是停牌，未确认时不补。相邻交易日价格跳空保持原样。'+estimateStatus.textContent
  $('#qualityCoverage').hidden=!coverage
  if(coverage){
    const gaps=minuteProjection().gaps
@@ -1082,7 +1161,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
    item.remote=true
    item.stale=!!item.stale
    item.fallback=!!item.fallback
-   if(chinaMarket){item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
+   if(chinaMarket){item.gapDates??=null;item.checkedDaily??=false;item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background&&!revalidate&&!existing.localDaily)return
    if(existing&&!existing.localDaily&&item.localDaily)return
