@@ -77,6 +77,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    await click('marketClose')
  }
  await click('guideOpen')
+ await page.click('[data-lesson=restartGuide]')
  await page.mouse.click(8,8)
  await press('Escape')
  assert.ok(await page.isVisible('#tour'))
@@ -91,7 +92,8 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.match(await page.textContent('#kgFeedback'),/全部功能/)
  await click('kgNext')
  await click('guideOpen')
- for(let step=1;step<=5;step++){
+ await page.click('[data-lesson=restartGuide]')
+ for(let step=1;step<=7;step++){
    await click('tourNext')
    await page.mouse.click(8,750)
    await checkSpotlight()
@@ -127,7 +129,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    }
    await page.locator('#'+id+' .featureHelp').click()
    assert.ok(await page.isVisible('#tour'))
-   if(id==='paperDock')assert.equal(await page.locator('#tourDots i').count(),5)
+   if(id==='paperDock')assert.equal(await page.locator('#tourDots i').count(),6)
    await click('tourSkip')
    await page.evaluate(id=>document.getElementById(id).click(),close)
    await launch()

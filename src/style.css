@@ -5883,3 +5883,48 @@ body dialog#preferences[open] .prefBody{height:min(515px,calc(94dvh - 68px));min
 #prefCache small{color:var(--subtle-ui);line-height:1.6}
 @media(max-width:650px){#preferences #prefNav{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:470px){#preferences #prefNav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Help library */
+#learn{width:min(820px,95vw);padding:0;max-height:94dvh}
+#learn .rvHead,.learnTools,.learnFoot{display:flex;align-items:center;gap:12px;padding:12px 18px}
+#learn h3{margin:0}
+#learnCount{margin-left:auto;font-size:13px;color:var(--subtle-ui)}
+.learnTools input{width:65%;min-width:0;padding:9px 12px}
+.learnTools progress{width:35%;accent-color:var(--accent-ui);height:8px}
+.learnGrid{border-block:1px solid var(--edge-ui);display:grid;grid-template-columns:150px minmax(0,1fr);height:min(440px,calc(93dvh - 190px))}
+#learnNav,#learnList{padding:10px;display:flex;flex-direction:column;overflow:auto;gap:4px}
+#learnNav{border-right:1px solid var(--edge-ui)}
+#learnNav button,#learnList button{flex:none;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;text-align:left;background:transparent;border:0;white-space:normal}
+#learnNav [aria-pressed=true],#learnNav button:hover,#learnList button:hover{background:var(--wash-ui);color:var(--accent-ui)}
+#learnList button{border-bottom:1px solid var(--edge-ui);border-radius:0}
+#learnList small{display:block;color:var(--subtle-ui);margin-top:5px}
+#learnList button>span:last-child{color:var(--accent-ui);white-space:nowrap}
+.learnFoot{justify-content:space-between;flex-wrap:wrap;font-size:13px}
+#learnTry{padding:20px;line-height:1.65}
+#tryContent{border:1px solid var(--edge-ui);border-radius:9px;padding:12px;margin:12px 0}
+#tryContent button:enabled{color:var(--accent-ui);border-color:currentColor}
+#aboutDesk>div{border-top:1px solid var(--edge-ui);padding:12px 0;flex-wrap:wrap}
+#aboutDesk a{color:var(--accent-ui);overflow-wrap:anywhere}
+#aboutDesk>strong{font-size:19px}
+button.learnHelp{width:24px;height:24px;flex:none;padding:0;border-radius:50%;font-weight:600;color:var(--subtle-ui)}
+button.learnHint{color:var(--accent-ui);border-color:currentColor;box-shadow:0 0 0 4px var(--wash-ui)}
+@media(max-width:650px){
+ .learnGrid{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);height:min(490px,calc(93dvh - 210px))}
+ #learnNav{flex-direction:row;border-right:none;padding:6px}
+ #learnNav button{padding:6px}
+ #learnList button{padding:10px 4px}
+}
+
+#learnList button strong{font-size:14px}
+#tryContent button{margin:0 8px 5px 0}
+#tryContent small{display:block;color:var(--warn-ui)}
+#learn .learnTools progress{appearance:none}
+#learnMeter::-webkit-progress-bar{background:var(--edge-ui);border-radius:6px}
+#learnMeter::-webkit-progress-value{background:var(--accent-ui);border-radius:6px}
+
+button.learnHint{position:relative}
+.learnBubble{position:absolute;right:0;top:calc(100% + 7px);padding:5px 9px;border-radius:6px;font:12px/1.4 system-ui;white-space:nowrap;background:var(--accent-ui);color:#0b1821;pointer-events:none;z-index:8}
+
+#guideOpen.learnNew{position:relative}
+#guideOpen.learnNew::after{content:"";position:absolute;width:6px;height:6px;right:0;top:0;border-radius:50%;background:var(--accent-ui)}
+#kgTabs{flex-wrap:wrap}
