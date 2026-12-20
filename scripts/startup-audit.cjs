@@ -25,6 +25,7 @@ async function check(browser,market){
  const data=Array.from({length:100},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:10,h:12,l:9,c:11,v:100}))
  await page.route('**/api/**',route=>{
    const url=new URL(route.request().url())
+   if(url.pathname.endsWith('/catalog'))return route.fulfill({json:[{name:list[0],fetched:123,last:'2026-01-01',bytes:2048}]})
    if(!url.pathname.endsWith('/history'))return route.abort()
    requests.push(url)
    return route.fulfill({json:{name:url.searchParams.get('q'),data,status:'fixture',fetched:Date.now()}})
@@ -50,6 +51,24 @@ async function check(browser,market){
  await page.waitForFunction(()=>typeof stocks!=='undefined'&&stocks.length===4&&stock.remote,null,{timeout:8000})
  assert.equal(await page.evaluate(()=>currentMarket),market)
  assert.deepEqual(await page.evaluate(()=>stocks.map(s=>s.name).sort()),list.slice().sort())
+ if(cn){
+   await page.evaluate(()=>document.querySelector('#qualityBtn').click())
+   await page.waitForFunction(()=>document.querySelector('#scanUsage').textContent.includes('2.0 KB'))
+   await page.evaluate(()=>{
+     document.querySelector('#dailySettings').open=true
+     document.querySelector('#dailyLimit').value='custom'
+     document.querySelector('#dailyLimit').dispatchEvent(new Event('change'))
+     document.querySelector('#dailyMB').value='300'
+     document.querySelector('#dailyApply').click()
+     document.querySelector('#dailyClear').click()
+     document.querySelector('#scanManage').click()
+   })
+   assert.equal(await page.evaluate(()=>dailyCache.limit()),300)
+   await page.waitForSelector('#dbRows tbody button')
+   page.once('dialog',box=>box.dismiss())
+   await page.locator('#dbRows button').last().click()
+   assert.equal(await page.locator('#dbRows tbody tr').count(),1)
+ }
  assert.deepEqual(errors,[])
  await page.close()
  console.log(market,'early history, preferred symbol, source and deduplication passed')

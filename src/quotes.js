@@ -346,6 +346,11 @@ $('#verifyTick').onclick=async()=>{
 }
 qualityBtn.onclick=()=>{
  cacheInfo()
+ if(chinaMarket){
+   $('#scanStorage').hidden=false
+   $('#scanUsage').textContent='正在读取…'
+   api('catalog?q=all').then(list=>$('#scanUsage').textContent=scanStorageSize(list)).catch(()=>$('#scanUsage').textContent='选股库暂不可用')
+ }
  verifyId++;$('#verifyTick').disabled=false;$('#dualCheck').hidden=!chinaMarket;$('#verifyStatus').textContent='仅比较同一秒的成交报价'
  $('#qualityResult').textContent=''
  if(shownGaps!==projected?.gaps){gapPage=0;$('#gapBrowser').open=false}
@@ -856,7 +861,7 @@ const dailyCache=(()=>{
  const limit=()=>{
    try{
      const n=Number(localStorage.getItem('watchdesk.dailyMB')??1024)
-     if([0,8,16,32,64,128,256,512,1024].includes(n))return n
+     if(Number.isInteger(n)&&n>=0&&n<=4096)return n
    }catch{}
    return 1024
  }
@@ -941,13 +946,32 @@ const dailyCache=(()=>{
  }
  return {read:name=>read(name).catch(()=>null),save:item=>save(item).catch(()=>{}),prune,limit}
 })()
+function scanStorageSize(list){
+ const bytes=list.reduce((total,row)=>total+(row.bytes||0),0)
+ return list.length+' 只 · '+(list.some(row=>row.bytes==null)?'重启本地服务后显示容量':(bytes<1048576?(bytes/1024).toFixed(1)+' KB':(bytes/1048576).toFixed(2)+' MB')+'（压缩数据）')
+}
+$('#scanManage').onclick=()=>{qualityPanel.close();$('#dbOpen').click()}
 async function cacheInfo(clear=false){
  try{$('#dailyUsage').textContent=await dailyCache.prune(clear)}
  catch{$('#dailyUsage').textContent='本地缓存不可用'}
 }
 $('#dailyLimit').value=String(dailyCache.limit())
+if(!$('#dailyLimit').value)$('#dailyLimit').value='custom'
+$('#dailyCustom').hidden=$('#dailyLimit').value!=='custom'
+$('#dailyMB').value=dailyCache.limit()||1024
+$('#dailyApply').onclick=()=>{
+ const field=$('#dailyMB')
+ field.required=true
+ if(field.reportValidity())saveLimit(field.valueAsNumber)
+}
 $('#dailyLimit').onchange=e=>{
- try{localStorage.setItem('watchdesk.dailyMB',e.target.value);cacheInfo()}
+ const custom=e.target.value==='custom'
+ $('#dailyCustom').hidden=!custom
+ if(custom)return $('#dailyMB').focus()
+ saveLimit(Number(e.target.value))
+}
+function saveLimit(value){
+ try{localStorage.setItem('watchdesk.dailyMB',String(value));cacheInfo()}
  catch{$('#dailyUsage').textContent='无法保存容量设置'}
 }
 $('#dailyClear').onclick=()=>cacheInfo(true)

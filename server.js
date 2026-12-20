@@ -130,9 +130,16 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
   if(req.headers.origin&&req.headers.origin!=='http://127.0.0.1:'+server.address().port)return send(403,{})
-  if(req.headers.host!=='127.0.0.1:'+server.address().port || req.method!=='GET'||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
+  if(req.headers.host!=='127.0.0.1:'+server.address().port || !['GET','DELETE'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
   try {
     const url=new URL(req.url,'http://127.0.0.1')
+    if(req.method==='DELETE'){
+      if(url.pathname!=='/api/cn/selection'||req.headers.origin!=='http://127.0.0.1:'+server.address().port||req.headers['x-watchdesk-action']!=='remove-selection')return send(403,{})
+      const name=url.searchParams.get('q'),stamp=url.searchParams.get('fetched')
+      if(!/^\d{6}\.(SH|SZ|BJ)$/.test(name)||!/^\d{1,15}$/.test(stamp))return send(400,{})
+      if(!require('./src/cnstore').store().remove(name,Number(stamp)))return send(409,{error:'数据已变化，请刷新列表'})
+      return send(200,{removed:true})
+    }
     if(url.pathname==='/favicon.svg'||url.pathname==='/favicon.ico'){
       res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8'})
       return res.end(faviconSvg)
@@ -189,7 +196,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v1.0.21  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v1.0.22  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')

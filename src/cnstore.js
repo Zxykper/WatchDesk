@@ -7,7 +7,8 @@ function open(file){
  db.exec('PRAGMA busy_timeout=2500; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS daily(name TEXT PRIMARY KEY, fetched INTEGER, last TEXT, payload BLOB)')
  const save=db.prepare('INSERT INTO daily VALUES(?,?,?,?) ON CONFLICT(name) DO UPDATE SET fetched=excluded.fetched,last=excluded.last,payload=excluded.payload WHERE excluded.last>=daily.last AND excluded.fetched>=daily.fetched')
  const read=db.prepare('SELECT payload FROM daily WHERE name=?')
- const info=db.prepare('SELECT name,fetched,last FROM daily')
+ const info=db.prepare('SELECT name,fetched,last,length(payload) AS bytes FROM daily')
+ const remove=db.prepare('DELETE FROM daily WHERE name=? AND fetched=?')
  return {
    put(item){
      if(item.index||item.stale||!item.data.length)return
@@ -26,6 +27,7 @@ function open(file){
      return row?JSON.parse(inflateRawSync(row.payload)):null
    },
    list:()=>info.all(),
+   remove:(name,fetched)=>remove.run(name,fetched).changes===1,
    close:()=>db.close()
  }
 }

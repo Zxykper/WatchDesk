@@ -929,6 +929,7 @@ function report(record){
  const dialog=$('#dbPanel'),rows=$('#dbRows'),info=$('#dbSummary')
  let items=[],page=0,version=0
  function render(){
+   $('#dbUsage').textContent=scanStorageSize(items)+' · 不计入普通行情缓存'
    const filtered=items.filter(s=>s.name.includes($('#dbSearch').value.trim().toUpperCase()))
    filtered.sort($('#dbSort').value==='last'?(a,b)=>a.last.localeCompare(b.last):(a,b)=>b.fetched-a.fetched)
    const pages=Math.max(1,Math.ceil(filtered.length/30))
@@ -942,14 +943,28 @@ function report(record){
    for(const s of filtered.slice(page*30,page*30+30)){
      const tr=body.insertRow(),b=node('button','补齐更新')
      b.onclick=async()=>{
-       b.disabled=true;b.textContent='更新中'
+       b.disabled=del.disabled=true;b.textContent='更新中'
        try{
          const result=await api('sync?q='+s.name+'&refresh=1&repair=1')
          s.last=result.data.at(-1).date;s.fetched=result.fetched
-         render();info.textContent=s.name+' 已更新到 '+s.last+' · '+(result.provider||'东方财富')
-       }catch(e){b.disabled=false;b.textContent='重试';info.textContent=e.message}
+         await read();info.textContent=s.name+' 已更新到 '+s.last+' · '+(result.provider||'东方财富')
+       }catch(e){b.disabled=del.disabled=false;b.textContent='重试';info.textContent=e.message}
      }
-     for(const v of [s.name,s.last,new Date(s.fetched).toLocaleString('zh-CN'),b])tr.insertCell().append(v)
+     const del=node('button','移除')
+     del.onclick=async()=>{
+       if(!confirm('从选股库移除 '+s.name+' 的全部日线？不会删除自选股或普通行情缓存。'))return
+       b.disabled=del.disabled=true
+       try{
+         const response=await fetch('/api/cn/selection?q='+encodeURIComponent(s.name)+'&fetched='+s.fetched,{
+           method:'DELETE',headers:{'X-WatchDesk-Action':'remove-selection'}
+         })
+         if(!response.ok)throw Error(response.status===409?'记录已变化，请刷新列表':'移除失败，请确认已重启新版服务')
+         await read()
+         if(whole())updateRange()
+       }catch(e){b.disabled=del.disabled=false;info.textContent=e.message}
+     }
+     for(const v of [s.name,s.last,new Date(s.fetched).toLocaleString('zh-CN')])tr.insertCell().append(v)
+     tr.insertCell().append(b,del)
    }
    rows.replaceChildren(grid);rows.scrollTop=0
    info.textContent='已存 '+items.length+' 只 · 筛选 '+filtered.length+' 只 · 批量更新请使用日线库「联网补齐和更新」'
@@ -1083,7 +1098,7 @@ async function timedScan(manual=false){
    if(!manual)s.last=day
    s.result='执行中';localStorage.setItem(scheduleKey,JSON.stringify(s));showTimer()
    const [scope,noST,floor,long,since,volume]=s.filters
-   const universeRows=cnUniverse(await api('universe?q=all'),scope,noST)
+   const universeRows=cnUniverse(await api('universe?q=local'),scope,noST)
    const pool=universeRows.filter(r=>r.last)
    const hits=[],evaluated=[]
    let bad=0
@@ -1126,7 +1141,7 @@ async function runMarket(){
    if(id!==ticket)return
  }
  directoryId++
- const rows=await api('universe?q=all')
+ const rows=await api(local?'universe?q=local':'universe?q=all')
  if(id!==ticket)return
  universe=rows;coverage()
  const all=candidates(),now=Date.now()
