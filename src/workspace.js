@@ -1222,6 +1222,7 @@ function listItems(){
    const title=el('strong',row.title),price=el('span',format('price',row.price)+(view==='cards'?' · '+row.source:''))
    const delta=el('b',format(metric.value,move))
    title.title=row.title
+   if(cn)actionBadge(title,row.item)
    delta.style.color=tone
    line.append(title,el('small',row.name+(view==='heat'?' · '+row.source:'')),price,delta)
    line.title=row.name+' · '+row.date+' · '+columns[metric.value]+' '+delta.textContent
@@ -1296,6 +1297,7 @@ function listItems(){
        const cell=el('span',format(k,row[k]))
        cell.hidden=widths[k]===0
        cell.title=cell.textContent
+       if(cn&&k==='title')actionBadge(cell,row.item)
        if(k==='price'){cell.append(el('small',row.source));cell.title=row.source+' '+cell.title}
        if((k==='move'||k==='five')&&row[k])cell.style.color=contrast(row[k]>0?up:down)
        const rule=highlights[k]

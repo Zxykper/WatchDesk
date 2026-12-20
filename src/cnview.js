@@ -30,6 +30,7 @@
    const meta=$('#profileMeta'),notice=$('#profileNotice')
    renderDiagnosis($('#cnDiagnosis'),stock)
    $('#profileTitle').textContent=title+' · '+name
+   actionBadge($('#profileTitle'),stocks.find(s=>s.name===name),true)
    $('#peerOpen').onclick=()=>peers(name,title)
    $('#profileRefresh').onclick=()=>profile(name,title,true)
    period.hidden=true;period.replaceChildren();period.onchange=null;$('#cnReports').replaceChildren()
@@ -563,6 +564,7 @@
    identity.className='quoteName';quote.className='quoteValue';slot.className='sparkSlot'
    slot.style.color=delta.style.color
    identity.append(node('span',item.title),node('small',item.name))
+   actionBadge(identity.lastChild,item)
    quote.append(price,delta)
    b.append(identity,slot,quote)
    if(item.index){

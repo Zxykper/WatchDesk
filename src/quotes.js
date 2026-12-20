@@ -201,7 +201,57 @@ async function applyForward(item){
    }
  }finally{if(stock===item&&raw===item.data)basis.disabled=false}
 }
+const exNames={XD:'除息',XR:'除权',DR:'除权除息'}
+const exPattern=/^(XD|XR|DR)\s*(?=.)/i
+const exTitles=new Map(),exLookups=new Map()
+function stripEx(title){return String(title||'').replace(exPattern,'')}
+function normalizeEx(item){
+ if(!chinaMarket||item.index||!item.title)return
+ const prefix=item.title.match(exPattern)
+ if(!prefix)return
+ item.exCode=prefix[1].toUpperCase()
+ item.exDay=item.data.at(-1).date
+ const name=item.name,short=stripEx(item.title)
+ item.title=exTitles.get(name)||short
+ if(exTitles.has(name))return
+ if(!exLookups.has(name)){
+   exLookups.set(name,api('search?q='+encodeURIComponent(name)).then(list=>{
+     const title=stripEx(list.find(s=>s.name===name&&!s.index)?.title)
+     if(title&&title!=='按代码打开'&&title.length>=short.length)exTitles.set(name,title)
+   }).catch(()=>{}).finally(()=>exLookups.delete(name)))
+ }
+ exLookups.get(name).then(()=>{
+   const title=exTitles.get(name)
+   if(!title||title===item.title)return
+   item.title=title
+   const loaded=stocks.find(s=>s.name===name&&s.exDay===item.exDay)
+   if(!loaded)return
+   loaded.title=title
+   if(stock===loaded)details()
+   renderList()
+ })
+}
+function actionBadge(host,item,full=false){
+ if(!chinaMarket||!host||!item||item.index)return
+ const tick=ticks.get(item.name)
+ if(!tick?.exCode&&!item.exCode){if(full)host.querySelector('.exBadge')?.remove();return}
+ const today=etStamp(Date.now()).slice(0,10)
+ const code=tick?.exCode&&etStamp(tick.time).slice(0,10)===today?tick.exCode:item.exDay===today?item.exCode:null
+ const old=host.querySelector('.exBadge')
+ if(old&&old.dataset.code===code)return
+ old?.remove()
+ if(!Object.hasOwn(exNames,code))return
+ const badge=document.createElement('span')
+ badge.className='exBadge'
+ badge.dataset.code=code
+ badge.title=code+' · '+exNames[code]
+ badge.setAttribute('aria-label',badge.title)
+ badge.textContent=full?code+' '+exNames[code]:code
+ if(host.id==='stockIdentity')$('#name').after(badge)
+ else host.append(badge)
+}
 function chinaStatus(){
+ actionBadge($('#stockIdentity'),stock,true)
  globalThis.cnView?.book()
  const tick=ticks.get(stock.name)
  const limits=$('#cnLimits')
@@ -552,7 +602,11 @@ function catchUp(){
 }
 if(online){
  setInterval(()=>{if(!chinaMarket||!globalThis.cnView?.active&&cnTradingWindow())catchUp()},chinaMarket?15000:60000)
- setInterval(()=>{if(!wanted)quoteStatus();for(const name of tickCells.keys())updateTickCell(name)},15000)
+ let badgeDay=etStamp(Date.now()).slice(0,10)
+ setInterval(()=>{
+   const today=etStamp(Date.now()).slice(0,10)
+   if(chinaMarket&&today!==badgeDay){badgeDay=today;renderList()}
+   if(!wanted)quoteStatus();for(const name of tickCells.keys())updateTickCell(name)},15000)
  window.addEventListener('offline',updateQuality)
  window.addEventListener('online',()=>{
    if(chinaMarket&&stock.remote&&!replay)queueSnapshot()
@@ -735,6 +789,7 @@ if(!chinaMarket){
  }
 }
 function details(){
+ if(!stock.remote)$('#stockIdentity .exBadge')?.remove()
  globalThis.cnView?.sync()
  subscribe();quoteStatus()
  const remote=stock.remote
@@ -1021,6 +1076,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
    const item=prepared?await prepared:await dailyRequest(name,force,background)
    if(item?.name!==name||!Array.isArray(item.data)||!item.data.length)throw Error('返回的股票代码不匹配或日线为空')
    if(revalidate&&!savedNames.includes(name))return
+   normalizeEx(item)
    item.status??=''
    item.localDaily=!!item.localDaily
    item.remote=true
@@ -1034,6 +1090,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
      if(ticket===selection&&!background){choose(existing);notice('返回行情较旧，保留当前日线')}
      return false
    }
+   if(existing&&!item.exCode){delete existing.exCode;delete existing.exDay}
    if(!item.localDaily)dailyCache.save(item)
    if(existing&&background){
      if(item.localDaily||!savedNames.includes(name)||replay)return
@@ -1102,7 +1159,8 @@ function results(items){
      const [number,venue]=item.name.split('.')
      const label=document.createElement('span'),tag=document.createElement('small')
      code.textContent=number
-     label.textContent=item.title
+     label.textContent=item.index?item.title:stripEx(item.title)
+     actionBadge(label,stocks.find(s=>s.name===item.name)||item)
      tag.textContent=item.index?'指数':{SH:'沪市',SZ:'深市',BJ:'北交所'}[venue]
      b.id='cn-hit-'+number+(item.index?'-index':'');b.setAttribute('role','option');b.tabIndex=-1
      b.onmousedown=e=>e.preventDefault()
