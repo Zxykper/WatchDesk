@@ -23,6 +23,22 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.waitForSelector('#list .row:nth-child(2)')
  const tab=i=>page.locator('#prefNav button').nth(i).click()
  const launch=id=>page.click('#prefContent [data-open="'+id+'"]')
+ await page.setViewportSize({width:866,height:1250})
+ await press('Control+k')
+ for(const [q,id] of [['HQZX','cnMarket'],['hang qing zhong xin','cnMarket'],['yj','alarmBtn'],['monipan','paperOpen'],['gsbjq','formula'],['celueku','strategiesOpen'],['zhibiaozhongxin','settings']]){
+   await page.fill('#featureQuery',q)
+   assert.equal(await page.locator('#featureItems button[data-target]').first().getAttribute('data-target'),id,q)
+ }
+ await click('featuresClose')
+ await click('preferencesOpen')
+ await tab(4)
+ const size=await page.locator('#preferences').evaluate(d=>[d.offsetHeight,d.getBoundingClientRect().bottom-d.querySelector('.prefBody').getBoundingClientRect().bottom])
+ assert.ok(size[0]<=590&&size[1]<6,JSON.stringify(size))
+ for(const q of ['zhangdiese','ZDS','shen hai lan']){
+   await page.fill('#prefSearch',q)
+   assert.ok(await page.locator('#prefContent [data-open="appearanceBtn"]').isVisible(),q)
+ }
+ await click('prefClose')
  for(const width of [1366,1100,980,640]){
    await page.setViewportSize({width,height:760})
    await click('preferencesOpen')

@@ -5556,3 +5556,9 @@ body.china .exBadge[data-code=DR]{color:var(--text-ui,inherit)}
 .popGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}
 .popGrid button{display:block;text-align:left;font-weight:600;padding:14px;color:var(--accent-ui)}
 .popGrid small,#windowHint{display:block;color:var(--subtle-ui);font-size:12px;font-weight:400;margin:6px 0 0}
+
+body dialog#preferences[open]{height:fit-content;min-height:0;max-height:min(590px,94dvh);margin:auto}
+body dialog#preferences[open] .prefBody{height:min(515px,calc(94dvh - 68px));min-height:0;flex:0 1 auto}
+@media(max-width:650px){
+ body dialog#preferences[open] .prefBody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+}
