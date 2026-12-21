@@ -133,6 +133,18 @@ for(const market of ['cn','us']){
  assert.ok(!await page.evaluate(s=>JSON.stringify([localStorage,sessionStorage]).includes(s),secret))
  await click('screenTab')
  await click('testTab')
+ const originalSize=page.viewportSize()
+ for(const [width,height] of [[1366,768],[1100,720],[1024,640],[860,760],[800,600],[768,720]]){
+   await page.setViewportSize({width,height})
+   const layout=await page.evaluate(()=>{
+     const lab=document.querySelector('#lab'),run=document.querySelector('#labRun')
+     const bounds=lab.getBoundingClientRect(),button=run.getBoundingClientRect()
+     return [lab.scrollWidth-lab.clientWidth,lab.scrollHeight-lab.clientHeight,
+       button.height>0&&button.bottom<=Math.min(innerHeight,bounds.bottom)&&button.top>=bounds.top]
+   })
+   assert.deepEqual(layout,[0,0,true],market+' '+width+'x'+height+' '+layout)
+ }
+ await page.setViewportSize(originalSize)
  await page.click('#optimizer summary')
  await click('gridRun')
  try{await page.waitForSelector('#labResults table tbody tr:nth-child(18)',{timeout:9000})}

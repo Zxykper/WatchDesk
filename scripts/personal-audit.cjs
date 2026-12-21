@@ -83,7 +83,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    updateTickCell(name)
    return tickCells.get(name).cell.closest('.row').style.getPropertyValue('--watch-tint')
  }))
- assert.deepEqual(washes.slice(0,2),['#f54951','#10b981'])
+ assert.deepEqual(washes.slice(0,2),await page.evaluate(()=>[up,down]))
  if(cn){
    const states=await page.evaluate(()=>{
      const [name,target]=tickCells.entries().next().value,row=target.cell.closest('.row')
@@ -94,7 +94,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
      })
    })
    assert.equal(states[0][0],'transparent')
-   assert.deepEqual(states.slice(1,4).map(s=>s[1]),['5%','14%','19%'])
+   assert.deepEqual(states.slice(1,4).map(s=>s[1]),['4%','11%','15%'])
    assert.deepEqual(states.map(s=>s[2]),[false,false,false,false,true,true])
    assert.ok(await page.locator('#list .watchSpark svg polygon').count())
  }

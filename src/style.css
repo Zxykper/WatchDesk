@@ -6280,6 +6280,11 @@ body[data-theme=light] #fnRows span[data-level=info]{
 }
 
 /* 7. Backtest (#testOptions): balanced 2-column card layout, untruncated date fields & zero empty chasms */
+body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
+ width:min(980px,96vw);
+ max-height:96dvh;
+ padding:14px 18px;
+}
 #lab #testOptions:not([hidden]){
  display:grid;
  grid-template-columns:minmax(360px,0.92fr) minmax(0,1.15fr);
@@ -6393,7 +6398,21 @@ body[data-theme=light] #fnRows span[data-level=info]{
  line-height:1.55;
  color:var(--subtle-ui);
 }
-@media(max-width:860px){
+@media(max-height:740px),(max-width:900px){
+ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){padding:10px 12px}
+ #lab:has(#testOptions:not([hidden])) #labTabs{margin:3px 0 5px}
+ #lab #labControls:has(#testOptions:not([hidden])){padding-block:0 4px}
+ #lab #labControls #testOptions .labRow{margin:0}
+ #lab #testOptions:not([hidden]){gap:10px;margin:4px 0}
+ #lab #testOptions :is(.btParams,.btRules){padding:9px 10px;gap:7px}
+ #lab #testOptions .btRuleField textarea{flex:none;height:56px}
+ #lab #testOptions .btFootnote{margin:0}
+ #lab #testOptions .btPair{column-gap:8px}
+ #lab #testOptions :is(.btPair,.btTriple) :is(input,select){height:31px;padding-inline:5px}
+ #lab #testOptions .btDateHint{margin:0}
+ #lab #testOptions:not([hidden]) ~ #labHelp{margin:4px 0}
+}
+@media(max-width:740px){
  #lab #testOptions:not([hidden]){
   grid-template-columns:minmax(0,1fr);
  }
