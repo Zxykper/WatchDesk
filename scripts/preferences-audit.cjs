@@ -108,7 +108,7 @@ for(const market of ['cn','us']){
  await page.fill('#featureQuery','设置中心')
  await page.locator('#featureItems').getByText('设置中心',{exact:true}).first().click()
  await tab(0)
- for(const [index,id] of [[0,'rulesButton'],[0,'markButton'],[0,'paneMenu'],[1,'keyboardSettings'],...(cn?[]:[[1,'columns']]),[1,'deskOpen']]){
+ for(const [index,id] of [[0,'rulesButton'],[0,'markButton'],[0,'paneMenu'],[1,'keyboardSettings'],[1,'deskOpen']]){
    await tab(index)
    await launch(id)
    await page.waitForSelector('dialog[open]:not(#preferences)')

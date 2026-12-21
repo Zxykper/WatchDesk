@@ -24,8 +24,9 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    return r.fulfill({json:{name,day:name==='000688.SH'?'2000-01-01':day,points:[100,101,99].map((price,i)=>({time:['09:30','11:30','13:30'][i],price}))}})
  })
  else await page.route('**/minutes?*',r=>{
-   const t=Date.parse(day+'T16:00:00Z')/1000
-   return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start:t-86400,end:t-86100,session:'regular'},{start:t,end:t+23400,session:'regular'}],data:[-86400,0,60,11640].map((dt,i)=>({t:t+dt,c:100+i}))}})
+   const prior=new URL(r.request().url()).searchParams.get('q')==='MSFT'
+   const t=Date.parse(day+'T14:30:00Z')/1000-(prior?3*86400:0)
+   return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start:t-86400,end:t-86100,session:'regular'},{start:t,end:t+23400,session:'regular'},{start:t+23400,end:t+26000,session:'post'}],data:[-86400,0,60,prior?23340:11640,24000].map((dt,i)=>({t:t+dt,c:100+i}))}})
  })
  await page.goto(url)
  const checkSpotlight=async()=>{
@@ -69,6 +70,14 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.equal(xs.length,3)
  if(cn)assert.equal(xs[1],30)
  assert.equal(xs[2],cn?37.25:30)
+ assert.equal(await page.locator('#columns,#columnBtn,[data-open="columns"]').count(),0)
+ if(!cn){
+   const prior=page.locator('#list .row').filter({hasText:'MSFT'}).locator('.watchSpark')
+   await prior.locator('polyline').waitFor()
+   const priorDay=new Date(Date.parse(day+'T14:30:00Z')-3*86400000).toISOString().slice(0,10)
+   assert.ok((await prior.getAttribute('title')).includes(priorDay))
+   assert.equal(await prior.locator('polyline').evaluate(el=>el.points[el.points.length-1].x),59)
+ }
  const washes=await page.evaluate(()=>Array.from(tickCells.keys(),(name,i)=>{
    ticks.set(name,{price:i?98:101,prev:100,time:Date.now()})
    updateTickCell(name)
