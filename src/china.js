@@ -463,8 +463,19 @@ async function pulse(route,q,force){
  'https://push2ex.eastmoney.com/getAllStockChanges?type='+Object.keys(changeTypes).join(',')+'&pageindex=0&pagesize=100&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzchanges':
  route==='members'?'https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=100&fs=b:'+q+'&fields=f12,f14,f3,f6&fltt=2':
  'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=90.'+q+'&klt=101&end=20500101&lmt=65&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&fqt=0'
- const task=request(url).then(text=>{
-   const item={...parsePulse(route,q,JSON.parse(text)),fetched:Date.now()}
+ async function loadPulse(){
+   const endpoints=route==='members'?[url.replace('push2delay.', 'push2delay2.'),url]:[url]
+   for(const endpoint of endpoints){
+     try{
+       const text=await request(endpoint,'utf8',route==='members'?5000:10000)
+       return {...parsePulse(route,q,JSON.parse(text)),fetched:Date.now()}
+     }catch(error){
+       if(route!=='members')throw error
+     }
+   }
+   throw Error('东方财富成分股接口暂不可用，请稍后刷新')
+ }
+ const task=loadPulse().then(item=>{
    if(cache.size>=120)cache.delete(cache.keys().next().value)
    cache.set(key,item)
    return item

@@ -708,7 +708,7 @@
      for(const r of memberRows)if(r.name!==name)symbolBox.add(new Option(r.title+' · '+r.name,r.name))
      $('#peerStatus').textContent=(data.stale?'旧缓存 · ':'')+'东方财富延迟行情 · '+data.rows.length+' / '+data.total+' 只 · '+etStamp(data.fetched).slice(5)+' 获取'
      renderMembers()
-   }catch(e){if(id===peerId)$(peerData?'#peerStatus':'#peerHint').textContent='数据暂不可用 · '+e.message}
+   }catch(e){if(id===peerId)$(peerData?'#peerStatus':'#peerHint').textContent=(peerData?'成分股加载失败':'行业匹配失败')+' · '+e.message}
  }
  peer.onclose=()=>{peerId++;lineId++}
  $('#peerClose').onclick=()=>peer.close()

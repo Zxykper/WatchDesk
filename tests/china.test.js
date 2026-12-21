@@ -548,3 +548,18 @@ test('daily estimates require an index session and independent volume, never mut
  assert.equal(item.data.length,2)
  assert.equal(project([a,b,c,d],check.gapDates,[b,c]),null)
 })
+
+test('peer members fail over, retain stale results and identify a complete outage',async t=>{
+ const original=global.fetch,hosts=[]
+ t.after(()=>{global.fetch=original})
+ global.fetch=async url=>{
+   hosts.push(new URL(url).hostname)
+   if(hosts.length!==2)throw Error('fetch failed')
+   return Response.json({rc:0,data:{total:1,diff:[{f12:'600519',f14:'贵州茅台',f3:1,f6:200}]}})
+ }
+ const first=await cn.api('members','BK98765',true)
+ assert.equal(first.rows[0].name,'600519.SH')
+ assert.deepEqual(hosts,['push2delay2.eastmoney.com','push2delay.eastmoney.com'])
+ assert.equal((await cn.api('members','BK98765',true)).stale,true)
+ await assert.rejects(cn.api('members','BK98766',true),/成分股接口暂不可用/)
+})
