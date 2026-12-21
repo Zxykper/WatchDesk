@@ -6473,3 +6473,7 @@ body[data-theme=light] #watchCenter[data-view=list] #wcItems .wcLine.wcActive{
  --wc-row-bg:#e3ecf7;
  box-shadow:inset 3px 0 #3b6fb6;
 }
+
+#aiRelayTools:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#aiRelayTools button{flex:1}
+#aiProbeState:not(:empty){flex-basis:100%;overflow-wrap:anywhere;font-size:12px}

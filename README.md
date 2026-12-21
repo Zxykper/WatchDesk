@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-![版本 1.4.23](https://img.shields.io/badge/version-1.4.23-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.4.24](https://img.shields.io/badge/version-1.4.24-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。
 
@@ -29,6 +29,8 @@ _截图使用模拟数据，仅用于展示界面。_
 
 <details>
 <summary>查看全部功能入口与快捷键</summary>
+
+自定义 OpenAI 兼容服务支持公网 IPv4 HTTPS（443），可填写域名、以 /v1 结尾的基础地址或完整 /chat/completions 地址。获取模型时请求同路径下的 /models，若不支持请手填模型。测试连接会发出一次可能计费的简短请求。密钥经本机服务临时转发至确认的服务商，请仅使用可信服务。
 
 AI 投研助手先在本机计算指标。选择模型和对比股票，展开数据预览后再决定是否生成。调用云端模型时，浏览器会将密钥用于所选服务的身份验证，关闭窗口即清除。成本均价需要单独勾选，追问默认附带上一份报告摘要，可主动移除。本地报告仅在确认收藏后保存，每个市场最多 20 份，含问题和已选成本信息。
 

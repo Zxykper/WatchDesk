@@ -121,6 +121,72 @@ async function history(name,force,fetcher=request,dir=cache) {
 const faviconSvg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f1826"/><rect x=".75" y=".75" width="30.5" height="30.5" rx="6.25" fill="none" stroke="#58dacf" stroke-opacity=".35" stroke-width="1.5"/><path d="M5.5 22.5L12 11.5L17 18L26.5 6.5M14.5 25L26.5 13" fill="none" stroke="#58dacf" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 const assets={'/flowboard.js':'text/javascript','/pinyin-pro.js':'text/javascript','/insights.js':'text/javascript','/paper.js':'text/javascript','/sizing.js':'text/javascript','/journal.js':'text/javascript','/funds.js':'text/javascript','/strategy.js':'text/javascript','/plans.js':'text/javascript','/cnview.js':'text/javascript','/welcome.html':'text/html','/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/signals.js':'text/javascript','/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
+// Custom OpenAI endpoints only. Pin the checked public address to the TLS connection.
+const blockedAI=new (require('node:net').BlockList)()
+for(const [ip,bits] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],
+ ['169.254.0.0',16],['172.16.0.0',12],['192.0.0.0',24],['192.0.2.0',24],['192.88.99.0',24],
+ ['192.168.0.0',16],['198.18.0.0',15],['198.51.100.0',24],['203.0.113.0',24],['224.0.0.0',3]])
+ blockedAI.addSubnet(ip,bits)
+
+async function relayAI(req,res,send){
+ const abort=new AbortController()
+ const timer=setTimeout(()=>abort.abort(),60000)
+ res.once('close',()=>abort.abort())
+ try{
+   let size=0,chunks=[]
+   for await(const part of req){
+     if((size+=part.length)>262144)return send(413,{})
+     chunks.push(part)
+   }
+   let input,target
+   try{
+     input=JSON.parse(Buffer.concat(chunks).toString())
+     target=new URL(input.endpoint)
+   }catch{return send(400,{})}
+   const list=input.action==='models',auth=req.headers.authorization
+   if(!['models','chat'].includes(input.action)||target.protocol!=='https:'||target.port||
+      target.username||target.password||target.search||target.hash||!target.pathname.endsWith('/chat/completions')||
+      !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(target.hostname)||!/^Bearer [!-~]{1,4096}$/.test(auth||''))return send(400,{})
+   if(list)target.pathname=target.pathname.replace(/chat\/completions$/,'models')
+   const {model,messages}=input.body||{}
+   if(!list&&(typeof model!=='string'||!model.trim()||!Array.isArray(messages)||!messages.length||
+      !messages.every(m=>m&&['system','user'].includes(m.role)&&typeof m.content==='string')))return send(400,{})
+   const {address}=await require('node:dns').promises.lookup(target.hostname,{family:4})
+   if(blockedAI.check(address))return send(403,{})
+   const result=await new Promise((resolve,reject)=>{
+     const out=require('node:https').request(target,{
+       method:list?'GET':'POST',agent:false,family:4,lookup:(_,opts,cb)=>cb(null,address,4),
+       headers:{Authorization:auth,'Content-Type':'application/json'},signal:abort.signal
+     },up=>{
+       const data=[]
+       let bytes=0
+       up.on('error',reject)
+       up.on('data',chunk=>{
+         if((bytes+=chunk.length)>1048576)up.destroy(new Error('limit'))
+         else data.push(chunk)
+       })
+       up.on('end',()=>resolve({status:up.statusCode,text:Buffer.concat(data).toString()}))
+     })
+     out.on('error',reject)
+     out.end(list?undefined:JSON.stringify({model,messages,stream:false}))
+   })
+   const {status,text}=result
+   if(status>=300&&status<400)return send(502,{reason:'redirect'})
+   if(status>=400){
+     const reason=/insufficient_quota|insufficient.balance|余额不足/i.test(text)?'quota':
+       /model_not_found|model.+(?:not found|does not exist)|模型不存在/i.test(text)?'model':''
+     return send(status,{reason})
+   }
+   let json
+   try{json=JSON.parse(text)}catch{return send(502,{reason:'format'})}
+   const value=list?json?.data?.map?.(m=>m?.id).filter(id=>typeof id==='string'&&id.length<=100):json?.choices?.[0]?.message?.content
+   if((list?!Array.isArray(value):typeof value!=='string')||JSON.stringify(value).includes(auth.slice(7)))return send(502,{reason:'format'})
+   send(200,list?{models:value}:{choices:[{message:{content:value}}]})
+ }catch{
+   if(!res.destroyed)send(abort.signal.aborted?504:502,{reason:'network'})
+ }finally{clearTimeout(timer)}
+}
+
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -130,9 +196,14 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
   if(req.headers.origin&&req.headers.origin!=='http://127.0.0.1:'+server.address().port)return send(403,{})
-  if(req.headers.host!=='127.0.0.1:'+server.address().port || !['GET','DELETE'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
+  if(req.headers.host!=='127.0.0.1:'+server.address().port || !['GET','DELETE','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
   try {
     const url=new URL(req.url,'http://127.0.0.1')
+    if(req.method==='POST'){
+      if(req.url!=='/api/ai'||req.headers.origin!=='http://127.0.0.1:'+server.address().port||
+         req.headers['x-watchdesk-action']!=='ai'||req.headers['content-type']!=='application/json')return send(403,{})
+      return relayAI(req,res,send)
+    }
     if(req.method==='DELETE'){
       if(url.pathname!=='/api/cn/selection'||req.headers.origin!=='http://127.0.0.1:'+server.address().port||req.headers['x-watchdesk-action']!=='remove-selection')return send(403,{})
       const name=url.searchParams.get('q'),stamp=url.searchParams.get('fetched')
@@ -196,7 +267,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    console.log('WatchDesk v1.4.23  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v1.4.24  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')
