@@ -6050,15 +6050,18 @@ body #watchGrid.pairedQuotes #list .row {padding:7px 10px;line-height:1.3;font-v
 #watchGrid.pairedQuotes .watchQuote .delayed:before {content:'•';font-size:11px;color:var(--warn-ui);margin-right:4px}
 #watchGrid.pairedQuotes .row .watchSpark {text-align:center;color:var(--subtle-ui)}
 #watchGrid.pairedQuotes .watchSpark svg {display:block;margin:auto;max-width:90px;height:27px}
-#watchGrid.pairedQuotes .watchSpark polyline {stroke:var(--row-tone)}
+#watchGrid.pairedQuotes .watchSpark svg {color:var(--row-tone)!important;overflow:visible}
 
 #watchGrid.pairedQuotes .watchQuote .dailyRef:before {content:'收';font-size:10px;font-weight:400;color:var(--subtle-ui);margin-right:4px}
 
-/* Direction wash stays visible under selection and hover. */
+/* Keep direction visible beneath hover and selection. */
 body #watchGrid.pairedQuotes #list .row {
- background:color-mix(in srgb,var(--watch-tint,transparent) 10%,transparent);
- border-bottom-color:color-mix(in srgb,var(--watch-tint,transparent) 23%,var(--edge-ui));
+ --wash:color-mix(in srgb,var(--watch-tint,transparent) var(--wash-strength,0%),transparent);
+ background:linear-gradient(100deg,color-mix(in srgb,var(--wash) 36%,transparent),var(--wash)) var(--watch-base,transparent);
+ border-bottom-color:color-mix(in srgb,var(--edge-ui) 65%,transparent);
 }
-body #watchGrid.pairedQuotes #list .row:hover {background:color-mix(in srgb,var(--watch-tint,transparent) 15%,var(--hover-ui))}
-body #watchGrid.pairedQuotes #list .row.active {background:color-mix(in srgb,var(--watch-tint,transparent) 20%,var(--panel-ui))}
-#watchGrid.pairedQuotes .watchSpark circle {fill:var(--row-tone)}
+body #watchGrid.pairedQuotes #list .row:hover {--watch-base:var(--hover-ui)}
+body #watchGrid.pairedQuotes #list .row.active {box-shadow:inset 3px 0 var(--hilite)}
+#watchGrid.pairedQuotes #list .row.atLimit:not(:focus-visible) {outline:1px solid color-mix(in srgb,var(--row-tone) 62%,transparent);outline-offset:-1px}
+#watchGrid.pairedQuotes .watchName b {font-weight:600}
+#watchGrid.pairedQuotes .watchQuote b {font-weight:700;letter-spacing:.15px}

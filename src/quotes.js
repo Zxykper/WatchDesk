@@ -1524,7 +1524,7 @@ const observeDayTrend=(()=>{
    const result=await api((chinaMarket?'trend':'minutes')+'?q='+encodeURIComponent(name))
    if(result.name!==name)return []
    const rows=chinaMarket
-     ?result.day===day?result.points.map(p=>({date:day+' '+p.time,c:p.price})):[]
+     ?result.day===day?result.points.map(p=>({date:day+' '+p.time,c:p.price,prev:result.prev})):[]
      :market.intraday(result,1,false).filter(r=>r.date.startsWith(day))
    // Use exchange time, never the number of samples received so far.
    const session=!chinaMarket&&result.periods.find(p=>p.session==='regular'&&rows[0]?.t>=p.start&&rows[0].t<p.end)

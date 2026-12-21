@@ -259,10 +259,15 @@ function moveOf(item,tick){
 function watchColor(move){
  return move?contrast(move>0?'#ff696f':'#36cf98'):'var(--subtle-ui)'
 }
-function tintRow(row,move,date){
+function tintRow(row,move,date,tick){
  row.style.setProperty('--row-tone',watchColor(move))
  const tint=move&&date===etStamp(Date.now()).slice(0,10)?(move>0?'#f54951':'#10b981'):'transparent'
  row.style.setProperty('--watch-tint',tint)
+ const magnitude=Math.round(Math.abs(move)*100)
+ const intensity=magnitude>=500?19:magnitude>=300?14:magnitude>=100?9:5
+ row.style.setProperty('--wash-strength',intensity+'%')
+ const limit=tint!=='transparent'&&globalThis.chinaMarket&&tick&&tick.price===(move>0?tick.upper:tick.lower)
+ row.classList.toggle('atLimit',!!limit)
 }
 function paintMove(cell,v){
  cell.textContent=v==null?'—':(v>0?'+':'')+fmt(v)+'%'
@@ -286,7 +291,7 @@ function paintTick(cell,item,tick){
  if(cell.changeCell){
    const move=moveOf(item,tick)
    paintMove(cell.changeCell,move)
-   tintRow(cell.closest('.row'),move,etStamp(tick.time).slice(0,10))
+   tintRow(cell.closest('.row'),move,etStamp(tick.time).slice(0,10),tick)
    cell.classList.toggle('delayed',stale)
    cell.classList.remove('dailyRef')
  }
@@ -313,23 +318,40 @@ function resort(){
  })
  items.forEach((el,i)=>{if(list.children[i]!==el)list.insertBefore(el,list.children[i])})
 }
+let sparkId=0
 function spark(s){
  const slot=node('span','—','watchSpark')
- if(s.remote)observeDayTrend(slot,s.name,rows=>{
- if(rows.length<2){slot.textContent='—';return}
- const v=rows.map(r=>r.c),min=Math.min(...v),range=Math.max(...v)-min
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
- svg.setAttribute('viewBox','0 0 60 22')
- svg.setAttribute('preserveAspectRatio','none')
- const line=document.createElementNS(svg.namespaceURI,'polyline')
- line.setAttribute('vector-effect','non-scaling-stroke');line.setAttribute('stroke-linejoin','round')
- line.setAttribute('points',v.map((p,i)=>[1+58*rows[i].fraction,range?20-18*(p-min)/range:11]).join(' '))
- line.setAttribute('stroke',watchColor(v.at(-1)-v[0]));line.setAttribute('fill','none');line.setAttribute('stroke-width','1.6')
- const dot=document.createElementNS(svg.namespaceURI,'circle')
- dot.setAttribute('cx',1+58*rows.at(-1).fraction)
- dot.setAttribute('cy',range?20-18*(v.at(-1)-min)/range:11)
- dot.setAttribute('r','1.1');dot.setAttribute('fill',line.getAttribute('stroke'))
- svg.append(line,dot);slot.replaceChildren(svg)
+ if(!s.remote)return slot
+ const id='watchFill'+(++sparkId)
+ observeDayTrend(slot,s.name,rows=>{
+   if(rows.length<2){slot.textContent='—';return}
+   const day=rows[0].date.slice(0,10),tick=ticks.get(s.name)
+   const prev=rows[0].prev??(tick&&etStamp(tick.time).startsWith(day)?tick.prev:null)??s.data.findLast(b=>b.date<day)?.c
+   const prices=rows.map(r=>r.c),lo=Math.min(...prices),hi=Math.max(...prices)
+   const min=prev>0?Math.min(prev,lo):lo,max=prev>0?Math.max(prev,hi):hi
+   const y=v=>max===min?11:19-16*(v-min)/(max-min)
+   const points=rows.map(r=>[1+58*r.fraction,y(r.c)])
+   const [x,lastY]=points.at(-1)
+   function shape(tag,attrs){
+     const el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+     for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+     return el
+   }
+   const svg=shape('svg',{viewBox:'0 0 60 22',preserveAspectRatio:'none','aria-hidden':'true'})
+   svg.style.color=watchColor(prices.at(-1)-(prev??prices[0]))
+   const gradient=shape('linearGradient',{id,x1:0,y1:0,x2:0,y2:1})
+   gradient.append(shape('stop',{offset:0,'stop-color':'currentColor','stop-opacity':.29}),shape('stop',{offset:1,'stop-color':'currentColor','stop-opacity':0}))
+   svg.append(gradient)
+   if(prev>0){
+     svg.append(shape('line',{x1:0,x2:60,y1:y(prev),y2:y(prev),stroke:'var(--subtle-ui)','stroke-width':.65,'stroke-dasharray':'2 2',opacity:.52}))
+     slot.title+=' · 昨收 '+fmt(prev)
+   }
+   const coords=points.join(' ')
+   svg.append(shape('polygon',{points:points[0][0]+',22 '+coords+' '+x+',22',fill:'url(#'+id+')'}),
+     shape('polyline',{points:coords,stroke:'currentColor',fill:'none','stroke-width':1.75,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'}),
+     shape('circle',{cx:x,cy:lastY,r:2.8,fill:'currentColor',opacity:.19}),
+     shape('circle',{cx:x,cy:lastY,r:1.25,fill:'currentColor'}))
+   slot.replaceChildren(svg)
  })
  return slot
 }
