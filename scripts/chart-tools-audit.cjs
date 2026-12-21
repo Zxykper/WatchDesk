@@ -21,6 +21,7 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  await page.addInitScript(list=>localStorage.setItem('cn:watchdesk.v2',JSON.stringify(list)),[name,other,...Array.from({length:12},(_,i)=>'6000'+(50+i)+'.SH')])
 
  await page.addInitScript(()=>{for(const id of ['alarmDialog','indicatorDialog','paperDock'])localStorage.setItem('watchdesk.featureGuide.1.'+id,'seen')})
+ await page.addInitScript(()=>localStorage.setItem('cn:wd85',JSON.stringify({quoteLayout:1,cols:{live:true,close:true,change:false,spark:true}})))
  await page.goto(url)
  await click('tourSkip')
  await page.waitForFunction(()=>stocks.filter(x=>x.remote).length===14)
@@ -95,7 +96,7 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  assert.equal(await page.getAttribute('#chartZoom','aria-pressed'),'true')
  await click('chartZoom')
  await click('resetSplit')
- assert.deepEqual(await page.locator('#moreTools button').evaluateAll(nodes=>nodes.map(n=>n.id)),['windowsOpen','sizeOpen','dataImport','columnBtn'])
+ assert.deepEqual(await page.locator('#moreTools button').evaluateAll(nodes=>nodes.map(n=>n.id)),['windowsOpen','sizeOpen','dataImport'])
  await page.locator('#moreTools summary').click()
  await click('windowsOpen')
  assert.equal(await page.locator('#windowMenu[open] [data-pop]').count(),4)
@@ -147,6 +148,15 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    },h)
    assert.ok(railSize[1]<=railSize[0]+1,[h,...railSize].join())
  }
+ const narrow=await page.evaluate(()=>{
+   const grid=document.querySelector('#watchGrid')
+   grid.style.width='253px'
+   const row=grid.querySelector('#list .row')
+   const result=[grid.scrollWidth<=grid.clientWidth,row.querySelector('.watchQuote')?.title.includes('日收'),!grid.querySelector('[data-field="close"]')]
+   grid.style.removeProperty('width')
+   return result
+ })
+ assert.deepEqual(narrow,[true,true,true])
  const sorted=await page.evaluate(async()=>{
    const names=Array.from(tickCells.keys())
    const first=names.at(-1)
