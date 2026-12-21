@@ -422,3 +422,15 @@ test('patterns exclude empty bars and require a break of previous highs',()=>{
  data[20].placeholder=true
  assert.equal(patterns(data).length,0)
 })
+
+test('watch thumbnail keeps actual extremes, session progress and order',()=>{
+ const {thumbnail}=require('../src/dashboard')
+ const source=Array.from({length:121},(_,i)=>[1+29*i/120,10+Math.sin(i)*2])
+ source[25][1]=1;source[91][1]=19
+ const result=thumbnail(source)
+ assert.ok(result.length<=17)
+ assert.deepEqual(result[0],source[0])
+ assert.deepEqual(result.at(-1),source.at(-1))
+ assert.ok(result.includes(source[25])&&result.includes(source[91]))
+ assert.ok(result.every((p,i)=>!i||p[0]>result[i-1][0]))
+})

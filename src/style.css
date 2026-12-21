@@ -6065,3 +6065,8 @@ body #watchGrid.pairedQuotes #list .row.active {box-shadow:inset 3px 0 var(--hil
 #watchGrid.pairedQuotes #list .row.atLimit:not(:focus-visible) {outline:1px solid color-mix(in srgb,var(--row-tone) 62%,transparent);outline-offset:-1px}
 #watchGrid.pairedQuotes .watchName b {font-weight:600}
 #watchGrid.pairedQuotes .watchQuote b {font-weight:700;letter-spacing:.15px}
+#watchGrid.pairedQuotes #watchHead .watchPairHead {
+ grid-column:-3/-1;display:flex;align-items:center;justify-content:flex-end;
+ gap:4px;font-size:11px;white-space:nowrap;color:var(--subtle-ui)
+}
+#watchGrid.pairedQuotes #watchHead .watchPairHead button {font-size:11px}

@@ -104,7 +104,7 @@ function recentSignals(bars,markers,filter=''){
  }
  return result
 }
-if(typeof document==='undefined'){module.exports={geometry,matchTime,recentSignals};return}
+if(typeof document==='undefined'){module.exports={geometry,matchTime,recentSignals,thumbnail};return}
 const node=(tag,text,cls)=>{
  const el=document.createElement(tag)
  if(text!=null)el.textContent=text
@@ -246,7 +246,7 @@ cv.addEventListener('dblclick',e=>{
  if(s)maximize(s.panel)
  else deskTools.zoomBoard($('#plot'))
 })
-const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'当日分时'}
+const fields={symbol:'品种',live:globalThis.chinaMarket?'最新价':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'当日分时'}
 const cols=prefs.cols??={live:true,close:true,change:true,spark:true}
 if(!prefs.dayTrendVersion){cols.spark=true;prefs.dayTrendVersion=1;save()}
 // Pair price and change unless a separate daily close column is requested.
@@ -318,6 +318,35 @@ function resort(){
  })
  items.forEach((el,i)=>{if(list.children[i]!==el)list.insertBefore(el,list.children[i])})
 }
+// Simplify only the tiny SVG. Keep the actual timestamps of extremes and turns.
+function thumbnail(points){
+ if(points.length<=8)return points
+ const keep=new Set([0,points.length-1])
+ for(const sign of [-1,1]){
+   let best=0
+   points.forEach((p,i)=>{if(sign*p[1]>sign*points[best][1])best=i})
+   keep.add(best)
+ }
+ const anchors=[...keep].sort((a,b)=>a-b),segments=[]
+ function segment(a,b){
+   const [x,y]=points[a],dx=points[b][0]-x,dy=points[b][1]-y
+   const length=Math.hypot(dx,dy)||1
+   let error=1.05,index
+   for(let i=a+1;i<b;i++){
+     const d=Math.abs(dx*(points[i][1]-y)-dy*(points[i][0]-x))/length
+     if(d>error){error=d;index=i}
+   }
+   if(index!=null)segments.push({a,b,index,error})
+ }
+ for(let j=1;j<anchors.length;j++)segment(anchors[j-1],anchors[j])
+ const limit=Math.max(8,Math.ceil(points.at(-1)[0]*.56))
+ while(segments.length&&keep.size<limit){
+   segments.sort((a,b)=>a.error-b.error)
+   const {a,b,index}=segments.pop()
+   keep.add(index);segment(a,index);segment(index,b)
+ }
+ return points.filter((_,i)=>keep.has(i))
+}
 let sparkId=0
 function spark(s){
  const slot=node('span','—','watchSpark')
@@ -346,7 +375,7 @@ function spark(s){
      svg.append(shape('line',{x1:0,x2:60,y1:y(prev),y2:y(prev),stroke:'var(--subtle-ui)','stroke-width':.65,'stroke-dasharray':'2 2',opacity:.52}))
      slot.title+=' · 昨收 '+fmt(prev)
    }
-   const coords=points.join(' ')
+   const coords=thumbnail(points).join(' ')
    svg.append(shape('polygon',{points:points[0][0]+',22 '+coords+' '+x+',22',fill:'url(#'+id+')'}),
      shape('polyline',{points:coords,stroke:'currentColor',fill:'none','stroke-width':1.75,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'}),
      shape('circle',{cx:x,cy:lastY,r:2.8,fill:'currentColor',opacity:.19}),
@@ -402,21 +431,27 @@ function watch(){
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
  const compact=paired()
+ const pairedHead=compact&&globalThis.chinaMarket?node('div',null,'watchPairHead'):null
  $('#watchGrid').classList.toggle('pairedQuotes',compact)
  $('#watchGrid').classList.toggle('withTrend',!!cols.spark)
  header.replaceChildren();list.replaceChildren()
  $('#watchGrid').style.setProperty('--listMin',compact?'0px':(73+55*(columns.length-1))+'px')
  $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(98px,1.85fr)':'minmax(48px,0.85fr)').join(' '))
  for(const k of columns){
-   if(k==='spark'){header.append(node('span','分时'));continue}
-   const text=(compact&&k==='change'?'涨跌幅':fields[k])+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
+   if(k==='spark'){header.append(node('span',pairedHead?'分时简图':'分时'));continue}
+   const text=(pairedHead&&k==='symbol'?'名称':compact&&!pairedHead&&k==='change'?'涨跌幅':fields[k])+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
    const b=btn(text,'按'+fields[k]+'排序',()=>{
      if(prefs.sort!==k){prefs.sort=k;prefs.dir=-1}
      else if(prefs.dir===-1)prefs.dir=1
      else prefs.sort=''
      save();renderList()
    })
-   b.dataset.field=k;header.append(b)
+   b.dataset.field=k
+   if(pairedHead&&(k==='live'||k==='change')){
+     if(k==='live')header.append(pairedHead)
+     else pairedHead.append(' / ')
+     pairedHead.append(b)
+   }else header.append(b)
  }
  for(const s of items){
    const row=node('button',null,'row'+(s===stock?' active':''))
