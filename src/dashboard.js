@@ -431,27 +431,50 @@ function watch(){
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
  const compact=paired()
- const pairedHead=compact&&globalThis.chinaMarket?node('div',null,'watchPairHead'):null
+ const pairedHead=compact&&globalThis.chinaMarket
+ $('#watchGrid').classList.toggle('shortQuotes',!!pairedHead)
  $('#watchGrid').classList.toggle('pairedQuotes',compact)
  $('#watchGrid').classList.toggle('withTrend',!!cols.spark)
  header.replaceChildren();list.replaceChildren()
  $('#watchGrid').style.setProperty('--listMin',compact?'0px':(73+55*(columns.length-1))+'px')
  $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(98px,1.85fr)':'minmax(48px,0.85fr)').join(' '))
+ function sortBy(k,dir){
+   if(dir){prefs.sort=k;prefs.dir=dir}
+   else if(prefs.sort!==k){prefs.sort=k;prefs.dir=-1}
+   else if(prefs.dir===-1)prefs.dir=1
+   else prefs.sort=''
+   save();renderList()
+ }
  for(const k of columns){
-   if(k==='spark'){header.append(node('span',pairedHead?'分时简图':'分时'));continue}
-   const text=(pairedHead&&k==='symbol'?'名称':compact&&!pairedHead&&k==='change'?'涨跌幅':fields[k])+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
-   const b=btn(text,'按'+fields[k]+'排序',()=>{
-     if(prefs.sort!==k){prefs.sort=k;prefs.dir=-1}
-     else if(prefs.dir===-1)prefs.dir=1
-     else prefs.sort=''
-     save();renderList()
-   })
+   if(k==='spark'){header.append(node('span','分时'));continue}
+   if(pairedHead&&k==='live')continue
+   const short=pairedHead&&k==='change'
+   const key=short&&prefs.sort==='live'?'live':k
+   const label=short?(key==='live'?'最新价':'涨幅'):pairedHead?'名称':compact&&k==='change'?'涨跌幅':fields[k]
+   const text=label+(prefs.sort===key?(prefs.dir===1?' ↑':' ↓'):short?' ↕':'')
+   const b=btn(text,short?'最新价 / 日涨跌幅 · 点击按涨幅排序，右键选择排序方式':'按'+fields[k]+'排序',()=>sortBy(k))
    b.dataset.field=k
-   if(pairedHead&&(k==='live'||k==='change')){
-     if(k==='live')header.append(pairedHead)
-     else pairedHead.append(' / ')
-     pairedHead.append(b)
-   }else header.append(b)
+   header.append(b)
+   if(!short)continue
+   const menu=node('div',null,'watchSortMenu')
+   menu.popover='auto'
+   menu.setAttribute('aria-label','自选排序')
+   for(const [field,title] of [['live','最新价'],['change','涨幅']]){
+     for(const dir of [-1,1]){
+       const name=title+(dir===1?' ↑ 升序':' ↓ 降序')
+       menu.append(btn(name,name,()=>sortBy(field,dir)))
+     }
+   }
+   menu.append(btn('恢复手动顺序','恢复手动顺序',()=>sortBy('',-1)))
+   header.append(menu)
+   b.oncontextmenu=e=>{
+     e.preventDefault()
+     const rect=b.getBoundingClientRect()
+     menu.showPopover()
+     menu.style.left=Math.max(4,rect.right-menu.offsetWidth)+'px'
+     menu.style.top=Math.max(4,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-4))+'px'
+     menu.firstChild.focus()
+   }
  }
  for(const s of items){
    const row=node('button',null,'row'+(s===stock?' active':''))
