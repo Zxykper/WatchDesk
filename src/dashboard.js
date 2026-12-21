@@ -251,6 +251,19 @@ const cols=prefs.cols??={live:true,close:true,change:true,spark:true}
 if(!prefs.dayTrendVersion){cols.spark=true;prefs.dayTrendVersion=1;save()}
 // Pair price and change unless a separate daily close column is requested.
 if(!prefs.quoteLayout){cols.close=false;prefs.quoteLayout=1;save()}
+if(globalThis.chinaMarket){
+ delete fields.close
+ Object.assign(cols,{live:true,change:true,spark:true,close:false})
+ if(prefs.sort==='close')prefs.sort='live'
+ save()
+ $('#columns').remove()
+ $('#columnBtn').remove()
+ $('[data-open="columns"]').remove()
+}
+function closeHint(item){
+ const bar=item.data.at(-1)
+ return '日收 '+fmt(bar.c)+' · '+bar.date
+}
 function paired(){return cols.live&&cols.change&&!cols.close}
 function moveOf(item,tick){
  const base=tick?.prev??item.data.at(tick?-1:-2)?.c
@@ -287,7 +300,7 @@ function paintTick(cell,item,tick){
  if(!item||!tick)return
  const stale=Date.now()-tick.time>90000
  cell.style.color=stale?'var(--warn-ui,#eabd73)':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
- cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收':' ET · 较最近日线收盘')
+ cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收\n'+closeHint(item):' ET · 较最近日线收盘')
  if(cell.changeCell){
    const move=moveOf(item,tick)
    paintMove(cell.changeCell,move)
@@ -493,6 +506,7 @@ function watch(){
      const quote=node('span',null,'watchQuote'),price=node('b',fmt(score(s,'live'))),delta=node('small')
      price.changeCell=delta;price.className='dailyRef'
      price.title='日线收盘参考 · '+s.data.at(-1).date
+     if(globalThis.chinaMarket)quote.title=price.title=closeHint(s)
      paintMove(delta,score(s,'change'))
      tintRow(row,score(s,'change'),s.data.at(-1).date)
      quote.append(price,delta);row.append(quote)
@@ -531,7 +545,7 @@ function columnDialog(){
  }
  $('#columnDialog').showModal()
 }
-$('#columnBtn').onclick=$('#columns').onclick=columnDialog
+if(!globalThis.chinaMarket)$('#columnBtn').onclick=$('#columns').onclick=columnDialog
 $('#finishColumns').onclick=()=>$('#columnDialog').close()
 function side(){
  document.body.classList.toggle('sideOff',!!prefs.sideOff)
@@ -681,7 +695,7 @@ globalThis.dashboard={
  paneUnavailable:k=>['hide','close','fold'].includes(state[k]),
  captureSidebar:()=>structuredClone({cols,sort:prefs.sort,dir:prefs.dir,sideOff:!!prefs.sideOff}),
  applySidebar(s){
-   for(const k of Object.keys(fields))if(typeof s.cols[k]==='boolean')cols[k]=s.cols[k]
+   if(!globalThis.chinaMarket)for(const k of Object.keys(fields))if(typeof s.cols[k]==='boolean')cols[k]=s.cols[k]
    prefs.sort=Object.hasOwn(fields,s.sort)?s.sort:''
    prefs.dir=s.dir===1?1:-1
    prefs.sideOff=s.sideOff;side();save()
@@ -780,7 +794,7 @@ $('#moreTools').addEventListener('toggle',e=>{
   ['自选与数据',[
     ['wcOpen','自选股中心','行情列表、最大化、多列排序、批量分组与预警'],
     ['manageGroups','自选分组','新建分组、管理自选股'],
-    ['columns','自选列设置','调整列表字段和显示顺序'],
+    ...(globalThis.chinaMarket?[]:[['columns','自选列设置','调整列表字段和显示顺序']]),
     ['upload','导入日线 CSV','打开本地历史行情文件']
   ]],
   ['图表工具',[
@@ -1311,7 +1325,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  add(data,'行情数据源','feedSummary','providers',['providerHeading','核对数据源',chinaMarket?'日线与快照可分别选择优先来源，切换后检查最新时间。':'按需选择 Yahoo Finance 或富途 OpenD，检查连接和行情权限。'],['providerClose','确认切换','保存前留意页面中的重载提示，先保留未完成的编辑。'])
  add(data,'行情质量','qualityBtn','qualityPanel',['qualityStock','检查时间','核对行情来源和最后一根 K 线时间，区分延迟和停牌。'],['dailySettings','缓存与缺口','本地缓存可能不是最新。推算蜡烛仅供显示，不参与指标和回测。'])
  add(data,'独立窗口','windowsOpen','windowMenu',['windowTitle','选择窗口','选择图表、自选或其他可用窗口，将它拖至第二块屏幕。'],['windowHint','多屏使用','若窗口未打开，检查浏览器是否允许弹窗。'])
- add(data,'自选列设置','columns','columnDialog',['columnList','选择行情字段','勾选想看的数据列，按需要调整排列。'],['finishColumns','返回自选栏','点击列标题切换排序，再次点击可恢复手动顺序。'])
+ if(!globalThis.chinaMarket)add(data,'自选列设置','columns','columnDialog',['columnList','选择行情字段','勾选想看的数据列，按需要调整排列。'],['finishColumns','返回自选栏','点击列标题切换排序，再次点击可恢复手动顺序。'])
  add(data,'导入日线 CSV','featuresBtn','features',['featureQuery','找到导入入口','按 Ctrl + K 搜索「导入日线 CSV」。先准备日期、开高低收和成交量列。'],['featuresTitle','核对数据','选择本地文件后核对日期顺序与单位。导入历史行情不提供实时推送。'])
  add(study,'副图管理','paneMenu','panelManager',['panelList','管理副图','选择显示的副图，拖动标题排序，双击副图放大或还原。关闭副图仍会保留公式。'],['resetPanels','调整比例','拖动分隔线调整副图高度，必要时恢复比例。'])
  add(study,'指标组合','quickCombos','indicatorDialog',['hubCombos','切换组合','选择预设前可先保存当前指标。'],['templateName','创建个人组合','输入容易识别的名称，例如「日线趋势」，再保存当前组合。'])
