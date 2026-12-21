@@ -249,9 +249,21 @@ cv.addEventListener('dblclick',e=>{
 const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'当日分时'}
 const cols=prefs.cols??={live:true,close:true,change:true,spark:true}
 if(!prefs.dayTrendVersion){cols.spark=true;prefs.dayTrendVersion=1;save()}
+// Pair price and change unless a separate daily close column is requested.
+if(!prefs.quoteLayout){cols.close=false;prefs.quoteLayout=1;save()}
+function paired(){return cols.live&&cols.change&&!cols.close}
+function moveOf(item,tick){
+ const base=tick?.prev??item.data.at(tick?-1:-2)?.c
+ return base?((tick?.price??item.data.at(-1).c)/base-1)*100:null
+}
+function paintMove(cell,v){
+ cell.textContent=v==null?'—':(v>0?'+':'')+fmt(v)+'%'
+ cell.style.color=v?contrast(v>0?up:down):'var(--subtle-ui)'
+}
 function score(s,k){
  if(k==='symbol')return s.name
- if(k==='live')return ticks.get(s.name)?.price
+ if(k==='live')return ticks.get(s.name)?.price??(paired()?s.data.at(-1).c:null)
+ if(k==='change'&&paired())return moveOf(s,ticks.get(s.name))
  const close=s.data.at(-1).c
  if(k==='close')return close
  const base=s.data.at(-2)?.c
@@ -263,12 +275,21 @@ function paintTick(cell,item,tick){
  const stale=Date.now()-tick.time>90000
  cell.style.color=stale?'var(--warn-ui,#eabd73)':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
  cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收':' ET · 较最近日线收盘')
- const changed=cell.livePrice!==tick.price
+ if(cell.changeCell){
+   const move=moveOf(item,tick)
+   paintMove(cell.changeCell,move)
+   cell.closest('.row').style.setProperty('--row-tone',cell.changeCell.style.color)
+   cell.classList.toggle('delayed',stale)
+   cell.classList.remove('dailyRef')
+ }
+ const changed=cell.livePrice!==tick.price||cell.prevPrice!==tick.prev
+ cell.prevPrice=tick.prev
  cell.livePrice=tick.price
- if(changed&&prefs.sort==='live'&&cell.isConnected&&sortFrame===null){
+ const liveSort=()=>prefs.sort==='live'||paired()&&prefs.sort==='change'
+ if(changed&&liveSort()&&cell.isConnected&&sortFrame===null){
    sortFrame=requestAnimationFrame(()=>{
      sortFrame=null
-     if(prefs.sort==='live')resort()
+     if(liveSort())resort()
    })
  }
 }
@@ -285,13 +306,15 @@ function resort(){
  items.forEach((el,i)=>{if(list.children[i]!==el)list.insertBefore(el,list.children[i])})
 }
 function spark(s){
- const slot=node('span','—')
+ const slot=node('span','—','watchSpark')
  if(s.remote)observeDayTrend(slot,s.name,rows=>{
  if(rows.length<2){slot.textContent='—';return}
  const v=rows.map(r=>r.c),min=Math.min(...v),range=Math.max(...v)-min||1
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 60 22')
+ svg.setAttribute('preserveAspectRatio','none')
  const line=document.createElementNS(svg.namespaceURI,'polyline')
+ line.setAttribute('vector-effect','non-scaling-stroke');line.setAttribute('stroke-linejoin','round')
  line.setAttribute('points',v.map((p,i)=>[i*59/Math.max(1,v.length-1),20-18*(p-min)/range]).join(' '))
  line.setAttribute('stroke',contrast(v.at(-1)>=v[0]?up:down));line.setAttribute('fill','none');line.setAttribute('stroke-width','1.6')
  svg.append(line);slot.replaceChildren(svg)
@@ -344,19 +367,22 @@ function watch(){
  watchRows.clear();activeRow=null
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields).filter(k=>k==='symbol'||cols[k])
+ const compact=paired()
+ $('#watchGrid').classList.toggle('pairedQuotes',compact)
+ $('#watchGrid').classList.toggle('withTrend',!!cols.spark)
  header.replaceChildren();list.replaceChildren()
- $('#watchGrid').style.setProperty('--listMin',(73+55*(columns.length-1))+'px')
+ $('#watchGrid').style.setProperty('--listMin',compact?'0px':(73+55*(columns.length-1))+'px')
  $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(98px,1.85fr)':'minmax(48px,0.85fr)').join(' '))
  for(const k of columns){
    if(k==='spark'){header.append(node('span','分时'));continue}
-   const text=fields[k]+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
+   const text=(compact&&k==='change'?'涨跌幅':fields[k])+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
    const b=btn(text,'按'+fields[k]+'排序',()=>{
      if(prefs.sort!==k){prefs.sort=k;prefs.dir=-1}
      else if(prefs.dir===-1)prefs.dir=1
      else prefs.sort=''
      save();renderList()
    })
-   header.append(b)
+   b.dataset.field=k;header.append(b)
  }
  for(const s of items){
    const row=node('button',null,'row'+(s===stock?' active':''))
@@ -364,7 +390,26 @@ function watch(){
    row.item=s;row.title=(s.title||s.name)+' · 日线截至 '+s.data.at(-1).date
    row.onclick=()=>s.fromScan?load(s.name):choose(s)
    if(!prefs.sort)deskTools.makeDraggable(row,s)
-   for(const k of columns){
+   if(compact){
+     const label=node('span',null,'watchName')
+     const cn=globalThis.chinaMarket&&s.remote
+     label.append(node('b',cn?s.title||s.name:s.name))
+     const sub=node('small',cn?(s.index?s.name:s.name.slice(0,6)):s.title||'')
+     if(cn)actionBadge(sub,s)
+     label.append(sub);row.append(label)
+     if(cols.spark)row.append(spark(s))
+     const quote=node('span',null,'watchQuote'),price=node('b',fmt(score(s,'live'))),delta=node('small')
+     price.changeCell=delta;price.className='dailyRef'
+     price.title='日线收盘参考 · '+s.data.at(-1).date
+     paintMove(delta,score(s,'change'))
+     row.style.setProperty('--row-tone',delta.style.color)
+     quote.append(price,delta);row.append(quote)
+     if(s.remote){
+       tickCells.set(s.name,{cell:price,item:s})
+       const tick=ticks.get(s.name)
+       if(tick)paintTick(price,s,tick)
+     }
+   }else for(const k of columns){
      if(k==='spark'){row.append(spark(s));continue}
      const v=score(s,k),cell=node('span',k==='symbol'?v:v==null?'—':k==='change'?(v>0?'+':'')+fmt(v)+'%':fmt(v))
      if(globalThis.chinaMarket&&k==='symbol'&&s.remote){cell.textContent=s.title;cell.append(node('small',s.index?s.name:s.name.slice(0,6)));actionBadge(cell.lastChild,s)}

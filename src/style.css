@@ -4673,10 +4673,8 @@ body dialog#marketPanel[open]{
 #lab #labControls .labRow{
  margin:4px 0;
 }
-#peerPanel #peerChart,
-#peerPanel #peerChart svg{
- max-height:155px;
-}
+#peerPanel #peerChart:not(:empty){flex:none;overflow:visible}
+#peerPanel #peerChart svg{min-width:0;max-height:25dvh}
 #pulsePanel #pulseList,
 #features #featureItems{
  padding-bottom:14px;
@@ -6033,3 +6031,25 @@ body dialog#alarmDialog.wideMatrix[open] {
 #mxNav:not([hidden]) {display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:12px;color:var(--subtle-ui);height:30px}
 #mxNav button {padding:0 10px;height:25px}
 @media(max-width:1000px){#mxGrid th:nth-child(2){width:24%}}
+
+/* Compact watchlist: identity, intraday line and a right-aligned price pair. */
+#watchGrid.pairedQuotes .row {grid-template-columns:minmax(0,1fr) 96px;gap:6px}
+#watchGrid.pairedQuotes.withTrend .row {grid-template-columns:minmax(0,1fr) minmax(48px,.8fr) minmax(94px,1fr)}
+#watchGrid.pairedQuotes #watchHead {grid-template-columns:minmax(0,1fr) 43px 51px;gap:0;padding:4px 10px}
+#watchGrid.pairedQuotes.withTrend #watchHead {grid-template-columns:minmax(0,1fr) minmax(48px,.8fr) minmax(43px,.45fr) minmax(51px,.55fr)}
+#watchGrid.pairedQuotes #watchHead span {grid-area:1/2;text-align:center}
+#watchGrid.pairedQuotes #watchHead button:first-child {grid-area:1/1}
+body #watchGrid.pairedQuotes #list .row {padding:7px 10px;line-height:1.3;font-variant-numeric:tabular-nums}
+#watchGrid.pairedQuotes #list .row .watchName:before {content:none}
+#watchGrid.pairedQuotes #list .watchName {font-size:14px}
+#watchGrid.pairedQuotes .watchName>* {display:block;text-overflow:ellipsis;overflow:hidden}
+#watchGrid.pairedQuotes #list .watchName small {color:var(--subtle-ui);font:11px/16px Consolas,monospace;margin-top:1px}
+#watchGrid.pairedQuotes .watchQuote {color:var(--row-tone)}
+#watchGrid.pairedQuotes .watchQuote b {display:block;font-size:15px;color:inherit!important}
+#watchGrid.pairedQuotes .watchQuote small {display:block;font-size:12px;font-weight:550;color:inherit}
+#watchGrid.pairedQuotes .watchQuote .delayed:before {content:'•';font-size:11px;color:var(--warn-ui);margin-right:4px}
+#watchGrid.pairedQuotes .row .watchSpark {text-align:center;color:var(--subtle-ui)}
+#watchGrid.pairedQuotes .watchSpark svg {display:block;margin:auto;max-width:90px;height:27px}
+#watchGrid.pairedQuotes .watchSpark polyline {stroke:var(--row-tone)}
+
+#watchGrid.pairedQuotes .watchQuote .dailyRef:before {content:'收';font-size:10px;font-weight:400;color:var(--subtle-ui);margin-right:4px}
