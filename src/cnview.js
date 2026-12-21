@@ -514,7 +514,7 @@
    const first=values[0],last=values.at(-1)
    const low=Math.min(...values),range=Math.max(...values)-low
    const y=v=>range?32-26*(v-low)/range:19
-   const points=values.map((v,i)=>(3+i*98/(values.length-1)).toFixed(2)+','+y(v).toFixed(2))
+   const points=values.map((v,i)=>(3+data[i].fraction*98).toFixed(2)+','+y(v).toFixed(2))
    const svg=(name,attrs)=>{
      const el=document.createElementNS('http://www.w3.org/2000/svg',name)
      for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
@@ -525,8 +525,8 @@
    plot.append(
      svg('line',{x1:2,x2:106,y1:y(first),y2:y(first),stroke:'currentColor','stroke-dasharray':'2 3',opacity:.35}),
      svg('polyline',{points:points.join(' '),fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'}),
-     svg('circle',{cx:101,cy:y(last),r:6,fill:'currentColor',opacity:.16}),
-     svg('circle',{cx:101,cy:y(last),r:2.6,fill:'currentColor'})
+     svg('circle',{cx:3+data.at(-1).fraction*98,cy:y(last),r:6,fill:'currentColor',opacity:.16}),
+     svg('circle',{cx:3+data.at(-1).fraction*98,cy:y(last),r:2.6,fill:'currentColor'})
    )
    const tone=color(last-first)
    plot.style.color=tone

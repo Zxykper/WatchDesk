@@ -32,12 +32,13 @@
    }
    return k==='price'?n.toFixed(2):String(n)
  }
- function spark(cell,data){
+ function spark(cell,rows){
+   const data=rows.map(x=>x.c)
    if(data.length<2){cell.textContent='—';return}
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
    const line=document.createElementNS(svg.namespaceURI,'polyline'),lo=Math.min(...data),delta=Math.max(...data)-lo
    svg.setAttribute('viewBox','0 0 88 26')
-   line.setAttribute('points',data.map((v,i)=>[2+i*84/(data.length-1),delta?24-22*(v-lo)/delta:13].join(',')).join(' '))
+   line.setAttribute('points',data.map((v,i)=>[2+rows[i].fraction*84,delta?24-22*(v-lo)/delta:13].join(',')).join(' '))
    line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','1.6')
    ink(cell,data.at(-1)-data[0]);svg.append(line);cell.replaceChildren(svg)
  }
@@ -116,7 +117,7 @@
      if(showCode)cell.append(node('small',r.symbol))
      for(const k of fields){
        const c=tr.insertCell()
-       if(k==='series'){c.textContent='—';observeDayTrend(c,r.symbol,rows=>spark(c,rows.map(x=>x.c)));continue}
+       if(k==='series'){c.textContent='—';observeDayTrend(c,r.symbol,rows=>spark(c,rows));continue}
        if(k==='leader'&&r.leaderCode&&r.leader){
          const b=button(r.leader,()=>{panel.close();openName(r.leaderCode)})
          b.title='查看领涨股 · 未自选时加入自选';c.append(b)

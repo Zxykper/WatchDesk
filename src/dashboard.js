@@ -256,9 +256,17 @@ function moveOf(item,tick){
  const base=tick?.prev??item.data.at(tick?-1:-2)?.c
  return base?((tick?.price??item.data.at(-1).c)/base-1)*100:null
 }
+function watchColor(move){
+ return move?contrast(move>0?'#ff696f':'#36cf98'):'var(--subtle-ui)'
+}
+function tintRow(row,move,date){
+ row.style.setProperty('--row-tone',watchColor(move))
+ const tint=move&&date===etStamp(Date.now()).slice(0,10)?(move>0?'#f54951':'#10b981'):'transparent'
+ row.style.setProperty('--watch-tint',tint)
+}
 function paintMove(cell,v){
  cell.textContent=v==null?'—':(v>0?'+':'')+fmt(v)+'%'
- cell.style.color=v?contrast(v>0?up:down):'var(--subtle-ui)'
+ cell.style.color=watchColor(v)
 }
 function score(s,k){
  if(k==='symbol')return s.name
@@ -278,7 +286,7 @@ function paintTick(cell,item,tick){
  if(cell.changeCell){
    const move=moveOf(item,tick)
    paintMove(cell.changeCell,move)
-   cell.closest('.row').style.setProperty('--row-tone',cell.changeCell.style.color)
+   tintRow(cell.closest('.row'),move,etStamp(tick.time).slice(0,10))
    cell.classList.toggle('delayed',stale)
    cell.classList.remove('dailyRef')
  }
@@ -309,15 +317,19 @@ function spark(s){
  const slot=node('span','—','watchSpark')
  if(s.remote)observeDayTrend(slot,s.name,rows=>{
  if(rows.length<2){slot.textContent='—';return}
- const v=rows.map(r=>r.c),min=Math.min(...v),range=Math.max(...v)-min||1
+ const v=rows.map(r=>r.c),min=Math.min(...v),range=Math.max(...v)-min
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 60 22')
  svg.setAttribute('preserveAspectRatio','none')
  const line=document.createElementNS(svg.namespaceURI,'polyline')
  line.setAttribute('vector-effect','non-scaling-stroke');line.setAttribute('stroke-linejoin','round')
- line.setAttribute('points',v.map((p,i)=>[i*59/Math.max(1,v.length-1),20-18*(p-min)/range]).join(' '))
- line.setAttribute('stroke',contrast(v.at(-1)>=v[0]?up:down));line.setAttribute('fill','none');line.setAttribute('stroke-width','1.6')
- svg.append(line);slot.replaceChildren(svg)
+ line.setAttribute('points',v.map((p,i)=>[1+58*rows[i].fraction,range?20-18*(p-min)/range:11]).join(' '))
+ line.setAttribute('stroke',watchColor(v.at(-1)-v[0]));line.setAttribute('fill','none');line.setAttribute('stroke-width','1.6')
+ const dot=document.createElementNS(svg.namespaceURI,'circle')
+ dot.setAttribute('cx',1+58*rows.at(-1).fraction)
+ dot.setAttribute('cy',range?20-18*(v.at(-1)-min)/range:11)
+ dot.setAttribute('r','1.1');dot.setAttribute('fill',line.getAttribute('stroke'))
+ svg.append(line,dot);slot.replaceChildren(svg)
  })
  return slot
 }
@@ -402,7 +414,7 @@ function watch(){
      price.changeCell=delta;price.className='dailyRef'
      price.title='日线收盘参考 · '+s.data.at(-1).date
      paintMove(delta,score(s,'change'))
-     row.style.setProperty('--row-tone',delta.style.color)
+     tintRow(row,score(s,'change'),s.data.at(-1).date)
      quote.append(price,delta);row.append(quote)
      if(s.remote){
        tickCells.set(s.name,{cell:price,item:s})

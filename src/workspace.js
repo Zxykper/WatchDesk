@@ -1492,7 +1492,7 @@ function listItems(){
    const prices=bars.map(b=>b.c),last=bars.at(-1)
    const low=Math.min(...prices),high=Math.max(...prices)
    const line=document.createElementNS('http://www.w3.org/2000/svg','polyline')
-   line.setAttribute('points',prices.map((p,i)=>[i*236/Math.max(1,prices.length-1)+2,high===low?28:52-48*(p-low)/(high-low)].join(',')).join(' '))
+   line.setAttribute('points',prices.map((p,i)=>[bars[i].fraction*236+2,high===low?28:52-48*(p-low)/(high-low)].join(',')).join(' '))
    line.setAttribute('fill','none');line.setAttribute('stroke-width','2')
    line.setAttribute('stroke',last.c===prices[0]?'currentColor':contrast(last.c>prices[0]?up:down))
    svg.replaceChildren(line)
