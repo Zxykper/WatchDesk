@@ -150,7 +150,10 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  const sorted=await page.evaluate(async()=>{
    const names=Array.from(tickCells.keys())
    const first=names.at(-1)
-   const live=[...document.querySelectorAll('#watchHead button')].find(b=>b.textContent.includes('快照'))
+   const change=document.querySelector('#watchHead [data-field="change"]')
+   change.click()
+   if(!document.querySelector('#watchHead [data-field="change"]').textContent.includes('日涨跌 ↓'))throw Error('change sort')
+   const live=[...document.querySelectorAll('#watchHead button')].find(b=>b.textContent.includes('最新价'))
    live.click()
    for(const [i,name] of names.entries()){
      ticks.set(name,{price:i+1,time:Date.now()})
