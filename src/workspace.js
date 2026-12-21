@@ -1459,7 +1459,7 @@ function listItems(){
      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
      svg.setAttribute('viewBox','0 0 240 56')
      svg.setAttribute('aria-hidden','true')
-     spark(svg,row.item.data.slice(-20))
+     daySpark(svg,row)
      line.append(svg)
    }
  }
@@ -1481,6 +1481,13 @@ function listItems(){
    if(k==='move'||k==='five')return (v>0?'+':'')+v.toFixed(2)+'%'
    return v.toFixed(2)+(k==='turn'||k==='amplitude'?'%':k==='ratio'?'×':'')
  }
+ function daySpark(svg,row){
+   svg.replaceChildren()
+   if(row.item.remote)observeDayTrend(svg,row.name,bars=>{
+     if(bars.length<2){svg.replaceChildren();return}
+     spark(svg,bars)
+   })
+ }
  function spark(svg,bars){
    const prices=bars.map(b=>b.c),last=bars.at(-1)
    const low=Math.min(...prices),high=Math.max(...prices)
@@ -1495,11 +1502,11 @@ function listItems(){
    const box=$('#wcPreview'),svg=box.querySelector('svg')
    box.hidden=!row
    if(!row)return
-   const bars=row.item.data.slice(-20),last=bars.at(-1)
-   spark(svg,bars)
+   const last=row.item.data.at(-1)
+   daySpark(svg,row)
    $('#wcInfo').replaceChildren(el('strong',row.title),el('span',row.name+' · '+row.source+' '+format('price',row.price)+'  '+format('move',row.move)))
    if(meta[row.name]?.note)$('#wcInfo').append(el('small',meta[row.name].note))
-   $('#wcFacts').textContent='近 '+bars.length+' 根日线 · '+row.date+'　开 '+fmt(last.o)+'　高 '+fmt(last.h)+'　低 '+fmt(last.l)+'　收 '+fmt(last.c)
+   $('#wcFacts').textContent='日线 · '+row.date+'　开 '+fmt(last.o)+'　高 '+fmt(last.h)+'　低 '+fmt(last.l)+'　收 '+fmt(last.c)
  }
  function paint(){
    if(!panel.open)return
@@ -2366,6 +2373,7 @@ function stopMatrix(){
  $('#mxRefresh').disabled=false
 }
 function resetMatrix(){
+ mxOffset=0
  stopMatrix()
  if(panel.open&&!matrix.hidden)runMatrix()
 }
@@ -2401,7 +2409,7 @@ async function runMatrix(force=false){
  $('#mxPrev').disabled=!mxPage;$('#mxNext').disabled=mxPage===pages-1
  $('#mxPage').textContent=(mxPage+1)+' / '+pages
  const status=$('#mxStatus')
- mxBody.replaceChildren();$('#mxResCount').textContent=''
+ mxNav.hidden=true;mxBody.replaceChildren();$('#mxResCount').textContent=''
  if(!visible.length||!types.length){status.textContent=!visible.length?'请先添加自选股':'至少选择一种指标';return}
  mxBusy=true;$('#mxRefresh').disabled=true
  const tasks=[],fresh=[],configs=types.map(type=>({name:type,config:type==='当前设置'?signals.snapshot():{...signals.defaults(),type}}))
@@ -2477,10 +2485,11 @@ async function runMatrix(force=false){
  }
  let cursor=0
  async function worker(){while(valid()&&cursor<tasks.length)await tasks[cursor++]()}
+ fitMatrix()
  await Promise.all([worker(),worker(),worker()])
  if(!valid())return
- filterMatrix()
  status.textContent='检查于 '+new Date().toLocaleTimeString()+' · '+visible.length+' 只 · '+hits+' 格命中 · 新增 '+fresh.length+' · 缺数据或样本不足 '+unavailable
+ filterMatrix()
  if(fresh.length&&$('#mxNotify').checked){
    const notices=[]
    for(const {row,item,p,added} of fresh){
@@ -2492,6 +2501,37 @@ async function runMatrix(force=false){
  mxBusy=false;$('#mxRefresh').disabled=false
  clearTimeout(mxTimer);mxTimer=setTimeout(()=>runMatrix(),60000)
 }
+// Split the monitored batch for display only. Never change subscriptions on row navigation.
+let mxOffset=0
+const mxGrid=$('#mxGrid'),mxNav=$('#mxNav')
+function fitMatrix(){
+ if(!panel.open||matrix.hidden||!mxGrid.offsetWidth)return
+ const rows=[...mxBody.rows].filter(row=>!row.hidden)
+ for(const row of rows)row.style.display=''
+ mxNav.hidden=true
+ const budget=panel.clientHeight-panel.scrollHeight+mxBody.offsetHeight-2
+ const heights=rows.map(row=>row.offsetHeight)
+ if(!rows.length||panel.scrollHeight<=panel.clientHeight){mxOffset=0;return}
+ mxNav.hidden=false
+ const limit=budget-mxNav.offsetHeight
+ const starts=[0]
+ let height=0
+ heights.forEach((h,i)=>{
+   if(height&&height+h>limit){starts.push(i);height=0}
+   height+=h
+ })
+ const index=starts.findLastIndex(i=>i<=mxOffset)
+ const start=starts[index],end=starts[index+1]??rows.length
+ mxOffset=start
+ rows.forEach((row,i)=>row.style.display=i>=start&&i<end?'':'none')
+ mxNav.hidden=starts.length===1
+ $('#mxRange').textContent=(start+1)+'–'+end+' / '+rows.length+' 只'
+ $('#mxBack').disabled=!index
+ $('#mxMore').disabled=end===rows.length
+ $('#mxBack').onclick=()=>{mxOffset=starts[index-1];fitMatrix()}
+ $('#mxMore').onclick=()=>{mxOffset=end;fitMatrix()}
+}
+window.addEventListener('resize',fitMatrix)
 function filterMatrix(){
  let count=0
  for(const row of mxBody.rows){
@@ -2505,13 +2545,20 @@ function filterMatrix(){
      line.className=m.side==='金叉'?'mxUp':'mxDown'
      line.textContent=m.name+' '+m.side+' ×'+m.periods.size
      line.title=cnPeriods.filter(p=>m.periods.has(p)).map(p=>tag(p)).join('、')
-     const caption=document.createElement('small');caption.textContent=line.title;line.append(caption)
+     const caption=document.createElement('small')
+     for(const period of cnPeriods.filter(p=>m.periods.has(p))){
+       const chip=document.createElement('b')
+       chip.textContent=typeof period==='number'?period+'分':tag(period)
+       caption.append(chip)
+     }
+     line.append(caption)
      cell.append(line)
    }
    if(!matches.length)cell.textContent='—'
    row.hidden=$('#mxHits').checked&&!row.dataset.hit||$('#mxOnly').checked&&!matches.length
  }
  $('#mxResCount').textContent='本页共振 '+count+' 只'
+ fitMatrix()
 }
 $('#mxMin').onchange=$('#mxDirection').onchange=$('#mxOnly').onchange=$('#mxHits').onchange=filterMatrix
 $('#mxNotify').onchange=async()=>{

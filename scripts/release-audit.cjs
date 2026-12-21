@@ -30,6 +30,25 @@ for(const market of ['cn','us']){
    assert.match(await page.textContent('#pulseScores'),/MA20/)
    await close();await fire('cnMarket');await click('smartMatrix')
    await page.waitForSelector('#matrix')
+   await page.waitForFunction(()=>document.querySelector('#mxStatus').textContent.includes('检查于'))
+   await page.setViewportSize({width:1024,height:640})
+   await page.evaluate(()=>{
+     const body=document.querySelector('#mxGrid tbody')
+     while(body.rows.length<10)body.append(body.rows[0].cloneNode(true))
+     for(const row of body.rows){
+       row.signalPeriods=new Map([15,30,'M'].map(p=>[p,[{name:'KDJ',signal:'金叉'},{name:'MACD',signal:'死叉'}]]))
+     }
+     document.querySelector('#mxMin').dispatchEvent(new Event('change'))
+   })
+   await page.waitForSelector('#mxMore')
+   for(const id of ['#alarmDialog','#mxGrid'])assert(await page.locator(id).evaluate(e=>e.scrollHeight<=e.clientHeight&&e.scrollWidth<=e.clientWidth))
+   assert.equal(await page.locator('#mxGrid td:nth-child(2) small b').nth(2).textContent(),'月线')
+   const first=await page.textContent('#mxRange')
+   await click('mxMore')
+   assert.notEqual(await page.textContent('#mxRange'),first)
+   await click('mxBack')
+   assert.equal(await page.textContent('#mxRange'),first)
+   await page.setViewportSize({width:1366,height:768})
    await close()
  }
  await fire('objects')

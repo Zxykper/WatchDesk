@@ -7,7 +7,7 @@
    {base:'宽基 ETF',sector:'行业 ETF',watch:'自选排行',mood:'市场情绪'}
  const columns={inflow:'流入',outflow:'流出',rate:'净额占比',change:'日涨跌',price:'收盘 / 最新',week:'5 日',month:'20 日',relative:'20 日超额 (pct)',net:'主力净额',
    amount:'成交额',huge:'超大单',large:'大单',medium:'中单',small:'小单',rise:'涨',flat:'平',fall:'跌',
-   leader:'领涨股',buy:'榜买入',sell:'榜卖出',reason:'上榜原因',series:'近 20 日',share:'上涨占比'}
+   leader:'领涨股',buy:'榜买入',sell:'榜卖出',reason:'上榜原因',series:'当日分时',share:'上涨占比'}
  const first=cn?'home':'base'
  let requestedDay='',sinaSource=false,tab=first,member=null,ticket=0,page=0,rows=[],fields=[],controller,previous
  function node(tag,value){
@@ -32,9 +32,8 @@
    }
    return k==='price'?n.toFixed(2):String(n)
  }
- function spark(cell,r){
-   const data=r.series
-   if(!data?.length||data.some(v=>!Number.isFinite(v)||v<=0)){cell.title='近 20 日数据不完整，暂无法绘制走势';cell.className='insightMissingSpark';return}
+ function spark(cell,data){
+   if(data.length<2){cell.textContent='—';return}
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
    const line=document.createElementNS(svg.namespaceURI,'polyline'),lo=Math.min(...data),delta=Math.max(...data)-lo
    svg.setAttribute('viewBox','0 0 88 26')
@@ -49,7 +48,7 @@
      const last=s.data.at(-1),price=last.c
      if(!Number.isFinite(price)||price<=0)continue
      const move=n=>s.data.at(-1-n)?.c>0?(price/s.data.at(-1-n).c-1)*100:null
-     result.push({symbol:s.name,title:s.title||s.name,day:last.date,price,change:move(1),week:move(5),month:move(20),series:s.data.slice(-21).map(x=>x.c)})
+     result.push({symbol:s.name,title:s.title||s.name,day:last.date,price,change:move(1),week:move(5),month:move(20)})
    }
    return result
  }
@@ -117,7 +116,7 @@
      if(showCode)cell.append(node('small',r.symbol))
      for(const k of fields){
        const c=tr.insertCell()
-       if(k==='series'){if(r.series?.length<2){c.textContent='—';c.title='近 20 日数据不完整，暂无法绘制走势';c.className='insightMissingSpark';continue}c.textContent='—';spark(c,r);continue}
+       if(k==='series'){c.textContent='—';observeDayTrend(c,r.symbol,rows=>spark(c,rows.map(x=>x.c)));continue}
        if(k==='leader'&&r.leaderCode&&r.leader){
          const b=button(r.leader,()=>{panel.close();openName(r.leaderCode)})
          b.title='查看领涨股 · 未自选时加入自选';c.append(b)

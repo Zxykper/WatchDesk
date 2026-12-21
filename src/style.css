@@ -6007,3 +6007,29 @@ body dialog#learn[open]{padding:0;overflow:clip;max-height:96dvh}
  #lab #cnScope #cnCoverage {margin-top:2px}
  #lab #labHelp {margin:3px 0}
 }
+
+/* Signal matrix: fit the active watch batch, keep each period intact. */
+body dialog#alarmDialog.wideMatrix[open] {
+ width:min(1240px,97vw);max-height:96dvh;padding:12px 16px;
+}
+#alarmDialog.wideMatrix #alarmTabs {margin:4px 0 8px}
+#alarmDialog.wideMatrix #matrix {height:auto;overflow:visible}
+#matrix>p {margin:6px 0;line-height:1.5;font-size:12px}
+#matrix #mxGrid {max-height:none;overflow:auto}
+#mxGrid table {min-width:800px}
+#mxGrid th {padding-block:6px}
+#mxGrid th:first-child {width:12%}
+#mxGrid th:nth-child(2) {width:22%}
+#mxGrid td {padding:2px}
+#mxGrid td button {min-height:34px;padding:1px;white-space:normal}
+#mxGrid td button span {line-height:1.4}
+#mxGrid td:nth-child(2) {padding:2px 4px}
+#mxGrid td:nth-child(2) span {
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ gap:2px 5px;margin:1px 0;padding:2px 5px;line-height:1.35;
+}
+#mxGrid td:nth-child(2) small {display:flex;flex-wrap:wrap;gap:3px}
+#mxGrid td:nth-child(2) b {white-space:nowrap;font-size:11px;font-weight:500;background:var(--hover-ui);padding:0 3px;border-radius:3px}
+#mxNav:not([hidden]) {display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:12px;color:var(--subtle-ui);height:30px}
+#mxNav button {padding:0 10px;height:25px}
+@media(max-width:1000px){#mxGrid th:nth-child(2){width:24%}}
