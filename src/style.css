@@ -6065,8 +6065,12 @@ body #watchGrid.pairedQuotes #list .row.active {box-shadow:inset 3px 0 var(--hil
 #watchGrid.pairedQuotes #list .row.atLimit:not(:focus-visible) {outline:1px solid color-mix(in srgb,var(--row-tone) 62%,transparent);outline-offset:-1px}
 #watchGrid.pairedQuotes .watchName b {font-weight:600}
 #watchGrid.pairedQuotes .watchQuote b {font-weight:700;letter-spacing:.15px}
-#watchGrid.pairedQuotes #watchHead .watchPairHead {
- grid-column:-3/-1;display:flex;align-items:center;justify-content:flex-end;
- gap:4px;font-size:11px;white-space:nowrap;color:var(--subtle-ui)
+#watchGrid.shortQuotes .row,#watchGrid.shortQuotes #watchHead {grid-template-columns:minmax(0,1fr) 82px;gap:6px}
+#watchGrid.shortQuotes.withTrend .row,#watchGrid.shortQuotes.withTrend #watchHead {grid-template-columns:minmax(0,1fr) minmax(54px,1.1fr) 82px}
+#watchGrid.shortQuotes .watchSpark svg {max-width:124px}
+#watchGrid #watchHead .watchSortMenu {
+ position:fixed;inset:auto;margin:0;padding:4px;border:1px solid var(--edge-ui);
+ border-radius:8px;background:var(--panel-ui);color:inherit;box-shadow:0 6px 22px #0003
 }
-#watchGrid.pairedQuotes #watchHead .watchPairHead button {font-size:11px}
+#watchGrid #watchHead .watchSortMenu button {display:block;width:100%;text-align:left;padding:7px 12px}
+#watchGrid #watchHead .watchSortMenu button:hover {background:var(--hover-ui)}
