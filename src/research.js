@@ -1419,9 +1419,9 @@ function mountAI(){
  ])
  const dialog=$('#aiLab'),provider=$('#aiProvider'),key=$('#aiKey'),url=$('#aiUrl'),model=$('#aiModel')
  const prompt=$('#aiPrompt'),state=$('#aiState'),result=$('#aiResult'),code=$('#aiCode'),generate=$('#aiGenerate')
- const reviewBox=$('#aiReviewData'),report=$('#aiReviewReport'),preview=$('#aiReviewPreview'),book=$('#aiReviewBook')
+ const reviewBox=$('#aiReviewData'),report=$('#aiReviewReport'),reportDialog=$('#aiReportDialog'),reportActions=$('#aiReportActions'),preview=$('#aiReviewPreview'),book=$('#aiReviewBook')
  let review=null
- const question=$('#studyQuestion'),peer=$('#studyPeer'),period=$('#studyPeriod'),shelf=$('#studyShelf')
+ const question=$('#studyQuestion'),peer=$('#studyPeer'),period=$('#studyPeriod'),shelf=$('#studyShelf'),lastReportBtn=$('#studyLastReport')
  const shelfKey='watchdesk.reports.1'
  function savedStudies(){
    try{
@@ -1467,27 +1467,74 @@ function mountAI(){
  }
  const reportFields=[['trend','趋势与指标'],['volume','量价关系'],['signals','历史信号'],['position','持仓观察'],['limits','风险与数据局限']]
  const reviewPrompt='仅依据用户提供的日线摘要作中文复盘，区分事实和推断，引用数据日期及数值。不得编造行情、新闻、持仓或未来表现，不给出交易建议。不足请说明。没有持仓均价时 position 为空。仅返回 JSON，以下字段均为字符串，每项不超过 300 字：trend、volume、signals、position、limits。'
+ const reportIcons={
+   answer:'M4 19h16M6 15l4-5 4 3 4-6',
+   trend:'M3 17l6-6 4 4 8-8m-6 0h6v6',
+   volume:'M5 20v-7m5 7V7m5 13v-4m5 4V4',
+   signals:'M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+   position:'M4 7h16v11H4zM4 11h16M8 15h3',
+   limits:'M12 4 3 19h18L12 4Zm0 6v4m0 3h.01'
+ }
+ function reportSvg(pathData){
+   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path')
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+   p.setAttribute('d',pathData);svg.append(p)
+   return svg
+ }
+ function closeReportDialog(){
+   if(reportDialog?.open)reportDialog.close()
+ }
+ if($('#aiReportClose'))$('#aiReportClose').onclick=closeReportDialog
+ if(lastReportBtn)lastReportBtn.onclick=()=>{if(!report.hidden&&reportDialog&&!reportDialog.open)reportDialog.showModal()}
  function showReport(data){
-   const sections=[]
+   const sections=[],plainParts=[]
    const fields=question.value.trim()||peer.value?[['answer','研究结论'],...reportFields]:reportFields
+   const cards=new Map()
    for(const [field,label] of fields){
      if(field==='position'&&!review.cost)continue
      if(typeof data[field]!=='string'||!data[field].trim())return
-     const title=document.createElement('strong'),p=document.createElement('p')
-     title.textContent=label;p.textContent=data[field].slice(0,800)
-     sections.push(title,p)
+     const card=document.createElement('article')
+     card.className='aiReportCard'+(field==='answer'?' isHero':field==='limits'?' isWarn':'')
+     card.dataset.field=field
+     const head=document.createElement('div')
+     head.className='aiReportCardHead'
+     const title=document.createElement('strong')
+     title.textContent=label
+     head.append(reportSvg(reportIcons[field]||reportIcons.trend),title)
+     const p=document.createElement('p')
+     p.textContent=data[field].slice(0,800)
+     card.append(head,p)
+     cards.set(field,card)
+     plainParts.push(label,p.textContent)
    }
-   const note=document.createElement('small')
-   note.textContent='AI 生成，仅供复盘。请对照上方数据核实，未接入新闻或实时逐笔行情。'
-   const actions=document.createElement('div')
-   actions.className='aiReportActions'
-   const copy=document.createElement('button')
+   if(cards.has('answer'))sections.push(cards.get('answer'))
+   const gridKeys=['trend','volume','signals','position'].filter(k=>cards.has(k))
+   if(gridKeys.length){
+     const grid=document.createElement('div')
+     grid.className='aiReportGrid'+(gridKeys.length===3?' cols3':' cols2')
+     for(const k of gridKeys)grid.append(cards.get(k))
+     sections.push(grid)
+   }
+   if(cards.has('limits'))sections.push(cards.get('limits'))
+   const noteText='AI 生成，仅供复盘。请对照原始数据核实，未接入新闻或实时逐笔行情。'
+   const nowStr=new Date().toLocaleString()
+   const svcLabel=provider.value==='custom'?'自定义接口':provider.value
+   const titleEl=$('#aiReportTitle'),metaEl=$('#aiReportMeta'),noteEl=$('#aiReportNote')
+   if(titleEl)titleEl.textContent='AI 投研报告 · '+review.symbol
+   if(metaEl){
+     metaEl.replaceChildren(node('i','','aiReportDot'),node('span',[svcLabel,model.value.trim()||'默认模型',nowStr].join(' · ')))
+     metaEl.hidden=false
+   }
+   if(noteEl)noteEl.textContent=noteText
+   const text=['WatchDesk · AI 投研助手',provider.value+' · '+model.value.trim()+' · '+nowStr,preview.textContent,...plainParts,noteText].join('\n\n')
+   const back=node('button','返回调整')
+   back.type='button'
+   back.onclick=closeReportDialog
+   const libBtn=node('button','本地报告')
+   libBtn.type='button'
+   libBtn.onclick=()=>{displayShelf();shelf.showModal()}
+   const copy=node('button','复制报告')
    copy.type='button'
-   copy.textContent='复制报告'
-   const save=document.createElement('button')
-   save.type='button'
-   save.textContent=review.cost?'导出报告（含成本均价）':'导出报告'
-   const text=['WatchDesk · AI 投研助手',provider.value+' · '+model.value.trim()+' · '+new Date().toLocaleString(),preview.textContent,...sections.map(el=>el.textContent),note.textContent].join('\n\n')
    copy.onclick=async()=>{
      try{
        await navigator.clipboard.writeText(text)
@@ -1495,6 +1542,8 @@ function mountAI(){
        setTimeout(()=>{copy.textContent='复制报告'},1800)
      }catch{state.textContent='无法写入剪贴板，请改用导出报告'}
    }
+   const save=node('button',review.cost?'导出报告（含成本均价）':'导出报告')
+   save.type='button'
    save.onclick=()=>{
      const a=document.createElement('a')
      a.download='WatchDesk-review-'+Date.now()+'.txt'
@@ -1502,13 +1551,8 @@ function mountAI(){
      a.click()
      setTimeout(()=>URL.revokeObjectURL(a.href),5000)
    }
-   const follow=node('button','继续追问'),pin=node('button','收藏到本机')
-   follow.type=pin.type='button'
-   follow.onclick=()=>{
-     review.context=sections.map(el=>el.textContent).join(' ').slice(0,1200)
-     question.value='';studyPreview();question.focus()
-     question.placeholder='基于上次报告继续提问，可展开预览检查上下文'
-   }
+   const pin=node('button','收藏到本机')
+   pin.type='button'
    pin.onclick=()=>{
      if(!confirm('将预览和报告正文保存在本机浏览器，可能含问题或成本信息。超过 20 份时替换最早一份，继续吗？'))return
      try{
@@ -1517,11 +1561,27 @@ function mountAI(){
        pin.disabled=true;pin.textContent='已收藏'
      }catch{state.textContent='无法收藏，请检查本地存储空间'}
    }
-   actions.append(follow,pin,copy,save)
-   report.replaceChildren(...sections,note,actions)
+   const follow=node('button','继续追问','on')
+   follow.type='button'
+   follow.onclick=()=>{
+     review.context=plainParts.join(' ').slice(0,1200)
+     closeReportDialog()
+     question.value='';studyPreview();question.focus()
+     question.placeholder='基于上次报告继续提问，可展开预览检查上下文'
+   }
+   report.replaceChildren(...sections)
+   if(reportActions)reportActions.replaceChildren(back,libBtn,copy,save,pin,follow)
    report.hidden=false
+   if(lastReportBtn)lastReportBtn.hidden=false
    state.textContent='复盘已生成'
-   report.focus({preventScroll:true});report.scrollIntoView({block:'start'})
+   if(reportDialog){
+     if(!reportDialog.open)reportDialog.showModal()
+     const bodyWrap=reportDialog.querySelector('.aiReportBody')
+     if(bodyWrap)bodyWrap.scrollTop=0
+     report.focus({preventScroll:true})
+   }else{
+     report.focus({preventScroll:true});report.scrollIntoView({block:'start'})
+   }
  }
  book.onchange=()=>{
    reset()
@@ -1563,7 +1623,10 @@ function mountAI(){
    request?.abort()
    request=null
    generate.textContent=review?'生成报告':'生成公式'
+   closeReportDialog()
    report.hidden=true;report.replaceChildren()
+   if(reportActions)reportActions.replaceChildren()
+   if(lastReportBtn)lastReportBtn.hidden=true
    result.hidden=true
    generated=null;join.disabled=false;breakdown.replaceChildren()
    code.parentElement.hidden=false
@@ -1653,7 +1716,8 @@ function mountAI(){
    const endpoint=custom?chatAddress():url.value.trim()
    const dest=$('#aiDest')
    dest.textContent=provider.value==='Ollama'?'本地 Ollama · 无需密钥 · '+endpoint:endpoint?'请求地址 · '+endpoint:'使用公网 HTTPS 地址（443），支持 /v1 或 /chat/completions'
-   dest.title=endpoint||''
+   dest.title=dest.textContent
+   model.placeholder=custom?'填写模型名，或先点下方获取模型':''
    const badge=$('#aiModeBadge')
    if(badge)badge.textContent=provider.value==='Ollama'?'本地无需密钥':custom?'本机转发':'本机直连'
    syncConfigSummary()
@@ -1847,7 +1911,7 @@ function mountAI(){
    key.value=prompt.value=book.value=question.value=preview.textContent=''
    $('#studySaved').replaceChildren();peer.replaceChildren()
  }
- window.addEventListener('pagehide',()=>{key.value='';reset();if(shelf.open)shelf.close();if(dialog.open)dialog.close()})
+ window.addEventListener('pagehide',()=>{key.value='';reset();if(reportDialog?.open)reportDialog.close();if(shelf.open)shelf.close();if(dialog.open)dialog.close()})
  function validate(){
    if(generated?.mixed)return generated.source
    try{return checkAI(code.value,target.data)}

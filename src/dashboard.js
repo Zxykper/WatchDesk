@@ -672,6 +672,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    aiReviewOpen:'M4 3h16v18H4zM7 14l3-4 3 2 4-5M7 17h10',
    reviewOpen:'M3 20V4M3 20h18M7 16v-5m5 5V6m5 10V9',
    pulseOpen:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l8-8',
+   flowOpen:'M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3',
    cnMarket:'M3 17l6-7 4 4 8-9m-6 0h6v6',
    labOpen:'M3 4h18l-7 8v6l-4 2v-8Z',
    planImport:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
@@ -783,7 +784,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  function glyph(d){
    const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path')
    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
-   path.setAttribute('d',d);icon.append(path)
+   path.setAttribute('d',d||'M4 12h16');icon.append(path)
    return icon
  }
  function saveBar(text){
