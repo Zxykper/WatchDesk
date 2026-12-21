@@ -3,6 +3,12 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
+!ifndef NET_SETUP
+ !define NET_SETUP "NetOffline.exe"
+!endif
+!ifndef WV_SETUP
+ !define WV_SETUP "WebViewOffline.exe"
+!endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 Name "WatchDesk 1.4.21"
@@ -11,14 +17,17 @@ Icon "${ICO}"
 UninstallIcon "${ICO}"
 InstallDir "$LOCALAPPDATA\Programs\WatchDesk"
 InstallDirRegKey HKCU "${KEY}" "InstallLocation"
-SetCompressor /SOLID lzma
+!ifdef OFFLINE
+ SetCompressor lzma
+!else
+ SetCompressor /SOLID lzma
+!endif
 VIProductVersion "1.4.21.0"
 VIAddVersionKey "ProductName" "WatchDesk"
 VIAddVersionKey "FileDescription" "WatchDesk Setup"
 VIAddVersionKey "FileVersion" "1.4.21"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
-!define MUI_LANGDLL_ALLLANGUAGES
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -34,6 +43,10 @@ LangString pathError ${LANG_SIMPCHINESE} "请选择空文件夹，或在原安�
 LangString pathError ${LANG_ENGLISH} "Choose an empty folder or upgrade in the existing install location."
 LangString need ${LANG_SIMPCHINESE} "缺少以下运行库，是否启动微软安装程序？需要联网，可能需要管理员权限。"
 LangString need ${LANG_ENGLISH} "Start Microsoft setup for the following missing runtime? Internet and administrator approval may be required."
+LangString installingNet ${LANG_SIMPCHINESE} "正在安装内置的 .NET Framework 4.8 运行库，请稍候（若弹出权限确认请点「是」）…"
+LangString installingNet ${LANG_ENGLISH} "Installing bundled .NET Framework 4.8 runtime, please wait..."
+LangString installingWv ${LANG_SIMPCHINESE} "正在安装内置的 Microsoft Edge WebView2 运行库，请稍候…"
+LangString installingWv ${LANG_ENGLISH} "Installing bundled Microsoft Edge WebView2 runtime, please wait..."
 LangString failed ${LANG_SIMPCHINESE} "运行库尚未就绪。请完成运行库安装，按需重启电脑后重新运行安装程序。"
 LangString failed ${LANG_ENGLISH} "Complete runtime installation, restart Windows if needed, then run Setup again."
 !macro idle
@@ -50,7 +63,6 @@ Function .onInit
   MessageBox MB_OK "Windows x64 required."
   Abort
  ${EndIf}
- !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 Function un.onInit
  ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
@@ -94,20 +106,38 @@ bad:
 valid:
  InitPluginsDir
  SetOutPath "$PLUGINSDIR"
+ ClearErrors
  ReadRegDWORD $1 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
  ${If} $1 < 528040
-  MessageBox MB_YESNO "$(need)$\r$\n.NET Framework 4.8" /SD IDNO IDNO fail
-  File "${TOOLS}\NetWeb.exe"
-  ExecWait '"$PLUGINSDIR\NetWeb.exe" /norestart' $0
+  !ifdef OFFLINE
+   DetailPrint "$(installingNet)"
+   SetCompress off
+   File "${TOOLS}\${NET_SETUP}"
+   SetCompress auto
+   ExecShellWait "open" "$PLUGINSDIR\${NET_SETUP}" "/passive /norestart"
+  !else
+   MessageBox MB_YESNO "$(need)$\r$\n.NET Framework 4.8" /SD IDNO IDNO fail
+   File "${TOOLS}\${NET_SETUP}"
+   ExecShellWait "open" "$PLUGINSDIR\${NET_SETUP}" "/passive /norestart"
+  !endif
+  ClearErrors
   ReadRegDWORD $1 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
   IntCmp $1 528040 netok fail netok
  ${EndIf}
 netok:
  Call WebView
  ${If} $1 == ""
-  MessageBox MB_YESNO "$(need)$\r$\nMicrosoft Edge WebView2" /SD IDNO IDNO fail
-  File "${TOOLS}\WebViewSetup.exe"
-  ExecWait '"$PLUGINSDIR\WebViewSetup.exe" /install' $0
+  !ifdef OFFLINE
+   DetailPrint "$(installingWv)"
+   SetCompress off
+   File "${TOOLS}\${WV_SETUP}"
+   SetCompress auto
+   ExecShellWait "open" "$PLUGINSDIR\${WV_SETUP}" "/silent /install"
+  !else
+   MessageBox MB_YESNO "$(need)$\r$\nMicrosoft Edge WebView2" /SD IDNO IDNO fail
+   File "${TOOLS}\${WV_SETUP}"
+   ExecShellWait "open" "$PLUGINSDIR\${WV_SETUP}" "/silent /install"
+  !endif
   Call WebView
   StrCmp $1 "" fail
  ${EndIf}

@@ -2,9 +2,9 @@
 
 ## Windows 安装版
 
-使用已发布的 Windows 安装包，选择语言和空目录。安装程序创建当前用户的桌面和开始菜单快捷方式。若缺少 .NET Framework 4.8 或 WebView2，确认后联网补装。升级前请退出托盘程序并使用原目录。可从 Windows 已安装的应用中卸载，个人配置保留。安装版与便携版共用桌面配置。
+使用已发布的 Windows 安装包，选择空目录即可安装。安装包已内置 Node.js 以及微软官方离线版 .NET Framework 4.8 和 WebView2 运行库，缺少运行库时会自动离线补装（可能需要确认一次管理员权限）。安装程序创建当前用户的桌面和开始菜单快捷方式。升级前请退出托盘程序并使用原目录。可从 Windows 已安装的应用中卸载，个人配置保留。安装版与便携版共用桌面配置。
 
-构建安装包需要 NSIS 3 Unicode，运行 desktop/installer.ps1，使用 -Compiler 指定 makensis.exe 路径。
+构建安装包需要 NSIS 3 Unicode，运行 `desktop/installer.ps1`（默认生成全内置离线安装包；传 `-Online` 生成小体积在线引导安装包，可用 `-Compiler` 指定 `makensis.exe` 路径）。
 
 ## Windows 桌面版
 
