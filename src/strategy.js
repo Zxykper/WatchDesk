@@ -317,6 +317,7 @@ function mount(root,clear,check){
        line.append(field('近',x.within,v=>x.within=v),el('span','根'))
        if(g.rules.length>1){
          const remove=button('×',()=>{g.rules.splice(i,1);change(true)})
+         remove.className='mixRemove'
          remove.setAttribute('aria-label','删除条件');line.append(remove)
        }
        card.append(line)

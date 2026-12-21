@@ -74,7 +74,7 @@ const startupWatch=(()=>{
 })()
 </script>
 <link rel="stylesheet" href="style.css">
-<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 1.4.21</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="paperOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4M6 13l4-5 4 3 4-5"/></svg>模拟盘</button><button id="journalOpen" title="交易日志与收益分析"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h15v18H5zM9 3v18M12 9h5m-5 4h4"/></svg>日志</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><span hidden><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button></span></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><button id="preferencesOpen" title="设置中心" aria-label="设置中心" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M10 2h4l.7 2.5 2.2 1.2 2.5-.6 2 3.5-1.8 1.9v3l1.8 1.9-2 3.5-2.5-.6-2.2 1.2L14 22h-4l-.7-2.5-2.2-1.2-2.5.6-2-3.5 1.8-1.9v-3L2.6 8.6l2-3.5 2.5.6 2.2-1.2Z"/><circle cx="12" cy="12" r="3.6"/></svg></button><button id="guideOpen" title="帮助中心 · 教程与练习" aria-label="帮助与新手引导"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 2v1.5"/></svg>帮助</button><div id="feedSummary" role="button" tabindex="0" aria-label="行情数据源" title="切换行情数据源"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
+<header><b id="brandLockup"><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandName">观澜</span><small><span class="brandSub">WatchDesk</span><span class="brandVer"> / 1.4.22</span></small></b><div id="switchMarket" role="group" aria-label="切换市场"><button data-market="us">美股</button><button data-market="cn">A 股</button></div><div id="finder"><input id="query" maxlength="70" type="search" autocomplete="off" placeholder="搜索代码或公司名 · AAPL" aria-label="搜索美股"><div id="hits" hidden></div></div><div id="appActions" role="group" aria-label="常用功能"><button id="cnMarket"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-7M17 5h3v3"/></svg>行情中心</button><button id="labOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>选股</button><button id="alarmBtn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20a2.5 2.5 0 0 0 4 0"/></svg><span id="alarmLabel">预警</span></button><button id="reviewOpen" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M8 15l3-4 3 2 3-4"/></svg>复盘</button><button id="paperOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4M6 13l4-5 4 3 4-5"/></svg>模拟盘</button><button id="journalOpen" title="交易日志与收益分析"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h15v18H5zM9 3v18M12 9h5m-5 4h4"/></svg>日志</button><button id="pulseOpen" hidden title="异动雷达与自选盯盘"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>雷达</button><span hidden><button id="strategiesOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>策略库</button><button id="backtestOpen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 1 9M4 3v6h6M12 7v5l4 2"/></svg>回测</button></span></div><button id="featuresBtn" aria-label="全部功能" aria-keyshortcuts="Control+k Meta+k" title="搜索全部功能 (Ctrl+K)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部功能<kbd>Ctrl K</kbd></button><button id="preferencesOpen" title="设置中心" aria-label="设置中心" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M10 2h4l.7 2.5 2.2 1.2 2.5-.6 2 3.5-1.8 1.9v3l1.8 1.9-2 3.5-2.5-.6-2.2 1.2L14 22h-4l-.7-2.5-2.2-1.2-2.5.6-2-3.5 1.8-1.9v-3L2.6 8.6l2-3.5 2.5.6 2.2-1.2Z"/><circle cx="12" cy="12" r="3.6"/></svg></button><button id="guideOpen" title="帮助中心 · 教程与练习" aria-label="帮助与新手引导"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 2v1.5"/></svg>帮助</button><div id="feedSummary" role="button" tabindex="0" aria-label="行情数据源" title="切换行情数据源"><span id="feedState"></span><span id="source"></span></div><button hidden id="upload">导入日线 CSV</button><input type="file" accept=".csv" hidden id="file"></header>
 <main><section><div id="message" role="status"></div>
 <div id="deskShortcuts" hidden role="group" aria-label="快捷工具栏">
 <button id="editShortcuts" title="编辑快捷栏">快捷栏<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16 16 4l4 4L8 20H4zM13 7l4 4"/></svg></button>
@@ -598,7 +598,7 @@ const startupWatch=(()=>{
 <p id="mxStatus" role="status"></p>
 <div id="mxNav" hidden><button id="mxBack" aria-label="上一组行">‹</button><span id="mxRange"></span><button id="mxMore" aria-label="下一组行">›</button></div>
 <div id="mxGrid"><table><thead><tr><th>自选股</th><th>共振</th><th>15 分</th><th>30 分</th><th>60 分</th><th>日线</th><th>周线</th><th>月线</th></tr></thead><tbody></tbody></table></div>
-<p><span class="mxUp">↑ 金叉 / 上穿</span>　<span class="mxDown">↓ 死叉 / 下穿</span>　* 部分指标样本不足。仅监控矩阵当前页，行分组不影响监控，每分钟轮询，切页或关闭后停止。首轮建立基准，仅新出现的末根信号可通知。常驻监测请创建预警。使用原始日线和常规时段分钟线，行情可能延迟。点击格子打开图表。</p>
+<p class="mxLegend"><span class="mxUp">↑ 金叉 / 上穿</span>　<span class="mxDown">↓ 死叉 / 下穿</span>　<span>点击格子打开图表</span><span class="mxLegendHint" title="* 部分指标样本不足。仅监控矩阵当前页，行分组不影响监控，每分钟轮询，切页或关闭后停止。首轮建立基准，仅新出现的末根信号可通知。常驻监测请创建预警。使用原始日线和常规时段分钟线，行情可能延迟。">监测口径说明 ⓘ</span></p>
 </section>
 <p>仅在本页打开并收到数据时监测，行情可能延迟。后台标签页可能暂停执行。默认触发一次后暂停。冷却期间跳过新信号，结束后等待下一次触发。</p>
 </dialog>
@@ -635,9 +635,9 @@ const startupWatch=(()=>{
 <p id="shapeError"></p><button id="cancelShape">取消</button> <button class="on" id="applyShape">保存修改</button>
 </dialog>
 <dialog id="learn" aria-labelledby="learnTitle">
-<div class="rvHead"><h3 id="learnTitle">帮助中心</h3><span id="learnCount"></span><button id="learnClose" class="dlgClose" aria-label="关闭帮助中心">×</button></div>
+<div class="rvHead"><h3 id="learnTitle">帮助中心</h3><button id="learnClose" class="dlgClose" aria-label="关闭帮助中心">×</button></div>
 <div id="learnLibrary">
-<div class="learnTools"><input type="search" id="learnFind" placeholder="搜索教程 · 中文、全拼、首字母" aria-label="搜索教程"><progress id="learnMeter" aria-label="教程完成进度"></progress></div>
+<div class="learnTools"><input type="search" id="learnFind" placeholder="搜索教程 · 中文、全拼、首字母" aria-label="搜索教程"><div class="learnProgress"><span id="learnCount"></span><progress id="learnMeter" aria-label="教程完成进度"></progress></div></div>
 <div class="learnGrid"><nav id="learnNav" aria-label="教程分类"></nav><select id="learnCategory" aria-label="教程分类"></select><div class="lessonPages"><div id="learnList"></div><div id="learnPager"><button id="learnPrev">上一页</button><span id="learnPage" aria-live="polite"></span><button id="learnNext">下一页</button></div></div></div>
 <div class="learnFoot"><label><input type="checkbox" id="learnAuto"> 首次使用时显示引导</label><button id="learnReset">重置学习进度</button></div>
 </div>
@@ -797,21 +797,29 @@ const startupWatch=(()=>{
 <label>选股条件<textarea id="screenRule" spellcheck="false"></textarea></label>
 </div>
 </div>
-<div id="testOptions" hidden><div class="labRow"><label>自定起日<input id="btFrom" type="date"></label><label>截止日<input id="btUntil" type="date"></label><small>填写起日后覆盖根数，限普通回测</small></div>
-<div class="labRow"><label>范围<select id="testScope"><option value="one">当前股票</option><option value="group">当前自选分组</option></select></label>
-<label>区间<select id="testPeriod"><option value="60">近 60 根日线</option><option value="120">近 120 根日线</option><option selected value="252">近 252 根日线</option><option value="756">近 756 根日线</option><option value="0">全部可用日线</option></select></label>
-</div><div class="labRow"><label>单边费用（基点）<input id="fee" type="number" min="0" max="1000" step="any" value="5"></label>
+<div id="testOptions" hidden>
+<div class="btParams">
+<div class="btSectionTitle">回测范围与交易参数</div>
+<div class="labRow btPair"><label>范围<select id="testScope"><option value="one">当前股票</option><option value="group">当前自选分组</option></select></label>
+<label>区间<select id="testPeriod"><option value="60">近 60 根日线</option><option value="120">近 120 根日线</option><option selected value="252">近 252 根日线</option><option value="756">近 756 根日线</option><option value="0">全部可用日线</option></select></label></div>
+<div class="labRow btPair"><label>自定起日<input id="btFrom" type="date"></label><label>截止日<input id="btUntil" type="date"></label></div>
+<small class="btDateHint">填写起日后覆盖根数，限普通回测</small>
+<div class="labRow btPair"><label>单边费用（基点）<input id="fee" type="number" min="0" max="1000" step="any" value="5"></label>
 <label>单边滑点（基点）<input id="slip" type="number" min="0" max="1000" step="any" value="0"></label></div>
-<div class="labRow"><label>止损 %<input id="stopPct" type="number" min="0" max="100" step="any" value="0"></label>
+<div class="labRow btTriple"><label>止损 %<input id="stopPct" type="number" min="0" max="100" step="any" value="0"></label>
 <label>止盈 %<input id="takePct" type="number" min="0" step="any" value="0"></label>
-<label>最多持有（交易日）<input id="holdBars" type="number" min="0" value="0"></label></div>
+<label title="最多持有交易日数，填 0 关闭">最多持有（日）<input id="holdBars" type="number" min="0" value="0"></label></div>
+</div>
+<div class="btRules">
+<div class="btSectionTitle">买卖条件与样本外验证</div>
+<div id="btSource" hidden><strong>买入条件 · 选股快照</strong><p></p><button id="detachRule">改用手写条件</button></div>
+<label class="btRuleField">买入条件<textarea id="buyRule" spellcheck="false"></textarea></label>
+<label class="btRuleField">卖出条件<textarea id="sellRule" spellcheck="false"></textarea></label>
 <details id="optimizer"><summary>参数优化 · 样本外验证</summary>
 <p>当前股票按时间前 70% 排名，后 30% 独立空仓验证。各项用逗号分隔，0 表示关闭，最多 36 组。沿用买卖条件、费用和滑点。</p>
 <div class="labRow"><label>止损 %<input id="gridStop" value="0,5,10"></label><label>止盈 %<input id="gridTake" value="0,10,20"></label><label>持有天数<input id="gridHold" value="0,20"></label><button id="gridRun">比较参数</button></div></details>
-<div id="btSource" hidden><strong>买入条件 · 选股快照</strong><p></p><button id="detachRule">改用手写条件</button></div>
-<label>买入条件<textarea id="buyRule" spellcheck="false"></textarea></label>
-<label>卖出条件<textarea id="sellRule" spellcheck="false"></textarea></label>
-<p>退出参数填 0 关闭。止盈止损按买入成交价与收盘价比较。区间初始空仓，收盘判断，次日开盘全仓买卖，冲突时卖出优先。按收盘净值计算回撤，胜率只统计已平仓交易。1 基点为 0.01%。</p>
+<p class="btFootnote">退出参数填 0 关闭。止盈止损按买入成交价与收盘价比较。区间初始空仓，收盘判断，次日开盘全仓买卖，冲突时卖出优先。按收盘净值计算回撤，胜率只统计已平仓交易。1 基点为 0.01%。</p>
+</div>
 </div>
 <p id="labHelp">使用当前分组已加载的日线。盘中末根可能变化。支持单个表达式或一个冒号输出，非零为真。</p>
 <button class="on" id="labRun">扫描自选</button><button id="btCancel" hidden>取消回测</button>

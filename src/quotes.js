@@ -1167,7 +1167,10 @@ async function cacheInfo(clear=false){
  let message
  try{message=await dailyCache.prune(clear)}catch{message='本地缓存不可用'}
  if(request!==cacheRequest)return
- $('#dailyUsage').textContent=$('#prefUsage').textContent=message
+ $('#dailyUsage').textContent=message
+ const cap=dailyCache.limit()
+ const capLabel=cap>=1024&&cap%1024===0?(cap/1024)+' GB':cap+' MB'
+ $('#prefUsage').textContent=cap&&message.includes(' MB')?message+' / '+capLabel:message
  const meter=$('#cacheMeter')
  meter.hidden=!dailyCache.limit()||!message.includes(' MB')
  meter.value=dailyCache.ratio()

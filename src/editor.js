@@ -590,8 +590,9 @@ function renderDirectory(){
  const items=directory.filter(x=>(!filter.value||filter.value===x.status)&&(x.name+' '+x.desc).toUpperCase().includes(q))
  $('#fnTotal').textContent=items.length+' 项'
  $('#fnRows').replaceChildren(...items.map(x=>{
-   const row=el('div')
-   row.append(el('strong',x.name),el('span',x.status),el('small',(x.official?'':'扩展 · ')+(x.args?'('+x.args+') ':'')+x.desc))
+   const row=el('div'),badge=el('span',x.status)
+   badge.dataset.level=x.status==='已接入'?'ok':x.status==='未支持'?'muted':(x.status==='重绘风险'||x.status==='未来函数'||x.status==='近似支持')?'warn':'info'
+   row.append(el('strong',x.name),badge,el('small',(x.official?'':'扩展 · ')+(x.args?'('+x.args+') ':'')+x.desc))
    return row
  }))
 }

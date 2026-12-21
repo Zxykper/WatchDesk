@@ -259,14 +259,14 @@ function moveOf(item,tick){
  return base?((tick?.price??item.data.at(-1).c)/base-1)*100:null
 }
 function watchColor(move){
- return move?contrast(move>0?'#ff696f':'#36cf98'):'var(--subtle-ui)'
+ return move?contrast(move>0?up:down):'var(--subtle-ui)'
 }
 function tintRow(row,move,date,tick){
  row.style.setProperty('--row-tone',watchColor(move))
- const tint=move&&date===etStamp(Date.now()).slice(0,10)?(move>0?'#f54951':'#10b981'):'transparent'
+ const tint=move&&date===etStamp(Date.now()).slice(0,10)?(move>0?up:down):'transparent'
  row.style.setProperty('--watch-tint',tint)
  const magnitude=Math.round(Math.abs(move)*100)
- const intensity=magnitude>=500?19:magnitude>=300?14:magnitude>=100?9:5
+ const intensity=magnitude>=500?15:magnitude>=300?11:magnitude>=100?7:4
  row.style.setProperty('--wash-strength',intensity+'%')
  const limit=tint!=='transparent'&&globalThis.chinaMarket&&tick&&tick.price===(move>0?tick.upper:tick.lower)
  row.classList.toggle('atLimit',!!limit)
