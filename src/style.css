@@ -5956,3 +5956,54 @@ body dialog#learn[open]{padding:0;overflow:clip;max-height:96dvh}
 
 #watchCenter #wcHead button{padding-inline:3px 7px;font-size:12px;white-space:nowrap}
 #wcHead button small{color:var(--accent-ui);font-size:10px;letter-spacing:-.4px}
+
+/* Screening: separate scope settings from the rule editor. */
+#lab:has(#screenOptions:not([hidden])) {
+ width:min(1130px,96vw);
+ max-height:96dvh;
+ padding:14px 18px;
+ scrollbar-width:none;
+}
+#lab #screenOptions:not([hidden]) {
+ display:grid;
+ grid-template-columns: minmax(318px, 31%) minmax(0,1fr);
+ gap:18px;
+ align-items:start;
+}
+#lab .scanSettings {border-right:1px solid var(--edge-ui);padding-right:14px;min-width:0}
+#lab .scanSettings details {font-size:13px;line-height:1.6}
+#lab .scanSettings summary {cursor:pointer}
+#lab .scanSettings input[type=checkbox] {width:auto}
+#lab .scanSettings #cnScope {padding:8px;gap:6px;margin:6px 0}
+#lab #screenOptions label {margin-block:2px;gap:6px}
+#lab #screenOptions .labRow {gap:6px}
+#lab .scanRules {min-width:0;overflow-wrap:anywhere}
+#lab .scanRules #screenRule {height:clamp(100px,19dvh,180px)}
+#lab #mixPanel:not([hidden]) {margin:0;padding:0;gap:7px;grid-template-columns:minmax(0,1fr)}
+#lab #mixPanel .mixCard {padding:8px;gap:6px;grid-template-columns:minmax(0,1fr)}
+#lab #mixPanel .mixRow {gap:5px}
+#lab #mixPanel .mixRow label {max-width:100%;min-width:0}
+#lab #mixPanel input[type=number] {width:54px}
+#lab #mixPanel select {min-width:0}
+#lab:has(#screenOptions:not([hidden])) #labTabs {margin:4px 0 6px;scrollbar-width:none}
+#lab #labControls:has(#screenOptions:not([hidden])) {padding:0 0 6px}
+#lab #labControls:has(#screenOptions:not([hidden])) #labRun {margin-top:6px}
+@media(max-width:749px){
+ #lab #screenOptions:not([hidden]) {grid-template-columns:minmax(0,1fr);gap:8px}
+ #lab .scanSettings {border:0;padding:0}
+ #lab .scanSettings #cnScope {display:flex;flex-wrap:wrap;align-items:center}
+ #lab .scanSettings #cnScope[hidden] {display:none}
+}
+#lab .scanSettings #timedScan label {flex-wrap:wrap;max-width:100%}
+#lab #cnFilters>label {flex-wrap:nowrap}
+#lab #cnFilters input[type=date] {width:140px}
+#lab #cnFilters #cnFloor {width:65px}
+#lab .scanSettings #dbOpen {padding:5px 7px;font-size:12px}
+
+@media(max-height:680px), (max-width:900px){
+ #lab:has(#screenOptions:not([hidden])) {padding:8px 12px}
+ #lab .scanSettings #cnScope {gap:3px;padding:6px;margin:2px 0}
+ #lab #cnScope .labRow {margin:1px 0}
+ #lab #cnScope #cnCoverage {margin-top:2px}
+ #lab #labHelp {margin:3px 0}
+}
