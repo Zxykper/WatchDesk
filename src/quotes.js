@@ -1526,7 +1526,15 @@ const observeDayTrend=(()=>{
    const rows=chinaMarket
      ?result.day===day?result.points.map(p=>({date:day+' '+p.time,c:p.price})):[]
      :market.intraday(result,1,false).filter(r=>r.date.startsWith(day))
-   return rows.filter(r=>Number.isFinite(r.c)&&r.c>0)
+   // Use exchange time, never the number of samples received so far.
+   const session=!chinaMarket&&result.periods.find(p=>p.session==='regular'&&rows[0]?.t>=p.start&&rows[0].t<p.end)
+   return rows.filter(r=>Number.isFinite(r.c)&&r.c>0).map(r=>{
+     const [h,m]=r.date.slice(11,16).split(':').map(Number)
+     const minute=h*60+m
+     const fraction=chinaMarket?(minute-570-(minute>=780?90:0))/240
+       :session?(r.t+60-session.start)/(session.end-session.start):(minute-570+1)/390
+     return {...r,fraction:Math.max(0,Math.min(1,fraction))}
+   })
  }
  function update(){
    if(document.hidden||!visible.size)return

@@ -21,11 +21,11 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:cn?'Asia/Shanghai':'America/New_York'}).format(new Date())
  if(cn)await page.route('**/cn/trend?*',r=>{
    const name=new URL(r.request().url()).searchParams.get('q')
-   return r.fulfill({json:{name,day:name==='000688.SH'?'2000-01-01':day,points:[100,101,99].map((price,i)=>({time:'09:3'+i,price}))}})
+   return r.fulfill({json:{name,day:name==='000688.SH'?'2000-01-01':day,points:[100,101,99].map((price,i)=>({time:['09:30','11:30','13:30'][i],price}))}})
  })
  else await page.route('**/minutes?*',r=>{
    const t=Date.parse(day+'T16:00:00Z')/1000
-   return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start:t-86400,end:t+300,session:'regular'}],data:[-86400,0,60,120].map((dt,i)=>({t:t+dt,c:100+i}))}})
+   return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start:t-86400,end:t-86100,session:'regular'},{start:t,end:t+23400,session:'regular'}],data:[-86400,0,60,11640].map((dt,i)=>({t:t+dt,c:100+i}))}})
  })
  await page.goto(url)
  const checkSpotlight=async()=>{
@@ -65,7 +65,16 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await click('cancelTheme')
  await page.waitForSelector('#list .row:nth-child(2)')
  await page.waitForSelector('#list polyline')
- assert.equal((await page.locator('#list polyline').first().getAttribute('points')).split(' ').length,3)
+ const xs=await page.locator('#list polyline').first().evaluate(line=>Array.from(line.points,p=>p.x))
+ assert.equal(xs.length,3)
+ if(cn)assert.equal(xs[1],30)
+ assert.equal(xs[2],cn?37.25:30)
+ const washes=await page.evaluate(()=>Array.from(tickCells.keys(),(name,i)=>{
+   ticks.set(name,{price:i?98:101,prev:100,time:Date.now()})
+   updateTickCell(name)
+   return tickCells.get(name).cell.closest('.row').style.getPropertyValue('--watch-tint')
+ }))
+ assert.deepEqual(washes.slice(0,2),['#f54951','#10b981'])
  if(cn){
    const indices=['000300.SH','000001.SH','399001.SZ','000688.SH'].map(name=>({name,title:name,index:true}))
    await page.route('**/cn/search?*',r=>r.fulfill({json:indices}))
