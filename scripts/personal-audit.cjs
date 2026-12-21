@@ -76,6 +76,20 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  }))
  assert.deepEqual(washes.slice(0,2),['#f54951','#10b981'])
  if(cn){
+   const states=await page.evaluate(()=>{
+     const [name,target]=tickCells.entries().next().value,row=target.cell.closest('.row')
+     return [100,100.5,103,106,110,90].map(price=>{
+       ticks.set(name,{time:Date.now(),prev:100,price,upper:110,lower:90})
+       updateTickCell(name)
+       return [row.style.getPropertyValue('--watch-tint'),row.style.getPropertyValue('--wash-strength'),row.classList.contains('atLimit')]
+     })
+   })
+   assert.equal(states[0][0],'transparent')
+   assert.deepEqual(states.slice(1,4).map(s=>s[1]),['5%','14%','19%'])
+   assert.deepEqual(states.map(s=>s[2]),[false,false,false,false,true,true])
+   assert.ok(await page.locator('#list .watchSpark svg polygon').count())
+ }
+ if(cn){
    const indices=['000300.SH','000001.SH','399001.SZ','000688.SH'].map(name=>({name,title:name,index:true}))
    await page.route('**/cn/search?*',r=>r.fulfill({json:indices}))
    await page.route('**/cn/snapshot?*',r=>r.fulfill({json:[...indices.slice(0,3),{name}].map(({name},i)=>({name,prev:100,price:[99.95,101,100,99][i],time:Date.now()}))}))
