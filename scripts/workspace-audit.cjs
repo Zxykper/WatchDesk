@@ -62,7 +62,7 @@ await page.route('**/history?*',r=>r.fulfill({json:{name,title:cn?'贵州茅台'
  }
  await page.setViewportSize({width:1100,height:760})
  await click('paperOpen')
- for(const id of ['featuresBtn','settings','alarmBtn','labOpen','journalOpen','formula','rulesButton','deskOpen',...(cn?[]:['columns']),'manageGroups','appearanceBtn']){
+ for(const id of ['featuresBtn','settings','alarmBtn','labOpen','journalOpen','formula','rulesButton','deskOpen','manageGroups','appearanceBtn']){
  const result=await page.evaluate(id=>{
  document.getElementById(id).click()
  const box=document.querySelector('dialog[open]')

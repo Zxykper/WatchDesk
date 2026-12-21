@@ -7,7 +7,7 @@
    {base:'宽基 ETF',sector:'行业 ETF',watch:'自选排行',mood:'市场情绪'}
  const columns={inflow:'流入',outflow:'流出',rate:'净额占比',change:'日涨跌',price:'收盘 / 最新',week:'5 日',month:'20 日',relative:'20 日超额 (pct)',net:'主力净额',
    amount:'成交额',huge:'超大单',large:'大单',medium:'中单',small:'小单',rise:'涨',flat:'平',fall:'跌',
-   leader:'领涨股',buy:'榜买入',sell:'榜卖出',reason:'上榜原因',series:'当日分时',share:'上涨占比'}
+   leader:'领涨股',buy:'榜买入',sell:'榜卖出',reason:'上榜原因',series:cn?'当日分时':'最近交易日分时',share:'上涨占比'}
  const first=cn?'home':'base'
  let requestedDay='',sinaSource=false,tab=first,member=null,ticket=0,page=0,rows=[],fields=[],controller,previous
  function node(tag,value){

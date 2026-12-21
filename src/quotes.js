@@ -1523,9 +1523,11 @@ const observeDayTrend=(()=>{
  async function read(name,day){
    const result=await api((chinaMarket?'trend':'minutes')+'?q='+encodeURIComponent(name))
    if(result.name!==name)return []
+   const regular=chinaMarket?[]:market.intraday(result,1,false)
+   const latest=regular.findLast(r=>r.date.slice(0,10)<=day)?.date.slice(0,10)
    const rows=chinaMarket
      ?result.day===day?result.points.map(p=>({date:day+' '+p.time,c:p.price,prev:result.prev})):[]
-     :market.intraday(result,1,false).filter(r=>r.date.startsWith(day))
+     :regular.filter(r=>r.date.slice(0,10)===latest)
    // Use exchange time, never the number of samples received so far.
    const session=!chinaMarket&&result.periods.find(p=>p.session==='regular'&&rows[0]?.t>=p.start&&rows[0].t<p.end)
    return rows.filter(r=>Number.isFinite(r.c)&&r.c>0).map(r=>{
@@ -1546,7 +1548,7 @@ const observeDayTrend=(()=>{
      if(slot.drawn!==hit||slot.day!==day){
        slot.drawn=hit;slot.day=day
        const rows=hit?.day===day?hit.rows:[]
-       slot.setAttribute('title',rows.length>1?'当日分时 · '+rows.at(-1).date:'暂无当日分时')
+       slot.setAttribute('title',rows.length>1?(chinaMarket?'当日分时 · ':'常规分时 · 美东时间 ')+rows.at(-1).date:'暂无分时')
        paint(rows)
      }
      if(!online||pending.size>=3||pending.has(name)||hit?.day===day&&Date.now()-hit.time<60000)continue
