@@ -6066,8 +6066,8 @@ body #watchGrid.pairedQuotes #list .row.active {box-shadow:inset 3px 0 var(--hil
 #watchGrid.pairedQuotes .watchName b {font-weight:600}
 #watchGrid.pairedQuotes .watchQuote b {font-weight:700;letter-spacing:.15px}
 #watchGrid.shortQuotes .row,#watchGrid.shortQuotes #watchHead {grid-template-columns:minmax(0,1fr) 82px;gap:6px}
-#watchGrid.shortQuotes.withTrend .row,#watchGrid.shortQuotes.withTrend #watchHead {grid-template-columns:minmax(0,1fr) minmax(54px,1.1fr) 82px}
-#watchGrid.shortQuotes .watchSpark svg {max-width:124px}
+#watchGrid.shortQuotes.withTrend .row,#watchGrid.shortQuotes.withTrend #watchHead {grid-template-columns:minmax(62px,1fr) minmax(50px,1.25fr) 66px;gap:4px}
+#watchGrid.shortQuotes .watchSpark svg {max-width:144px}
 #watchGrid #watchHead .watchSortMenu {
  position:fixed;inset:auto;margin:0;padding:4px;border:1px solid var(--edge-ui);
  border-radius:8px;background:var(--panel-ui);color:inherit;box-shadow:0 6px 22px #0003
