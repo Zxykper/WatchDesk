@@ -246,8 +246,9 @@ cv.addEventListener('dblclick',e=>{
  if(s)maximize(s.panel)
  else deskTools.zoomBoard($('#plot'))
 })
-const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'走势'}
-const cols=prefs.cols??={live:true,close:true,change:true,spark:false}
+const fields={symbol:'品种',live:globalThis.chinaMarket?'快照':'推送价',close:'日收',change:globalThis.chinaMarket?'日涨跌':'昨收涨跌',spark:'当日分时'}
+const cols=prefs.cols??={live:true,close:true,change:true,spark:true}
+if(!prefs.dayTrendVersion){cols.spark=true;prefs.dayTrendVersion=1;save()}
 function score(s,k){
  if(k==='symbol')return s.name
  if(k==='live')return ticks.get(s.name)?.price
@@ -284,13 +285,18 @@ function resort(){
  items.forEach((el,i)=>{if(list.children[i]!==el)list.insertBefore(el,list.children[i])})
 }
 function spark(s){
- const v=s.data.slice(-20).map(r=>r.c),min=Math.min(...v),range=Math.max(...v)-min||1
+ const slot=node('span','—')
+ if(s.remote)observeDayTrend(slot,s.name,rows=>{
+ if(rows.length<2){slot.textContent='—';return}
+ const v=rows.map(r=>r.c),min=Math.min(...v),range=Math.max(...v)-min||1
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 60 22')
  const line=document.createElementNS(svg.namespaceURI,'polyline')
  line.setAttribute('points',v.map((p,i)=>[i*59/Math.max(1,v.length-1),20-18*(p-min)/range]).join(' '))
  line.setAttribute('stroke',contrast(v.at(-1)>=v[0]?up:down));line.setAttribute('fill','none');line.setAttribute('stroke-width','1.6')
- svg.append(line);return svg
+ svg.append(line);slot.replaceChildren(svg)
+ })
+ return slot
 }
 const watchTerm=$('#watchTerm')
 function filterWatch(){
@@ -342,7 +348,7 @@ function watch(){
  $('#watchGrid').style.setProperty('--listMin',(73+55*(columns.length-1))+'px')
  $('#watchGrid').style.setProperty('--watchCols',columns.map(k=>k==='symbol'?'minmax(98px,1.85fr)':'minmax(48px,0.85fr)').join(' '))
  for(const k of columns){
-   if(k==='spark'){header.append(node('span','20日'));continue}
+   if(k==='spark'){header.append(node('span','分时'));continue}
    const text=fields[k]+(prefs.sort===k?(prefs.dir===1?' ↑':' ↓'):'')
    const b=btn(text,'按'+fields[k]+'排序',()=>{
      if(prefs.sort!==k){prefs.sort=k;prefs.dir=-1}
@@ -1137,7 +1143,7 @@ $('#moreTools').addEventListener('toggle',e=>{
  add(chart,'K 线缩放与周期',null,null,['timeBar','切换周期','选择分钟、日、周或月线。不同周期会重新计算图中的指标。'],['ohlc','查看单根行情','移动十字光标查看日期、开高低收和成交量。滚轮缩放，拖动平移。'],['reset','回到最新','向左查看历史后，点击最新回到最近一根 K 线。'])
  add(chart,'画线与测量',null,null,['pens','选择工具','选择线段后依次确定起点和终点。测量工具可查看区间变化。'],['magnet','吸附价格','开启磁吸让端点贴近蜡烛。'],['objects','管理画线','打开列表定位对象，修改或移除已有画线。'])
  add(chart,'回放与日线事件',null,null,['replay','逐根回放','选择历史日期开始回放，逐根前进或调整播放速度。退出回放后回到正常行情。'],['chartEvents','日线事件','切换到日线，开启事件标记，查看有数据的事件及区间高低点。'])
- add(chart,'行情中心','cnMarket','marketPanel',['sparkDays','选择观察区间','切换区间查看小图。图下百分比是区间变化，右侧是当日涨跌。'],['marketOrder','切换排序','按当前关注的指标排列自选，留意行情时间。'],['insightTabs','比较市场表现',chinaMarket?'切换行业、资金、龙虎榜与情绪，先确认交易日期。':'比较宽基 ETF 与行业表现，再查看自选股涨跌分布。'])
+ add(chart,'行情中心','cnMarket','marketPanel',[chinaMarket?'sparkDays':'insightView','当日分时','小图仅显示今天的常规交易时段，暂无数据时显示横线。'],['marketOrder','切换排序','按当前关注的指标排列自选，留意行情时间。'],['insightTabs','比较市场表现',chinaMarket?'切换行业、资金、龙虎榜与情绪，先确认交易日期。':'比较宽基 ETF 与行业表现，再查看自选股涨跌分布。'])
  add(chart,'自选股中心','wcOpen','watchCenter',['wcGroup','选择分组','先限定列表范围，再按名称或代码查找。'],['wcHead','排序和筛选','点击列头排序，使用列设置调整显示内容。'],['wcAll','批量管理','先核对所选数量，再执行分组、标记或批量预警。'])
  add(chart,'股票详情与诊断','profileOpen',chinaMarket?'stockProfile':'usProfile',...(chinaMarket?[['profileQuote','核对快照','确认价格日期和市值口径。'],['profilePeriod','切换报告期','查看财务指标，展开历史同期比较同一报告期。'],['peerOpen','强弱对比','选择基准与区间比较走势。']]:[['usTitle','确认代码与交易所','核对市场和最新报价日期，刷新可重新请求详情。'],['usStats','查看指标','留意数据时间与缺失字段，缺失值不能当作零。']]))
  add(chart,'智能盯盘','monitorOpen','monitorDesk',['monScope','监测范围','选择自选范围，检查本次覆盖数量。'],['monFilters','筛选信号','按信号或风险分组查看，点击股票回到图表核实。'])

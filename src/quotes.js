@@ -1507,3 +1507,60 @@ if(online){
  notice('离线模式 · 运行 Start-WatchDesk.cmd 获取美股历史行情')
 }
 details()
+
+// Shared by the sidebar and market center. Never substitute daily candles.
+const observeDayTrend=(()=>{
+ if(typeof IntersectionObserver==='undefined')return ()=>{}
+ const visible=new Set(),cache=new Map(),pending=new Set()
+ const observer=new IntersectionObserver(entries=>{
+   for(const {target,isIntersecting} of entries){
+     if(!target.isConnected)observer.unobserve(target)
+     if(isIntersecting&&target.isConnected)visible.add(target)
+     else visible.delete(target)
+   }
+   update()
+ })
+ async function read(name,day){
+   const result=await api((chinaMarket?'trend':'minutes')+'?q='+encodeURIComponent(name))
+   if(result.name!==name)return []
+   const rows=chinaMarket
+     ?result.day===day?result.points.map(p=>({date:day+' '+p.time,c:p.price})):[]
+     :market.intraday(result,1,false).filter(r=>r.date.startsWith(day))
+   return rows.filter(r=>Number.isFinite(r.c)&&r.c>0)
+ }
+ function update(){
+   if(document.hidden||!visible.size)return
+   const day=etStamp(Date.now()).slice(0,10)
+   for(const slot of visible){
+     if(!slot.isConnected){visible.delete(slot);observer.unobserve(slot);continue}
+     const {name,paint}=slot.dayTrend
+     const hit=cache.get(name)
+     if(slot.drawn!==hit||slot.day!==day){
+       slot.drawn=hit;slot.day=day
+       const rows=hit?.day===day?hit.rows:[]
+       slot.setAttribute('title',rows.length>1?'当日分时 · '+rows.at(-1).date:'暂无当日分时')
+       paint(rows)
+     }
+     if(!online||pending.size>=3||pending.has(name)||hit?.day===day&&Date.now()-hit.time<60000)continue
+     pending.add(name)
+     read(name,day).catch(()=>hit?.day===day?hit.rows:[]).then(rows=>{
+       cache.delete(name)
+       cache.set(name,{day,time:Date.now(),rows})
+       if(cache.size>256)cache.delete(cache.keys().next().value)
+       pending.delete(name)
+       update()
+     })
+   }
+ }
+ setInterval(update,15000)
+ document.addEventListener('visibilitychange',update)
+ return (slot,name,paint)=>{
+   if(slot.dayTrend){
+     observer.unobserve(slot)
+     visible.delete(slot)
+     slot.day=null
+   }
+   slot.dayTrend={name,paint}
+   observer.observe(slot)
+ }
+})()

@@ -18,6 +18,15 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const key=(cn?'cn:':'')+'watchdesk.v2'
  await page.addInitScript(({key,name,other})=>window.localStorage.setItem(key,JSON.stringify([name,other])),{key,name,other})
  const click=s=>page.click('#'+s),press=k=>page.keyboard.press(k)
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:cn?'Asia/Shanghai':'America/New_York'}).format(new Date())
+ if(cn)await page.route('**/cn/trend?*',r=>{
+   const name=new URL(r.request().url()).searchParams.get('q')
+   return r.fulfill({json:{name,day:name==='000688.SH'?'2000-01-01':day,points:[100,101,99].map((price,i)=>({time:'09:3'+i,price}))}})
+ })
+ else await page.route('**/minutes?*',r=>{
+   const t=Date.parse(day+'T16:00:00Z')/1000
+   return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start:t-86400,end:t+300,session:'regular'}],data:[-86400,0,60,120].map((dt,i)=>({t:t+dt,c:100+i}))}})
+ })
  await page.goto(url)
  const checkSpotlight=async()=>{
    const colors=await page.locator('#tour[open]').evaluate(t=>{
@@ -55,25 +64,18 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.locator('[data-target="appearanceBtn"]:visible').first().click()
  await click('cancelTheme')
  await page.waitForSelector('#list .row:nth-child(2)')
+ await page.waitForSelector('#list polyline')
+ assert.equal((await page.locator('#list polyline').first().getAttribute('points')).split(' ').length,3)
  if(cn){
    const indices=['000300.SH','000001.SH','399001.SZ','000688.SH'].map(name=>({name,title:name,index:true}))
    await page.route('**/cn/search?*',r=>r.fulfill({json:indices}))
    await page.route('**/cn/snapshot?*',r=>r.fulfill({json:[...indices.slice(0,3),{name}].map(({name},i)=>({name,prev:100,price:[99.95,101,100,99][i],time:Date.now()}))}))
-   await page.route('**/cn/spark?*',r=>r.fulfill({json:{fetched:Date.now(),data:Array.from({length:20},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:100+(r.request().url().includes('000001.SH')?-i:i)}))}}))
    await click('cnMarket')
-   await page.waitForSelector('#indexCards button:nth-child(4) polyline')
-   for(const days of [20,5,10]){
-     await page.locator('#sparkDays button').filter({hasText:days+'日'}).click()
-     const inks=await page.locator('#indexCards button').evaluateAll(cards=>cards.map(b=>[
-       getComputedStyle(b.querySelector('polyline')).stroke,getComputedStyle(b.querySelector('circle')).fill,
-       getComputedStyle(b.querySelector('.quoteValue strong')).color,getComputedStyle(b.querySelector('.sparkSlot small')).color
-     ]))
-     for(const [line,dot,,period] of inks){assert.equal(line,period);assert.equal(dot,period)}
-     assert.notEqual(inks[0][0],inks[1][0])
-     assert.equal(inks[0][0],inks[1][2])
-     assert.equal(inks[1][0],inks[0][2])
-     assert.equal(inks[2][0],inks[3][0])
-   }
+   await page.waitForSelector('#indexCards button:first-child polyline')
+   await page.waitForFunction(()=>document.querySelectorAll('#indexCards polyline').length===3)
+   assert.equal(await page.locator('#indexCards button:last-child .sparkSlot').innerText(),'—')
+   assert.equal(await page.locator('#indexCards polyline').first().getAttribute('points').then(v=>v.split(' ').length),3)
+   assert.equal(await page.locator('#indexCards button:first-child polyline').evaluate(e=>getComputedStyle(e).stroke),await page.locator('#indexCards button:first-child circle').last().evaluate(e=>getComputedStyle(e).fill))
    await click('marketClose')
  }
  await click('guideOpen')
