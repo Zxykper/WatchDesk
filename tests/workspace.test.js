@@ -434,3 +434,67 @@ test('watch thumbnail keeps actual extremes, session progress and order',()=>{
  assert.ok(result.includes(source[25])&&result.includes(source[91]))
  assert.ok(result.every((p,i)=>!i||p[0]>result[i-1][0]))
 })
+
+const {clampWidgetRect,clampOpacity,clampBottomHeight,detectSnapZone,normalizeWidgets,defaultWidgetRect,widgetMeta,DEFAULT_OPACITY,DEFAULT_BOTTOM_H}=require('../src/widgets')
+test('floating widget geometry clamps titlebar and controls inside shrinking viewports',()=>{
+ const r=clampWidgetRect({x:2000,y:1200,w:900,h:900},{width:800,height:600},widgetMeta.watch)
+ assert.ok(r.x>=6&&r.x+r.w<=794)
+ assert.ok(r.y>=52&&r.y<=600-36-6)
+ assert.ok(r.w<=788&&r.h<=600-52-6)
+ const tiny=clampWidgetRect({x:-40,y:-10,w:50,h:40},{width:360,height:300},widgetMeta.cnBook)
+ assert.equal(tiny.x,6)
+ assert.equal(tiny.y,52)
+ assert.ok(tiny.w>=220&&tiny.h>=210)
+ const kb=defaultWidgetRect('keyboard',{width:1280,height:720})
+ assert.ok(kb.x>=6&&kb.x+kb.w<=1274&&kb.y>=52)
+ assert.equal(DEFAULT_OPACITY,50)
+ assert.equal(clampOpacity(undefined),50)
+ assert.equal(clampOpacity('bad'),50)
+ assert.equal(clampOpacity(5),20)
+ assert.equal(clampOpacity(180),100)
+ assert.equal(clampOpacity(65.4),65)
+ assert.equal(clampBottomHeight(undefined,900),DEFAULT_BOTTOM_H)
+ assert.equal(clampBottomHeight(40,900),140)
+ assert.ok(clampBottomHeight(999,900)<=440)
+ // Edge-snap detection for right & bottom chart zones (+ Alt suppression)
+ const b={chartLeft:46,chartRight:1130,chartTop:153,chartBottom:866,footerTop:866,sidebarRight:1440,hasSidebar:true,hasBottom:false}
+ assert.equal(detectSnapZone({x:1120,y:400,altKey:false},b),'right')
+ assert.equal(detectSnapZone({x:1260,y:400,altKey:false},b),'right')
+ assert.equal(detectSnapZone({x:500,y:835,altKey:false},b),'bottom')
+ assert.equal(detectSnapZone({x:500,y:450,altKey:false},b),'')
+ assert.equal(detectSnapZone({x:1260,y:400,altKey:true},b),'')
+ assert.equal(detectSnapZone({x:500,y:835,altKey:true},b),'')
+ const bNoSide={...b,chartRight:1440,sidebarRight:1440,hasSidebar:false}
+ assert.equal(detectSnapZone({x:1410,y:400,altKey:false},bNoSide),'right')
+})
+test('floating widget persistence isolates markets and tolerates legacy or corrupt payloads',()=>{
+ assert.deepEqual(normalizeWidgets(null,['watch','eventBox','paper','ticket','alerts','keyboard']),{})
+ assert.deepEqual(normalizeWidgets(['bad'],['watch']),{})
+ const raw={
+   watch:{floating:true,collapsed:true,closed:false,dockZone:'bottom',x:9999,y:10,w:320,h:400,z:15,opacity:75},
+   cnBook:{floating:false,dockZone:'bottom',x:100,y:100,w:280,h:300,z:12},
+   paper:{floating:false,dockZone:'right',x:40,y:500,w:580,h:260,z:18,opacity:5},
+   ticket:{floating:true,x:700,y:160,w:300,h:500,z:19},
+   alerts:{floating:false,dockZone:'bottom',x:600,y:500,w:320,h:340,z:21,opacity:120},
+   keyboard:{floating:false,dockZone:'invalid',x:500,y:80,w:320,h:420,z:20},
+   unknown:{floating:true,x:10,y:10,w:200,h:200}
+ }
+ const us=normalizeWidgets(raw,['watch','eventBox','paper','ticket','alerts','keyboard'],{width:1024,height:720})
+ assert.equal(Object.hasOwn(us,'cnBook'),false)
+ assert.equal(Object.hasOwn(us,'unknown'),false)
+ assert.equal(us.watch.floating,true)
+ assert.equal(us.watch.dockZone,'')
+ assert.equal(us.watch.collapsed,true)
+ assert.equal(us.watch.opacity,75)
+ assert.equal(us.paper.opacity,20)
+ assert.equal(us.paper.dockZone,'right')
+ assert.equal(us.alerts.opacity,100)
+ assert.equal(us.alerts.dockZone,'bottom')
+ assert.equal(us.keyboard.dockZone,'')
+ assert.equal(Object.hasOwn(us.ticket,'opacity'),false)
+ assert.ok(us.watch.x+us.watch.w<=1018&&us.watch.y>=52)
+ assert.equal(us.keyboard.z,20)
+ const cn=normalizeWidgets(raw,['watch','cnBook','eventBox','paper','ticket','alerts','keyboard'],{width:1024,height:720})
+ assert.equal(cn.cnBook.dockZone,'bottom')
+ assert.equal(cn.cnBook.floating,false)
+})

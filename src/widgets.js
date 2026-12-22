@@ -1,0 +1,1630 @@
+;(function(){
+const HEADER_SAFE_TOP=52,EDGE_GAP=6,COLLAPSED_H=36
+const DEFAULT_OPACITY=50,MIN_OPACITY=20,MAX_OPACITY=100
+const DEFAULT_BOTTOM_H=216,MIN_BOTTOM_H=140,MAX_BOTTOM_H=440
+const widgetMeta={
+ watch:{title:'自选行情',dockable:true,sidebar:true,minW:250,minH:220,w:320,h:420,dx:18,dy:160},
+ cnBook:{title:'五档盘口',dockable:true,sidebar:true,cnOnly:true,minW:220,minH:210,w:276,h:436,dx:352,dy:160},
+ eventBox:{title:'近期信号',dockable:true,sidebar:true,minW:240,minH:200,w:300,h:340,dx:642,dy:160},
+ paper:{title:'模拟持仓',dockable:true,sidebar:false,minW:420,minH:210,w:620,h:280,dx:18,dy:594},
+ ticket:{title:'模拟下单',dockable:true,sidebar:false,minW:268,minH:340,w:306,h:520,dx:-676,dy:160},
+ alerts:{title:'行情预警',dockable:false,sidebar:false,minW:260,minH:220,w:330,h:360,dx:642,dy:512},
+ keyboard:{title:'键盘看盘',dockable:false,sidebar:false,minW:270,minH:240,w:336,h:528,dx:-354,dy:160}
+}
+function clamp(n,lo,hi){
+ return hi<lo?lo:Math.max(lo,Math.min(hi,n))
+}
+function clampOpacity(v,fallback=DEFAULT_OPACITY){
+ const n=Number(v)
+ if(!Number.isFinite(n))return fallback
+ return Math.round(clamp(n,MIN_OPACITY,MAX_OPACITY))
+}
+function clampBottomHeight(v,vh=900){
+ const maxH=Math.max(MIN_BOTTOM_H,Math.min(MAX_BOTTOM_H,Math.round((Number(vh)||900)*0.48)))
+ if(v==null||v==='')return Math.min(DEFAULT_BOTTOM_H,maxH)
+ const n=Number(v)
+ if(!Number.isFinite(n))return Math.min(DEFAULT_BOTTOM_H,maxH)
+ return Math.round(clamp(n,MIN_BOTTOM_H,maxH))
+}
+function detectSnapZone(pointer,bounds){
+ if(!pointer||!bounds||pointer.altKey)return ''
+ const x=Number(pointer.x),y=Number(pointer.y)
+ if(!Number.isFinite(x)||!Number.isFinite(y))return ''
+ const edgeW=Number(bounds.edgeW)||56
+ const edgeH=Number(bounds.edgeH)||56
+ const chartLeft=Number(bounds.chartLeft)||0
+ const chartRight=Number(bounds.chartRight)||0
+ const chartTop=Number(bounds.chartTop)||HEADER_SAFE_TOP
+ const chartBottom=Number(bounds.chartBottom)||0
+ const footerTop=Number(bounds.footerTop)||chartBottom
+ const sidebarRight=Number(bounds.sidebarRight)||chartRight
+ const inV=y>=chartTop&&y<=footerTop-18
+ if(inV){
+   if(bounds.hasSidebar&&x>=chartRight-28&&x<=sidebarRight+10)return 'right'
+   if(!bounds.hasSidebar&&x>=chartRight-edgeW&&x<=chartRight+16)return 'right'
+ }
+ const inH=x>=chartLeft&&x<=chartRight
+ if(inH){
+   const bottomY=bounds.hasBottom?chartBottom-20:chartBottom-edgeH
+   if(y>=bottomY&&y<=footerTop+12)return 'bottom'
+ }
+ return ''
+}
+function defaultWidgetRect(id,vp={width:1440,height:900}){
+ const m=widgetMeta[id]||widgetMeta.watch
+ const vw=Math.max(320,Number(vp?.width)||1440),vh=Math.max(240,Number(vp?.height)||900)
+ const x=m.dx<0?vw+m.dx:m.dx
+ return clampWidgetRect({x,y:m.dy,w:m.w,h:m.h},{width:vw,height:vh},m)
+}
+function clampWidgetRect(rect,vp={width:1440,height:900},limits={}){
+ const vw=Math.max(320,Number(vp?.width)||1440),vh=Math.max(240,Number(vp?.height)||900)
+ const minW=Math.min(limits.minW||220,vw-EDGE_GAP*2)
+ const minH=Math.min(limits.minH||180,Math.max(120,vh-HEADER_SAFE_TOP-EDGE_GAP))
+ const maxW=Math.max(minW,vw-EDGE_GAP*2)
+ const maxH=Math.max(minH,vh-HEADER_SAFE_TOP-EDGE_GAP)
+ const w=Math.round(clamp(Number(rect?.w)||limits.w||300,minW,maxW))
+ const h=Math.round(clamp(Number(rect?.h)||limits.h||320,minH,maxH))
+ const maxX=Math.max(EDGE_GAP,vw-w-EDGE_GAP)
+ const maxY=Math.max(HEADER_SAFE_TOP,vh-COLLAPSED_H-EDGE_GAP)
+ const x=Math.round(clamp(Number.isFinite(rect?.x)?rect.x:EDGE_GAP,EDGE_GAP,maxX))
+ const y=Math.round(clamp(Number.isFinite(rect?.y)?rect.y:HEADER_SAFE_TOP,HEADER_SAFE_TOP,maxY))
+ return {x,y,w,h}
+}
+function normalizeWidgets(raw,validIds,vp={width:1440,height:900}){
+ const allowed=new Set(validIds||Object.keys(widgetMeta))
+ const out={}
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return out
+ let zSeq=1
+ for(const id of allowed){
+   const item=raw[id]
+   if(!item||typeof item!=='object'||Array.isArray(item))continue
+   const meta=widgetMeta[id]
+   if(!meta)continue
+   const base=defaultWidgetRect(id,vp)
+   const rect=clampWidgetRect({
+     x:Number.isFinite(item.x)?item.x:base.x,
+     y:Number.isFinite(item.y)?item.y:base.y,
+     w:Number.isFinite(item.w)?item.w:base.w,
+     h:Number.isFinite(item.h)?item.h:base.h
+   },vp,meta)
+   const dockZone=item.dockZone==='right'||item.dockZone==='bottom'?item.dockZone:''
+   out[id]={
+     floating:!!item.floating,
+     collapsed:!!item.collapsed,
+     closed:!!item.closed,
+     dockZone:item.floating?'':dockZone,
+     z:Number.isInteger(item.z)&&item.z>0?item.z:zSeq++,
+     ...(item.opacity!=null&&Number.isFinite(Number(item.opacity))?{opacity:clampOpacity(item.opacity)}:{}),
+     ...rect
+   }
+ }
+ return out
+}
+if(typeof module!=='undefined'){module.exports={clampWidgetRect,clampOpacity,clampBottomHeight,detectSnapZone,normalizeWidgets,defaultWidgetRect,widgetMeta,DEFAULT_OPACITY,DEFAULT_BOTTOM_H};return}
+
+const storageKey='watchdesk.widgets.v1'
+const keyModeStorage='watchdesk.keyMode.v1'
+const opacityStorage='watchdesk.widgetOpacity.v1'
+const blurStorage='watchdesk.widgetBlur.v1'
+const bottomHStorage='watchdesk.bottomDockH.v1'
+const layer=document.querySelector('#widgetLayer')
+const sidebar=document.querySelector('#watchSidebar')
+const rightDock=document.querySelector('#wdRightDock')
+const bottomDock=document.querySelector('#wdBottomDock')
+const bottomTabs=document.querySelector('#wdBottomTabs')
+const bottomCtrls=document.querySelector('#wdBottomCtrls')
+const bottomBody=document.querySelector('#wdBottomBody')
+const bottomGrip=document.querySelector('#wdBottomGrip')
+const snapPreview=document.querySelector('#wdSnapPreview')
+if(!layer||!sidebar)return
+
+const cn=!!globalThis.chinaMarket
+const availableIds=Object.keys(widgetMeta).filter(id=>!widgetMeta[id].cnOnly||cn)
+const domIds={watch:'watchModule',cnBook:'cnBook',eventBox:'eventBox',paper:'paperDock',ticket:'ticket'}
+const nativeRightIds=new Set(['watch','cnBook','eventBox','ticket'])
+const anchors=new Map()
+const shells=new Map()
+let zTop=10
+let keyMode=false
+let globalOpacity=DEFAULT_OPACITY
+let widgetBlur=true
+let bottomHeight=DEFAULT_BOTTOM_H
+let bottomActiveTab=''
+let bottomFolded=false
+let state={}
+let activeSnapZone=''
+let draggingState=null
+
+// Create stable anchor placeholders so docking restores exact original DOM positions.
+for(const [id,domId] of Object.entries(domIds)){
+ if(!availableIds.includes(id))continue
+ const el=document.getElementById(domId)
+ if(!el)continue
+ const marker=document.createComment('wd-slot:'+id)
+ el.parentNode.insertBefore(marker,el)
+ anchors.set(id,{el,marker})
+}
+
+// Create the dedicated Keyboard Mode panel content node.
+const keyContent=document.createElement('div')
+keyContent.id='keyFloatPanel'
+keyContent.innerHTML=`
+ <div class="kfIntro"><span>点击右侧按键即可自定义快捷键</span><small id="kfStatus" role="status"></small></div>
+ <div id="kfList"></div>
+ <div class="kfFixed"><span><b>Ctrl+K</b> 全部功能</span><span><b>Alt+L</b> 工作台</span><span><b>?</b> 练习</span></div>
+ <div class="kfFoot"><button type="button" id="kfReset">恢复默认</button><button type="button" id="kfPractice">快捷键练习</button><button type="button" id="kfFull">详细设置</button></div>
+`
+let recordingId=''
+let flashTimer=null
+
+// Create the dedicated Live Alerts panel content node.
+const alertContent=document.createElement('div')
+alertContent.id='alertFloatPanel'
+alertContent.innerHTML=`
+ <div class="afTabs" role="tablist"><button type="button" data-aftab="rules" aria-pressed="true">监控中 <small id="afRuleCount">0</small></button><button type="button" data-aftab="history" aria-pressed="false">最近触发 <small id="afHistCount">0</small></button></div>
+ <div id="afBody"></div>
+`
+let alertTab='rules'
+
+function getContentNode(id){
+ if(id==='keyboard')return keyContent
+ if(id==='alerts')return alertContent
+ return anchors.get(id)?.el||null
+}
+function effectiveOpacity(id){
+ const custom=state[id]?.opacity
+ return custom!=null?clampOpacity(custom):globalOpacity
+}
+function loadState(){
+ try{
+   const raw=JSON.parse(localStorage.getItem(storageKey))
+   state=normalizeWidgets(raw,availableIds,{width:innerWidth,height:innerHeight})
+ }catch{state={}}
+ try{keyMode=localStorage.getItem(keyModeStorage)==='1'}catch{keyMode=false}
+ try{
+   const rawAlpha=localStorage.getItem(opacityStorage)
+   globalOpacity=rawAlpha==null?DEFAULT_OPACITY:clampOpacity(rawAlpha,DEFAULT_OPACITY)
+ }catch{globalOpacity=DEFAULT_OPACITY}
+ try{widgetBlur=localStorage.getItem(blurStorage)!=='0'}catch{widgetBlur=true}
+ try{bottomHeight=clampBottomHeight(localStorage.getItem(bottomHStorage),innerHeight)}catch{bottomHeight=DEFAULT_BOTTOM_H}
+ document.body.classList.toggle('wdNoBlur',!widgetBlur)
+ if(keyMode){
+   const kz=state.keyboard?.dockZone
+   if(kz==='right'||kz==='bottom'){
+     state.keyboard={...(state.keyboard||defaultWidgetRect('keyboard',{width:innerWidth,height:innerHeight})),floating:false,closed:false,dockZone:kz}
+   }else{
+     state.keyboard={...(state.keyboard||defaultWidgetRect('keyboard',{width:innerWidth,height:innerHeight})),floating:true,closed:false,dockZone:''}
+   }
+ }else if(state.keyboard){
+   state.keyboard.floating=false
+   state.keyboard.dockZone=''
+ }
+ for(const s of Object.values(state))if(s.z>zTop)zTop=s.z
+}
+function saveState(){
+ try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}
+ try{localStorage.setItem(keyModeStorage,keyMode?'1':'0')}catch{}
+ try{localStorage.setItem(opacityStorage,String(globalOpacity))}catch{}
+ try{localStorage.setItem(blurStorage,widgetBlur?'1':'0')}catch{}
+ try{localStorage.setItem(bottomHStorage,String(bottomHeight))}catch{}
+}
+function setBlur(on){
+ widgetBlur=!!on
+ document.body.classList.toggle('wdNoBlur',!widgetBlur)
+ saveState()
+ if(popover&&!popover.hidden)renderPopover()
+}
+function ensureEntry(id){
+ if(!state[id]){
+   state[id]={floating:false,collapsed:false,closed:false,dockZone:'',z:++zTop,...defaultWidgetRect(id,{width:innerWidth,height:innerHeight})}
+ }
+ return state[id]
+}
+function iconSvg(pathData){
+ const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path')
+ s.setAttribute('viewBox','0 0 20 20');s.setAttribute('aria-hidden','true')
+ p.setAttribute('d',pathData);s.append(p)
+ return s
+}
+function makeIconBtn(act,label,svgPath,text=''){
+ const b=document.createElement('button')
+ b.type='button';if(act)b.dataset.wact=act
+ b.title=label;b.setAttribute('aria-label',label)
+ b.append(iconSvg(svgPath))
+ if(text){
+   const s=document.createElement('span')
+   s.textContent=text
+   b.append(s)
+ }
+ return b
+}
+function titleFor(id){
+ if(id==='watch')return (cn?'A 股自选':'美股自选')
+ return widgetMeta[id].title
+}
+function isDockedInZone(id,zone){
+ const st=state[id]
+ return !!st&&!st.floating&&!st.closed&&st.dockZone===zone
+}
+function isNonNativeRightDocked(id){
+ return !nativeRightIds.has(id)&&isDockedInZone(id,'right')
+}
+function restoreAnchor(id){
+ const a=anchors.get(id)
+ if(!a)return
+ a.el.classList.remove('wdInFloat','wdInBottom','wdInRight','wdClosed')
+ if(a.marker.parentNode)a.marker.parentNode.insertBefore(a.el,a.marker.nextSibling)
+ else if(widgetMeta[id]?.sidebar)sidebar.append(a.el)
+ if(id==='eventBox'&&globalThis.dashboard?.events)globalThis.dashboard.events()
+}
+
+// === Edge-Snap Detection & Ghost Preview ===
+function measureSnapBounds(){
+ const mainEl=document.querySelector('main')
+ const sectionEl=document.querySelector('main > section')
+ const studioEl=document.getElementById('studio')
+ const footerEl=document.getElementById('deskFooter')
+ const sr=sectionEl?.getBoundingClientRect()||{left:0,right:innerWidth,top:HEADER_SAFE_TOP,bottom:innerHeight-34}
+ const st=studioEl?.getBoundingClientRect()||sr
+ const fr=footerEl?.getBoundingClientRect()||{top:sr.bottom,bottom:innerHeight}
+ const sideVisible=!document.body.classList.contains('sideOff')&&!document.body.classList.contains('widgetsSidebarEmpty')&&sidebar.offsetWidth>40
+ const sideRect=sideVisible?sidebar.getBoundingClientRect():null
+ const hasBottom=(bottomDock&&!bottomDock.hidden)||(document.body.classList.contains('ptActive')&&!state.paper?.floating&&state.paper?.dockZone!=='right')
+ return {
+   chartLeft:st.left,
+   chartRight:sr.right,
+   chartTop:Math.max(HEADER_SAFE_TOP,st.top),
+   chartBottom:st.bottom,
+   footerTop:fr.top,
+   sidebarRight:sideRect?sideRect.right:(mainEl?.getBoundingClientRect().right||innerWidth),
+   hasSidebar:sideVisible,
+   hasBottom,
+   sideRect,
+   sectionRect:sr,
+   studioRect:st
+ }
+}
+function hideSnapPreview(){
+ activeSnapZone=''
+ if(snapPreview)snapPreview.hidden=true
+ for(const sh of shells.values())sh.classList.remove('isSnapping')
+}
+function showSnapPreview(zone,id,bounds){
+ if(!snapPreview)return
+ activeSnapZone=zone||''
+ const sh=shells.get(id)
+ if(sh)sh.classList.toggle('isSnapping',!!activeSnapZone)
+ if(!activeSnapZone){snapPreview.hidden=true;return}
+ const b=bounds||measureSnapBounds()
+ const sr=b.sectionRect,st=b.studioRect
+ const badge=snapPreview.querySelector('.wdSnapBadge')
+ if(activeSnapZone==='right'){
+   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
+   const left=b.hasSidebar&&b.sideRect?b.sideRect.left:Math.max(8,b.sidebarRight-w)
+   const top=b.hasSidebar&&b.sideRect?b.sideRect.top:b.chartTop
+   const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:b.footerTop)-top)
+   snapPreview.style.left=Math.round(left)+'px'
+   snapPreview.style.top=Math.round(top)+'px'
+   snapPreview.style.width=Math.round(w)+'px'
+   snapPreview.style.height=Math.round(height)+'px'
+   snapPreview.dataset.zone='right'
+   if(badge)badge.innerHTML='<strong>松开吸附至右侧栏</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
+ }else{
+   const h=Math.min(bottomHeight,Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
+   const top=Math.max(b.chartTop+60,b.footerTop-h)
+   snapPreview.style.left=Math.round(st.left)+'px'
+   snapPreview.style.top=Math.round(top)+'px'
+   snapPreview.style.width=Math.round(Math.max(240,sr.right-st.left))+'px'
+   snapPreview.style.height=Math.round(Math.max(120,b.footerTop-top))+'px'
+   snapPreview.dataset.zone='bottom'
+   if(badge)badge.innerHTML='<strong>松开吸附至底部停靠区</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
+ }
+ snapPreview.hidden=false
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Alt'&&draggingState){
+   const b=measureSnapBounds()
+   const z=detectSnapZone({x:draggingState.x,y:draggingState.y,altKey:true},b)
+   showSnapPreview(z,draggingState.id,b)
+ }
+})
+document.addEventListener('keyup',e=>{
+ if(e.key==='Alt'&&draggingState){
+   const b=measureSnapBounds()
+   const z=detectSnapZone({x:draggingState.x,y:draggingState.y,altKey:false},b)
+   showSnapPreview(z,draggingState.id,b)
+ }
+})
+
+function applyShellOpacity(id,shell){
+ const pct=effectiveOpacity(id)
+ shell.style.setProperty('--wd-alpha',(pct/100).toFixed(2))
+ const btn=shell.querySelector('[data-wact="alpha"]')
+ if(btn){
+   btn.title='透明度 '+pct+'% · 点击调整'
+   btn.setAttribute('aria-label','调整'+titleFor(id)+'透明度，当前 '+pct+'%')
+ }
+ const slider=shell.querySelector('.wdAlphaRange')
+ const label=shell.querySelector('.wdAlphaVal')
+ const resetBtn=shell.querySelector('.wdAlphaReset')
+ if(slider)slider.value=String(pct)
+ if(label)label.textContent=pct+'%'
+ if(resetBtn)resetBtn.hidden=state[id]?.opacity==null
+}
+function syncAllOpacity(){
+ for(const [id,shell] of shells)applyShellOpacity(id,shell)
+}
+function raise(id){
+ const entry=ensureEntry(id)
+ entry.z=++zTop
+ if(zTop>400){
+   const ordered=[...shells.keys()].sort((a,b)=>(state[a]?.z||0)-(state[b]?.z||0))
+   zTop=10
+   ordered.forEach((k,i)=>{if(state[k])state[k].z=10+i;const sh=shells.get(k);if(sh)sh.style.zIndex=String(10+i)})
+   entry.z=zTop=10+ordered.length
+ }
+ for(const [k,sh] of shells){
+   sh.classList.toggle('isFront',k===id)
+   if(k===id)sh.style.zIndex=String(entry.z)
+ }
+ saveState()
+}
+function applyShellRect(id,shell){
+ const entry=ensureEntry(id)
+ const clamped=clampWidgetRect(entry,{width:innerWidth,height:innerHeight},widgetMeta[id])
+ Object.assign(entry,clamped)
+ shell.style.left=entry.x+'px'
+ shell.style.top=entry.y+'px'
+ shell.style.width=entry.w+'px'
+ shell.style.height=entry.collapsed?'auto':entry.h+'px'
+ shell.style.zIndex=String(entry.z||++zTop)
+ shell.classList.toggle('isCollapsed',!!entry.collapsed)
+ const foldBtn=shell.querySelector('[data-wact="fold"]')
+ if(foldBtn){
+   foldBtn.title=entry.collapsed?'展开浮窗':'折叠成标题条'
+   foldBtn.setAttribute('aria-label',foldBtn.title)
+   foldBtn.setAttribute('aria-expanded',String(!entry.collapsed))
+ }
+ applyShellOpacity(id,shell)
+}
+function buildShell(id){
+ const meta=widgetMeta[id]
+ const shell=document.createElement('section')
+ shell.className='wdWidget'
+ shell.dataset.widget=id
+ shell.setAttribute('role','region')
+ shell.setAttribute('aria-label',titleFor(id)+'悬浮窗')
+
+ const head=document.createElement('div')
+ head.className='wdWidgetHead'
+ head.title='拖动移动位置，拖至图表右侧或底部边缘可吸附停靠，双击折叠'
+ const grip=document.createElement('span')
+ grip.className='wdWidgetGrip'
+ grip.append(iconSvg('M6 6h1.5v1.5H6zm0 3.25h1.5v1.5H6zm0 3.25h1.5v1.5H6zm6.5-6.5H14v1.5h-1.5zm0 3.25H14v1.5h-1.5zm0 3.25H14v1.5h-1.5z'))
+ const title=document.createElement('strong')
+ title.className='wdWidgetTitle'
+ title.textContent=titleFor(id)
+ const badge=document.createElement('span')
+ badge.className='wdWidgetBadge'
+ if(id==='keyboard')badge.textContent='键盘模式'
+ else badge.hidden=true
+
+ const controls=document.createElement('div')
+ controls.className='wdWidgetCtrls'
+ if(id==='alerts'){
+   const expandBtn=makeIconBtn('expand','一键启动预警中心窗口','M4 9V4h5M16 11v5h-5M4 4l5.5 5.5M16 16l-5.5-5.5','预警窗口')
+   expandBtn.onclick=e=>{
+     e.stopPropagation()
+     closeWidget('alerts',true)
+     document.getElementById('alarmBtn')?.click()
+   }
+   controls.append(expandBtn)
+ }
+ const alphaBtn=makeIconBtn('alpha','调整透明度','M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm0 2v10a5 5 0 0 0 0-10Z')
+ alphaBtn.setAttribute('aria-expanded','false')
+ controls.append(alphaBtn)
+
+ const foldBtn=makeIconBtn('fold','折叠成标题条','M4 10h12')
+ foldBtn.onclick=e=>{
+   e.stopPropagation()
+   const entry=ensureEntry(id)
+   entry.collapsed=!entry.collapsed
+   if(entry.collapsed){
+     const bar=shell.querySelector('.wdAlphaBar')
+     if(bar)bar.hidden=true
+     alphaBtn.setAttribute('aria-expanded','false')
+   }
+   applyShellRect(id,shell)
+   saveState();renderDesk()
+ }
+ controls.append(foldBtn)
+ const dockRightBtn=makeIconBtn('dockRight','停靠至右侧栏','M3 4h14v12H3zM12 4v12M6 10h4m-2-2 2 2-2 2')
+ dockRightBtn.onclick=e=>{e.stopPropagation();dockWidget(id,'right')}
+ controls.append(dockRightBtn)
+ const dockBottomBtn=makeIconBtn('dockBottom','停靠至底部区域','M3 4h14v12H3zM3 11h14M10 6v4m-2-2 2 2 2-2')
+ dockBottomBtn.onclick=e=>{e.stopPropagation();dockWidget(id,'bottom')}
+ controls.append(dockBottomBtn)
+
+ const closeBtn=makeIconBtn('close',id==='keyboard'?'关闭键盘模式':'关闭浮窗','M5 5l10 10M15 5 5 15')
+ closeBtn.onclick=e=>{e.stopPropagation();closeWidget(id)}
+ controls.append(closeBtn)
+
+ head.append(grip,title,badge,controls)
+
+ // Inline per-widget opacity control bar (toggled by alpha button).
+ const alphaBar=document.createElement('div')
+ alphaBar.className='wdAlphaBar'
+ alphaBar.hidden=true
+ const alphaLbl=document.createElement('span')
+ alphaLbl.textContent='透明度'
+ const alphaRange=document.createElement('input')
+ alphaRange.type='range';alphaRange.min=String(MIN_OPACITY);alphaRange.max=String(MAX_OPACITY);alphaRange.step='5'
+ alphaRange.className='wdAlphaRange'
+ alphaRange.setAttribute('aria-label',titleFor(id)+'透明度')
+ const alphaVal=document.createElement('output')
+ alphaVal.className='wdAlphaVal'
+ const alphaReset=document.createElement('button')
+ alphaReset.type='button';alphaReset.className='wdAlphaReset';alphaReset.textContent='跟随默认';alphaReset.hidden=true
+ alphaRange.oninput=e=>{
+   e.stopPropagation()
+   const entry=ensureEntry(id)
+   entry.opacity=clampOpacity(alphaRange.value)
+   applyShellOpacity(id,shell)
+   saveState()
+ }
+ alphaReset.onclick=e=>{
+   e.stopPropagation()
+   const entry=ensureEntry(id)
+   delete entry.opacity
+   applyShellOpacity(id,shell)
+   saveState()
+ }
+ alphaBtn.onclick=e=>{
+   e.stopPropagation()
+   const entry=ensureEntry(id)
+   if(entry.collapsed){entry.collapsed=false;applyShellRect(id,shell)}
+   const show=alphaBar.hidden
+   alphaBar.hidden=!show
+   alphaBtn.setAttribute('aria-expanded',String(show))
+   if(show)applyShellOpacity(id,shell)
+ }
+ alphaBar.append(alphaLbl,alphaRange,alphaVal,alphaReset)
+
+ const body=document.createElement('div')
+ body.className='wdWidgetBody'
+ shell.append(head,alphaBar,body)
+
+ // Resize handles (east, west, south, south-east, south-west).
+ for(const dir of ['e','w','s','se','sw']){
+   const h=document.createElement('div')
+   h.className='wdResize wdResize-'+dir
+   h.dataset.dir=dir
+   h.onpointerdown=e=>{
+     if(e.button!==0||state[id]?.collapsed)return
+     e.preventDefault();e.stopPropagation()
+     window.getSelection?.()?.removeAllRanges?.()
+     raise(id)
+     const entry=ensureEntry(id)
+     const start={px:e.clientX,py:e.clientY,x:entry.x,y:entry.y,w:entry.w,h:entry.h}
+     h.setPointerCapture(e.pointerId)
+     shell.classList.add('isDragging')
+     document.body.classList.add('wdDragging')
+     h.onpointermove=ev=>{
+       if(!h.hasPointerCapture(ev.pointerId))return
+       const dx=ev.clientX-start.px,dy=ev.clientY-start.py
+       const vw=innerWidth,vh=innerHeight
+       let {x,y,w,h:height}=start
+       if(dir.includes('e'))w=start.w+dx
+       if(dir.includes('w')){
+         const maxLeft=start.x+start.w-meta.minW
+         x=clamp(start.x+dx,EDGE_GAP,maxLeft)
+         w=start.w+(start.x-x)
+       }
+       if(dir.includes('s'))height=start.h+dy
+       const clamped=clampWidgetRect({x,y,w,h:height},{width:vw,height:vh},meta)
+       Object.assign(entry,clamped)
+       applyShellRect(id,shell)
+     }
+     h.onlostpointercapture=()=>{
+       h.onpointermove=null
+       shell.classList.remove('isDragging')
+       document.body.classList.remove('wdDragging')
+       saveState()
+     }
+   }
+   shell.append(h)
+ }
+
+ // Drag titlebar to move & snap to right/bottom chart edges.
+ head.onpointerdown=e=>{
+   if(e.button!==0||e.target.closest('button'))return
+   e.preventDefault();e.stopPropagation()
+   window.getSelection?.()?.removeAllRanges?.()
+   raise(id)
+   const entry=ensureEntry(id)
+   const start={px:e.clientX,py:e.clientY,x:entry.x,y:entry.y}
+   let moved=false
+   head.setPointerCapture(e.pointerId)
+   shell.classList.add('isDragging')
+   document.body.classList.add('wdDragging')
+   draggingState={id,x:e.clientX,y:e.clientY}
+   head.onpointermove=ev=>{
+     if(!head.hasPointerCapture(ev.pointerId))return
+     if(!moved&&Math.hypot(ev.clientX-start.px,ev.clientY-start.py)>4)moved=true
+     const clamped=clampWidgetRect({
+       x:start.x+ev.clientX-start.px,
+       y:start.y+ev.clientY-start.py,
+       w:entry.w,h:entry.h
+     },{width:innerWidth,height:innerHeight},meta)
+     entry.x=clamped.x;entry.y=clamped.y
+     shell.style.left=entry.x+'px'
+     shell.style.top=entry.y+'px'
+     draggingState={id,x:ev.clientX,y:ev.clientY}
+     if(moved){
+       const bounds=measureSnapBounds()
+       const zone=detectSnapZone({x:ev.clientX,y:ev.clientY,altKey:ev.altKey},bounds)
+       showSnapPreview(zone,id,bounds)
+     }
+   }
+   head.onlostpointercapture=()=>{
+     const dropZone=moved?activeSnapZone:''
+     head.onpointermove=null
+     draggingState=null
+     hideSnapPreview()
+     shell.classList.remove('isDragging')
+     document.body.classList.remove('wdDragging')
+     if(dropZone==='right'||dropZone==='bottom'){
+       dockWidget(id,dropZone)
+       return
+     }
+     saveState()
+   }
+ }
+ head.ondblclick=e=>{
+   if(e.target.closest('button'))return
+   foldBtn.click()
+ }
+ // Isolate pointer/wheel/context events from underlying K-line canvas.
+ shell.addEventListener('pointerdown',e=>{e.stopPropagation();raise(id)})
+ shell.addEventListener('wheel',e=>e.stopPropagation(),{passive:true})
+ shell.addEventListener('contextmenu',e=>e.stopPropagation())
+ return shell
+}
+
+// === Docked Right (#wdRightDock) & Unified Bottom Tabbed Dock (#wdBottomDock) ===
+function syncRightDock(){
+ if(!rightDock)return
+ const ids=availableIds.filter(id=>isNonNativeRightDocked(id))
+ rightDock.replaceChildren()
+ rightDock.hidden=!ids.length
+ if(!ids.length)return
+ if(rightDock.parentNode===sidebar)sidebar.append(rightDock)
+ for(const id of ids){
+   const node=getContentNode(id)
+   if(!node)continue
+   const card=document.createElement('section')
+   card.className='wdDockedCard'
+   card.dataset.dockWidget=id
+   const head=document.createElement('div')
+   head.className='wdDockedHead'
+   head.title='点击折叠或展开 · 向左拖出可变为悬浮控件'
+   const hTitle=document.createElement('strong')
+   hTitle.textContent=titleFor(id)
+   const ctrls=document.createElement('div')
+   ctrls.className='wdDockedCtrls'
+   if(id==='alerts'){
+     const exp=makeIconBtn('expand','一键启动预警中心窗口','M4 9V4h5M16 11v5h-5M4 4l5.5 5.5M16 16l-5.5-5.5','预警窗口')
+     exp.onclick=e=>{e.stopPropagation();closeWidget('alerts',true);document.getElementById('alarmBtn')?.click()}
+     ctrls.append(exp)
+   }
+   const isFold=!!state[id]?.collapsed
+   card.classList.toggle('isFolded',isFold)
+   const foldBtn=makeIconBtn('fold',isFold?'展开面板':'折叠面板',isFold?'M5 8l5 5 5-5':'M5 12l5-5 5 5')
+   foldBtn.onclick=e=>{
+     e.stopPropagation()
+     const en=ensureEntry(id)
+     en.collapsed=!en.collapsed
+     saveState();syncRightDock()
+   }
+   const toBottom=makeIconBtn('dockBottom','移至底部停靠区','M3 4h14v12H3zM3 11h14M10 6v4m-2-2 2 2 2-2')
+   toBottom.onclick=e=>{e.stopPropagation();dockWidget(id,'bottom')}
+   const toFloat=makeIconBtn('float','拆出为悬浮窗','M3 4h14v12H3zM9 11l5-5m-4 0h4v4')
+   toFloat.onclick=e=>{e.stopPropagation();mountFloating(id)}
+   const toClose=makeIconBtn('close',id==='keyboard'?'关闭键盘模式':'关闭面板','M5 5l10 10M15 5 5 15')
+   toClose.onclick=e=>{e.stopPropagation();closeWidget(id)}
+   ctrls.append(foldBtn,toBottom,toFloat,toClose)
+   bindTearOff(head,id,{
+     ignoreZone:'right',
+     onClick:e=>{if(!e.target.closest('button'))foldBtn.click()}
+   })
+   head.append(hTitle,ctrls)
+
+   const body=document.createElement('div')
+   body.className='wdDockedBody'
+   node.classList.remove('wdInFloat','wdInBottom','wdClosed')
+   if(id==='paper')node.classList.remove('ptFold')
+   node.classList.add('wdInRight')
+   body.append(node)
+   card.append(head,body)
+   rightDock.append(card)
+   if(id==='alerts')renderAlertWidget()
+   if(id==='keyboard')renderKeyWidget()
+ }
+}
+
+// Shared drag-to-tear-off helper for bottom dock tabs and right-docked card headers.
+function bindTearOff(el,id,{ignoreZone='',onClick}={}){
+ el.addEventListener('pointerdown',e=>{
+   if(e.button!==0||e.target.closest('button:not(.wdBottomTab)'))return
+   const startX=e.clientX,startY=e.clientY
+   let tornOff=false
+   let activeShell=null
+   const onMove=ev=>{
+     const dist=Math.hypot(ev.clientX-startX,ev.clientY-startY)
+     if(!tornOff){
+       if(dist<10)return
+       tornOff=true
+       window.getSelection?.()?.removeAllRanges?.()
+       document.body.classList.add('wdDragging')
+       const meta=widgetMeta[id]
+       const entry=ensureEntry(id)
+       const pos=clampWidgetRect({x:ev.clientX-(entry.w||meta.w)/2,y:ev.clientY-18,w:entry.w||meta.w,h:entry.h||meta.h},{width:innerWidth,height:innerHeight},meta)
+       Object.assign(entry,pos)
+       mountFloating(id)
+       activeShell=shells.get(id)
+       activeShell?.classList.add('isDragging')
+       draggingState={id,x:ev.clientX,y:ev.clientY}
+       return
+     }
+     const meta=widgetMeta[id]
+     const entry=ensureEntry(id)
+     const clamped=clampWidgetRect({x:ev.clientX-entry.w/2,y:ev.clientY-18,w:entry.w,h:entry.h},{width:innerWidth,height:innerHeight},meta)
+     entry.x=clamped.x;entry.y=clamped.y
+     if(activeShell){
+       activeShell.style.left=entry.x+'px'
+       activeShell.style.top=entry.y+'px'
+     }
+     draggingState={id,x:ev.clientX,y:ev.clientY}
+     const bounds=measureSnapBounds()
+     let zone=detectSnapZone({x:ev.clientX,y:ev.clientY,altKey:ev.altKey},bounds)
+     if(zone===ignoreZone&&Math.hypot(ev.clientX-startX,ev.clientY-startY)<48)zone=''
+     showSnapPreview(zone,id,bounds)
+   }
+   const finish=ev=>{
+     window.removeEventListener('pointermove',onMove)
+     window.removeEventListener('pointerup',finish)
+     window.removeEventListener('pointercancel',finish)
+     if(!tornOff){
+       if(ev.type==='pointerup'&&onClick)onClick(ev)
+       return
+     }
+     const dropZone=activeSnapZone
+     draggingState=null
+     hideSnapPreview()
+     activeShell?.classList.remove('isDragging')
+     document.body.classList.remove('wdDragging')
+     if(dropZone==='right'||dropZone==='bottom'){
+       dockWidget(id,dropZone)
+       return
+     }
+     saveState()
+   }
+   window.addEventListener('pointermove',onMove)
+   window.addEventListener('pointerup',finish)
+   window.addEventListener('pointercancel',finish)
+ })
+}
+
+function syncBottomDock(){
+ if(!bottomDock||!bottomTabs||!bottomCtrls||!bottomBody)return
+ const customBottomIds=availableIds.filter(id=>isDockedInZone(id,'bottom'))
+ const paperActive=document.body.classList.contains('ptActive')
+ const paperShouldJoin=paperActive&&!state.paper?.floating&&!state.paper?.closed&&state.paper?.dockZone!=='right'&&state.paper?.dockZone!=='bottom'
+ const paperEl=anchors.get('paper')?.el
+
+ if(!customBottomIds.length){
+   bottomDock.hidden=true
+   bottomDock.classList.remove('isFolded')
+   bottomTabs.replaceChildren()
+   bottomCtrls.replaceChildren()
+   if(paperEl&&bottomBody.contains(paperEl)){
+     restoreAnchor('paper')
+   }
+   bottomBody.replaceChildren()
+   return
+ }
+
+ const tabs=paperShouldJoin?['paper',...customBottomIds]:[...customBottomIds]
+ if(!tabs.includes(bottomActiveTab))bottomActiveTab=tabs[tabs.length-1]
+
+ bottomDock.hidden=false
+ bottomDock.style.setProperty('--wdBottomH',clampBottomHeight(bottomHeight,innerHeight)+'px')
+ bottomDock.classList.toggle('isFolded',bottomFolded)
+
+ // If paper is not supposed to be in bottomDock right now, restore it cleanly if still inside.
+ if(!tabs.includes('paper')&&paperEl&&bottomBody.contains(paperEl)){
+   restoreAnchor('paper')
+ }
+
+ bottomTabs.replaceChildren()
+ for(const tid of tabs){
+   const tab=document.createElement('button')
+   tab.type='button'
+   tab.role='tab'
+   tab.className='wdBottomTab'
+   tab.dataset.tab=tid
+   tab.title='点击切换 · 向上拖出即可变为悬浮控件'
+   tab.setAttribute('aria-selected',String(tid===bottomActiveTab))
+   tab.textContent=titleFor(tid)
+   bindTearOff(tab,tid,{
+     ignoreZone:'bottom',
+     onClick:()=>{
+       bottomActiveTab=tid
+       if(bottomFolded)bottomFolded=false
+       syncBottomDock()
+       updateSidebarState()
+     }
+   })
+   tab.onkeydown=e=>{
+     if(e.key==='Enter'||e.key===' '){
+       e.preventDefault()
+       bottomActiveTab=tid
+       if(bottomFolded)bottomFolded=false
+       syncBottomDock()
+       updateSidebarState()
+     }
+   }
+   bottomTabs.append(tab)
+ }
+
+ const aid=bottomActiveTab
+ bottomCtrls.replaceChildren()
+ if(aid==='alerts'){
+   const exp=makeIconBtn('expand','一键启动预警中心窗口','M4 9V4h5M16 11v5h-5M4 4l5.5 5.5M16 16l-5.5-5.5','预警窗口')
+   exp.onclick=()=>{closeWidget('alerts',true);document.getElementById('alarmBtn')?.click()}
+   bottomCtrls.append(exp)
+   const sep=document.createElement('span')
+   sep.className='wdCtrlSep'
+   sep.setAttribute('aria-hidden','true')
+   bottomCtrls.append(sep)
+ }
+ const toRight=makeIconBtn('dockRight','移至右侧栏','M3 4h14v12H3zM12 4v12M6 10h4m-2-2 2 2-2 2')
+ toRight.onclick=()=>dockWidget(aid,'right')
+ const toFloat=makeIconBtn('float','拆出为悬浮窗','M3 4h14v12H3zM9 11l5-5m-4 0h4v4')
+ toFloat.onclick=()=>mountFloating(aid)
+ const foldBtn=makeIconBtn('fold',bottomFolded?'展开底部停靠区':'收起底部停靠区',bottomFolded?'M5 12l5-5 5 5':'M5 8l5 5 5-5')
+ foldBtn.onclick=()=>{bottomFolded=!bottomFolded;syncBottomDock();updateSidebarState()}
+ bottomCtrls.append(toRight,toFloat,foldBtn)
+ if(!(aid==='paper'&&paperShouldJoin)){
+   const closeBtn=makeIconBtn('close',aid==='keyboard'?'关闭键盘模式':'关闭此面板','M5 5l10 10M15 5 5 15')
+   closeBtn.onclick=()=>closeWidget(aid)
+   bottomCtrls.append(closeBtn)
+ }
+
+ // Mount each tab's DOM node inside its pane without destroying event handlers.
+ const existingPanes=new Map()
+ for(const pane of bottomBody.querySelectorAll(':scope > .wdBottomPane')){
+   existingPanes.set(pane.dataset.pane,pane)
+ }
+ const keep=new Set(tabs)
+ for(const [pid,pane] of existingPanes){
+   if(!keep.has(pid))pane.remove()
+ }
+ for(const tid of tabs){
+   let pane=existingPanes.get(tid)
+   if(!pane){
+     pane=document.createElement('div')
+     pane.className='wdBottomPane'
+     pane.dataset.pane=tid
+     bottomBody.append(pane)
+   }
+   const node=getContentNode(tid)
+   if(node){
+     node.classList.remove('wdInFloat','wdInRight','wdClosed')
+     if(tid==='cnBook')node.open=true
+     if(tid==='eventBox')node.hidden=false
+     if(tid==='paper')node.classList.remove('ptFold')
+     node.classList.add('wdInBottom')
+     if(node.parentNode!==pane)pane.append(node)
+   }
+   pane.hidden=tid!==bottomActiveTab
+   if(tid==='alerts')renderAlertWidget()
+   if(tid==='keyboard')renderKeyWidget()
+ }
+}
+
+function updateSidebarState(){
+ const sidebarIds=availableIds.filter(id=>widgetMeta[id].sidebar)
+ const anyDockedVisible=sidebarIds.some(id=>{
+   const a=anchors.get(id)
+   if(!a)return false
+   const st=state[id]
+   if(st?.floating||st?.closed||st?.dockZone==='bottom')return false
+   return !a.el.classList.contains('moduleOff')&&!a.el.hidden
+ })
+ const anyRightCustom=availableIds.some(id=>isNonNativeRightDocked(id))
+ const ticketDocked=document.body.classList.contains('ptOrder')&&document.body.classList.contains('ptActive')&&!state.ticket?.floating&&state.ticket?.dockZone!=='bottom'
+ const anyDetached=sidebarIds.some(id=>state[id]?.floating||state[id]?.closed||state[id]?.dockZone==='bottom')
+ const empty=!ticketDocked&&!anyDockedVisible&&!anyRightCustom&&anyDetached
+ document.body.classList.toggle('widgetsSidebarEmpty',empty)
+ // Keep float-button visibility synced.
+ for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){
+   const id=btn.dataset.float
+   btn.hidden=!!state[id]?.floating||state[id]?.dockZone==='bottom'||isNonNativeRightDocked(id)
+ }
+ requestAnimationFrame(()=>{
+   globalThis.deskTools?.resizeBoards?.()
+   if(typeof draw==='function')draw()
+ })
+}
+
+function syncDocks(){
+ syncRightDock()
+ syncBottomDock()
+ updateSidebarState()
+}
+
+function ensurePaperReady(){
+ const pd=globalThis.paperDesk
+ if(!pd)return
+ const cur=pd.layout()
+ if(!cur.enabled){
+   pd.applyLayout({...cur,enabled:true,fold:false})
+ }
+}
+
+function mountFloating(id){
+ if(!availableIds.includes(id))return
+ const entry=ensureEntry(id)
+ entry.floating=true
+ entry.closed=false
+ entry.dockZone=''
+ let shell=shells.get(id)
+ if(!shell){
+   shell=buildShell(id)
+   shells.set(id,shell)
+   layer.append(shell)
+ }
+ const body=shell.querySelector('.wdWidgetBody')
+ if(id==='keyboard'){
+   keyContent.classList.remove('wdInRight','wdInBottom')
+   if(keyContent.parentNode!==body)body.append(keyContent)
+   renderKeyWidget()
+ }else if(id==='alerts'){
+   alertContent.classList.remove('wdInRight','wdInBottom')
+   if(alertContent.parentNode!==body)body.append(alertContent)
+   renderAlertWidget()
+ }else{
+   if(id==='paper'||id==='ticket')ensurePaperReady()
+   const a=anchors.get(id)
+   if(a){
+     a.el.classList.remove('wdClosed','wdInRight','wdInBottom')
+     if(id==='cnBook')a.el.open=true
+     if(id==='eventBox')a.el.hidden=false
+     if(id==='paper')a.el.classList.remove('ptFold')
+     if(a.el.parentNode!==body)body.append(a.el)
+     a.el.classList.add('wdInFloat')
+   }
+ }
+ applyShellRect(id,shell)
+ raise(id)
+ syncDocks()
+ saveState()
+ renderDesk()
+}
+
+function dockWidget(id,zone=''){
+ if(!availableIds.includes(id))return
+ if(!zone&&!widgetMeta[id]?.dockable)return closeWidget(id,true)
+ const entry=ensureEntry(id)
+ const shell=shells.get(id)
+ if(shell){shell.remove();shells.delete(id)}
+ entry.floating=false
+ entry.closed=false
+ entry.collapsed=false
+
+ if(!zone){
+   entry.dockZone=''
+   restoreAnchor(id)
+   if(id==='paper')anchors.get('paper')?.el.classList.remove('ptFold')
+   syncDocks()
+   saveState()
+   renderDesk()
+   return
+ }
+
+ if(zone==='right'){
+   if(document.body.classList.contains('sideOff'))document.getElementById('sideToggle')?.click()
+   if(nativeRightIds.has(id)){
+     entry.dockZone='right'
+     restoreAnchor(id)
+     if(id==='ticket'){
+       ensurePaperReady()
+       document.getElementById('ptTrade')?.click()
+     }else{
+       if(document.body.classList.contains('ptOrder'))document.getElementById('ptWatch')?.click()
+       if(id==='cnBook'&&anchors.get('cnBook'))anchors.get('cnBook').el.open=true
+     }
+   }else{
+     entry.dockZone='right'
+     if(id==='paper')ensurePaperReady()
+     if(id==='keyboard'){keyMode=true;syncKeyModeUI()}
+     if(document.body.classList.contains('ptOrder'))document.getElementById('ptWatch')?.click()
+   }
+   syncDocks()
+   saveState()
+   renderDesk()
+   requestAnimationFrame(()=>{
+     const card=rightDock?.querySelector('.wdDockedCard[data-dock-widget="'+id+'"]')
+     card?.scrollIntoView?.({block:'nearest'})
+   })
+   return
+ }
+
+ if(zone==='bottom'){
+   const otherBottom=availableIds.some(k=>k!==id&&isDockedInZone(k,'bottom'))
+   if(id==='paper'&&!otherBottom){
+     entry.dockZone=''
+     ensurePaperReady()
+     restoreAnchor('paper')
+     anchors.get('paper')?.el.classList.remove('ptFold')
+   }else{
+     entry.dockZone='bottom'
+     if(id==='paper'||id==='ticket')ensurePaperReady()
+     if(id==='keyboard'){keyMode=true;syncKeyModeUI()}
+     bottomActiveTab=id
+     bottomFolded=false
+   }
+   syncDocks()
+   saveState()
+   renderDesk()
+ }
+}
+
+function closeWidget(id,silent=false){
+ if(id==='keyboard'){
+   setKeyMode(false)
+   return
+ }
+ const entry=ensureEntry(id)
+ entry.floating=false
+ entry.closed=true
+ entry.collapsed=false
+ entry.dockZone=''
+ const a=anchors.get(id)
+ if(a){
+   restoreAnchor(id)
+   if(widgetMeta[id].sidebar)a.el.classList.add('wdClosed')
+ }else{
+   const node=getContentNode(id)
+   node?.classList.remove('wdInFloat','wdInRight','wdInBottom')
+   node?.remove()
+ }
+ const shell=shells.get(id)
+ if(shell){shell.remove();shells.delete(id)}
+ syncDocks()
+ saveState()
+ renderDesk()
+ if(!silent)pulseMenuBtn()
+}
+
+function resetAllWidgets(){
+ for(const id of availableIds){
+   if(id==='keyboard'){
+     if(keyMode){
+       const base=defaultWidgetRect('keyboard',{width:innerWidth,height:innerHeight})
+       state.keyboard={...base,floating:true,collapsed:false,closed:false,dockZone:'',z:++zTop}
+       mountFloating('keyboard')
+     }else{
+       const sh=shells.get('keyboard')
+       if(sh){sh.remove();shells.delete('keyboard')}
+       delete state.keyboard
+     }
+     continue
+   }
+   if(!widgetMeta[id].dockable){
+     const sh=shells.get(id)
+     if(sh){sh.remove();shells.delete(id)}
+     const node=getContentNode(id)
+     node?.classList.remove('wdInFloat','wdInRight','wdInBottom')
+     node?.remove()
+     delete state[id]
+     continue
+   }
+   const sh=shells.get(id)
+   if(sh){sh.remove();shells.delete(id)}
+   restoreAnchor(id)
+   delete state[id]
+ }
+ bottomFolded=false
+ bottomActiveTab=''
+ saveState()
+ syncDocks()
+ renderDesk()
+}
+
+// Drag-resize bottom dock height smoothly.
+if(bottomGrip){
+ bottomGrip.onpointerdown=e=>{
+   if(e.button!==0)return
+   e.preventDefault()
+   const startY=e.clientY,startH=bottomDock.classList.contains('isFolded')?MIN_BOTTOM_H:bottomHeight
+   bottomGrip.setPointerCapture(e.pointerId)
+   document.body.classList.add('wdDragging')
+   bottomGrip.onpointermove=ev=>{
+     if(!bottomGrip.hasPointerCapture(ev.pointerId))return
+     const nextH=startH+(startY-ev.clientY)
+     if(nextH<96){
+       bottomFolded=true
+     }else{
+       bottomFolded=false
+       bottomHeight=clampBottomHeight(nextH,innerHeight)
+     }
+     bottomDock.style.setProperty('--wdBottomH',bottomHeight+'px')
+     bottomDock.classList.toggle('isFolded',bottomFolded)
+     globalThis.deskTools?.resizeBoards?.()
+     if(typeof draw==='function')draw()
+   }
+   bottomGrip.onlostpointercapture=()=>{
+     bottomGrip.onpointermove=null
+     document.body.classList.remove('wdDragging')
+     saveState()
+     syncBottomDock()
+     updateSidebarState()
+   }
+ }
+}
+
+// Keep unified bottom dock synchronized when paper trading mode toggles on/off.
+new MutationObserver(()=>{
+ if(availableIds.some(id=>isDockedInZone(id,'bottom'))){
+   syncBottomDock()
+ }
+}).observe(document.body,{attributes:true,attributeFilter:['class']})
+
+// === Live Alerts Widget (#alertFloatPanel) ===
+function renderAlertWidget(){
+ const snap=globalThis.deskTools?.alertSnapshot?.()
+ if(!snap)return
+ const ruleCount=alertContent.querySelector('#afRuleCount')
+ const histCount=alertContent.querySelector('#afHistCount')
+ if(ruleCount)ruleCount.textContent=String(snap.rules.length)
+ if(histCount)histCount.textContent=String(snap.history.length)
+ for(const btn of alertContent.querySelectorAll('[data-aftab]')){
+   btn.setAttribute('aria-pressed',String(btn.dataset.aftab===alertTab))
+ }
+ const body=alertContent.querySelector('#afBody')
+ if(!body)return
+ body.replaceChildren()
+ if(alertTab==='history'){
+   if(!snap.history.length){
+     const p=document.createElement('p');p.className='afEmpty';p.textContent='暂无触发记录';body.append(p);return
+   }
+   for(const line of snap.history){
+     const row=document.createElement('div');row.className='afHistRow';row.textContent=line
+     body.append(row)
+   }
+   return
+ }
+ if(!snap.rules.length){
+   const wrap=document.createElement('div');wrap.className='afEmpty'
+   const p=document.createElement('p');p.textContent='还没有监控中的预警规则'
+   wrap.append(p);body.append(wrap);return
+ }
+ for(const r of snap.rules){
+   const card=document.createElement('div')
+   card.className='afCard'+(r.active?'':' isPaused')
+   const main=document.createElement('div');main.className='afMain'
+   const sym=document.createElement('button');sym.type='button';sym.className='afSym'
+   sym.textContent=r.title?r.title+' · '+r.name:r.name
+   sym.title='点击切换主图到 '+r.name
+   sym.onclick=()=>globalThis.deskTools?.selectAlertSymbol?.(r.name)
+   const st=document.createElement('small')
+   st.className=!r.active?'isPaused':r.state.startsWith('监测中')?'isLive':'isWait'
+   st.textContent=r.state
+   const cond=document.createElement('p');cond.textContent=r.condition
+   main.append(sym,st,cond)
+   const toggle=document.createElement('button');toggle.type='button';toggle.className='afToggle'
+   toggle.textContent=r.active?'暂停':'启用'
+   toggle.onclick=()=>globalThis.deskTools?.toggleAlertRule?.(r.index)
+   card.append(main,toggle)
+   body.append(card)
+ }
+}
+for(const btn of alertContent.querySelectorAll('[data-aftab]')){
+ btn.onclick=e=>{e.stopPropagation();alertTab=btn.dataset.aftab;renderAlertWidget()}
+}
+globalThis.deskTools?.onAlertChange?.(()=>{
+ if(shells.has('alerts')||isDockedInZone('alerts','right')||isDockedInZone('alerts','bottom'))renderAlertWidget()
+})
+
+// === Keyboard Mode & Inline Editable Shortcut Widget ===
+function syncKeyModeUI(){
+ document.body.classList.toggle('keyboardMode',keyMode)
+ const topBtn=document.getElementById('keyModeBtn')
+ if(topBtn){
+   const docked=keyMode&&(state.keyboard?.dockZone==='right'||state.keyboard?.dockZone==='bottom')
+   topBtn.setAttribute('aria-pressed',String(keyMode))
+   topBtn.classList.toggle('on',keyMode&&!docked)
+   topBtn.classList.toggle('isDocked',docked)
+   topBtn.title=docked?'键盘模式已停靠（点击关闭）':keyMode?'关闭键盘模式（隐藏快捷键悬浮窗）':'开启键盘模式并显示快捷键悬浮窗'
+ }
+ const deskCheck=document.getElementById('deskKeyMode')
+ if(deskCheck)deskCheck.checked=keyMode
+}
+function stopRecording(){
+ if(!recordingId)return
+ recordingId=''
+ globalThis.keyDesk?.setCapturing(false)
+}
+function setKeyMode(on){
+ keyMode=!!on
+ syncKeyModeUI()
+ if(keyMode){
+   const kz=state.keyboard?.dockZone
+   if(kz==='right'||kz==='bottom')dockWidget('keyboard',kz)
+   else mountFloating('keyboard')
+ }else{
+   stopRecording()
+   if(state.keyboard){state.keyboard.floating=false;state.keyboard.closed=true;state.keyboard.dockZone=''}
+   const sh=shells.get('keyboard')
+   if(sh){sh.remove();shells.delete('keyboard')}
+   keyContent.classList.remove('wdInFloat','wdInRight','wdInBottom')
+   keyContent.remove()
+   syncDocks()
+   saveState()
+   renderDesk()
+ }
+}
+
+function renderKeyWidget(){
+ const api=globalThis.keyDesk
+ if(!api)return
+ const list=keyContent.querySelector('#kfList')
+ if(!list)return
+ const bindings=api.getBindings()
+ const byId=new Map(api.actions.map(a=>[a[0],a]))
+ const frag=document.createDocumentFragment()
+ for(const [groupName,ids] of api.sections){
+   const sec=document.createElement('div')
+   sec.className='kfGroup'
+   const h=document.createElement('div')
+   h.className='kfGroupTitle'
+   h.textContent=groupName
+   sec.append(h)
+   const grid=document.createElement('div')
+   grid.className='kfGrid'
+   for(const id of ids){
+     const item=byId.get(id)
+     if(!item)continue
+     const [,label]=item
+     const row=document.createElement('div')
+     row.className='kfRow'
+     row.dataset.action=id
+     const name=document.createElement('span')
+     name.textContent=label
+     const keyBtn=document.createElement('button')
+     keyBtn.type='button'
+     keyBtn.className='kfKey'+(recordingId===id?' on':'')
+     keyBtn.textContent=recordingId===id?'请按键…':api.keyLabel(bindings[id])
+     keyBtn.title=recordingId===id?'按下新按键，退格清除，Esc 取消':'点击更改「'+label+'」快捷键'
+     keyBtn.setAttribute('aria-label',label+' '+keyBtn.textContent)
+     keyBtn.onclick=e=>{
+       e.stopPropagation()
+       const statusEl=keyContent.querySelector('#kfStatus')
+       if(recordingId===id){stopRecording();if(statusEl)statusEl.textContent='';renderKeyWidget();return}
+       recordingId=id
+       api.setCapturing(true)
+       if(statusEl)statusEl.textContent='请按下新按键（退格清除 · Esc 取消）'
+       renderKeyWidget()
+       keyContent.querySelector('.kfKey.on')?.focus({preventScroll:true})
+     }
+     row.append(name,keyBtn)
+     grid.append(row)
+   }
+   sec.append(grid)
+   frag.append(sec)
+ }
+ list.replaceChildren(frag)
+}
+
+keyContent.querySelector('#kfReset').onclick=e=>{
+ e.stopPropagation()
+ stopRecording()
+ const res=globalThis.keyDesk?.resetBindings()
+ const statusEl=keyContent.querySelector('#kfStatus')
+ if(statusEl)statusEl.textContent=res?.ok?'已恢复默认快捷键':(res?.error||'恢复失败')
+ renderKeyWidget()
+}
+keyContent.querySelector('#kfPractice').onclick=e=>{
+ e.stopPropagation()
+ stopRecording()
+ globalThis.keyDesk?.openGuide()
+}
+keyContent.querySelector('#kfFull').onclick=e=>{
+ e.stopPropagation()
+ stopRecording()
+ document.getElementById('keyboardSettings')?.click()
+}
+
+// Capture inline key rebinding when recording inside the keyboard panel (floating or docked).
+document.addEventListener('keydown',e=>{
+ if(!recordingId||!keyMode)return
+ const api=globalThis.keyDesk
+ if(!api)return
+ if(e.isComposing)return
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ const k=(e.shiftKey?'Shift+':'')+e.code.replace(/^(Key|Digit)/,'')
+ if(!api.isValid(k)&&!['Escape','Backspace'].includes(e.key))return
+ e.preventDefault();e.stopImmediatePropagation()
+ const statusEl=keyContent.querySelector('#kfStatus')
+ if(e.key==='Escape'){
+   stopRecording()
+   if(statusEl)statusEl.textContent='已取消修改'
+   renderKeyWidget();return
+ }
+ const targetId=recordingId
+ const nextKey=e.key==='Backspace'?'':k
+ const res=api.setBinding(targetId,nextKey)
+ if(!res.ok){
+   if(statusEl)statusEl.textContent=res.error
+   return
+ }
+ stopRecording()
+ if(statusEl)statusEl.textContent=nextKey?'已更新为 '+api.keyLabel(nextKey):'已清除该快捷键'
+ renderKeyWidget()
+},true)
+
+globalThis.keyDesk?.onChange(ev=>{
+ if(ev?.fired&&keyMode){
+   const row=keyContent.querySelector('.kfRow[data-action="'+ev.fired+'"]')
+   if(row){
+     row.classList.remove('isFired')
+     void row.offsetWidth
+     row.classList.add('isFired')
+     clearTimeout(flashTimer)
+     flashTimer=setTimeout(()=>row.classList.remove('isFired'),520)
+   }
+   return
+ }
+ if(keyMode)renderKeyWidget()
+})
+
+// Bind detach buttons inside modules & alert dialog toggle.
+for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){
+ btn.addEventListener('click',e=>{
+   e.preventDefault();e.stopPropagation()
+   mountFloating(btn.dataset.float)
+ })
+}
+const alarmFloatBtn=document.getElementById('alarmFloatBtn')
+if(alarmFloatBtn)alarmFloatBtn.onclick=e=>{
+ e.stopPropagation()
+ const dlg=document.getElementById('alarmDialog')
+ if(dlg?.open)dlg.close()
+ mountFloating('alerts')
+}
+const keyModeBtn=document.getElementById('keyModeBtn')
+if(keyModeBtn)keyModeBtn.onclick=()=>setKeyMode(!keyMode)
+const deskKeyMode=document.getElementById('deskKeyMode')
+if(deskKeyMode)deskKeyMode.onchange=()=>setKeyMode(deskKeyMode.checked)
+const widgetsResetBtn=document.getElementById('widgetsReset')
+if(widgetsResetBtn)widgetsResetBtn.onclick=resetAllWidgets
+
+// Quick bottom dock entry (#widgetMenuBtn + #widgetPopover) to manage widgets & opacity.
+const menuBtn=document.getElementById('widgetMenuBtn')
+const menuBadge=document.getElementById('widgetBadge')
+const popover=document.getElementById('widgetPopover')
+let pulseTimer=null
+function pulseMenuBtn(){
+ if(!menuBtn)return
+ menuBtn.classList.remove('wdPulse')
+ void menuBtn.offsetWidth
+ menuBtn.classList.add('wdPulse')
+ clearTimeout(pulseTimer)
+ pulseTimer=setTimeout(()=>menuBtn.classList.remove('wdPulse'),1400)
+}
+function hidePopover(){
+ if(!popover||popover.hidden)return
+ popover.hidden=true
+ menuBtn?.setAttribute('aria-expanded','false')
+}
+function positionPopover(){
+ if(!popover||!menuBtn||popover.hidden)return
+ const r=menuBtn.getBoundingClientRect()
+ const w=popover.offsetWidth||340
+ const h=popover.offsetHeight||360
+ const left=clamp(r.left,8,Math.max(8,innerWidth-w-8))
+ const openAbove=r.bottom+h+10>innerHeight
+ const top=openAbove
+   ?clamp(r.top-h-6,52,Math.max(52,innerHeight-h-8))
+   :clamp(r.bottom+6,52,Math.max(52,innerHeight-h-8))
+ popover.style.left=Math.round(left)+'px'
+ popover.style.top=Math.round(top)+'px'
+}
+function statusMetaFor(id){
+ const meta=widgetMeta[id],st=state[id]
+ const isFloat=!!st?.floating
+ const isClosed=meta.sidebar?!!st?.closed:(!isFloat&&!st?.dockZone&&!meta.dockable)
+ const isFold=isFloat&&!!st?.collapsed
+ const zone=st?.dockZone||''
+ if(isFloat)return {text:isFold?'已折叠':'悬浮中',cls:'isFloat',isFloat:true,isClosed:false,isFold,zone:''}
+ if(zone==='bottom')return {text:'停靠底部',cls:'isDocked',isFloat:false,isClosed:false,isFold:false,zone:'bottom'}
+ if(zone==='right'&&!nativeRightIds.has(id))return {text:'停靠右侧',cls:'isDocked',isFloat:false,isClosed:false,isFold:false,zone:'right'}
+ if(meta.sidebar&&st?.closed)return {text:'已关闭',cls:'isClosed',isFloat:false,isClosed:true,isFold:false,zone:''}
+ return {text:meta.dockable?'停靠中':'未开启',cls:'',isFloat:false,isClosed,isFold:false,zone}
+}
+function syncMenuBadge(){
+ if(!menuBtn||!menuBadge)return
+ const closedCount=availableIds.filter(id=>widgetMeta[id].sidebar&&state[id]?.closed).length
+ const activeCount=availableIds.filter(id=>{
+   if(id==='keyboard')return keyMode
+   return !!state[id]?.floating||isDockedInZone(id,'bottom')||isNonNativeRightDocked(id)
+ }).length
+ const total=closedCount+activeCount
+ menuBadge.hidden=!total
+ if(total)menuBadge.textContent=String(total)
+ menuBtn.classList.toggle('hasClosed',closedCount>0)
+ menuBtn.classList.toggle('hasFloat',activeCount>0&&!closedCount)
+ menuBtn.title=closedCount
+   ?'有 '+closedCount+' 个组件已关闭 · 点击重新打开或恢复停靠'
+   :activeCount?'当前 '+activeCount+' 个自由组件生效中 · 点击管理':'管理悬浮组件 · 拖至右侧或底部可吸附停靠'
+}
+function renderPopover(){
+ syncMenuBadge()
+ if(!popover||popover.hidden)return
+ const head=document.createElement('div')
+ head.className='wdPopHead'
+ const title=document.createElement('strong')
+ title.textContent='悬浮与停靠组件'
+ const anyChanged=availableIds.some(id=>state[id]?.floating||state[id]?.closed||state[id]?.dockZone)
+ const resetBtn=document.createElement('button')
+ resetBtn.type='button';resetBtn.textContent='全部还原';resetBtn.disabled=!anyChanged
+ resetBtn.onclick=()=>{resetAllWidgets();renderPopover()}
+ head.append(title,resetBtn)
+
+ // Global default opacity slider bar inside popover.
+ const alphaRow=document.createElement('div')
+ alphaRow.className='wdPopAlpha'
+ const alphaLabel=document.createElement('span')
+ alphaLabel.textContent='浮窗透明度'
+ const alphaSlider=document.createElement('input')
+ alphaSlider.type='range';alphaSlider.id='wdGlobalAlpha'
+ alphaSlider.min=String(MIN_OPACITY);alphaSlider.max=String(MAX_OPACITY);alphaSlider.step='5'
+ alphaSlider.value=String(globalOpacity)
+ alphaSlider.setAttribute('aria-label','浮窗默认透明度')
+ const alphaOut=document.createElement('output')
+ alphaOut.id='wdGlobalAlphaVal';alphaOut.textContent=globalOpacity+'%'
+ const blurToggle=document.createElement('button')
+ blurToggle.type='button';blurToggle.id='wdBlurToggle'
+ blurToggle.setAttribute('aria-pressed',String(widgetBlur))
+ blurToggle.textContent=widgetBlur?'磨砂':'透明'
+ blurToggle.title=widgetBlur?'当前：磨砂透明 · 点击切换为透明':'当前：透明 · 点击切换为磨砂透明'
+ alphaSlider.oninput=()=>{
+   globalOpacity=clampOpacity(alphaSlider.value)
+   alphaOut.textContent=globalOpacity+'%'
+   for(const s of Object.values(state))delete s.opacity
+   syncAllOpacity()
+   saveState()
+ }
+ blurToggle.onclick=()=>setBlur(!widgetBlur)
+ alphaRow.append(alphaLabel,alphaSlider,alphaOut,blurToggle)
+
+ const list=document.createElement('div')
+ list.className='wdPopList'
+ for(const id of availableIds){
+   const meta=widgetMeta[id]
+   const infoMeta=statusMetaFor(id)
+   const row=document.createElement('div')
+   row.className='wdPopRow'
+   row.dataset.widget=id
+   const info=document.createElement('div')
+   info.className='wdPopInfo'
+   const name=document.createElement('span')
+   name.textContent=titleFor(id)
+   const tag=document.createElement('small')
+   tag.textContent=infoMeta.text
+   tag.className=infoMeta.cls
+   info.append(name,tag)
+   const acts=document.createElement('div')
+   acts.className='wdPopActs'
+   const mk=(label,fn,cls='')=>{
+     const b=document.createElement('button')
+     b.type='button';b.textContent=label;if(cls)b.className=cls
+     b.onclick=()=>{fn();renderPopover()}
+     return b
+   }
+   if(infoMeta.isFloat){
+     acts.append(
+       mk(infoMeta.isFold?'展开':'置前',()=>{
+         if(state[id]?.collapsed){state[id].collapsed=false;const sh=shells.get(id);if(sh)applyShellRect(id,sh);saveState()}
+         raise(id);hidePopover()
+       }),
+       mk('右侧',()=>{dockWidget(id,'right');hidePopover()}),
+       mk('底部',()=>{dockWidget(id,'bottom');hidePopover()})
+     )
+   }else if(infoMeta.zone==='bottom'||(infoMeta.zone==='right'&&!nativeRightIds.has(id))){
+     acts.append(
+       mk('浮窗',()=>{mountFloating(id);hidePopover()}),
+       mk(infoMeta.zone==='bottom'?'右侧':'底部',()=>{dockWidget(id,infoMeta.zone==='bottom'?'right':'bottom');hidePopover()}),
+       mk(meta.dockable?'还原':'关闭',()=>{meta.dockable?dockWidget(id,''):closeWidget(id)})
+     )
+   }else if(meta.sidebar&&state[id]?.closed){
+     acts.append(
+       mk('打开浮窗',()=>{mountFloating(id);hidePopover()},'on'),
+       mk('停靠侧栏',()=>{dockWidget(id,'right');hidePopover()})
+     )
+   }else if(!meta.dockable){
+     acts.append(
+       mk(id==='keyboard'?'开启浮窗':'打开浮窗',()=>{id==='keyboard'?setKeyMode(true):mountFloating(id);hidePopover()},'on')
+     )
+   }else{
+     acts.append(
+       mk('拆出悬浮',()=>{mountFloating(id);hidePopover()}),
+       mk(id==='paper'?'右侧':'底部',()=>{dockWidget(id,id==='paper'?'right':'bottom');hidePopover()})
+     )
+   }
+   row.append(info,acts)
+   list.append(row)
+ }
+
+ const foot=document.createElement('div')
+ foot.className='wdPopFoot'
+ const deskLink=document.createElement('button')
+ deskLink.type='button';deskLink.textContent='打开工作台布局设置…'
+ deskLink.onclick=()=>{hidePopover();document.getElementById('deskOpen')?.click()}
+ foot.append(deskLink)
+ popover.replaceChildren(head,alphaRow,list,foot)
+ positionPopover()
+}
+if(menuBtn&&popover){
+ menuBtn.onclick=e=>{
+   e.stopPropagation()
+   const opening=popover.hidden
+   popover.hidden=!opening
+   menuBtn.setAttribute('aria-expanded',String(opening))
+   if(opening)renderPopover()
+ }
+ document.addEventListener('pointerdown',e=>{
+   if(!popover.hidden&&!popover.contains(e.target)&&!menuBtn.contains(e.target))hidePopover()
+ })
+ document.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!popover.hidden){e.stopPropagation();hidePopover();menuBtn.focus({preventScroll:true})}
+ })
+ window.addEventListener('resize',positionPopover)
+}
+
+// Render widget management rows inside #deskPanel.
+function renderDesk(){
+ syncKeyModeUI()
+ syncMenuBadge()
+ if(popover&&!popover.hidden)renderPopover()
+ const box=document.getElementById('widgetRows')
+ if(!box)return
+ box.replaceChildren()
+ for(const id of availableIds){
+   const meta=widgetMeta[id]
+   const infoMeta=statusMetaFor(id)
+   const row=document.createElement('div')
+   row.className='wdDeskRow'
+   const info=document.createElement('div')
+   info.className='wdDeskInfo'
+   const name=document.createElement('strong')
+   name.textContent=titleFor(id)
+   const tag=document.createElement('small')
+   tag.textContent=infoMeta.text
+   tag.className=infoMeta.cls
+   info.append(name,tag)
+   const acts=document.createElement('div')
+   acts.className='wdDeskActs'
+   if(infoMeta.isFloat){
+     const r=document.createElement('button');r.type='button';r.textContent='停靠右侧';r.onclick=()=>dockWidget(id,'right')
+     const b=document.createElement('button');b.type='button';b.textContent='停靠底部';b.onclick=()=>dockWidget(id,'bottom')
+     acts.append(r,b)
+   }else if(infoMeta.zone==='bottom'||(infoMeta.zone==='right'&&!nativeRightIds.has(id))){
+     const f=document.createElement('button');f.type='button';f.textContent='悬浮';f.onclick=()=>mountFloating(id)
+     const d=document.createElement('button');d.type='button';d.textContent=meta.dockable?'还原':'关闭'
+     d.onclick=()=>meta.dockable?dockWidget(id,''):closeWidget(id)
+     acts.append(f,d)
+   }else if(!meta.dockable){
+     const f=document.createElement('button');f.type='button';f.textContent=id==='keyboard'?'开启浮窗':'打开浮窗'
+     f.onclick=()=>id==='keyboard'?setKeyMode(true):mountFloating(id)
+     acts.append(f)
+   }else{
+     const f=document.createElement('button');f.type='button';f.textContent='悬浮';f.onclick=()=>mountFloating(id)
+     acts.append(f)
+     if(meta.sidebar&&state[id]?.closed){
+       const d=document.createElement('button');d.type='button';d.textContent='停靠原位';d.onclick=()=>dockWidget(id,'')
+       acts.append(d)
+     }
+   }
+   row.append(info,acts)
+   box.append(row)
+ }
+}
+
+// Keep floating widgets & bottom dock height inside viewport on window resize.
+window.addEventListener('resize',()=>{
+ for(const [id,shell] of shells)applyShellRect(id,shell)
+ if(bottomDock&&!bottomDock.hidden){
+   bottomHeight=clampBottomHeight(bottomHeight,innerHeight)
+   bottomDock.style.setProperty('--wdBottomH',bottomHeight+'px')
+ }
+})
+
+// Reconcile sidebar visibility when paper trading tab switches.
+const ptWatch=document.getElementById('ptWatch'),ptTrade=document.getElementById('ptTrade')
+if(ptWatch)ptWatch.addEventListener('click',()=>queueMicrotask(updateSidebarState))
+if(ptTrade)ptTrade.addEventListener('click',()=>queueMicrotask(updateSidebarState))
+
+// Restore persisted state on startup.
+loadState()
+const initialFloats=availableIds.filter(id=>id!=='keyboard'&&state[id]?.floating).sort((a,b)=>(state[a]?.z||0)-(state[b]?.z||0))
+for(const id of initialFloats)mountFloating(id)
+for(const id of availableIds){
+ if(id==='keyboard')continue
+ if(!state[id]?.floating&&!state[id]?.closed&&(state[id]?.dockZone==='right'||state[id]?.dockZone==='bottom')){
+   if(id==='paper'||id==='ticket')ensurePaperReady()
+ }else if(widgetMeta[id].sidebar&&!state[id]?.floating&&state[id]?.closed){
+   const a=anchors.get(id)
+   if(a)a.el.classList.add('wdClosed')
+ }
+}
+syncKeyModeUI()
+if(keyMode){
+ if(state.keyboard?.dockZone==='right'||state.keyboard?.dockZone==='bottom')dockWidget('keyboard',state.keyboard.dockZone)
+ else mountFloating('keyboard')
+}
+syncDocks()
+renderDesk()
+
+globalThis.deskWidgets={
+ float:mountFloating,
+ dock:dockWidget,
+ dockTo:dockWidget,
+ close:closeWidget,
+ reset:resetAllWidgets,
+ setKeyMode,
+ isKeyMode:()=>keyMode,
+ getOpacity:id=>id?effectiveOpacity(id):globalOpacity,
+ setOpacity(pct,id){
+   const v=clampOpacity(pct)
+   if(id){ensureEntry(id).opacity=v}
+   else globalOpacity=v
+   syncAllOpacity();saveState();renderDesk()
+ },
+ isBlur:()=>widgetBlur,
+ setBlur,
+ renderDesk,
+ syncModules:syncDocks,
+ snapshot:()=>structuredClone({widgets:state,keyMode,opacity:globalOpacity,blur:widgetBlur,bottomHeight}),
+ apply(snap,quick=false){
+   if(!snap){
+     if(quick)resetAllWidgets()
+     return
+   }
+   if(snap.opacity!=null)globalOpacity=clampOpacity(snap.opacity)
+   if(typeof snap.blur==='boolean'){widgetBlur=snap.blur;document.body.classList.toggle('wdNoBlur',!widgetBlur)}
+   if(snap.bottomHeight!=null)bottomHeight=clampBottomHeight(snap.bottomHeight,innerHeight)
+   const next=normalizeWidgets(snap.widgets||snap,availableIds,{width:innerWidth,height:innerHeight})
+   for(const id of availableIds){
+     if(id==='keyboard')continue
+     const item=next[id]
+     if(item?.floating){state[id]=item;mountFloating(id)}
+     else if(item&&!item.closed&&(item.dockZone==='right'||item.dockZone==='bottom')){state[id]=item;dockWidget(id,item.dockZone)}
+     else if(widgetMeta[id].sidebar&&item?.closed){state[id]=item;closeWidget(id,true)}
+     else if(widgetMeta[id].dockable){dockWidget(id,'');delete state[id]}
+     else{
+       const sh=shells.get(id);if(sh){sh.remove();shells.delete(id)}
+       const node=getContentNode(id);node?.classList.remove('wdInFloat','wdInRight','wdInBottom');node?.remove()
+       delete state[id]
+     }
+   }
+   if(typeof snap.keyMode==='boolean'){
+     if(next.keyboard)state.keyboard=next.keyboard
+     setKeyMode(snap.keyMode)
+   }
+   syncAllOpacity();saveState();syncDocks();renderDesk()
+ }
+}
+})()

@@ -834,7 +834,7 @@ function paintShape({tool,a,b,color,role,weight,offset,text,hidden},preview=fals
 const detached=new Map()
 const windowMenu=$('#windowMenu')
 $('#windowsOpen').onclick=()=>{
- $('#moreTools').open=false
+ const m=$('#moreTools');if(m)m.open=false
  $('#windowHint').textContent='每类可打开一个窗口，拖到副屏即可使用。刷新或关闭主窗口会关闭联动窗口。'
  windowMenu.showModal()
 }
@@ -1176,14 +1176,14 @@ $('#chartEvents').onclick=async e=>{
  showEvents=!showEvents
  const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true'
  b.setAttribute('aria-pressed',String(on));b.classList.toggle('on',on)
- $('#moreTools').open=false;draw()
+ const m=$('#moreTools');if(m)m.open=false;draw()
  if(on)loadChartNotices(stock)
 }
 $('#chartZoom').onclick=e=>{
  zoomCursor=!zoomCursor
  const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true'
  b.setAttribute('aria-pressed',String(on));b.classList.toggle('on',on)
- $('#moreTools').open=false;draw()
+ const m=$('#moreTools');if(m)m.open=false;draw()
 }
 $('#chartPng').onclick=()=>{
  const name=stock.name
@@ -2247,12 +2247,15 @@ function alarmForm(){
  '按当前周期和时段计算，条件从假变真时提醒。使用未额外复权的行情，未收盘信号可能变化。'
 }
 kind.onchange=snapshotChoice.onchange=alarmForm
+const alertWatchers=new Set()
+function notifyAlertWatchers(){for(const fn of alertWatchers)try{fn()}catch{}}
 function saveRules(saved=false){
  if(!saved)store('rules',rules)
  const active=rules.filter(r=>r.active).length+(globalThis.positionRisk?.active().length||0)+(globalThis.planAlerts?.active().length||0)
  $('#alarmLabel').textContent='预警'+(active?' · '+active:'')
  $('#alarmBtn').classList.toggle('monitoring',active>0)
  $('#alarmBtn').title=active?'已启用 '+active+' 条预警':'预警中心 · 暂无已启用规则'
+ notifyAlertWatchers()
 }
 const desktop=desktopAlerts(window,read('notifications',{enabled:false,details:false}),v=>store('notifications',v),s=>{
  for(const prefix of ['desktop','pref']){
@@ -2870,7 +2873,30 @@ function riskAlert(name,text,category='持仓风险'){
  desktop.notify('观澜 · '+name,category+' · '+text)
  if(panel.open)renderAlarms()
 }
-globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,moveShape,finishShape,cnTick,livePrices,resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
+globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,resizeBoards,moveShape,finishShape,cnTick,livePrices,
+  alertSnapshot(){
+    return {
+      rules:rules.map((r,i)=>{
+        const item=stocks.find(s=>s.remote&&s.name===r.name)
+        const stateText=ruleState(r,item)
+        return {index:i,name:r.name,title:cn&&item?item.title:'',active:!!r.active,state:stateText,condition:description(r).slice(r.name.length).replace(/^ · /,'').trim(),follow:!!r.follow}
+      }),
+      history:historyLog.slice(0,20)
+    }
+  },
+  toggleAlertRule(index){
+    const r=rules[index];if(!r)return
+    const item=stocks.find(s=>s.remote&&s.name===r.name)
+    r.active=!r.active;resetCN(r)
+    if(r.active&&item)checkAlerts(item,ticks.get(item.name))
+    saveRules();renderAlarms();syncMonitoring()
+  },
+  selectAlertSymbol(name){
+    const item=stocks.find(s=>s.remote&&s.name===name)
+    if(item)choose(item)
+  },
+  onAlertChange(fn){alertWatchers.add(fn);return ()=>alertWatchers.delete(fn)},
+  resume(){generationCN++;for(const rule of rules)resetCN(rule);syncMonitoring()},listItems,makeDraggable,overlay,point,syncTiles,ticked,checkAlerts,saveLayout,
   preferred:prefs.name,
   usScanAlerts(items,rule){
     $('#alarmBtn').click()
@@ -2925,6 +2951,7 @@ function mountDeskBackup(){
    ['自选分组','wd5.lists',v=>strings(v.order)&&Array.isArray(v.groups)&&v.groups.every(g=>typeof g.name==='string'&&strings(g.names))],
    ['命名布局','wd5.workspaces.v1',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&x.sidebar&&x.paper&&x.appearance&&validGeometry(x.geometry))],
    ['停靠与分屏','wd5.geometry',validGeometry],
+   ['悬浮组件','watchdesk.widgets.v1',v=>v&&typeof v==='object'&&!Array.isArray(v)],
    ['侧栏模块','watchdesk.modules',v=>Array.isArray(v)&&v.every(x=>typeof x.id==='string')],
    ['快捷栏','watchdesk.shortcuts.v1',v=>strings(v.ids)],
    ['公式库','wd7.library',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&typeof x.source==='string'&&['main','sub','sub2','sub3'].includes(x.pane))],
@@ -3025,7 +3052,7 @@ mountDeskBackup()
  function snapshot(){
    return structuredClone({
      size:+layout.value,periods:independent,companions,linked,anchorTime,geometry,count,mode,extended:withExtended,
-     personal:globalThis.deskPersonal?.snapshot(),appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
+     personal:globalThis.deskPersonal?.snapshot(),widgets:globalThis.deskWidgets?.snapshot(),appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
      studies:layoutStudies.snapshot()
    })
  }
@@ -3067,6 +3094,7 @@ mountDeskBackup()
      paperDesk.applyLayout(s.paper)
      dashboard.applySidebar(s.sidebar)
      if(!quick&&s.personal)globalThis.deskPersonal?.apply(s.personal)
+     if(s.widgets||quick)globalThis.deskWidgets?.apply(s.widgets,quick)
      requestedPeriod=s.mode
      build();requestedPeriod=null
      if(s.mode!==mode)setPeriod(String(s.mode))
@@ -3103,6 +3131,7 @@ mountDeskBackup()
    ySlider.parentElement.title=s.size<3?'三图或四图模式可用上下分屏':''
    $('#deskSide').checked=!s.sidebar.sideOff
    $('#deskPaper').checked=s.paper.enabled
+   globalThis.deskWidgets?.renderDesk?.()
    $('#deskOverview').textContent=(cn?'A 股':'美股')+'  /  '+describe(s)
    $('#deskUndo').disabled=!undoDesk
    list.replaceChildren()

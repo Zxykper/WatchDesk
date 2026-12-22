@@ -506,7 +506,7 @@ function side(){
 }
 $('#sideToggle').onclick=()=>{prefs.sideOff=!prefs.sideOff;save();side()}
 side()
-document.addEventListener('click',e=>{if(!e.target.closest('#moreTools summary'))$('#moreTools').open=false})
+document.addEventListener('click',e=>{const m=$('#moreTools');if(m&&!e.target.closest('#moreTools summary'))m.open=false})
 let selectedFilter='',signalSignature='',signalTimer
 const tabs=Array.from($('#eventFilter').querySelectorAll('button'))
 for(const tab of tabs)tab.onclick=()=>{
@@ -564,7 +564,7 @@ function events(){
    const meaning=savedLook(l,marks.styles)?.caption||l.meaning||l.text
    return {...l,info:{meaning,trigger:l.trigger,layer:l.layer,glyph:l.icon||look.text!==l.text?look.text||l.text:'',color:look.color}}
  })
- $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length
+ $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length&&!$('#eventBox').classList.contains('wdInFloat')
  const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
  $('#signalPeriod').textContent=period
  $('#eventHint').textContent=(Number.isInteger(mode)?'时间为 K 线起点':'仅有交易日期，暂无盘中触发时刻')+' · 点击定位 · 末根可能变化'
@@ -578,6 +578,7 @@ function events(){
  $('#emptyEvents').hidden=!!items.length
  $('#emptyEvents').textContent='当前周期暂无'+(selectedFilter||'信号')
  let group=''
+ const timeline=node('div',null,'signalTimeline')
  for(const [index,s] of items.entries()){
    const first=index===0,day=s.stamp.slice(0,10),time=s.stamp.slice(11)
    const when=signalTime(s.stamp,first)
@@ -587,7 +588,7 @@ function events(){
      group=key
      const heading=node('div',null,'eventDay')
      heading.append(node('span',time?day+(globalThis.chinaMarket?' 北京时间':'  ET'):key+' 年'),node('span','收盘价'))
-     list.append(heading)
+     timeline.append(heading)
    }
    const b=node('button',null,first?'signalLead':'signalRow')
    const direction=s.text.endsWith('金叉')?'golden':s.text.endsWith('死叉')?'death':'custom'
@@ -617,8 +618,9 @@ function events(){
    b.setAttribute('aria-label',b.title)
    if(focus&&focus.index===s.index&&focus.pane===s.pane&&focus.text===s.text)b.setAttribute('aria-current','true')
    b.onclick=()=>locateSignal(s)
-   list.append(b)
+   ;(first?list:timeline).append(b)
  }
+ if(timeline.childElementCount)list.append(timeline)
 }
 function highlight(start,end,x,A,slots){
  const s=selectedSignal
@@ -655,7 +657,7 @@ renderList();events();draw()
 
 if(typeof document!=='undefined'){
 $('#dataImport').onclick=()=>$('#upload').click()
-$('#moreTools').addEventListener('toggle',e=>{
+$('#moreTools')?.addEventListener('toggle',e=>{
  const menu=e.currentTarget
  if(!menu.open)return
  const box=menu.querySelector('div')
@@ -701,6 +703,8 @@ $('#moreTools').addEventListener('toggle',e=>{
    sideToggle:'M3 4h18v16H3zM15 4v16M7 9l3 3-3 3',
    feedSummary:'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
    deskOpen:'M3 4h18v16H3zM16 4v16M3 14h13',
+   widgetMenuBtn:'M3 4h13v11H3zM9 19h10a2 2 0 0 0 2-2V9',
+   keyModeBtn:'M2 6h20v12H2zM6 10h2m3 0h2m3 0h2M6 14h12',
    keyboardSettings:'M2 6h20v12H2zM6 10h2m3 0h2m3 0h2M6 14h12',
    chartZoom:'M10 3a7 7 0 1 1 0 14 7 7 0 1 1 0-14ZM15 15l6 6M7 10h6M10 7v6',
    chartEvents:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M9 15h6M12 12v6',
@@ -754,7 +758,9 @@ $('#moreTools').addEventListener('toggle',e=>{
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
-    ['deskOpen','自定义工作台','左右停靠、分屏、快捷键、本地数据管理与备份恢复 · Alt+L'],
+    ['deskOpen','自定义工作台','左右停靠、分屏、悬浮组件、快捷键与本地备份 · Alt+L'],
+    ['widgetMenuBtn','悬浮窗管理','拆出、置前、停靠或重新打开已关闭的悬浮组件'],
+    ['keyModeBtn','键盘模式','开启键盘看盘快捷键悬浮窗并支持实时修改按键'],
     ['keyboardSettings','键盘看盘','自定义 K 线周期、导航与常用面板快捷键'],
     ['chartZoom','十字放大镜','放大光标附近的 K 线'],
     ['chartEvents','日线事件','区间高低点、财报、除息与拆股'],
@@ -901,7 +907,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    rows.replaceChildren()
    moduleState.forEach(({id,visible},i)=>{
      const target=document.getElementById(id)
-     target.parentNode.append(target)
+     if(!target.closest('.wdWidget')&&!target.closest('#wdBottomDock'))document.getElementById('watchSidebar').append(target)
      target.classList.toggle('moduleOff',!visible)
      const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input')
      check.type='checkbox';check.checked=visible
@@ -921,6 +927,7 @@ $('#moreTools').addEventListener('toggle',e=>{
      rows.append(row)
    })
    try{localStorage.setItem('watchdesk.modules',JSON.stringify(moduleState))}catch{$('#deskMsg').textContent='模块设置仅本次有效'}
+   globalThis.deskWidgets?.syncModules?.()
  }
  let storedModules
  try{storedModules=JSON.parse(localStorage.getItem('watchdesk.modules'))}catch{}
@@ -1552,7 +1559,14 @@ $('#moreTools').addEventListener('toggle',e=>{
    ...[['labOpen','选股','F'],['alarmBtn','预警','A'],['formula','公式编辑器','E'],['sideToggle','切换自选栏','B'],['fullView','切换全屏','Shift+F'],['feedSummary','数据源','Shift+S']].map(([id,title,k])=>[id,title,k,()=>document.getElementById(id).click()])
  ]
  const defaults=Object.fromEntries(actions.map(([id,,k])=>[id,k]))
- let bindings=defaults,draft,record=''
+ const sections=[
+   ['图表导航',['prev','next','search']],
+   ['K 线周期',['period1','period5','period15','period30','period60','periodD','periodW','periodM']],
+   ['界面与面板',['labOpen','alarmBtn','formula','sideToggle','fullView','feedSummary']]
+ ]
+ let bindings={...defaults},draft,record='',externalCapture=false
+ const keyListeners=new Set()
+ const notifyKeys=ev=>{for(const fn of keyListeners)try{fn(ev)}catch{}}
  const keyLabel=k=>k?.replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→')||'未设置'
  const valid=k=>typeof k==='string'&&/^(Shift\+)?([A-Z0-9]|Arrow(Up|Down|Right|Left))$/.test(k)
  try{
@@ -1561,11 +1575,6 @@ $('#moreTools').addEventListener('toggle',e=>{
    if(keys.every(valid)&&new Set(keys).size===keys.length)bindings=Object.fromEntries(Object.keys(defaults).map(id=>[id,saved[id]]))
  }catch{}
  function draw(){
-   const sections=[
-     ['图表导航',['prev','next','search']],
-     ['K 线周期',['period1','period5','period15','period30','period60','periodD','periodW','periodM']],
-     ['界面与面板',['labOpen','alarmBtn','formula','sideToggle','fullView','feedSummary']]
-   ]
    const byId=new Map(actions.map(a=>[a[0],a]))
    const nodes=[]
    for(const [head,ids] of sections){
@@ -1662,9 +1671,38 @@ $('#moreTools').addEventListener('toggle',e=>{
  $('#keyReset').onclick=()=>{draft={...defaults};record='';status.textContent='保存后恢复默认按键';draw()}
  $('#keyApply').onclick=()=>{
    try{localStorage.setItem(storage,JSON.stringify(draft))}catch{status.textContent='保存失败，请检查本地存储';return}
-   bindings=draft;panel.close()
+   bindings={...draft};notifyKeys({});panel.close()
+ }
+ globalThis.keyDesk={
+   sections,actions,
+   getBindings:()=>({...bindings}),
+   keyLabel,isValid:valid,
+   setCapturing(on){externalCapture=!!on},
+   setBinding(id,nextKey){
+     if(!Object.hasOwn(defaults,id))return {ok:false,error:'未知快捷键操作'}
+     if(nextKey&&!valid(nextKey))return {ok:false,error:'请按字母、数字或方向键（可配 Shift）'}
+     const used=nextKey&&actions.find(([aid])=>aid!==id&&bindings[aid]===nextKey)
+     if(used)return {ok:false,error:'该键已用于「'+used[1]+'」，请先清除原绑定'}
+     const next={...bindings,[id]:nextKey}
+     try{localStorage.setItem(storage,JSON.stringify(next))}catch{return {ok:false,error:'保存失败，请检查本地存储'}}
+     bindings=next
+     if(panel.open){draft={...bindings};draw()}
+     notifyKeys({updated:id})
+     return {ok:true}
+   },
+   resetBindings(){
+     const next={...defaults}
+     try{localStorage.setItem(storage,JSON.stringify(next))}catch{return {ok:false,error:'恢复失败，请检查本地存储'}}
+     bindings=next
+     if(panel.open){draft={...bindings};draw()}
+     notifyKeys({reset:true})
+     return {ok:true}
+   },
+   openGuide:teach,
+   onChange(fn){keyListeners.add(fn);return ()=>keyListeners.delete(fn)}
  }
  document.addEventListener('keydown',e=>{
+   if(externalCapture)return
    if(e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return
    const k=(e.shiftKey?'Shift+':'')+e.code.replace(/^(Key|Digit)/,'')
    if(panel.open&&record){
@@ -1677,7 +1715,7 @@ $('#moreTools').addEventListener('toggle',e=>{
    }
    if(!valid(k)||replay||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable],[role="separator"],[role="slider"],#hits'))return
    const action=actions.find(([id])=>bindings[id]===k)
-   if(action){e.preventDefault();action[3]()}
+   if(action){e.preventDefault();action[3]();notifyKeys({fired:action[0]})}
  })
 })()
 

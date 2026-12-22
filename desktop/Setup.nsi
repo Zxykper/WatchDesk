@@ -11,7 +11,7 @@ RequestExecutionLevel user
 !endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-Name "WatchDesk 1.4.25"
+Name "WatchDesk 1.5.0"
 OutFile "${OUT}"
 Icon "${ICO}"
 UninstallIcon "${ICO}"
@@ -22,10 +22,10 @@ InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 !else
  SetCompressor /SOLID lzma
 !endif
-VIProductVersion "1.4.25.0"
+VIProductVersion "1.5.0.0"
 VIAddVersionKey "ProductName" "WatchDesk"
 VIAddVersionKey "FileDescription" "WatchDesk Setup"
-VIAddVersionKey "FileVersion" "1.4.25"
+VIAddVersionKey "FileVersion" "1.5.0"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
@@ -191,13 +191,14 @@ install:
  File "${APP}\runtime\src\signals.js"
  File "${APP}\runtime\src\style.css"
  File "${APP}\runtime\src\tdx.js"
+ File "${APP}\runtime\src\widgets.js"
  File "${APP}\runtime\src\workspace.js"
  SetOutPath "$INSTDIR\runtime\desktop"
  File "${APP}\runtime\desktop\host.js"
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKCU "${KEY}" "DisplayName" "WatchDesk"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.4.25"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.5.0"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\WatchDesk.exe"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -250,6 +251,7 @@ Section "Uninstall"
  Delete "$INSTDIR\runtime\src\signals.js"
  Delete "$INSTDIR\runtime\src\style.css"
  Delete "$INSTDIR\runtime\src\tdx.js"
+ Delete "$INSTDIR\runtime\src\widgets.js"
  Delete "$INSTDIR\runtime\src\workspace.js"
  Delete "$INSTDIR\runtime\desktop\host.js"
  Delete "$INSTDIR\Uninstall.exe"

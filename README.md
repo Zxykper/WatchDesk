@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-![版本 1.4.25](https://img.shields.io/badge/version-1.4.25-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.5.0](https://img.shields.io/badge/version-1.5.0-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。
 
@@ -25,7 +25,7 @@ _截图使用模拟数据，仅用于展示界面。_
 | 选股与预警 | 打开选股设置组合条件，在预警中心批量跟踪价格和指标信号 |
 | 练习交易 | 在模拟盘提交委托，为持仓设置止盈止损，在模拟账户中心查看回撤和盈亏贡献 |
 | AI 投研助手 | 个股详情或 **Ctrl + K** 搜索「AI 投研助手」，可对比自选股、追问、收藏报告 |
-| 定制布局 | 按 **Alt + L** 排列侧栏模块、保存布局和调整快捷键 |
+| 定制布局 | 底部栏一键进入工作台（**Alt + L**）、浮窗与键盘模式；支持 7 大模块拆出悬浮、贴边自动吸附停靠右侧或底部、拖拽标签页脱出与命名布局保存 |
 
 <details>
 <summary>查看全部功能入口与快捷键</summary>
