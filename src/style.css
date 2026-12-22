@@ -8794,21 +8794,31 @@ body[data-theme] #wdBottomTabs .wdBottomTab[aria-selected=true]{
 }
 .wdBottomPane #watchModule.wdInBottom #list{
  display:grid;
- grid-template-columns:repeat(auto-fill,minmax(236px,1fr));
+ grid-template-columns:repeat(auto-fill,minmax(256px,1fr));
  gap:8px;
  padding:8px 12px 10px;
  align-content:start;
 }
 .wdBottomPane #watchModule.wdInBottom #list .row{
  display:grid;
- grid-template-columns:minmax(78px,1fr) 74px minmax(72px,auto);
+ grid-template-columns:minmax(68px,1fr) 64px minmax(64px,auto);
  align-items:center;
- column-gap:8px;
+ column-gap:6px;
  padding:8px 11px;
  border-radius:7px;
  border:1px solid var(--edge-ui);
  background:var(--surface-card);
+ overflow:hidden;
  transition:background-color .12s,border-color .12s,box-shadow .12s;
+}
+.wdBottomPane #watchModule.wdInBottom #list .row>*{
+ min-width:0;
+}
+.wdBottomPane #watchModule.wdInBottom #list .row .sparkCell,
+.wdBottomPane #watchModule.wdInBottom #list .row .spark{
+ width:64px;
+ max-width:100%;
+ justify-self:center;
 }
 body[data-theme=light] .wdBottomPane #watchModule.wdInBottom #list .row{
  background:#ffffff;
