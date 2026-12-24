@@ -78,7 +78,7 @@ function paint(g,{W,A,y,start,end,i,x,step,width,bottom,lane,extra,active}){
      const vals=rows.slice(start,end).map(b=>map.get(b.date))
      const max=Math.max(1,...vals.filter(Number.isFinite).map(Math.abs))
      g.fillStyle=themeColor('#202c3e');g.fillRect(0,top,width,1);g.fillRect(0,mid,width,1)
-     g.fillStyle=ink;g.fillText('资金流  '+title,9,top+15)
+     g.fillStyle=ink;g.fillText(i18n.t('资金流  '+title),9,top+15)
      vals.forEach((v,j)=>{
        if(!v)return
        g.fillStyle=v>0?red:green
@@ -154,7 +154,7 @@ async function openPanel(force=false){
    if(version!==id)return
    const top=Array.isArray(r?.rows)?r.rows.slice(0,8):[]
    if(!top.length){showErr(rank,'行业资金流数据暂不可用');return}
-   $('#cashStamp').textContent=(r.stale?'旧缓存 · ':'')+(top[0]?.time?new Date(top[0].time*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间':'东方财富')
+   $('#cashStamp').textContent=(r.stale?'旧缓存 · ':'')+(top[0]?.time?new Date(top[0].time*1000).toLocaleString(i18n.locale,{timeZone:'Asia/Shanghai'})+' 北京时间':'东方财富')
    render(rank,top.map(b=>[b.title,money(b.net),b.net]))
  }).catch(()=>{if(version===id)showErr(rank,'行业资金流数据暂不可用（上游接口异常）')})
  if(!item.remote||item.index){box.textContent='请选择 A 股个股';return}

@@ -92,7 +92,7 @@
  }
  function render(){
    const q=search.value.trim().toLowerCase(),[key,order]=sort.value.split(':')
-   const matches=rows.filter(r=>!q||[r.title,r.symbol,r.reason,r.leader].some(t=>t?.toLowerCase().includes(q)))
+   const matches=rows.filter(r=>!q||[r.title,i18n.t(r.title),r.symbol,r.reason,r.leader].some(t=>t?.toLowerCase().includes(q)))
    matches.sort((a,b)=>a[key]==null?+(b[key]!=null):b[key]==null?-1:(a[key]-b[key])*Number(order))
    const count=innerWidth<=950||innerHeight<745?8:12
    const max=Math.max(1,Math.ceil(matches.length/count))
@@ -146,7 +146,7 @@
    }
    if(restore){if([...sort.options].some(x=>x.value===restore.sort))sort.value=restore.sort;search.value=restore.q;page=restore.page}
    if(bill&&data.day)dateInput.value=data.day
-   status.textContent=[data.source,data.day,tab==='watch'?'按各股末根日线':new Date(data.fetched).toLocaleTimeString('zh-CN',{hour12:false})+' 本机获取',
+   status.textContent=[data.source,data.day,tab==='watch'?'按各股末根日线':new Date(data.fetched).toLocaleTimeString(i18n.locale,{hour12:false})+' 本机获取',
      data.excluded?'已排除非支持证券 '+data.excluded+' 条':'',data.stale?'更新失败，显示旧快照':'',data.partial?'部分数据 '+data.rows.length+'/'+data.total:'',data.truncated?'仅前 300 条':''].filter(Boolean).join(' · ')
    status.classList.toggle('insightWarn',!!(data.stale||data.partial))
    $('#insightNote').textContent=tab==='watch'?'仅已加载的联网自选，末日可能不同':

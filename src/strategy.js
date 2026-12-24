@@ -252,7 +252,9 @@ function mount(root,clear,check){
      const own=category==='我的策略',group=el('optgroup')
      group.label=category
      ;(own?saved:templates).forEach((p,i)=>{
-       if(own||p.category===category)group.append(new Option(p.name,(own?'s':'p')+i))
+       if(!own&&p.category!==category)return
+       const option=new Option(p.name,(own?'s':'p')+i)
+       group.append(own?i18n.own(option):option)
      })
      if(group.children.length)library.append(group)
    }

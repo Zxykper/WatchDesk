@@ -51,9 +51,9 @@ function previewAppearance(){
  for(let x=40;x<400;x+=80)g.fillRect(x,30,1,136)
  g.font='13px "Microsoft YaHei",sans-serif'
  g.fillStyle=theme==='light'?'#435166':'#bdcadd'
- g.fillText('效果预览 · '+$('#theme').selectedOptions[0].text,12,20)
- g.fillStyle=rise;g.fillText('↑ 上涨',274,20)
- g.fillStyle=fall;g.fillText('↓ 下跌',339,20)
+ g.fillText(i18n.t('效果预览 · '+i18n.source($('#theme').selectedOptions[0])),12,20)
+ g.fillStyle=rise;g.fillText(i18n.t('↑ 上涨'),274,20)
+ g.fillStyle=fall;g.fillText(i18n.t('↓ 下跌'),339,20)
  const close=[99,86,78,88,94,81,72,66,73,85,78,69,52,46,58,68,64,54,60,49,39,51,62,56,44]
  g.beginPath()
  close.forEach((y,i)=>{
@@ -67,7 +67,7 @@ function previewAppearance(){
    if(i>=4)g.lineTo(x,close.slice(i-4,i+1).reduce((s,v)=>s+v,0)/5)
  })
  g.strokeStyle=previewInk(colors[0],theme);g.lineWidth=1.5;g.stroke()
- canvas.setAttribute('aria-label',$('#theme').selectedOptions[0].text+'主题示例，上涨 '+rise+'，下跌 '+fall)
+ canvas.setAttribute('aria-label',i18n.source($('#theme').selectedOptions[0])+'主题示例，上涨 '+rise+'，下跌 '+fall)
 }
 for(const id of ['theme','rise','fall'])$('#'+id).oninput=previewAppearance
 function fillAppearance(v){
@@ -787,7 +787,7 @@ function indicatorReadings(group,index,stable=false){
  return group.filter(hasReading).map(l=>{
    const color=contrast(l.color)
    const size=stable?' style="width:'+readingWidth(l.values)+'ch"':''
-   const body='<i style="background:'+color+'"></i><span>'+readingText(l.label)+'</span><strong'+size+'>'+fmt(l.values[index])+'</strong>'
+   const body='<i style="background:'+color+'"></i><span translate="no">'+readingText(l.label)+'</span><strong'+size+'>'+fmt(l.values[index])+'</strong>'
    if(!stable||!legendKeys.has(l))return '<span class="reading">'+body+'</span>'
    const visible=lineVisible(l),action=visible?'隐藏':'显示'
    return '<button type="button" class="reading" data-line="'+lines.indexOf(l)+'" aria-pressed="'+visible+'" title="点击'+action+'指标线">'+body+'</button>'
@@ -1005,7 +1005,7 @@ function draw(){
  const y=v=>topPad+(hi-v)/span*plotSpan
  let target=ctx
  function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}
- function label(t,a,b,color='#899bb3'){target.fillStyle=themeColor(color);if(a>width)target.fillText(t,a,b,Math.max(1,W-funds.lane-a-4));else target.fillText(t,a,b)}
+ function label(t,a,b,color='#899bb3'){t=i18n.t(t);target.fillStyle=themeColor(color);if(a>width)target.fillText(t,a,b,Math.max(1,W-funds.lane-a-4));else target.fillText(t,a,b)}
  slots.forEach(({panel,top})=>{
    const legend=$('#legend-'+panel)
    legend.hidden=false
@@ -1177,7 +1177,7 @@ function draw(){
    if(tracking){
      const value=Math.max(0,(vol.base-2-hover.y)*scaleV.unit)
      ctx.fillStyle='#314962'
-     const text=Math.round(value).toLocaleString('en-US')+' 股'
+     const text=i18n.t(Math.round(value).toLocaleString('en-US')+' 股')
      const tagWidth=Math.max(axis,ctx.measureText(text).width+14)
      ctx.fillRect(width+axis-tagWidth,tagY-9,tagWidth,18)
      ctx.fillStyle='#fff'
@@ -1287,7 +1287,7 @@ try{
 }catch{}
 const chooser=$('#catalog'),entryName=$('#entryName')
 function showLibrary(index=-1){
- chooser.replaceChildren(new Option('我的指标库','-1'),...library.map((v,i)=>new Option(v.name,i)))
+ chooser.replaceChildren(new Option('我的指标库','-1'),...library.map((v,i)=>i18n.own(new Option(v.name,i))))
  chooser.value=String(index)
  $('#forgetEntry').disabled=index<0
  $('#loadEntry').disabled=index<0

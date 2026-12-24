@@ -332,16 +332,18 @@ function desktopAlerts(host,settings,save,render){
    sync()
  }
  function notify(title,body){
+   const t=host.i18n?.t||(text=>text)
+   title=t(title);body=t(body)
    if(!settings.enabled||permission()!=='granted'){sync();return}
    try{
      if(native){
-       const caption=settings.details?title.replace(/[\r\n]/g,' ').slice(0,60):'观澜 · WatchDesk'
-       const message=settings.details?body.slice(0,220):'收到一条提醒，点击返回看盘页查看。'
+       const caption=settings.details?title.replace(/[\r\n]/g,' ').slice(0,60):t('观澜 · WatchDesk')
+       const message=settings.details?body.slice(0,220):t('收到一条提醒，点击返回看盘页查看。')
        native.postMessage('watchdesk-alert:'+caption+'\n'+message)
        failed=false;sync();return
      }
-     const note=new host.Notification(settings.details?title:'观澜 · WatchDesk',{
-       body:settings.details?body:'收到一条提醒，点击返回看盘页查看。'
+     const note=new host.Notification(settings.details?title:t('观澜 · WatchDesk'),{
+       body:settings.details?body:t('收到一条提醒，点击返回看盘页查看。')
      })
      failed=false
      note.onclick=()=>{host.focus();note.close()}
@@ -442,6 +444,7 @@ function selectShape(shape){
  chosen=shape
  $('#selectionBar').hidden=!shape
  if(shape){
+   $('#shapeName').translate=!shape.text
    $('#shapeName').textContent=shape.text||shape.role||shapeTitles[shape.tool]
    $('#pinShape').textContent=shape.locked?'解锁':'锁定'
    $('#eraseShape').disabled=$('#editShape').disabled=!!shape.locked
@@ -801,16 +804,17 @@ function paintShape({tool,a,b,color,role,weight,offset,text,hidden},preview=fals
  if(tool==='channel'||tool==='trend'||tool==='measure')stroke(x1,y1,x2,y2)
  if(tool==='measure'){
    const {diff,pct}=difference(a.price,b.price)
-   const text=(diff>0?'+':'')+fmt(diff)+'  '+(pct===null?'—':fmt(pct)+'%')+'  ·  '+Math.abs(ib-ia)+' 根'
+   const text=(diff>0?'+':'')+fmt(diff)+'  '+(pct===null?'—':fmt(pct)+'%')+'  ·  '+i18n.t(Math.abs(ib-ia)+' 根')
    const segment=rows.slice(Math.min(ia,ib),Math.max(ia,ib)+1),m=spanStats(segment)
    const stats=[text,'收盘涨跌 '+fmt(m.change*100)+'% · 振幅 '+fmt(m.range*100)+'%','收盘回撤 '+fmt(m.drawdown*100)+'% · 阳 '+m.rise+' 阴 '+m.fall,'最高 '+fmt(m.high)+' · 最低 '+fmt(m.low)]
-   if(Number.isFinite(m.amount))stats.push('成交额 '+m.amount.toLocaleString('zh-CN'))
+   if(Number.isFinite(m.amount))stats.push('成交额 '+m.amount.toLocaleString(i18n.locale))
+   for(let i=0;i<stats.length;i++)stats[i]=i18n.t(stats[i])
    const w=Math.max(...stats.map(t=>ctx.measureText(t).width))+14,px=bound(x2-w/2,0,Math.max(0,width-w)),py=bound(y2-18*stats.length-12,0,Math.max(0,frame.A-18*stats.length-8))
    ctx.fillStyle='#172c41';ctx.fillRect(px,py,w,18*stats.length+6);ctx.fillStyle='#eff7ff';stats.forEach((t,i)=>ctx.fillText(t,px+7,py+15+i*18))
  }
  if(tool==='flat'){
    stroke(0,y1,width,y1)
-   const text=(role?role+'  ':'')+fmt(a.price),w=ctx.measureText(text).width+12,top=bound(y1-20,0,frame.A-20)
+   const text=(role?i18n.t(role)+'  ':'')+fmt(a.price),w=ctx.measureText(text).width+12,top=bound(y1-20,0,frame.A-20)
    ctx.fillStyle='#16283c';ctx.fillRect(21,top,w,20);ctx.fillStyle=color;ctx.fillText(text,27,top+14)
  }
  if(tool==='box'){
@@ -861,6 +865,7 @@ function fillWindow(v){
  const make=(tag,text='')=>{const n=d.createElement(tag);n.textContent=text;return n}
  const title=windowNames[type]+' · '+(chinaMarket?'A 股':'美股')
  d.title=title+' · WatchDesk'
+ i18n.observe(w)
  const css=make('style',`
  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
  header{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--edge);position:sticky;top:0;background:var(--bg);z-index:1}
@@ -922,7 +927,7 @@ function fillWindow(v){
      }
      note.textContent='只读 · '+$('#ptSummary').innerText.replace(/\s+/g,' ')
      const data=Array.from($('#ptTable').rows,r=>Array.from(r.cells,c=>c.innerText.trim()||c.textContent))
-     const labels=data.shift()||[],n=labels.at(-1)==='操作'?labels.length-1:labels.length
+     const labels=data.shift()||[],n=['操作',i18n.t('操作')].includes(labels.at(-1))?labels.length-1:labels.length
      table(labels.slice(0,n),data.map(cells=>({cells:cells.slice(0,n)})))
    }
  }else{
@@ -1211,7 +1216,7 @@ async function populateDynamic(){
  }catch{if(id===dynamicId)notice('动态分组读取失败，请检查日线库')}
 }
 function showGroups(){
- groupSelect.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+ groupSelect.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>i18n.own(new Option(g.name,g.name))))
  if(dynamic)groupSelect.add(new Option(dynamicName+' ('+dynamic.length+')',dynamicName))
  groupSelect.value=lists.selected
 }
@@ -1505,7 +1510,7 @@ function listItems(){
    const last=row.item.data.at(-1)
    daySpark(svg,row)
    $('#wcInfo').replaceChildren(el('strong',row.title),el('span',row.name+' · '+row.source+' '+format('price',row.price)+'  '+format('move',row.move)))
-   if(meta[row.name]?.note)$('#wcInfo').append(el('small',meta[row.name].note))
+   if(meta[row.name]?.note)$('#wcInfo').append(i18n.own(el('small',meta[row.name].note)))
    $('#wcFacts').textContent='日线 · '+row.date+'　开 '+fmt(last.o)+'　高 '+fmt(last.h)+'　低 '+fmt(last.l)+'　收 '+fmt(last.c)
  }
  function paint(){
@@ -1622,7 +1627,7 @@ function listItems(){
    b.append(el('small',''),grip);head.append(b)
  }
  function targets(){
-   dest.replaceChildren(new Option('目标分组',''),...lists.groups.filter(g=>g!==current()).map(g=>new Option(g.name,g.name)))
+   dest.replaceChildren(new Option('目标分组',''),...lists.groups.filter(g=>g!==current()).map(g=>i18n.own(new Option(g.name,g.name))))
  }
  function clear(){selected.clear();status('');refresh(true)}
  group.onchange=()=>{targets();clear()}
@@ -1657,7 +1662,7 @@ function listItems(){
  $('#groupDialog').addEventListener('close',()=>{
    if(!panel.open)return
    const previous=group.value
-   group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+   group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>i18n.own(new Option(g.name,g.name))))
    group.value=lists.groups.some(g=>g.name===previous)?previous:''
    targets();refresh()
  })
@@ -1704,7 +1709,7 @@ function listItems(){
  $('#wcOpen').onclick=()=>{
    if(replay||panel.open)return
    const name=opened?group.value:lists.selected
-   group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+   group.replaceChildren(new Option('全部自选',''),...lists.groups.map(g=>i18n.own(new Option(g.name,g.name))))
    group.value=lists.groups.some(g=>g.name===name)?name:''
    opened=true;targets();selected.clear();status('')
    if(cn)loadPinyin()
@@ -1774,7 +1779,7 @@ function fillGroup(){
 }
 editGroup.onchange=fillGroup
 $('#manageGroups').onclick=()=>{
- editGroup.replaceChildren(new Option('＋ 新建分组',''),...lists.groups.map(g=>new Option(g.name,g.name)))
+ editGroup.replaceChildren(new Option('＋ 新建分组',''),...lists.groups.map(g=>i18n.own(new Option(g.name,g.name))))
  editGroup.value=lists.selected
  fillGroup();$('#groupDialog').showModal()
 }
@@ -2096,7 +2101,7 @@ function resetTargets(){
  candidates=stocks.filter(s=>s.remote)
  scopeGroup=listItems().filter(s=>s.remote)
  scopeSelect.options[0].text=stock.title+' · '+stock.name
- scopeSelect.options[1].text='当前分组 · '+(currentGroup()?.name||'全部自选')+'（'+scopeGroup.length+'）'
+ i18n.own(scopeSelect.options[1]).text=i18n.t('当前分组')+' · '+(currentGroup()?.name||i18n.t('全部自选'))+'（'+scopeGroup.length+'）'
  scopeSelect.options[2].text='全部自选（'+candidates.length+'）'
  scopeSelect.value='one';$('#followGroup').checked=false;$('#followChoice').hidden=true
  searchAlarm.value=''
@@ -2133,7 +2138,7 @@ function targetSummary(){
 }
 searchAlarm.oninput=()=>{
  const q=searchAlarm.value.toUpperCase().replace(/\s/g,'')
- for(const label of picker.children)label.hidden=!label.textContent.toUpperCase().replace(/\s/g,'').includes(q)
+ for(const label of picker.children)label.hidden=!i18n.source(label).toUpperCase().replace(/\s/g,'').includes(q)
 }
 function markTargets(checked){
  for(const label of picker.children)if(!label.hidden)label.querySelector('input').checked=checked
@@ -2308,7 +2313,7 @@ function fire(r,text){
  }catch{}
  const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+description(r)+' · '+text
  historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
- trackAlert(entry,r.name,Array.from(kind.options).find(o=>o.value===r.kind)?.textContent||r.kind)
+ trackAlert(entry,r.name,Array.from(kind.options).filter(o=>o.value===r.kind).map(i18n.source)[0]||r.kind)
  store('alarms',historyLog);saveRules();showAlarm(entry)
  desktop.notify('观澜 · '+r.name,description(r)+' · '+text)
  if(panel.open)renderAlarms()
@@ -3139,7 +3144,7 @@ mountDeskBackup()
    entries.forEach((item,i)=>{
      const row=document.createElement('div'),info=document.createElement('button')
      const title=document.createElement('b'),meta=document.createElement('small')
-     title.textContent=item.name;meta.textContent=describe(item)
+     i18n.own(title).textContent=item.name;meta.textContent=describe(item)
      info.append(title,meta);info.onclick=()=>apply(item)
      info.title=layoutStudies.summary(item.studies)
      row.append(info,action('应用',()=>apply(item)),action('更新',()=>{
@@ -3255,7 +3260,7 @@ if(cn){
  function button(text,fn,cls=''){
    const b=node('button',text,cls);b.onclick=fn;return b
  }
- const match=(...values)=>values.join(' ').toUpperCase().includes(query.value.trim().toUpperCase())
+ const match=(...values)=>[...values,...values.map(i18n.t)].join(' ').toUpperCase().includes(query.value.trim().toUpperCase())
  const pct=n=>(n>0?'+':'')+n.toFixed(2)+'%'
  const amount=n=>Number.isFinite(n)?(n/1e8).toFixed(2)+' 亿':'—'
  const local=name=>stocks.find(s=>s.remote&&s.name===name)
@@ -3340,7 +3345,7 @@ if(cn){
  $('#pickReview').onclick=()=>{
    scanAlerts=null
    batch=[...picks.keys()];finished=false
-   destination.replaceChildren(new Option('仅加入全部自选',''),new Option('＋ 新建分组','new'),...lists.groups.map((g,i)=>new Option(g.name,String(i))))
+   destination.replaceChildren(new Option('仅加入全部自选',''),new Option('＋ 新建分组','new'),...lists.groups.map((g,i)=>i18n.own(new Option(g.name,String(i)))))
    newName.hidden=true;newName.value=''
    destination.disabled=newName.disabled=false
    pickStatus.textContent='已有股票会直接复用。添加后可继续设置预警。'
@@ -3403,7 +3408,7 @@ if(cn){
        store('lists',lists);showGroups();renderList()
      }
      finished=true
-     for(const name of pending)if(labels.get(name).textContent==='等待加载')labels.get(name).textContent='未添加'
+     for(const name of pending)if(i18n.source(labels.get(name))==='等待加载')labels.get(name).textContent='未添加'
      const summary=success.length+' 只已在'+(targetGroup?'「'+targetGroup+'」':'全部自选')+' · 未完成 '+pending.length+' 只'
      $('#pickSummary').textContent=summary
      pickStatus.textContent=pending.length?'未完成项保留勾选，可单独重试。':'已完成，当前主图保持不变。'
@@ -3494,7 +3499,7 @@ if(cn){
    const names=()=>watched().filter(s=>selected.has(s.name)).map(s=>s.name)
    const count=node('b'),group=node('select')
    group.setAttribute('aria-label','目标分组')
-   group.append(new Option('选择目标分组',''),...lists.groups.map((g,i)=>new Option(g.name,String(i))))
+   group.append(new Option('选择目标分组',''),...lists.groups.map((g,i)=>i18n.own(new Option(g.name,String(i)))))
    const assign=button('加入分组',()=>{
      const g=lists.groups[Number(group.value)]
      if(!g||!group.value)return
@@ -3531,7 +3536,7 @@ if(cn){
      const groups=lists.groups.filter(g=>g.names.includes(name)).map(g=>g.name)
      const titleBtn=button(item.title+' · '+name,()=>open(name),'rvSymBtn')
      const profileCell=item.index?node('span','','rvSpacer'):button('详情',()=>globalThis.cnView.profile(name,item.title),'rvDetailBtn')
-     row.append(box,star,titleBtn,profileCell,node('small',groups.join(' / ')||'未分组','rvGroupTag'),note)
+     row.append(box,star,titleBtn,profileCell,groups.length?i18n.own(node('small',groups.join(' / '),'rvGroupTag')):node('small','未分组','rvGroupTag'),note)
      body.append(row)
    }
  }

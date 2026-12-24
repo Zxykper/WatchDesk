@@ -596,7 +596,7 @@ function results(){
  const pane=$('#hubPane').value
  return list.filter(({d,index})=>{
    const main=index<0?d.main:active[index].panel==='main'
-   return (!pane||pane===(main?'main':'sub'))&&(d.id+d.name+d.group+d.desc).toLowerCase().includes(q)
+   return (!pane||pane===(main?'main':'sub'))&&[d.id+d.name+d.group+d.desc,...[d.name,d.group,d.desc].map(i18n.t)].join(' ').toLowerCase().includes(q)
  })
 }
 function render(){
@@ -893,7 +893,7 @@ function showCombos(){
  })
  for(const [i,s] of library.entries()){
    const row=el('div','','personalRow'),apply=button('',()=>switchTo(s),'应用模板 '+s.name)
-   apply.append(el('strong',s.name),el('span',summary(s)))
+   apply.append(i18n.own(el('strong',s.name)),el('span',summary(s)))
    row.append(apply,button('更新',()=>attempt(()=>{
      if(confirm('用当前图表覆盖「'+s.name+'」？'))commit(named(library,s.name,snapshot(),i),'模板已更新')
    })),button('改名',()=>{

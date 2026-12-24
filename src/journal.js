@@ -238,7 +238,7 @@ function paintMonth(events){
  grid.replaceChildren()
  $('#jPeriod').textContent=month.value.replace('-',' 年 ')+' 月'
  $('#jDayStats').textContent='盈利 '+report.gains+' 天　亏损 '+report.losses+' 天　持平 '+report.flat+' 天　最大回撤 '+num(report.drawdown)+' '+unit
- for(const label of '一二三四五六日')grid.append(node('small',label))
+ for(const label of i18n.lang==='en'?['Mon','Tue','Wed','Thu','Fri','Sat','Sun']:'一二三四五六日')grid.append(node('small',label))
  for(let i=0;i<report.offset;i++)grid.append(node('span',''))
  for(const d of report.days){
    const count=d.events.length
@@ -623,7 +623,7 @@ function render(){
      jump.title='打开日线并启用成交标记'
      jump.onclick=()=>locateTrade(t)
      tools.append(edit,remove,jump)
-     row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),[t.plan?'计划买入':'',t.tag,t.note].filter(Boolean).join(' · ')||'—',...(paperBook?[]:[tools])])
+     row([t.time.replace('T',' '),t.name,t.side==='buy'?'买入':'卖出',precise(t.qty),precise(t.price),num(t.fee),num(t.pnl),i18n.own(node('span',[t.plan?i18n.t('计划买入'):'',t.tag,t.note].filter(Boolean).join(' · ')||'—')),...(paperBook?[]:[tools])])
    }
  }else if(comparing){
    row(['买入时间','代码','计划 / 实际买价','买价偏差','计划 / 实买股数','已卖 / 剩余','卖出均价','计划止损 / 止盈','计划盈亏区间','实际已实现'],true)
@@ -649,7 +649,7 @@ function render(){
    }
    for(const [k,list] of [...groups].reverse()){
      const s=summary(list)
-     row([k,String(list.length),String(s.sales),num(s.fees),num(s.profit),pct(s.rate),pct(s.wins)])
+     row([byTag&&k!=='未标注'?i18n.own(node('span',k)):k,String(list.length),String(s.sales),num(s.fees),num(s.profit),pct(s.rate),pct(s.wins)])
    }
    if(byTag)hint='盈亏按卖出时填写的策略归类，同一股票共用平均成本。'
  }

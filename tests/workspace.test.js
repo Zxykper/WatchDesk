@@ -71,7 +71,7 @@ function loadChart(){
  const noop=()=>{},els=new Map(),classes={toggle:noop,add:noop,remove:noop}
  const el=()=>({clientWidth:930,clientHeight:670,classList:classes,style:{},firstChild:{},replaceChildren(){},
   close:noop,getContext:()=>new Proxy({measureText:()=>({width:15})},{get:(t,k)=>t[k]??noop})})
- const context=vm.createContext({market,tdx,console,clearInterval,selection:0,wanted:0,minuteMode:()=>false,devicePixelRatio:1,
+ const context=vm.createContext({market,tdx,console,i18n:{locale:'zh-CN',t:s=>s,source:el=>el.textContent,own:el=>el},clearInterval,selection:0,wanted:0,minuteMode:()=>false,devicePixelRatio:1,
    ResizeObserver:class{observe(){}},document:{body:{classList:classes},documentElement:{style:{setProperty:noop}},
    querySelector(s){if(!els.has(s))els.set(s,el());return els.get(s)},createElement:el,querySelectorAll:()=>[],addEventListener:noop}})
  const run=s=>vm.runInContext(s,context)
