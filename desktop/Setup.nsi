@@ -216,6 +216,18 @@ install:
  WriteRegStr HKCU "${KEY}" "Language" "$LANGUAGE"
  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+ ; The app opens in English when that was chosen here. A language already recorded by the app is kept.
+ ${IfNot} ${Silent}
+ ${AndIf} $LANGUAGE == ${LANG_ENGLISH}
+ ${AndIfNot} ${FileExists} "$LOCALAPPDATA\WatchDesk\language.txt"
+  CreateDirectory "$LOCALAPPDATA\WatchDesk"
+  ClearErrors
+  FileOpen $0 "$LOCALAPPDATA\WatchDesk\language.txt" w
+  ${IfNot} ${Errors}
+   FileWrite $0 "en"
+   FileClose $0
+  ${EndIf}
+ ${EndIf}
  CreateShortcut "$DESKTOP\WatchDesk.lnk" "$INSTDIR\WatchDesk.exe"
  CreateShortcut "$SMPROGRAMS\WatchDesk.lnk" "$INSTDIR\WatchDesk.exe"
 SectionEnd

@@ -21,7 +21,7 @@ sealed class Desk : Form {
     readonly string data;
     readonly bool smoke;
     readonly bool english;
-    // The page reports its language, which applies to the shell from the next start.
+    // Written by Setup and by the page. The shell applies it from the next start.
     string LanguageFile { get { return Path.Combine(data,"language.txt"); } }
     string T(string zh,string en){return english?en:zh;}
     Process host;
@@ -156,6 +156,8 @@ sealed class Desk : Form {
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
             web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
             await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;");
+            // English chosen in Setup applies until the user picks a language in the app.
+            if(english)await web.AddScriptToExecuteOnDocumentCreatedAsync("try{if(!localStorage.getItem('watchdesk.lang'))localStorage.setItem('watchdesk.lang','en')}catch(e){}");
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
