@@ -13,6 +13,11 @@ test('combined conditions and multi-line notes are translated part by part',()=>
  assert.equal(t('日线截至 2025-12-17（纽约）\n已更新 · 获取于 2025-12-17 16:00 ET'),'Daily to 2025-12-17 (New York)\nUpdated · fetched 2025-12-17 16:00 ET')
 })
 
+test('short templates do not swallow the following segments',()=>{
+ assert.equal(t('A 股复盘  ·  1 / 2'),'A-share review · 1 / 2')
+ assert.equal(t('模拟交易日志  ·  1 / 3'),'Paper trade log · 1 / 3')
+})
+
 test('every translation keeps the placeholders of its source',()=>{
  for(const [source,target] of Object.entries(dictionary)){
    const holes=s=>[...new Set([...s.matchAll(/\{(\d+)!?\}/g)].map(m=>m[1]))].sort().join()

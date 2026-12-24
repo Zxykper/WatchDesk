@@ -46,6 +46,8 @@ function translator(dictionary){
    const values=new Map()
    for(let i=0;i<p.runs.length;i++){
      const ids=p.runs[i],raw=match[i+1]
+     // Short templates such as 模拟{0} stay within one part of a segmented text.
+     if(p.weak&&/\s·\s/.test(raw))return null
      if(ids.length===1&&p.value.includes('{'+ids[0]+'!}')){
        // A leading separator means another sentence part, not a name.
        if(/^\s*·/.test(raw))return null

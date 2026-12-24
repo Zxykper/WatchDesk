@@ -28,6 +28,13 @@ VIAddVersionKey "FileDescription" "WatchDesk Setup"
 VIAddVersionKey "FileVersion" "1.5.1"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
+; Setup asks for the language on every run and preselects the previous choice. The uninstaller reuses it.
+!define MUI_LANGDLL_ALWAYSSHOW
+!define MUI_LANGDLL_REGISTRY_ROOT HKCU
+!define MUI_LANGDLL_REGISTRY_KEY "${KEY}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Language"
+!define MUI_LANGDLL_WINDOWTITLE "WatchDesk"
+!define MUI_LANGDLL_INFO "请选择安装语言$\r$\nSelect a language"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -37,6 +44,7 @@ VIAddVersionKey "LegalCopyright" "WatchDesk"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_RESERVEFILE_LANGDLL
 LangString busy ${LANG_SIMPCHINESE} "请先退出正在运行的观澜，包括托盘中的窗口，然后重试。"
 LangString busy ${LANG_ENGLISH} "Exit WatchDesk, including the tray window, and retry."
 LangString pathError ${LANG_SIMPCHINESE} "请选择空文件夹，或在原安装目录升级。"
@@ -63,6 +71,7 @@ Function .onInit
   MessageBox MB_OK "Windows x64 required."
   Abort
  ${EndIf}
+ !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 Function un.onInit
  ReadRegStr $0 HKCU "${KEY}" "InstallLocation"

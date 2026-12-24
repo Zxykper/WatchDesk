@@ -49,3 +49,11 @@ test('installer and uninstaller include every bundled web runtime file',()=>{
    assert.ok(setup.includes('Delete "$INSTDIR\\runtime\\src\\'+file+'"'),file)
  }
 })
+
+test('setup offers a language choice and translates every message',()=>{
+ const setup=require('node:fs').readFileSync(path.join(__dirname,'../desktop/Setup.nsi'),'utf8')
+ assert.match(setup,/Function \.onInit[\s\S]*?MUI_LANGDLL_DISPLAY[\s\S]*?FunctionEnd/)
+ const names=lang=>[...setup.matchAll(new RegExp('LangString (\\w+) \\$\\{LANG_'+lang+'\\}','g'))].map(m=>m[1])
+ assert.ok(names('ENGLISH').length)
+ assert.deepEqual(names('ENGLISH'),names('SIMPCHINESE'))
+})

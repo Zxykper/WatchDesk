@@ -1202,6 +1202,8 @@ $('#moreTools')?.addEventListener('toggle',e=>{
        desc='当前布局已收起此入口。打开全部功能或按 Ctrl + K 搜索。'
      }
    }
+   // Compared and measured in the display language, so that the card is placed by its real height.
+   desc=i18n.t(desc)
    if(el('tourText').textContent!==desc)el('tourText').textContent=desc
    ring.hidden=!visible(target)
    let x=(innerWidth-card.offsetWidth)/2,y=(innerHeight-card.offsetHeight)/2

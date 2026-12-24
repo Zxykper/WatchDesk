@@ -9126,6 +9126,7 @@ body aside#watchSidebar:has(#wdRightDock:not([hidden])) #eventBox{
 /* English interface: generated labels live in CSS, and longer words need room to wrap. */
 #prefLangHint{display:block;margin-top:10px}
 html[lang=en] .brandName{display:none}
+html[lang=en] #kgTabs button{flex:1 0 auto;padding-inline:5px}
 @media(max-width:1360px) and (min-width:1180px){html[lang=en] body #chartToolbar{flex-wrap:wrap}}
 @media(max-width:1540px){
  html[lang=en] body header :is(#feedSummary #source,#featuresBtn kbd){display:none}
