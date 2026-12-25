@@ -9370,9 +9370,23 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   display:flex!important;
  }
  html,body{
+  height:100vh;
   height:100dvh;
   overflow:hidden;
   overflow-x:hidden;
+ }
+ @media(display-mode:standalone){
+  html,body{
+   height:100vh!important;
+   height:100lvh!important;
+   min-height:100lvh!important;
+  }
+ }
+ html:has(body.pwaStandalone),
+ body.pwaStandalone{
+  height:100vh!important;
+  height:100lvh!important;
+  min-height:100lvh!important;
  }
  body{
   display:flex;
@@ -9490,14 +9504,14 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   box-shadow:none;
  }
 
- /* 2. Main container fills viewport strictly above fixed 5-Tab Bottom Bar */
+ /* 2. Main container fills viewport strictly above flex-docked 5-Tab Bottom Bar */
  body>main{
   flex:1 1 auto;
   min-height:0!important;
   height:auto!important;
   display:flex!important;
   flex-direction:column;
-  padding-bottom:calc(56px + env(safe-area-inset-bottom));
+  padding-bottom:0!important;
   overflow:hidden;
  }
  body>main>section{
@@ -10038,23 +10052,20 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   grid-template-columns:repeat(4,1fr);
  }
 
- /* 7. Fixed Safe-Area Bottom 5-Tab Navigation Bar (#mobileNav) */
+ /* 7. Flex-Docked Safe-Area Bottom 5-Tab Navigation Bar (#mobileNav) */
  #mobileNav{
-  position:fixed;
-  left:0;
-  right:0;
-  bottom:0;
+  position:static!important;
+  flex:none!important;
+  width:100%!important;
   z-index:55;
   display:grid!important;
   grid-template-columns:repeat(5,1fr);
   align-items:center;
   height:auto!important;
-  min-height:54px!important;
-  padding:4px 4px max(6px,env(safe-area-inset-bottom))!important;
+  min-height:50px!important;
+  padding:4px 4px max(6px,calc(env(safe-area-inset-bottom) * 0.35))!important;
   gap:0!important;
-  background:color-mix(in srgb,var(--panel-ui) 95%,transparent)!important;
-  backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px);
+  background:var(--panel-ui)!important;
   border-top:1px solid var(--outline-strong,var(--edge-ui))!important;
   border-bottom:0!important;
  }
@@ -10064,7 +10075,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   align-items:center;
   justify-content:center;
   gap:2px;
-  height:44px;
+  height:42px;
   padding:2px 0;
   border:0;
   border-radius:8px;

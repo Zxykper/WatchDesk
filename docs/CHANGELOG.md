@@ -1,5 +1,9 @@
 # 更新记录
 
+## v1.5.11 · 修复 iOS 主屏幕独立 Web App 底部大块留白
+
+- 修复 iPhone 主屏幕独立 Web App（`display-mode: standalone` + `black-translucent`）下 `100dvh` 少计顶部状态栏高度导致底部导航栏被抬起、下方露出大块黑色空区的问题：在独立模式下将根节点高度切换为物理全屏 `100lvh`，并将 `#mobileNav` 改为 Flex 底部直连布局且收紧安全区下边距（`max(6px, calc(env(safe-area-inset-bottom) * 0.35))`），让底部 5-Tab 紧贴屏幕底部小黑条，消除底部空块。
+
 ## v1.5.10 · iOS 主屏幕独立 Web App（PWA）与折叠屏适配
 
 iOS 主屏幕独立 Web App（PWA）：
