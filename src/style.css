@@ -10764,14 +10764,6 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   padding-top:0;
   border-top:0;
  }
- /* Keep every drawing tool visible above an open panel. */
- #studio #pens.shortRail{
-  row-gap:0;
-  padding-block:2px;
- }
- #studio #pens.shortRail .penHistory button{
-  margin-top:0;
- }
 }
 
 /* An order form outside the sidebar leaves only the watchlist there, so no tabs are needed. */
@@ -10780,33 +10772,21 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   display:none!important;
  }
 }
-/* Finger-sized panel buttons without dead gaps on unfolded phones. */
+/* The tab or header a panel was dragged from, kept until the finger lifts. */
+[data-drag-source]{display:none!important}
+/* Unfolded phones: taps between panel buttons reach the nearest one. Nothing changes visually. */
 @media(min-width:851px) and (max-width:1000px) and (max-height:640px){
- .wdWidgetCtrls,
- #wdBottomCtrls,
- .wdDockedCtrls{
-  gap:0;
+ .wdWidgetCtrls button,
+ #wdBottomCtrls button,
+ .wdDockedCtrls button{
+  position:relative;
  }
- body main>#sideToggle{
-  width:26px;
-  height:60px;
- }
- body main>#sideToggle::before{
+ .wdWidgetCtrls button::before,
+ #wdBottomCtrls button::before,
+ .wdDockedCtrls button::before{
   content:"";
   position:absolute;
-  inset:-8px -6px;
- }
- body.sideOff main>#sideToggle::before{
-  inset:-8px 0 -8px -14px;
- }
- [data-drag-source]{
-  display:none!important;
- }
- .wdWidget .wdWidgetCtrls button,
- #wdBottomDock #wdBottomCtrls button,
- #wdRightDock .wdDockedCtrls button{
-  min-width:34px;
-  height:34px;
+  inset:-6px -2.5px;
  }
 }
 
