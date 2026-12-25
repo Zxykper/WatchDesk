@@ -42,7 +42,7 @@ function detectSnapZone(pointer,bounds){
  const inV=y>=(Number(bounds.rightTop)||chartTop)&&y<=(Number(bounds.rightBottom)||footerTop-18)
  if(inV){
    if(bounds.hasSidebar&&x>=chartRight-28&&x<=sidebarRight+10)return 'right'
-   if(!bounds.hasSidebar&&x>=chartRight-edgeW&&x<=chartRight+16)return 'right'
+   if(!bounds.hasSidebar&&x>=chartRight-(bounds.edgeWide&&y<chartBottom-20?bounds.edgeWide:edgeW)&&x<=chartRight+16)return 'right'
  }
  const inH=x>=chartLeft&&x<=chartRight
  if(inH){
@@ -135,6 +135,8 @@ let bottomFolded=false
 let foldedForSidebar=false
 // Same range as shortWide in dashboard.js: the sidebar and an open bottom panel take turns.
 const shortWide=window.matchMedia('(min-width:851px) and (max-width:1000px) and (max-height:640px)')
+// Phones show the watchlist, order form and positions as full pages, never as docked or floating panels.
+const phoneLayout=window.matchMedia('(max-width:720px)')
 let state={}
 let activeSnapZone=''
 let draggingState=null
@@ -248,6 +250,7 @@ function titleFor(id){
 }
 function isDockedInZone(id,zone){
  const st=state[id]
+ if(phoneLayout.matches&&anchors.has(id))return false
  return !!st&&!st.floating&&!st.closed&&st.dockZone===zone
 }
 function isNonNativeRightDocked(id){
@@ -288,7 +291,7 @@ function measureSnapBounds(){
    sideRect,
    sectionRect:sr,
    studioRect:st,
-   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom}:{}
+   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom,edgeWide:160}:{}
  }
 }
 function hideSnapPreview(){
@@ -885,7 +888,21 @@ function updateSidebarState(){
 function syncDocks(){
  syncRightDock()
  syncBottomDock()
+ settleTicket()
  updateSidebarState()
+}
+
+// The order form can live outside the sidebar. Its sidebar tab would then be empty,
+// so the sidebar shows the watchlist and an order request goes to the form itself.
+function settleTicket(){
+ const st=state.ticket,detached=!phoneLayout.matches&&(!!st?.floating||isDockedInZone('ticket','bottom'))
+ document.body.classList.toggle('ticketDetached',detached)
+ if(!detached||!document.body.classList.contains('ptActive')||!document.body.classList.contains('ptOrder'))return
+ document.getElementById('ptWatch')?.click()
+ if(st.floating)return raise('ticket')
+ bottomActiveTab='ticket'
+ bottomFolded=false
+ syncBottomDock()
 }
 
 function ensurePaperReady(){
@@ -908,6 +925,11 @@ function mountFloating(id){
    shell=buildShell(id)
    shells.set(id,shell)
    layer.append(shell)
+   // Open fully inside short screens, so the lower half stays reachable.
+   if(shortWide.matches&&!draggingState&&!document.body.classList.contains('wdDragging')){
+     entry.h=Math.max(widgetMeta[id].minH,Math.min(entry.h,innerHeight-HEADER_SAFE_TOP-6))
+     entry.y=Math.max(HEADER_SAFE_TOP,Math.min(entry.y,innerHeight-entry.h-6))
+   }
  }
  const body=shell.querySelector('.wdWidgetBody')
  if(id==='keyboard'){
@@ -942,7 +964,8 @@ function dockWidget(id,zone=''){
  if(!zone&&!widgetMeta[id]?.dockable)return closeWidget(id,true)
  const entry=ensureEntry(id)
  const shell=shells.get(id)
- if(shell){shell.remove();shells.delete(id)}
+ // Back in the page first: other panels redraw while this one moves.
+ if(shell){restoreAnchor(id);shell.remove();shells.delete(id)}
  entry.floating=false
  entry.closed=false
  entry.collapsed=false
@@ -979,6 +1002,8 @@ function dockWidget(id,zone=''){
    saveState()
    renderDesk()
    requestAnimationFrame(()=>{
+     // Positions left open at the bottom may have claimed the space again.
+     if(isDockedInZone(id,'right')&&document.body.classList.contains('sideOff'))document.getElementById('sideToggle')?.click()
      const card=rightDock?.querySelector('.wdDockedCard[data-dock-widget="'+id+'"]')
      card?.scrollIntoView?.({block:'nearest'})
    })
@@ -1101,6 +1126,7 @@ if(bottomGrip){
 
 // Keep unified bottom dock synchronized when paper trading mode toggles on/off.
 new MutationObserver(()=>{
+ settleTicket()
  if(availableIds.some(id=>isDockedInZone(id,'bottom'))){
    syncBottomDock()
  }
@@ -1583,17 +1609,33 @@ if(ptTrade)ptTrade.addEventListener('click',()=>queueMicrotask(updateSidebarStat
 
 // Restore persisted state on startup.
 loadState()
-const initialFloats=availableIds.filter(id=>id!=='keyboard'&&state[id]?.floating).sort((a,b)=>(state[a]?.z||0)-(state[b]?.z||0))
-for(const id of initialFloats)mountFloating(id)
-for(const id of availableIds){
- if(id==='keyboard')continue
- if(!state[id]?.floating&&!state[id]?.closed&&(state[id]?.dockZone==='right'||state[id]?.dockZone==='bottom')){
-   if(id==='paper'||id==='ticket')ensurePaperReady()
- }else if(widgetMeta[id].sidebar&&!state[id]?.floating&&state[id]?.closed){
-   const a=anchors.get(id)
-   if(a)a.el.classList.add('wdClosed')
+function placeWidgets(){
+ const floats=availableIds.filter(id=>id!=='keyboard'&&state[id]?.floating).sort((a,b)=>(state[a]?.z||0)-(state[b]?.z||0))
+ for(const id of floats)mountFloating(id)
+ for(const id of availableIds){
+   if(id==='keyboard')continue
+   if(!state[id]?.floating&&!state[id]?.closed&&(state[id]?.dockZone==='right'||state[id]?.dockZone==='bottom')){
+     if(id==='paper'||id==='ticket')ensurePaperReady()
+   }else if(widgetMeta[id].sidebar&&!state[id]?.floating&&state[id]?.closed){
+     const a=anchors.get(id)
+     if(a)a.el.classList.add('wdClosed')
+   }
  }
 }
+if(!phoneLayout.matches)placeWidgets()
+// Folding, unfolding or rotating a phone switches layouts. Panels go home for the phone
+// pages and return to their saved places afterwards.
+phoneLayout.addEventListener('change',()=>{
+ if(phoneLayout.matches){
+   for(const id of anchors.keys()){
+     restoreAnchor(id)
+     shells.get(id)?.remove()
+     shells.delete(id)
+   }
+ }else placeWidgets()
+ syncDocks()
+ renderDesk()
+})
 syncKeyModeUI()
 if(keyMode){
  if(state.keyboard?.dockZone==='right'||state.keyboard?.dockZone==='bottom')dockWidget('keyboard',state.keyboard.dockZone)
