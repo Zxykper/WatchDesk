@@ -187,6 +187,7 @@ async function relayAI(req,res,send){
  }finally{clearTimeout(timer)}
 }
 
+const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -195,17 +196,19 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Frame-Options','DENY')
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
-  if(req.headers.origin&&req.headers.origin!=='http://127.0.0.1:'+server.address().port)return send(403,{})
-  if(req.headers.host!=='127.0.0.1:'+server.address().port || !['GET','DELETE','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
+  const localOrigin='http://127.0.0.1:'+server.address().port
+  const sameOrigin=req.headers.origin===localOrigin||(publicMode&&req.headers.origin&&new URL(req.headers.origin).host===req.headers.host)
+  if(req.headers.origin&&!sameOrigin)return send(403,{})
+  if((!publicMode&&req.headers.host!=='127.0.0.1:'+server.address().port) || !['GET','DELETE','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
   try {
     const url=new URL(req.url,'http://127.0.0.1')
     if(req.method==='POST'){
-      if(req.url!=='/api/ai'||req.headers.origin!=='http://127.0.0.1:'+server.address().port||
+      if(req.url!=='/api/ai'||!sameOrigin||
          req.headers['x-watchdesk-action']!=='ai'||req.headers['content-type']!=='application/json')return send(403,{})
       return relayAI(req,res,send)
     }
     if(req.method==='DELETE'){
-      if(url.pathname!=='/api/cn/selection'||req.headers.origin!=='http://127.0.0.1:'+server.address().port||req.headers['x-watchdesk-action']!=='remove-selection')return send(403,{})
+      if(url.pathname!=='/api/cn/selection'||!sameOrigin||req.headers['x-watchdesk-action']!=='remove-selection')return send(403,{})
       const name=url.searchParams.get('q'),stamp=url.searchParams.get('fetched')
       if(!/^\d{6}\.(SH|SZ|BJ)$/.test(name)||!/^\d{1,15}$/.test(stamp))return send(400,{})
       if(!require('./src/cnstore').store().remove(name,Number(stamp)))return send(409,{error:'数据已变化，请刷新列表'})
@@ -262,7 +265,7 @@ const server=http.createServer(async(req,res)=>{
 })
 if(require.main===module){
   server.on('error',err=>{
-    if(err.code==='EADDRINUSE') server.listen(0,'127.0.0.1')
+    if(err.code==='EADDRINUSE'&&!publicMode) server.listen(0,'127.0.0.1')
     else throw err
   })
   server.on('listening',()=>{
@@ -271,6 +274,6 @@ if(require.main===module){
  console.log('WatchDesk v'+pkgVersion+'  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
-  server.listen(Number(process.env.WATCHDESK_PORT||8765),'127.0.0.1')
+  server.listen(Number(process.env.PORT||process.env.WATCHDESK_PORT||8765),publicMode?'0.0.0.0':'127.0.0.1')
 }
 module.exports={mergeRecent,statements,normalize,history,server}
