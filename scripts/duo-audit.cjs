@@ -110,6 +110,11 @@ await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,he
    await expect('order form stays',()=>document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
    await page.click('#sideToggle');await expect('order form folds away',()=>!document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
    await page.click('#sideToggle');await expect('order form comes back',()=>document.querySelector('#ticket').getClientRects().length)
+   // Closed positions return to their own panel, which must make room as well.
+   await page.evaluate(()=>{deskWidgets.reset();if(!document.body.classList.contains('ptActive'))document.querySelector('#paperOpen').click();deskWidgets.dockTo('eventBox','bottom');deskWidgets.dockTo('paper','bottom');deskWidgets.close('paper')})
+   await page.waitForTimeout(200)
+   if(!await page.evaluate(()=>document.querySelector('#watchSidebar').getClientRects().length))await page.click('#sideToggle')
+   await expect('arrow opens the sidebar with two bottom panels',()=>document.querySelector('#watchSidebar').getClientRects().length)
    // Moving a panel while paper trading is off keeps it in the page.
    for(const [id,from,to] of [['ticket','bottom','float'],['ticket','float','bottom'],['paper','float','right'],['paper','float','bottom']]){
      const move=zone=>page.evaluate(([id,zone])=>zone==='float'?deskWidgets.float(id):deskWidgets.dockTo(id,zone),[id,zone])

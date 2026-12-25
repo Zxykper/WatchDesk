@@ -133,6 +133,7 @@ let bottomHeight=DEFAULT_BOTTOM_H
 let bottomActiveTab=''
 let bottomFolded=false
 let foldedForSidebar=false
+let paperFoldedForSidebar=false
 // Same range as shortWide in dashboard.js: the sidebar and an open bottom panel take turns.
 const shortWide=window.matchMedia('(min-width:851px) and (max-width:1000px) and (max-height:640px)')
 // Widest sidebar the stylesheet allows in that range.
@@ -862,16 +863,18 @@ function syncBottomDock(){
 }
 
 // Fold the open bottom panel to make room for the sidebar, or undo exactly that fold.
+// Positions can sit in their own panel next to the tabbed one, so both are handled.
 function foldBottom(on){
- if(!on&&!foldedForSidebar)return
- foldedForSidebar=on
- if(bottomDock&&!bottomDock.hidden){
+ if(bottomDock&&!bottomDock.hidden&&bottomFolded!==on&&(on||foldedForSidebar)){
    bottomFolded=on
    syncBottomDock()
+   foldedForSidebar=on
    updateSidebarState()
- }else{
-   const paper=document.getElementById('paperDock')
-   if(paper&&paper.classList.contains('ptFold')!==on)document.getElementById('ptFold').click()
+ }
+ const paper=document.querySelector('main>section>#paperDock')
+ if(paper&&paper.classList.contains('ptFold')!==on&&(on||paperFoldedForSidebar)){
+   document.getElementById('ptFold').click()
+   paperFoldedForSidebar=on
  }
 }
 
