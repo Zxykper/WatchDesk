@@ -8,7 +8,7 @@ const widgetMeta={
  eventBox:{title:'近期信号',dockable:true,sidebar:true,minW:240,minH:200,w:300,h:340,dx:642,dy:160},
  paper:{title:'模拟持仓',dockable:true,sidebar:false,minW:420,minH:210,w:620,h:280,dx:18,dy:594},
  ticket:{title:'模拟下单',dockable:true,sidebar:false,minW:268,minH:340,w:306,h:520,dx:-676,dy:160},
- alerts:{title:'行情预警',dockable:false,sidebar:false,minW:260,minH:220,w:330,h:360,dx:642,dy:512},
+ alerts:{title:'行情预警',dockable:false,sidebar:false,minW:260,minH:220,w:330,h:360,dx:642,dy:196},
  keyboard:{title:'键盘看盘',dockable:false,sidebar:false,minW:270,minH:240,w:336,h:528,dx:-354,dy:160}
 }
 function clamp(n,lo,hi){

@@ -1170,12 +1170,14 @@ for(const [id,target] of Object.entries({quickStudy:'settings',quickReset:'reset
 quick.onclick=dismiss
 // Adapt to the actual chart area when the paper trading dock is resized.
 if(typeof ResizeObserver!=='undefined'){
- const rail=$('#pens')
- new ResizeObserver(([entry])=>{
-   const height=entry.contentRect.height
-   rail.style.setProperty('--pen-height',Math.min(32,Math.max(20,Math.floor((height-42)/13)))+'px')
-   rail.classList.toggle('shortRail',height<305)
- }).observe(rail)
+ const studio=$('#studio'),rail=$('#pens')
+ const fitRail=()=>{
+   const height=studio.clientHeight||rail.clientHeight
+   rail.style.setProperty('--pen-height',Math.min(32,Math.max(18,Math.floor((height-64)/13)))+'px')
+   rail.classList.toggle('shortRail',height<350)
+ }
+ new ResizeObserver(fitRail).observe(studio)
+ fitRail()
 }
 $('#chartEvents').onclick=async e=>{
  showEvents=!showEvents
