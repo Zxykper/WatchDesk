@@ -54,6 +54,12 @@ function wdSearchTerms(value){
  }
  return [raw,wdSearchKey(full),initials]
 }
+// English searches match the translated label. Chinese and pinyin keep working in both languages.
+function wdLabelTerms(...labels){
+ const terms=wdSearchTerms(labels.join(' '))
+ if(i18n.lang==='en')terms.push(wdSearchKey(labels.map(i18n.t).join(' ')))
+ return terms
+}
 function wdMatches(terms,q){
  return terms.some(word=>word.includes(q))
 }
@@ -947,7 +953,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  const index=new Map()
  for(const [category,entries] of groups){
    for(const [id,title,desc] of entries){
-     index.set(id,[wdSearchTerms(title),wdSearchTerms(desc+' '+(alias[id]||'')),wdSearchTerms(category)])
+     index.set(id,[wdLabelTerms(title),wdLabelTerms(desc,alias[id]||''),wdLabelTerms(category)])
    }
  }
  function searchGroups(q){
@@ -1199,6 +1205,8 @@ $('#moreTools')?.addEventListener('toggle',e=>{
        desc='当前布局已收起此入口。打开全部功能或按 Ctrl + K 搜索。'
      }
    }
+   // Compared and measured in the display language, so that the card is placed by its real height.
+   desc=i18n.t(desc)
    if(el('tourText').textContent!==desc)el('tourText').textContent=desc
    ring.hidden=!visible(target)
    let x=(innerWidth-card.offsetWidth)/2,y=(innerHeight-card.offsetHeight)/2
@@ -1356,12 +1364,12 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    el('learnCount').textContent='已完成 '+count+' / '+visibleLessons.length
    el('learnMeter').max=visibleLessons.length
    el('learnMeter').value=count
-   for(const b of el('learnNav').children)b.setAttribute('aria-pressed',String(b.textContent===group))
+   for(const b of el('learnNav').children)b.setAttribute('aria-pressed',String(i18n.source(b)===group))
    const list=el('learnList'),q=wdSearchKey(find.value)
    list.replaceChildren()
    for(const l of visibleLessons){
      if(group!=='全部'&&group!==l.group)continue
-     l.terms??=wdSearchTerms([l.group,l.name,...(l.items||[]).map(x=>x.slice(1).join(' '))].join(' '))
+     l.terms??=wdLabelTerms(l.group,l.name,...(l.items||[]).flatMap(x=>x.slice(1)))
      if(q&&!wdMatches(l.terms,q))continue
      const b=node('button',''),label=node('span','')
      const complete=readFlag(l.id)==='done'
@@ -1740,10 +1748,11 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    const q=wdSearchKey(search.value)
    let count=0
    pages.forEach((page,i)=>{
-     const group=wdSearchTerms(page.getAttribute('aria-label'))
+     const group=wdSearchTerms(page.getAttribute('aria-label')+' '+i18n.source(nav.children[i]))
      let matched=false
      for(const item of page.querySelectorAll(':scope > button,:scope > .prefCard')){
-       const words=[item.textContent,aliases[item.dataset.open]||'',item.dataset.search||''].join(' ')
+       const extra=[aliases[item.dataset.open]||'',item.dataset.search||'']
+       const words=[item.textContent,i18n.source(item),...extra,...extra.map(i18n.t)].join(' ')
        if(q&&terms.get(item)?.words!==words)terms.set(item,{words,index:wdSearchTerms(words)})
        item.hidden=!!q&&!wdMatches(group,q)&&!wdMatches(terms.get(item).index,q)
        matched||=!item.hidden
@@ -1809,7 +1818,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    const noChart=$('#qualityBtn').hidden
    $('#prefQuality').textContent=noChart?'查看在线行情时可用':'查看报价时间、连接状态及分钟线显示选项'
    $('#prefQuality').parentElement.disabled=noChart
-   $('#prefAlarm').textContent=($('#alarmBtn').title||'管理规则与最近触发').replace(/^预警中心\s*[·・]\s*/,'')
+   $('#prefAlarm').textContent=($('#alarmBtn').title||'管理规则与最近触发').replace(/^(?:预警中心|Alert center)\s*[·・]\s*/,'')
    $('#prefVersion').textContent='观澜 WatchDesk '+$('.brandVer').textContent
    for(const button of panel.querySelectorAll('[data-open]:not([data-open="qualityBtn"])')){
      button.disabled=$('#'+button.dataset.open).disabled
@@ -1829,6 +1838,13 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    try{localStorage.setItem('wd7.appearance',JSON.stringify({theme:themeName,up,down}))}catch{}
    recalculate();renderList();globalThis.paperDesk?.refreshAppearance?.();draw()
    refresh()
+ }
+ for(const button of panel.querySelectorAll('[data-lang]')){
+   button.setAttribute('aria-pressed',String(button.dataset.lang===i18n.lang))
+   button.onclick=()=>{
+     if(button.dataset.lang===i18n.lang||!confirm('切换语言将刷新页面，未保存的编辑会丢失。继续吗？'))return
+     if(!i18n.set(button.dataset.lang))$('#prefLangHint').textContent='无法保存语言设置，请检查浏览器存储，或重启 WatchDesk 服务后重试。'
+   }
  }
  panel.addEventListener('click',e=>{
    const pick=e.target.closest('[data-theme-pick]')

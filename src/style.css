@@ -846,8 +846,8 @@ body #indicatorDialog #hubList button:not(.on):hover,body #indicatorDialog #hubC
 body #indicatorDialog #hubCats button.on{background:var(--wash-ui);color:var(--accent-ui);border-color:transparent}
 body #indicatorDialog #hubList .hubItem button:nth-child(2){color:inherit}
 body #indicatorDialog #hubList .hubItem button:last-child{color:var(--accent-ui)}
-body #indicatorDialog #hubList .hubItem button[aria-label^="删除"]{color:var(--muted)}
-body #indicatorDialog #hubList .hubItem button[aria-label^="删除"]:hover{color:#e15a69}
+body #indicatorDialog #hubList .hubItem button:is([aria-label^="删除"],[aria-label^="Delete"]){color:var(--muted)}
+body #indicatorDialog #hubList .hubItem button:is([aria-label^="删除"],[aria-label^="Delete"]):hover{color:#e15a69}
 #indicatorDialog .hubBar{row-gap:10px}
 #signalForm .ruleRow label{padding-block:2px}
 #signalForm .ruleRow{gap:10px}
@@ -10697,4 +10697,29 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   height:32px!important;
   font-size:13px!important;
  }
+}
+
+/* English interface: generated labels live in CSS, and longer words need room to wrap. */
+#prefLangHint{display:block;margin-top:10px}
+html[lang=en] .brandName{display:none}
+html[lang=en] #kgTabs button{flex:1 0 auto;padding-inline:5px}
+@media(max-width:1360px) and (min-width:1180px){html[lang=en] body #chartToolbar{flex-wrap:wrap}}
+@media(max-width:1540px){
+ html[lang=en] body header :is(#feedSummary #source,#featuresBtn kbd){display:none}
+ html[lang=en] body header #appActions button,html[lang=en] body header #featuresBtn{padding-inline:6px}
+ html[lang=en] body:not(.china) #tickerHero #quoteRow #company{display:none}
+}
+@media(max-width:1440px) and (min-width:851px){
+ html[lang=en] body header #brandLockup small{display:none}
+ html[lang=en] body header #feedSummary{max-width:120px}
+ html[lang=en] body header #feedSummary #feedState{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+}
+html[lang=en] :is(.wdWidgetBody #watchModule.wdInFloat,.wdBottomPane #watchModule.wdInBottom)>h3 #watchCount::before{content:''}
+html[lang=en] :is(.wdWidgetBody #watchModule.wdInFloat,.wdBottomPane #watchModule.wdInBottom)>h3 #watchCount::after{content:' stocks'}
+html[lang=en] .wdBottomPane #watchModule.wdInBottom #watchGrid #watchHead::before{content:'Sort'}
+html[lang=en] #wcItems:empty:after{content:'No matching watchlist stocks'}
+html[lang=en] #watchGrid.pairedQuotes .watchQuote .dailyRef:before{content:'C'}
+@media(max-width:720px){
+ html[lang=en] #marketRows .col-amount:before{content:'Turnover '}
+ html[lang=en] #marketRows .col-turn:before{content:'Turnover rate '}
 }

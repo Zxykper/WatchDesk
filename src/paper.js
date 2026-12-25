@@ -739,7 +739,7 @@ function report(){
    const key=t.tag||'未标注'
    groups.set(key,(groups.get(key)||0)+t.pnl)
  }
- $('#ptAttribution').textContent=groups.size?'按卖出策略标签统计已实现盈亏 · '+Array.from(groups,([tag,value])=>tag+' '+cashFmt(value)).join(' / '):''
+ i18n.own($('#ptAttribution')).textContent=groups.size?i18n.t('按卖出策略标签统计已实现盈亏')+' · '+Array.from(groups,([tag,value])=>(tag==='未标注'?i18n.t(tag):tag)+' '+cashFmt(value)).join(' / '):''
  const rows=[['已实现净盈亏',profitLabel(r.pnl,r.basis)],['卖出胜率',r.count?pct(r.win/r.count):'—'],['平均盈亏比',r.ratio==null?'—':money(r.ratio)],['最大回撤',pct(r.drawdown)],['总成交 / 卖出',r.fills+' / '+r.count+' 笔'],['盈利 / 亏损 / 保本',r.win+' / '+r.loss+' / '+(r.count-r.win-r.loss)],['成交费用合计',money(r.fees)],['估值记录',r.series.length+' 天']]
  const lines=['WatchDesk 模拟交易复盘 · '+unit,(start||'起始')+' 至 '+end]
  $('#ptReviewCards').replaceChildren(...rows.map(([label,value])=>{
@@ -768,8 +768,8 @@ function report(){
 }
 $('#ptReportSave').onclick=()=>{
  const link=node('a','')
- link.href=URL.createObjectURL(new Blob(['\ufeff'+report()],{type:'text/plain;charset=utf-8'}))
- link.download='WatchDesk-模拟复盘-'+unit+'-'+today()+'.txt'
+ link.href=URL.createObjectURL(new Blob(['\ufeff'+i18n.lines(report())],{type:'text/plain;charset=utf-8'}))
+ link.download=i18n.t('WatchDesk-模拟复盘-'+unit+'-'+today()+'.txt')
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 function stats(){

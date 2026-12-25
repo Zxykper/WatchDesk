@@ -214,7 +214,7 @@ globalThis.paintPlan=(g,{A,width,y,latest})=>{
  levels.forEach(([price,name,color],i)=>{
    const h=y(price)
    g.strokeStyle=color;g.setLineDash([4,3]);g.beginPath();g.moveTo(left,h);g.lineTo(width,h);g.stroke()
-   const label=(h<0?'↑ ':h>A?'↓ ':'')+name+' '+price
+   const label=(h<0?'↑ ':h>A?'↓ ':'')+i18n.t(name)+' '+price
    const w=Math.min(width-left,Math.ceil(g.measureText(label).width)+12)
    g.fillStyle=light?'#f5f8fc':'#152031';g.fillRect(left,labels[i]-9,w,18)
    g.fillStyle=color;g.fillText(label,left+5,labels[i],w-10)

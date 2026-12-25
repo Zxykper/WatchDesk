@@ -49,3 +49,24 @@ test('installer and uninstaller include every bundled web runtime file',()=>{
    assert.ok(setup.includes('Delete "$INSTDIR\\runtime\\src\\'+file+'"'),file)
  }
 })
+
+test('setup offers a language choice and translates every message',()=>{
+ const setup=require('node:fs').readFileSync(path.join(__dirname,'../desktop/Setup.nsi'),'utf8')
+ assert.match(setup,/Function \.onInit[\s\S]*?MUI_LANGDLL_DISPLAY[\s\S]*?FunctionEnd/)
+ const names=lang=>[...setup.matchAll(new RegExp('LangString (\\w+) \\$\\{LANG_'+lang+'\\}','g'))].map(m=>m[1])
+ assert.ok(names('ENGLISH').length)
+ assert.deepEqual(names('ENGLISH'),names('SIMPCHINESE'))
+})
+
+test('English chosen in setup applies to the first start and keeps an existing choice',()=>{
+ const read=file=>require('node:fs').readFileSync(path.join(__dirname,'../desktop',file),'utf8')
+ assert.match(read('Setup.nsi'),/LANG_ENGLISH\}\s+\$\{AndIfNot\} \$\{FileExists\} "\$LOCALAPPDATA\\WatchDesk\\language\.txt"/)
+ const script=read('WatchDesk.cs').match(/if\(english\)await web\.AddScriptToExecuteOnDocumentCreatedAsync\("([^"]+)"\)/)[1]
+ const run=saved=>{
+   const localStorage={getItem:()=>saved,setItem:(key,value)=>{saved=key+'='+value}}
+   Function('localStorage',script)(localStorage)
+   return saved
+ }
+ assert.equal(run(null),'watchdesk.lang=en')
+ assert.equal(run('zh'),'zh')
+})

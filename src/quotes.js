@@ -142,7 +142,7 @@ function sessionName(ms){
 }
 function showSnapshotTime(tick){
  const age=Math.max(0,Math.floor((Date.now()-tick.time)/1000))
- const label=age.toLocaleString('zh-CN')+' 秒'
+ const label=age.toLocaleString(i18n.locale)+' 秒'
  const el=$('#tickTime')
  el.textContent=etStamp(tick.time).slice(5)+' 北京时间 · '+(snapshotFailed?'更新失败 · 上次有效报价距今 '+label:cnTradingWindow()?'快照距今 '+label:'非实时推送')
  el.title=el.textContent
@@ -474,14 +474,14 @@ function updateQuality(){
  if(snap?.fallback)$('#qualityFeed').textContent+=' · 备用 K 线 '+(chinaMarket?snap.provider:'Yahoo')
  $('#qualityTime').textContent=tick?etStamp(tick.time):'—'
  const fmtAge=sec=>{
-   if(sec<120)return sec.toLocaleString('zh-CN')+' 秒'
+   if(sec<120)return sec.toLocaleString(i18n.locale)+' 秒'
    if(sec<3600){const m=Math.floor(sec/60),s=sec%60;return m+' 分'+(s?' '+s+' 秒':'')+'前'}
    const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60)
    return h+' 小时'+(m?' '+m+' 分':'')+'前'
  }
  const ageEl=$('#qualityAge')
  ageEl.textContent=age===null?'—':age<0?'时间超前，请检查本机时钟':fmtAge(age)
- ageEl.title=age!==null&&age>=0?age.toLocaleString('zh-CN')+' 秒':''
+ ageEl.title=age!==null&&age>=0?age.toLocaleString(i18n.locale)+' 秒':''
  $('#qualityFetch').textContent=snap?.fetched?etStamp(snap.fetched)+(stale?' · 旧缓存':''):'—'
  const latest=rows.at(-1),prior=rows.at(-2)
  const dailyGap=mode==='D'&&prior?.c>0&&latest.o!==prior.c?' · 开盘较前收 '+((latest.o/prior.c-1)*100).toFixed(2)+'%':''
@@ -876,7 +876,7 @@ function showUSProfile(){
  stats.replaceChildren()
  for(const [key,value] of [['开盘',last.o],['最高',last.h],['最低',last.l],['收盘',last.c],['前收',bars.at(-2)?.c],['成交量',last.v]]){
    const cell=document.createElement('div'),v=document.createElement('strong')
-   v.textContent=key==='成交量'?value?.toLocaleString('zh-CN')??'—':fmt(value)
+   v.textContent=key==='成交量'?value?.toLocaleString(i18n.locale)??'—':fmt(value)
    cell.append(key,v);stats.append(cell)
  }
  ranges.replaceChildren()
@@ -1378,7 +1378,7 @@ query.onkeydown=async e=>{
    if(!q){if(chinaMarket)hits.querySelector('[aria-selected=true]')?.click();return}
    if((useFutu&&symbol.test(name))||(!chinaMarket&&q===q.toUpperCase()&&symbol.test(name)&&name.length<=5)||aliases[q]||stocks.some(s=>s.remote&&s.name===name))return openName(name)
    const first=hits.querySelector('[aria-selected=true]')||hits.querySelector('button')
-   if(first&&(chinaMarket||!first.textContent.includes('按代码打开')))return first.click()
+   if(first&&(chinaMarket||!i18n.source(first).includes('按代码打开')))return first.click()
    hide()
    const id=generation
    hits.hidden=false;hits.textContent='正在搜索…'

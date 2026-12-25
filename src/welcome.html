@@ -3,6 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>选择市场 · 观澜 WatchDesk</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1826'/%3E%3Crect x='.75' y='.75' width='30.5' height='30.5' rx='6.25' fill='none' stroke='%2358dacf' stroke-opacity='.35' stroke-width='1.5'/%3E%3Cpath d='M5.5 22.5L12 11.5L17 18L26.5 6.5M14.5 25L26.5 13' fill='none' stroke='%2358dacf' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="/i18n.js"></script>
 <script>
 const guideSuffix=new URLSearchParams(location.search).get('tour')==='1'?'&tour=1':''
 let restoring=false
@@ -20,6 +21,9 @@ try{
 body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#18262d,transparent 65%),#0e1014;color:#eff3f8;font:15px "Segoe UI","Microsoft YaHei",sans-serif}
 main{width:min(680px,90vw);padding:42px 0}
 header{display:flex;gap:10px;align-items:center;font-weight:650;font-size:18px}
+header button{margin-left:auto;font:600 13px inherit;color:#cbd7e4;background:#141b23;border:1px solid #415060;border-radius:8px;padding:6px 12px;cursor:pointer}
+header button:is(:hover,:focus-visible){border-color:#59dbc7;outline:none}
+html[lang=en] .brandZh{display:none}
 header span{color:#97a7b5;font-size:14px;font-weight:500}
 h1{font-size:clamp(26px,5vw,34px);margin:36px 0 22px;letter-spacing:1px}
 nav{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -35,7 +39,7 @@ kbd{display:inline-block;margin-left:8px;padding:1px 6px;font:600 11px Consolas,
 @media(max-width:550px){nav{grid-template-columns:1fr}a{padding:20px}strong{margin-top:10px}}
 </style>
 <main>
-<header><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>观澜 <span>WatchDesk</span></header>
+<header><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="brandZh">观澜</b> <span>WatchDesk</span><button type="button" id="language" translate="no" hidden></button></header>
 <h1>选择看盘市场</h1>
 <nav aria-label="选择市场">
 <a href="/?market=us"><i aria-hidden="true">→</i><b>US · USD<kbd>1</kbd></b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
@@ -44,6 +48,13 @@ kbd{display:inline-block;margin-left:8px;padding:1px 6px;font:600 11px Consolas,
 <small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 可快速进入。</small>
 </main>
 <script>
+if(window.i18n){
+ const button=document.querySelector('#language'),next=i18n.lang==='en'?'zh':'en'
+ button.textContent=next==='en'?'English':'简体中文'
+ button.lang=next==='en'?'en':'zh-CN'
+ button.hidden=false
+ button.onclick=()=>i18n.set(next)
+}
 if(guideSuffix)for(const link of document.querySelectorAll('nav a'))link.href+=guideSuffix
 document.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return

@@ -20,6 +20,10 @@ sealed class Desk : Form {
     readonly Label status = new Label();
     readonly string data;
     readonly bool smoke;
+    readonly bool english;
+    // Written by Setup and by the page. The shell applies it from the next start.
+    string LanguageFile { get { return Path.Combine(data,"language.txt"); } }
+    string T(string zh,string en){return english?en:zh;}
     Process host;
     bool closing, started, full;
     FormWindowState prior, restored=FormWindowState.Maximized;
@@ -43,7 +47,8 @@ sealed class Desk : Form {
         activation=signal;smoke=test;
         data=smoke?Path.Combine(Path.GetTempPath(),"WatchDesk-Test-"+Guid.NewGuid().ToString("N")):
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WatchDesk");
-        Text=title;
+        try{english=File.ReadAllText(LanguageFile).Trim()=="en";}catch(IOException){}catch(UnauthorizedAccessException){}
+        Text=T(title,"WatchDesk");
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Color.FromArgb(17,21,30);
         MinimumSize=new Size(780,560);
@@ -55,17 +60,17 @@ sealed class Desk : Form {
         status.ForeColor=Color.FromArgb(100,222,203);
         status.Font=new Font("Microsoft YaHei UI",13);
         status.TextAlign=ContentAlignment.MiddleCenter;
-        status.Text="观澜   /   WatchDesk\r\n\r\n正在启动本机行情服务…";
+        status.Text=T("观澜   /   WatchDesk\r\n\r\n正在启动本机行情服务…","WatchDesk\r\n\r\nStarting the local quote service…");
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;
         Controls.Add(view);Controls.Add(status);status.BringToFront();
-        tray.Text=title;tray.Icon=Icon;
+        tray.Text=T(title,"WatchDesk");tray.Icon=Icon;
         tray.DoubleClick+=(s,e)=>RestoreDesk();
         tray.BalloonTipClicked+=(s,e)=>RestoreDesk();
         var menu=new ContextMenuStrip();
-        menu.Items.Add("打开观澜",null,(s,e)=>RestoreDesk());
-        menu.Items.Add("隐藏到托盘",null,(s,e)=>Hide());
+        menu.Items.Add(T("打开观澜","Open WatchDesk"),null,(s,e)=>RestoreDesk());
+        menu.Items.Add(T("隐藏到托盘","Hide to tray"),null,(s,e)=>Hide());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出观澜",null,(s,e)=>Close());
+        menu.Items.Add(T("退出观澜","Exit WatchDesk"),null,(s,e)=>Close());
         tray.ContextMenuStrip=menu;
         Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)restored=WindowState;};
     }
@@ -97,17 +102,17 @@ sealed class Desk : Form {
             start.EnvironmentVariables["WATCHDESK_DATA"]=data;
             host=Process.Start(start);
             var hello=host.StandardOutput.ReadLineAsync();
-            if(await Task.WhenAny(hello,Task.Delay(12000))!=hello)throw new Exception("本机服务启动超时");
+            if(await Task.WhenAny(hello,Task.Delay(12000))!=hello)throw new Exception(T("本机服务启动超时","The local service took too long to start."));
             if(closing)return;
             var result=await hello;
-            if(result=="BUSY")throw new Exception("本机端口 18765 已占用，请关闭占用该端口的程序后重试。");
+            if(result=="BUSY")throw new Exception(T("本机端口 18765 已占用，请关闭占用该端口的程序后重试。","Local port 18765 is in use. Close the program using it and try again."));
             int port;
             if(result==null||!result.StartsWith("READY ")||!int.TryParse(result.Substring(6),out port)||(!smoke&&port!=18765))
-                throw new Exception("本机服务启动失败，请完整解压程序包。");
+                throw new Exception(T("本机服务启动失败，请完整解压程序包。","The local service failed to start. Extract the whole package first."));
             string origin="http://127.0.0.1:"+port+"/";
-            host.Exited+=(o,a)=>{if(!closing&&IsHandleCreated)BeginInvoke(new Action(()=>Report("本机服务已停止，请重新启动观澜。")));};
+            host.Exited+=(o,a)=>{if(!closing&&IsHandleCreated)BeginInvoke(new Action(()=>Report(T("本机服务已停止，请重新启动观澜。","The local service stopped. Restart WatchDesk."))));};
             host.EnableRaisingEvents=true;
-            status.Text="观澜   /   WatchDesk\r\n\r\n正在载入工作区…";
+            status.Text=T("观澜   /   WatchDesk\r\n\r\n正在载入工作区…","WatchDesk\r\n\r\nLoading the workspace…");
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"Profile"));
             if(closing)return;
             await view.EnsureCoreWebView2Async(env);
@@ -121,7 +126,7 @@ sealed class Desk : Form {
                 if(closing||!a.IsUserInitiated||a.Uri!="about:blank"||
                    !System.Text.RegularExpressions.Regex.IsMatch(a.Name??"", @"^watchdesk_(chart|watch|paper|market)_[a-z0-9]+$"))return;
                 var deferral=a.GetDeferral();
-                var child=new Form {Text=title,StartPosition=FormStartPosition.Manual,MinimumSize=new Size(420,300)};
+                var child=new Form {Text=T(title,"WatchDesk"),StartPosition=FormStartPosition.Manual,MinimumSize=new Size(420,300)};
                 try {
                     var bounds=a.WindowFeatures;
                     var screen=Screen.FromControl(this).WorkingArea;
@@ -149,8 +154,10 @@ sealed class Desk : Form {
             };
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
-            web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report("加载失败，请退出后重新启动观澜。");};
+            web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
             await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;");
+            // English chosen in Setup applies until the user picks a language in the app.
+            if(english)await web.AddScriptToExecuteOnDocumentCreatedAsync("try{if(!localStorage.getItem('watchdesk.lang'))localStorage.setItem('watchdesk.lang','en')}catch(e){}");
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
@@ -160,6 +167,11 @@ sealed class Desk : Form {
                         try{tray.ShowBalloonTip(6000,parts[0],parts[1],ToolTipIcon.Info);}
                         catch(System.ComponentModel.Win32Exception){web.PostWebMessageAsString("watchdesk-alert-failed");}
                     }
+                    return;
+                }
+                if(a.WebMessageAsJson=="\"watchdesk-lang:en\""||a.WebMessageAsJson=="\"watchdesk-lang:zh\""){
+                    try{File.WriteAllText(LanguageFile,a.WebMessageAsJson.Contains(":en")?"en":"zh");}
+                    catch(IOException){}catch(UnauthorizedAccessException){}
                     return;
                 }
                 if(started||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
@@ -174,10 +186,10 @@ sealed class Desk : Form {
             };
             web.Navigate(origin);
             await Task.Delay(20000);
-            if(!closing&&!started)Report("界面加载超时，请检查程序包是否完整。");
+            if(!closing&&!started)Report(T("界面加载超时，请检查程序包是否完整。","The interface took too long to load. Check that the package is complete."));
         }catch(WebView2RuntimeNotFoundException){
-            Report("需要 Microsoft Edge WebView2 Runtime，请安装后重新打开观澜。");
-        }catch(Exception ex){Report("观澜启动失败\r\n"+ex.Message);}
+            Report(T("需要 Microsoft Edge WebView2 Runtime，请安装后重新打开观澜。","Microsoft Edge WebView2 Runtime is required. Install it and open WatchDesk again."));
+        }catch(Exception ex){Report(T("观澜启动失败\r\n","WatchDesk failed to start\r\n")+ex.Message);}
     }
     void Fullscreen(bool on){
         if(on==full)return;

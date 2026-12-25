@@ -2,7 +2,7 @@
 ;(()=>{
  if(!globalThis.chinaMarket)return
  const panel=$('#marketPanel'),canvas=$('#trendCanvas'),g=canvas.getContext('2d')
- const number=n=>n.toLocaleString('zh-CN')
+ const number=n=>n.toLocaleString(i18n.locale)
  const color=v=>v===0?'var(--muted)':contrast(v>0?up:down)
  const pct=v=>(v>=.00005?'+':'')+fmt(v*100)+'%'
  function node(tag,text){
@@ -311,7 +311,7 @@
      g.setLineDash([])
      g.fillStyle=i?color(i):text
      g.textAlign='right';g.fillText(fmt(v),left-6,h+4,left-8)
-     g.textAlign='left';g.fillText(i?pct(change/prev):dates?'基准':'昨收',right+5,h+4,W-right-7)
+     g.textAlign='left';g.fillText(i?pct(change/prev):i18n.t(dates?'基准':'昨收'),right+5,h+4,W-right-7)
    }
    g.fillStyle=text
    if(dates){
@@ -327,7 +327,7 @@
      if(W>=525||m%120===0)g.fillText(time,pos,H-8)
    }
    line(left,bottom,right,bottom)
-   g.textAlign='right';g.fillText('量(手)',left-6,base+24)
+   g.textAlign='right';g.fillText(i18n.t('量(手)'),left-6,base+24)
    points.forEach((p,i)=>{
      const reference=dates&&points[i-1]?.day!==p.day?p.prior:points[i-1]?.price??prev
      g.fillStyle=contrast(p.price>=reference?up:down)
@@ -769,7 +769,7 @@
  }
  function paintPulse(){
    const q=$('#pulseSearch').value.trim().toUpperCase(),type=$('#pulseType').value
-   const rows=(watchOnly?log:events).filter(r=>(r.name+r.title+r.type).toUpperCase().includes(q)&&
+   const rows=(watchOnly?log:events).filter(r=>(r.name+r.title+r.type+i18n.t(r.type)).toUpperCase().includes(q)&&
     (!type||(type==='volume'?/量比/.test(r.type):type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
    const box=$('#pulseList'),scroll=box.scrollTop
    const fresh=[...samples.values()].filter(s=>Math.abs(Date.now()-s.at(-1).time)<=90000).length

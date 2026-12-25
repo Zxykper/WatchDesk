@@ -289,7 +289,8 @@ function shelf(){
  list.replaceChildren()
  library.forEach((item,i)=>{
    if(!item.name.toLowerCase().includes(filter))return
-   const b=el('button',item.name,i===+chooser.value?'on':'')
+   const b=el('button','',i===+chooser.value?'on':'')
+   b.append(i18n.own(el('bdi',item.name)))
    b.title=item.name+' · '+paneName(item.pane)
    b.append(el('span',paneName(item.pane)))
    b.onclick=()=>{
@@ -421,7 +422,7 @@ function renderPreview(output){
    if(paintGraphic(c,l,start,start+bars.length,x,y,w,0,H,step))continue
    const col=contrast(l.color||panelColors[j%6])
    if(!['signal','stick'].includes(l.kind)){
-     const item=el('span',l.label+' '+fmt(l.values.at(-1)));item.style.color=col;legend.append(item)
+     const item=i18n.own(el('span',l.label+' '+fmt(l.values.at(-1))));item.style.color=col;legend.append(item)
    }
    c.setLineDash(l.dash||[])
    l.values.slice(start).forEach((v,i)=>{
@@ -587,7 +588,7 @@ const filter=$('#fnFilter'),query=$('#fnQuery')
 for(const s of new Set(directory.map(x=>x.status)))filter.add(new Option(s,s))
 function renderDirectory(){
  const q=query.value.trim().toUpperCase()
- const items=directory.filter(x=>(!filter.value||filter.value===x.status)&&(x.name+' '+x.desc).toUpperCase().includes(q))
+ const items=directory.filter(x=>(!filter.value||filter.value===x.status)&&(x.name+' '+x.desc+' '+i18n.t(x.desc)).toUpperCase().includes(q))
  $('#fnTotal').textContent=items.length+' 项'
  $('#fnRows').replaceChildren(...items.map(x=>{
    const row=el('div'),badge=el('span',x.status)
