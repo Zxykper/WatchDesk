@@ -104,6 +104,12 @@ await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,he
    await expect('arrow without a sidebar',()=>!document.querySelector('#sideToggle').getClientRects().length)
    await page.click('#paperOpen')
    await expect('order form after opening paper trading',()=>document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
+   // Only the order form is left on the right: no dead watchlist tab, and the arrow brings it back.
+   await expect('no watchlist tab without a watchlist',()=>!document.querySelector('#ptTabs').getClientRects().length)
+   await page.evaluate(()=>document.querySelector('#ptWatch').click())
+   await expect('order form stays',()=>document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
+   await page.click('#sideToggle');await expect('order form folds away',()=>!document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
+   await page.click('#sideToggle');await expect('order form comes back',()=>document.querySelector('#ticket').getClientRects().length)
    // Turning the phone upright uses the phone pages, turning it back restores the panels.
    await page.evaluate(()=>{for(const id of ['watch','eventBox','ticket'])deskWidgets.dockTo(id,'bottom')})
    await page.setViewportSize({width:669,height:825})

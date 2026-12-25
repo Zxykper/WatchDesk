@@ -881,10 +881,15 @@ function updateSidebarState(){
    return !a.el.classList.contains('moduleOff')&&!a.el.hidden
  })
  const anyRightCustom=availableIds.some(id=>isNonNativeRightDocked(id))
- const ticketDocked=document.body.classList.contains('ptOrder')&&document.body.classList.contains('ptActive')&&!state.ticket?.floating&&state.ticket?.dockZone!=='bottom'
+ // The order form counts on either sidebar tab, since the other tab leads to it.
+ const ticketDocked=document.body.classList.contains('ptActive')&&!state.ticket?.floating&&state.ticket?.dockZone!=='bottom'
  const anyDetached=sidebarIds.some(id=>state[id]?.floating||state[id]?.closed||state[id]?.dockZone==='bottom')
- const empty=!ticketDocked&&!anyDockedVisible&&!anyRightCustom&&anyDetached
- document.body.classList.toggle('widgetsSidebarEmpty',empty)
+ const noWatchPage=!anyDockedVisible&&!anyRightCustom&&anyDetached
+ document.body.classList.toggle('widgetsSidebarEmpty',noWatchPage&&!ticketDocked)
+ // With only the order form left, stay on it instead of offering an empty watchlist tab.
+ const onlyTicket=noWatchPage&&ticketDocked&&!phoneLayout.matches
+ document.body.classList.toggle('ticketOnly',onlyTicket)
+ if(onlyTicket&&!document.body.classList.contains('ptOrder'))document.getElementById('ptTrade')?.click()
  // Keep float-button visibility synced.
  for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){
    const id=btn.dataset.float

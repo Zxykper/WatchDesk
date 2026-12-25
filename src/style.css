@@ -10766,9 +10766,9 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  }
 }
 
-/* An order form outside the sidebar leaves only the watchlist there, so no tabs are needed. */
+/* No tabs when only the watchlist or only the order form is left in the sidebar. */
 @media(min-width:721px){
- body.ptActive.ticketDetached:not(.replaying) aside#watchSidebar #ptTabs{
+ body.ptActive:is(.ticketDetached,.ticketOnly):not(.replaying) aside#watchSidebar #ptTabs{
   display:none!important;
  }
 }
