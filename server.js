@@ -188,6 +188,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.13'}catch{return '1.5.13'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -231,6 +232,7 @@ const server=http.createServer(async(req,res)=>{
       return res.end(file)
     }
     const q=(url.searchParams.get('q')||'').trim()
+    if(route==='/api/version')return send(200,{version:pkgVersion})
     if(route==='/api/overview'){
       if(!/^(us|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})
       return send(200,await require('./src/overview').snapshot(q,url.searchParams.has('refresh')))
@@ -274,8 +276,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.12'}catch{return '1.5.12'}})()
- console.log('WatchDesk v'+pkgVersion+'  '+url+'   Ctrl+C to stop')
+    console.log('WatchDesk v'+pkgVersion+'  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
   server.listen(Number(process.env.PORT||process.env.WATCHDESK_PORT||8765),publicMode?'0.0.0.0':'127.0.0.1')

@@ -1863,5 +1863,42 @@ globalThis.deskWidgets={
    const badge=document.getElementById('prefPwaState')
    if(badge)badge.textContent='已作为独立 App 运行'
  }
+ // Automatic foreground update check for Web / iOS Standalone PWA (skipped in desktop WebView2).
+ if(!window.chrome?.webview&&online){
+   const loadedVer=(document.querySelector('.brandVer')?.textContent||'').replace(/[^\d.]/g,'').trim()
+   const banner=document.getElementById('pwaUpdateBanner')
+   let lastCheck=0,checking=false
+   function showUpdateBanner(ver){
+     if(!banner)return
+     banner.textContent='发现新版本 v'+ver+' · 点击立即更新'
+     banner.hidden=false
+     banner.onclick=()=>location.reload()
+   }
+   async function checkForUpdate(allowAutoReload){
+     if(checking||!loadedVer)return
+     const now=Date.now()
+     if(now-lastCheck<45000)return
+     lastCheck=now;checking=true
+     try{
+       navigator.serviceWorker?.getRegistration?.().then(r=>r?.update?.().catch(()=>{})).catch(()=>{})
+       const res=await fetch('/api/version',{cache:'no-store',signal:AbortSignal.timeout(6000)})
+       if(!res.ok)return
+       const {version}=await res.json()
+       if(!version||version===loadedVer)return
+       const busy=!!document.querySelector('dialog[open]')||document.body.classList.contains('replaying')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)
+       let tried=''
+       try{tried=sessionStorage.getItem('wd.autoReloadVer')||''}catch{}
+       if(allowAutoReload&&!busy&&tried!==version){
+         try{sessionStorage.setItem('wd.autoReloadVer',version)}catch{}
+         location.reload()
+         return
+       }
+       showUpdateBanner(version)
+     }catch{}finally{checking=false}
+   }
+   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkForUpdate(true)})
+   window.addEventListener('pageshow',e=>{if(e.persisted)checkForUpdate(true)})
+   setInterval(()=>{if(document.visibilityState==='visible')checkForUpdate(false)},300000)
+ }
 })()
 })()

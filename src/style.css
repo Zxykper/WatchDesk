@@ -9364,6 +9364,28 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
 .mobPwaCard{
  display:none!important;
 }
+#pwaUpdateBanner:not([hidden]){
+ position:fixed;
+ top:calc(52px + env(safe-area-inset-top));
+ left:50%;
+ transform:translateX(-50%);
+ z-index:90;
+ display:inline-flex;
+ align-items:center;
+ gap:6px;
+ padding:7px 14px;
+ border-radius:99px;
+ border:1px solid var(--accent-ui);
+ background:color-mix(in srgb,var(--panel-ui) 94%,transparent);
+ backdrop-filter:blur(10px);
+ -webkit-backdrop-filter:blur(10px);
+ color:var(--accent-ui);
+ font-size:12.5px;
+ font-weight:650;
+ white-space:nowrap;
+ box-shadow:0 8px 24px rgba(0,0,0,.42);
+ cursor:pointer;
+}
 
 @media(max-width:720px){
  .mobOnly{

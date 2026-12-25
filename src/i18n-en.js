@@ -4615,4 +4615,5 @@ i18n.start({
  "主屏幕独立 App 与 Safari 浏览器数据相互独立，可在「行情与数据」中使用备份恢复同步自选。":"The Home Screen app keeps separate storage from Safari. Use Backup & Restore under Market & Data to sync your watchlist.",
  "最新 ›|":"Latest ›|",
  "回到最新 K 线":"Jump to latest bar",
+ "发现新版本 v{0} · 点击立即更新":"New version v{0} · Tap to update",
 })
