@@ -1019,13 +1019,14 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  }
  function render(){
    const term=wdSearchKey(query.value)
+   const mobHide=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches?new Set(['widgetMenuBtn','keyModeBtn','windowsOpen']):null
    items.replaceChildren()
    for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab.dataset.category===(term?'':categoryFilter)))
    for(const [category,entries] of searchGroups(term)){
      if(!term&&categoryFilter&&categoryFilter!=='我的常用'&&category!==categoryFilter)continue
      const group=document.createElement('div')
      for(const [id,title,desc] of entries){
-       if(!available(id))continue
+       if(!available(id)||mobHide?.has(id))continue
        if(!term&&categoryFilter==='我的常用'&&!favorites.has(id))continue
 
        if(!tiles.has(id))tiles.set(id,createTile(id,title,desc,category))
