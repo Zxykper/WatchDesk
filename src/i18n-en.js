@@ -4530,7 +4530,7 @@ i18n.start({
  "无法保存语言设置，请检查浏览器存储，或重启 WatchDesk 服务后重试。":"Could not save the language. Check browser storage, or restart the WatchDesk service and try again.",
  "语言 中文 英文 切换语言 language english chinese":"language english chinese switch",
  "收盘价站上 20 日均线":"Close above the 20-day average",
- "成交量超过此前 5 日均量的 1.5 倍":"Volume over 1.5 times the previous 5-day average",
+ "成交量超过此前 5 日均量的 1.5 倍":"Volume above 1.5 times the previous 5-day average",
  "周线：收盘价高于 20 周均线":"Weekly: close above the 20-week average",
  "日线：收盘价回踩 10 日均线附近且收阳":"Daily: pullback to near the 10-day average, closing up",
  "MACD 在零轴上方金叉":"MACD golden cross above zero",
@@ -4579,4 +4579,8 @@ i18n.start({
  "设置价格或交叉提醒，":"Set price or cross reminders.",
  "看趋势":"Trend",
  "看分钟":"Minutes",
+ "按住 Alt 取消吸附":"Hold Alt to avoid docking",
+ "暗 {0}":"Dark {0}",
+ "明 {0}":"Lit {0}",
+ "例如，收盘价站上 20 日均线":"For example: close above the 20-day average",
 })
