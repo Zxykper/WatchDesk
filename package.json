@@ -1,6 +1,6 @@
 {
   "name": "watchdesk",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "private": true,
   "engines": {"node": "^22.13.0 || >=23.4.0"},
   "scripts": {"audit:ui":"node scripts/ui-suite.cjs","desktop":"powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File desktop/build.ps1","start":"node server.js","test":"node tests/test.js && node --test \"tests/*.test.js\""}

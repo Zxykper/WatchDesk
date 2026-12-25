@@ -9679,10 +9679,13 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  body #chartToolbar #periods::-webkit-scrollbar{display:none!important;height:0!important;width:0!important}
  body #chartToolbar #periods{
   display:flex!important;
+  flex:none!important;
   flex-wrap:nowrap!important;
   align-items:center;
   gap:2px;
-  width:max-content;
+  width:max-content!important;
+  min-width:max-content!important;
+  max-width:none!important;
   overflow:visible!important;
   scrollbar-width:none!important;
  }
@@ -9691,9 +9694,15 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   display:inline-flex!important;
   flex-wrap:nowrap!important;
   gap:2px;
+  margin-right:0!important;
+  padding-right:0!important;
+  border-right:0!important;
  }
  body #chartToolbar #calendarPeriods{
   order:-1;
+  margin-right:4px!important;
+  padding-right:6px!important;
+  border-right:1px solid var(--edge-ui)!important;
  }
  body #chartToolbar #periods button{
   height:26px!important;
@@ -9804,10 +9813,16 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   flex:1 1 auto!important;
  }
  body #plot>#readings{
-  top:4px;
+  top:3px;
   left:4px;
   right:4px;
-  padding:3px 7px!important;
+  padding:2px 7px!important;
+  border-radius:6px!important;
+  font-size:10.5px!important;
+ }
+ body #plot>#readings :is(#ohlc,#legend){
+  line-height:15px!important;
+  gap:1px 7px!important;
   font-size:10.5px!important;
  }
 
@@ -10009,12 +10024,32 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   background:var(--accent-ui);
  }
 
- /* 8. Mobile Secondary Dialog Safe Fit */
+ /* 8. Mobile Secondary Dialog Safe Fit & Anti-iOS-Safari Input Zoom */
+ body input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
+ body textarea,
+ body dialog select{
+  font-size:16px!important;
+ }
  body dialog[open]{
   width:min(96vw,520px)!important;
   max-width:96vw!important;
   max-height:86dvh!important;
   padding:12px!important;
+ }
+ body #features #shortcutMode,
+ body #features #locateMode{
+  display:none!important;
+ }
+ body #features>.labRow{
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:8px!important;
+ }
+ body #features #featureQuery,
+ body #preferences #prefSearch{
+  width:100%!important;
+  height:38px!important;
+  margin-top:8px!important;
  }
  #marketPanel #indexCards{
   grid-template-columns:repeat(2,minmax(0,1fr))!important;

@@ -1049,7 +1049,9 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  function open(){
    if(replay||document.querySelector('dialog[open]'))return
    toggle(false);editBar(false)
-   categoryFilter='';query.value='';render();dialog.showModal();dialog.scrollTop=items.scrollTop=0;query.focus()
+   categoryFilter='';query.value='';render();dialog.showModal();dialog.scrollTop=items.scrollTop=0
+   if(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches)$('#featuresClose')?.focus({preventScroll:true})
+   else query.focus()
  }
  $('#featuresBtn').onclick=$('#focusTools').onclick=open
  $('#featuresClose').onclick=()=>dialog.close()
@@ -1374,7 +1376,9 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    writeFlag(updateKey,'seen');el('guideOpen').classList.remove('learnNew');el('guideOpen').title='帮助中心 · 教程与练习'
    libraryPage.hidden=false;practicePage.hidden=true
    group='全部';find.value='';directory()
-   center.showModal();paginate();find.focus()
+   center.showModal();paginate()
+   if(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches)el('learnClose')?.focus({preventScroll:true})
+   else find.focus()
  }
  find.oninput=()=>{group='全部';directory()}
  el('learnClose').onclick=()=>center.close()
@@ -1814,7 +1818,8 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    refresh()
    panel.showModal()
    show(selected)
-   search.focus()
+   if(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches)$('#prefClose')?.focus({preventScroll:true})
+   else search.focus()
  }
  $('#prefClose').onclick=()=>panel.close()
  function applyQuickAppearance(pref){
