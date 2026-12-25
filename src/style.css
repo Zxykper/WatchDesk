@@ -10051,10 +10051,182 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   height:38px!important;
   margin-top:8px!important;
  }
- #marketPanel #indexCards{
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ /* 9. Mobile Market Center (#marketPanel): Single-Row Header/Tabs & Broker Bento Index Cards */
+ body #marketPanel>.marketHead{
+  flex-wrap:nowrap!important;
+  gap:6px!important;
+  padding-bottom:8px!important;
  }
- #marketPanel #marketStats{
+ body #marketPanel>.marketHead h3{
+  font-size:16px!important;
+  white-space:nowrap!important;
+  margin-right:auto!important;
+ }
+ body #marketPanel #marketSchemeBadge{
+  display:none!important;
+ }
+ body #marketPanel>.marketHead button:not(.dlgClose):not(.learnHelpBtn){
+  height:28px!important;
+  padding:0 9px!important;
+  font-size:12px!important;
+  white-space:nowrap!important;
+  flex:none!important;
+ }
+ body #marketPanel>.marketHead .learnHelpBtn,
+ body #marketPanel>.marketHead .dlgClose{
+  width:28px!important;
+  height:28px!important;
+  flex:none!important;
+ }
+ body #marketPanel #insightTabs{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+  gap:2px!important;
+  margin-bottom:10px!important;
+ }
+ body #marketPanel #insightTabs::-webkit-scrollbar{display:none!important;height:0!important}
+ body #marketPanel #insightTabs button{
+  flex:none!important;
+  white-space:nowrap!important;
+  padding:6px 10px!important;
+  font-size:12.5px!important;
+ }
+ body #marketPanel .marketOptions{
+  flex-wrap:wrap!important;
+  gap:6px!important;
+  margin-bottom:10px!important;
+ }
+ body #marketPanel .marketOptions .marketDiv{
+  display:none!important;
+ }
+ body #marketPanel .marketOptions #marketOrder{
+  font-size:13px!important;
+  height:30px!important;
+ }
+ body #marketPanel .marketKey{
+  display:flex!important;
+  align-items:baseline!important;
+  justify-content:space-between!important;
+  gap:6px!important;
+  margin-bottom:7px!important;
+ }
+ body #marketPanel .marketKey small:last-child{
+  display:none!important;
+ }
+ body #marketPanel #indexCards{
+  display:grid!important;
   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;
+  margin-bottom:14px!important;
+ }
+ body #marketPanel #indexCards button{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) 56px!important;
+  grid-template-rows:auto auto!important;
+  grid-template-areas:"name name" "val spark"!important;
+  align-items:end!important;
+  gap:8px 6px!important;
+  padding:10px 11px!important;
+  border-radius:10px!important;
+  text-align:left!important;
+  min-width:0!important;
+ }
+ body #marketPanel #indexCards button .quoteName{
+  grid-area:name!important;
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:baseline!important;
+  justify-content:space-between!important;
+  gap:4px!important;
+  min-width:0!important;
+  width:100%!important;
+ }
+ body #marketPanel #indexCards button .quoteName>span{
+  font-size:13px!important;
+  font-weight:650!important;
+  line-height:1.25!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  min-width:0!important;
+ }
+ body #marketPanel #indexCards button .quoteName>small{
+  display:inline!important;
+  font-size:10px!important;
+  line-height:1.2!important;
+  opacity:.72;
+  white-space:nowrap!important;
+  word-break:keep-all!important;
+  flex:none!important;
+ }
+ body #marketPanel #indexCards button .quoteValue{
+  grid-area:val!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  text-align:left!important;
+  gap:1px!important;
+  min-width:0!important;
+ }
+ body #marketPanel #indexCards button .quoteValue>strong{
+  font-size:16px!important;
+  font-weight:700!important;
+  line-height:1.15!important;
+  letter-spacing:-.02em;
+  white-space:nowrap!important;
+  margin:0!important;
+ }
+ body #marketPanel #indexCards button .quoteValue>span{
+  font-size:12px!important;
+  font-weight:600!important;
+  line-height:1.2!important;
+  white-space:nowrap!important;
+ }
+ body #marketPanel #indexCards button .sparkSlot{
+  grid-area:spark!important;
+  align-self:end!important;
+  justify-self:end!important;
+  width:56px!important;
+  height:28px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+ }
+ body #marketPanel #indexCards button .sparkSlot svg{
+  width:56px!important;
+  height:28px!important;
+ }
+ body #marketPanel #marketStats{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
+ }
+ body #marketPanel #marketRows button{
+  grid-template-columns:minmax(0,1fr) 56px 76px!important;
+  gap:6px!important;
+  padding:8px 10px!important;
+ }
+ body #marketPanel #marketRows button .quoteName>small{
+  display:block!important;
+  white-space:nowrap!important;
+  word-break:keep-all!important;
+ }
+ body #marketPanel #marketRows button .quoteValue{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-end!important;
+  text-align:right!important;
+  gap:1px!important;
+ }
+ body #marketPanel #marketHome>.marketHead{
+  flex-wrap:nowrap!important;
+  gap:6px!important;
+ }
+ body #marketPanel #marketHome>.marketHead #breadth{
+  font-size:11.5px!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
  }
 }
