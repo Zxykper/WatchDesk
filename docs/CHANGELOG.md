@@ -1,6 +1,12 @@
 # 更新记录
 
-## 未发布 · 折叠屏内屏横置适配与面板停靠修复
+## v1.5.10 · iOS 主屏幕独立 Web App（PWA）与折叠屏适配
+
+iOS 主屏幕独立 Web App（PWA）：
+
+- 新增完整的 iOS「添加到主屏幕」与标准 PWA 支持：新增 Web App 清单（`src/manifest.webmanifest`，`display: "standalone"`）、轻量级网络优先 Service Worker（`src/sw.js`，仅缓存静态外壳资源、绝不缓存 `/api/*` 行情接口）以及不透明高分辨率 PNG 图标（`apple-touch-icon.png` `180×180`、`icon-192.png`、`icon-512.png`）。
+- 在 `src/index.html` 与 `src/welcome.html` 补齐 `apple-mobile-web-app-capable`、`apple-mobile-web-app-status-bar-style="black-translucent"`、`apple-mobile-web-app-title` 与 `theme-color`；切换深海蓝 / 石墨黑 / 浅色主题时实时同步 iOS 顶部状态栏配色，并与顶部刘海/灵动岛安全区无缝融合。
+- 手机端设置中心新增「添加到主屏幕」引导卡片（中英双语，独立模式自动提示「已作为独立 App 运行」，桌面端默认隐藏）；同步更新 `server.js` 二进制图片/清单路由与 `desktop/build.ps1`、`desktop/Setup.nsi` 打包清单；修正英文模式 `1100px` 桌面顶栏品牌宽度避免右侧按钮溢出。
 
 折叠屏内屏横置（窗口宽 `851–1000px`、高不超过 `640px`）：
 

@@ -1857,5 +1857,11 @@ globalThis.deskWidgets={
 
  mq.addEventListener('change',syncMobile)
  syncMobile()
+ const standalone=window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator.standalone===true
+ if(standalone){
+   document.body.classList.add('pwaStandalone')
+   const badge=document.getElementById('prefPwaState')
+   if(badge)badge.textContent='已作为独立 App 运行'
+ }
 })()
 })()

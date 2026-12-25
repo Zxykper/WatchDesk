@@ -9360,7 +9360,8 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
 }
 
 /* === Mobile Option A: Broker 5-Tab Responsive Shell (<= 720px only; zero desktop impact) === */
-.mobOnly{
+.mobOnly,
+.mobPwaCard{
  display:none!important;
 }
 
@@ -9376,7 +9377,24 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  body{
   display:flex;
   flex-direction:column;
+  background:var(--panel-ui);
   padding-top:env(safe-area-inset-top);
+ }
+ body .mobPwaCard{
+  display:grid!important;
+  gap:6px;
+ }
+ body .mobPwaCard p{
+  margin:0;
+  font-size:12.5px;
+  line-height:1.5;
+  color:var(--text-ui,inherit);
+ }
+ body .mobPwaCard small{
+  display:block!important;
+  font-size:11.5px;
+  line-height:1.45;
+  color:var(--subtle-ui);
  }
  /* 1. Compact 1-Row Mobile Top App Bar (46px) */
  body>header{
@@ -10800,9 +10818,11 @@ html[lang=en] #kgTabs button{flex:1 0 auto;padding-inline:5px}
  html[lang=en] body header #appActions button,html[lang=en] body header #featuresBtn{padding-inline:6px}
  html[lang=en] body:not(.china) #tickerHero #quoteRow #company{display:none}
 }
-@media(max-width:1440px) and (min-width:851px){
+@media(max-width:1440px) and (min-width:1201px){
  html[lang=en] body header #brandLockup small{display:inline!important}
  html[lang=en] body header #brandLockup .brandVer{display:none!important}
+}
+@media(max-width:1440px) and (min-width:851px){
  html[lang=en] body header #feedSummary{max-width:120px}
  html[lang=en] body header #feedSummary #feedState{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
 }
