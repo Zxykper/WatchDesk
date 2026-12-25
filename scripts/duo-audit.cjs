@@ -110,6 +110,13 @@ await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,he
    await expect('order form stays',()=>document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
    await page.click('#sideToggle');await expect('order form folds away',()=>!document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
    await page.click('#sideToggle');await expect('order form comes back',()=>document.querySelector('#ticket').getClientRects().length)
+   // Moving a panel while paper trading is off keeps it in the page.
+   for(const [id,from,to] of [['ticket','bottom','float'],['ticket','float','bottom'],['paper','float','right'],['paper','float','bottom']]){
+     const move=zone=>page.evaluate(([id,zone])=>zone==='float'?deskWidgets.float(id):deskWidgets.dockTo(id,zone),[id,zone])
+     await page.evaluate(()=>deskWidgets.reset());await move(from)
+     await page.evaluate(()=>{if(document.body.classList.contains('ptActive'))document.querySelector('#paperOpen').click()});await page.waitForTimeout(100)
+     await move(to);await expect(id+' '+from+' to '+to,()=>document.querySelector('#ptTrigger')&&document.querySelector('#ptTable'))
+   }
    // Turning the phone upright uses the phone pages, turning it back restores the panels.
    await page.evaluate(()=>{for(const id of ['watch','eventBox','ticket'])deskWidgets.dockTo(id,'bottom')})
    await page.setViewportSize({width:669,height:825})

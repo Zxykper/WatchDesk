@@ -738,6 +738,13 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
  })
 }
 
+// Panels must never leave the page, because other code redraws them at any time.
+// A panel on its way elsewhere goes home before its old bottom pane is dropped.
+function dropPane(pane){
+ const a=anchors.get(pane.dataset.pane)
+ if(a&&pane.contains(a.el))restoreAnchor(pane.dataset.pane)
+ pane.remove()
+}
 function syncBottomDock(){
  if(!bottomDock||!bottomTabs||!bottomCtrls||!bottomBody)return
  const customBottomIds=availableIds.filter(id=>isDockedInZone(id,'bottom'))
@@ -750,10 +757,7 @@ function syncBottomDock(){
    bottomDock.classList.remove('isFolded')
    bottomTabs.replaceChildren()
    bottomCtrls.replaceChildren()
-   if(paperEl&&bottomBody.contains(paperEl)){
-     restoreAnchor('paper')
-   }
-   bottomBody.replaceChildren()
+   for(const pane of [...bottomBody.children])dropPane(pane)
    return
  }
 
@@ -832,7 +836,7 @@ function syncBottomDock(){
  }
  const keep=new Set(tabs)
  for(const [pid,pane] of existingPanes){
-   if(!keep.has(pid))pane.remove()
+   if(!keep.has(pid))dropPane(pane)
  }
  for(const tid of tabs){
    let pane=existingPanes.get(tid)
