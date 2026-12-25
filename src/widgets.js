@@ -38,15 +38,16 @@ function detectSnapZone(pointer,bounds){
  const chartBottom=Number(bounds.chartBottom)||0
  const footerTop=Number(bounds.footerTop)||chartBottom
  const sidebarRight=Number(bounds.sidebarRight)||chartRight
- const inV=y>=chartTop&&y<=footerTop-18
+ // Short screens pass the full panel areas, so a finger can go all the way to the edge.
+ const inV=y>=(Number(bounds.rightTop)||chartTop)&&y<=(Number(bounds.rightBottom)||footerTop-18)
  if(inV){
    if(bounds.hasSidebar&&x>=chartRight-28&&x<=sidebarRight+10)return 'right'
-   if(!bounds.hasSidebar&&x>=chartRight-edgeW&&x<=chartRight+16)return 'right'
+   if(!bounds.hasSidebar&&x>=chartRight-(bounds.edgeWide&&y<chartBottom-20?bounds.edgeWide:edgeW)&&x<=chartRight+16)return 'right'
  }
  const inH=x>=chartLeft&&x<=chartRight
  if(inH){
-   const bottomY=bounds.hasBottom?chartBottom-20:chartBottom-edgeH
-   if(y>=bottomY&&y<=footerTop+12)return 'bottom'
+   const bottomY=Number(bounds.bottomTop)||(bounds.hasBottom?chartBottom-20:chartBottom-edgeH)
+   if(y>=bottomY&&y<=(Number(bounds.bottomLimit)||footerTop+12))return 'bottom'
  }
  return ''
 }
@@ -131,6 +132,14 @@ let widgetBlur=true
 let bottomHeight=DEFAULT_BOTTOM_H
 let bottomActiveTab=''
 let bottomFolded=false
+let foldedForSidebar=false
+let paperFoldedForSidebar=false
+// Same range as shortWide in dashboard.js: the sidebar and an open bottom panel take turns.
+const shortWide=window.matchMedia('(min-width:851px) and (max-width:1000px) and (max-height:640px)')
+// Widest sidebar the stylesheet allows in that range.
+const SHORT_SIDE_W=268
+// Phones show the watchlist, order form and positions as full pages, never as docked or floating panels.
+const phoneLayout=window.matchMedia('(max-width:720px)')
 let state={}
 let activeSnapZone=''
 let draggingState=null
@@ -244,6 +253,7 @@ function titleFor(id){
 }
 function isDockedInZone(id,zone){
  const st=state[id]
+ if(phoneLayout.matches&&anchors.has(id))return false
  return !!st&&!st.floating&&!st.closed&&st.dockZone===zone
 }
 function isNonNativeRightDocked(id){
@@ -259,6 +269,9 @@ function restoreAnchor(id){
 }
 
 // === Edge-Snap Detection & Ghost Preview ===
+function shortBottomHeight(main){
+ return Math.min(bottomHeight,Math.round(main.height*0.385))
+}
 function measureSnapBounds(){
  const mainEl=document.querySelector('main')
  const sectionEl=document.querySelector('main > section')
@@ -266,7 +279,9 @@ function measureSnapBounds(){
  const footerEl=document.getElementById('deskFooter')
  const sr=sectionEl?.getBoundingClientRect()||{left:0,right:innerWidth,top:HEADER_SAFE_TOP,bottom:innerHeight-34}
  const st=studioEl?.getBoundingClientRect()||sr
- const fr=footerEl?.getBoundingClientRect()||{top:sr.bottom,bottom:innerHeight}
+ // The footer steps aside for an open panel on short screens and then measures as zero.
+ const fr=footerEl?.offsetHeight?footerEl.getBoundingClientRect():{top:sr.bottom,bottom:innerHeight}
+ const mr=mainEl?.getBoundingClientRect()||sr
  const sideVisible=!document.body.classList.contains('sideOff')&&!document.body.classList.contains('widgetsSidebarEmpty')&&sidebar.offsetWidth>40
  const sideRect=sideVisible?sidebar.getBoundingClientRect():null
  const hasBottom=(bottomDock&&!bottomDock.hidden)||(document.body.classList.contains('ptActive')&&!state.paper?.floating&&state.paper?.dockZone!=='right')
@@ -281,7 +296,10 @@ function measureSnapBounds(){
    hasBottom,
    sideRect,
    sectionRect:sr,
-   studioRect:st
+   studioRect:st,
+   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom,edgeWide:160,
+     // The whole previewed area accepts the panel.
+     bottomTop:mr.bottom-shortBottomHeight(mr)}:{}
  }
 }
 function hideSnapPreview(){
@@ -299,10 +317,10 @@ function showSnapPreview(zone,id,bounds){
  const sr=b.sectionRect,st=b.studioRect
  const badge=snapPreview.querySelector('.wdSnapBadge')
  if(activeSnapZone==='right'){
-   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
+   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):b.mainRect?SHORT_SIDE_W:Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
    const left=b.hasSidebar&&b.sideRect?b.sideRect.left:Math.max(8,b.sidebarRight-w)
-   const top=b.hasSidebar&&b.sideRect?b.sideRect.top:b.chartTop
-   const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:b.footerTop)-top)
+   const top=b.hasSidebar&&b.sideRect?b.sideRect.top:(b.mainRect?.top??b.chartTop)
+   const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:(b.mainRect?.bottom??b.footerTop))-top)
    snapPreview.style.left=Math.round(left)+'px'
    snapPreview.style.top=Math.round(top)+'px'
    snapPreview.style.width=Math.round(w)+'px'
@@ -310,12 +328,14 @@ function showSnapPreview(zone,id,bounds){
    snapPreview.dataset.zone='right'
    if(badge)badge.innerHTML='<strong>松开吸附至右侧栏</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
  }else{
-   const h=Math.min(bottomHeight,Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
-   const top=Math.max(b.chartTop+60,b.footerTop-h)
+   const h=Math.min(bottomHeight,b.mainRect?shortBottomHeight(b.mainRect):Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
+   // An open panel hides the footer on short screens. A visible sidebar stays its own target.
+   const floor=b.mainRect?.bottom??b.footerTop
+   const top=b.mainRect?floor-h:Math.max(b.chartTop+60,floor-h)
    snapPreview.style.left=Math.round(st.left)+'px'
    snapPreview.style.top=Math.round(top)+'px'
    snapPreview.style.width=Math.round(Math.max(240,sr.right-st.left))+'px'
-   snapPreview.style.height=Math.round(Math.max(120,b.footerTop-top))+'px'
+   snapPreview.style.height=Math.round(Math.max(120,floor-top))+'px'
    snapPreview.dataset.zone='bottom'
    if(badge)badge.innerHTML='<strong>松开吸附至底部停靠区</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
  }
@@ -671,6 +691,9 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
        const pos=clampWidgetRect({x:ev.clientX-(entry.w||meta.w)/2,y:ev.clientY-18,w:entry.w||meta.w,h:entry.h||meta.h},{width:innerWidth,height:innerHeight},meta)
        Object.assign(entry,pos)
        mountFloating(id)
+       // A finger keeps reporting to the element it first touched. Keep that element in
+       // the page after the docks rebuild, or Safari may never report the release.
+       if(!el.isConnected){el.hidden=true;el.dataset.dragSource='';document.body.append(el)}
        activeShell=shells.get(id)
        activeShell?.classList.add('isDragging')
        draggingState={id,x:ev.clientX,y:ev.clientY}
@@ -698,6 +721,7 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
        if(ev.type==='pointerup'&&onClick)onClick(ev)
        return
      }
+     if('dragSource' in el.dataset)el.remove()
      const dropZone=activeSnapZone
      draggingState=null
      hideSnapPreview()
@@ -715,6 +739,13 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
  })
 }
 
+// Panels must never leave the page, because other code redraws them at any time.
+// A panel on its way elsewhere goes home before its old bottom pane is dropped.
+function dropPane(pane){
+ const a=anchors.get(pane.dataset.pane)
+ if(a&&pane.contains(a.el))restoreAnchor(pane.dataset.pane)
+ pane.remove()
+}
 function syncBottomDock(){
  if(!bottomDock||!bottomTabs||!bottomCtrls||!bottomBody)return
  const customBottomIds=availableIds.filter(id=>isDockedInZone(id,'bottom'))
@@ -727,10 +758,7 @@ function syncBottomDock(){
    bottomDock.classList.remove('isFolded')
    bottomTabs.replaceChildren()
    bottomCtrls.replaceChildren()
-   if(paperEl&&bottomBody.contains(paperEl)){
-     restoreAnchor('paper')
-   }
-   bottomBody.replaceChildren()
+   for(const pane of [...bottomBody.children])dropPane(pane)
    return
  }
 
@@ -740,6 +768,7 @@ function syncBottomDock(){
  bottomDock.hidden=false
  bottomDock.style.setProperty('--wdBottomH',clampBottomHeight(bottomHeight,innerHeight)+'px')
  bottomDock.classList.toggle('isFolded',bottomFolded)
+ if(!bottomFolded)foldedForSidebar=false
 
  // If paper is not supposed to be in bottomDock right now, restore it cleanly if still inside.
  if(!tabs.includes('paper')&&paperEl&&bottomBody.contains(paperEl)){
@@ -808,7 +837,7 @@ function syncBottomDock(){
  }
  const keep=new Set(tabs)
  for(const [pid,pane] of existingPanes){
-   if(!keep.has(pid))pane.remove()
+   if(!keep.has(pid))dropPane(pane)
  }
  for(const tid of tabs){
    let pane=existingPanes.get(tid)
@@ -833,6 +862,22 @@ function syncBottomDock(){
  }
 }
 
+// Fold the open bottom panel to make room for the sidebar, or undo exactly that fold.
+// Positions can sit in their own panel next to the tabbed one, so both are handled.
+function foldBottom(on){
+ if(bottomDock&&!bottomDock.hidden&&bottomFolded!==on&&(on||foldedForSidebar)){
+   bottomFolded=on
+   syncBottomDock()
+   foldedForSidebar=on
+   updateSidebarState()
+ }
+ const paper=document.querySelector('main>section>#paperDock')
+ if(paper&&paper.classList.contains('ptFold')!==on&&(on||paperFoldedForSidebar)){
+   document.getElementById('ptFold').click()
+   paperFoldedForSidebar=on
+ }
+}
+
 function updateSidebarState(){
  const sidebarIds=availableIds.filter(id=>widgetMeta[id].sidebar)
  const anyDockedVisible=sidebarIds.some(id=>{
@@ -843,10 +888,15 @@ function updateSidebarState(){
    return !a.el.classList.contains('moduleOff')&&!a.el.hidden
  })
  const anyRightCustom=availableIds.some(id=>isNonNativeRightDocked(id))
- const ticketDocked=document.body.classList.contains('ptOrder')&&document.body.classList.contains('ptActive')&&!state.ticket?.floating&&state.ticket?.dockZone!=='bottom'
+ // The order form counts on either sidebar tab, since the other tab leads to it.
+ const ticketDocked=document.body.classList.contains('ptActive')&&!state.ticket?.floating&&state.ticket?.dockZone!=='bottom'
  const anyDetached=sidebarIds.some(id=>state[id]?.floating||state[id]?.closed||state[id]?.dockZone==='bottom')
- const empty=!ticketDocked&&!anyDockedVisible&&!anyRightCustom&&anyDetached
- document.body.classList.toggle('widgetsSidebarEmpty',empty)
+ const noWatchPage=!anyDockedVisible&&!anyRightCustom&&anyDetached
+ document.body.classList.toggle('widgetsSidebarEmpty',noWatchPage&&!ticketDocked)
+ // With only the order form left, stay on it instead of offering an empty watchlist tab.
+ const onlyTicket=noWatchPage&&ticketDocked&&!phoneLayout.matches
+ document.body.classList.toggle('ticketOnly',onlyTicket)
+ if(onlyTicket&&!document.body.classList.contains('ptOrder'))document.getElementById('ptTrade')?.click()
  // Keep float-button visibility synced.
  for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){
    const id=btn.dataset.float
@@ -861,7 +911,21 @@ function updateSidebarState(){
 function syncDocks(){
  syncRightDock()
  syncBottomDock()
+ settleTicket()
  updateSidebarState()
+}
+
+// The order form can live outside the sidebar. Its sidebar tab would then be empty,
+// so the sidebar shows the watchlist and an order request goes to the form itself.
+function settleTicket(){
+ const st=state.ticket,detached=!phoneLayout.matches&&(!!st?.floating||isDockedInZone('ticket','bottom'))
+ document.body.classList.toggle('ticketDetached',detached)
+ if(!detached||!document.body.classList.contains('ptActive')||!document.body.classList.contains('ptOrder'))return
+ document.getElementById('ptWatch')?.click()
+ if(st.floating)return raise('ticket')
+ bottomActiveTab='ticket'
+ bottomFolded=false
+ syncBottomDock()
 }
 
 function ensurePaperReady(){
@@ -884,6 +948,13 @@ function mountFloating(id){
    shell=buildShell(id)
    shells.set(id,shell)
    layer.append(shell)
+   // Open fully inside short screens, so the lower half stays reachable.
+   if(shortWide.matches&&!draggingState&&!document.body.classList.contains('wdDragging')){
+     entry.h=Math.max(widgetMeta[id].minH,Math.min(entry.h,innerHeight-HEADER_SAFE_TOP-6))
+     entry.y=Math.max(HEADER_SAFE_TOP,Math.min(entry.y,innerHeight-entry.h-6))
+     // Leave the sidebar arrow free, both beside an open sidebar and at the edge.
+     entry.x=Math.max(6,Math.min(entry.x,innerWidth-SHORT_SIDE_W-entry.w-20))
+   }
  }
  const body=shell.querySelector('.wdWidgetBody')
  if(id==='keyboard'){
@@ -918,7 +989,8 @@ function dockWidget(id,zone=''){
  if(!zone&&!widgetMeta[id]?.dockable)return closeWidget(id,true)
  const entry=ensureEntry(id)
  const shell=shells.get(id)
- if(shell){shell.remove();shells.delete(id)}
+ // Back in the page first: other panels redraw while this one moves.
+ if(shell){restoreAnchor(id);shell.remove();shells.delete(id)}
  entry.floating=false
  entry.closed=false
  entry.collapsed=false
@@ -955,6 +1027,8 @@ function dockWidget(id,zone=''){
    saveState()
    renderDesk()
    requestAnimationFrame(()=>{
+     // Positions left open at the bottom may have claimed the space again.
+     if(isDockedInZone(id,'right')&&document.body.classList.contains('sideOff'))document.getElementById('sideToggle')?.click()
      const card=rightDock?.querySelector('.wdDockedCard[data-dock-widget="'+id+'"]')
      card?.scrollIntoView?.({block:'nearest'})
    })
@@ -1076,7 +1150,12 @@ if(bottomGrip){
 }
 
 // Keep unified bottom dock synchronized when paper trading mode toggles on/off.
+let paperMode=''
 new MutationObserver(()=>{
+ settleTicket()
+ // Opening paper trading can bring back a sidebar that had nothing left to show.
+ const mode=['ptActive','ptOrder'].filter(name=>document.body.classList.contains(name)).join()
+ if(mode!==paperMode){paperMode=mode;updateSidebarState()}
  if(availableIds.some(id=>isDockedInZone(id,'bottom'))){
    syncBottomDock()
  }
@@ -1559,17 +1638,33 @@ if(ptTrade)ptTrade.addEventListener('click',()=>queueMicrotask(updateSidebarStat
 
 // Restore persisted state on startup.
 loadState()
-const initialFloats=availableIds.filter(id=>id!=='keyboard'&&state[id]?.floating).sort((a,b)=>(state[a]?.z||0)-(state[b]?.z||0))
-for(const id of initialFloats)mountFloating(id)
-for(const id of availableIds){
- if(id==='keyboard')continue
- if(!state[id]?.floating&&!state[id]?.closed&&(state[id]?.dockZone==='right'||state[id]?.dockZone==='bottom')){
-   if(id==='paper'||id==='ticket')ensurePaperReady()
- }else if(widgetMeta[id].sidebar&&!state[id]?.floating&&state[id]?.closed){
-   const a=anchors.get(id)
-   if(a)a.el.classList.add('wdClosed')
+function placeWidgets(){
+ const floats=availableIds.filter(id=>id!=='keyboard'&&state[id]?.floating).sort((a,b)=>(state[a]?.z||0)-(state[b]?.z||0))
+ for(const id of floats)mountFloating(id)
+ for(const id of availableIds){
+   if(id==='keyboard')continue
+   if(!state[id]?.floating&&!state[id]?.closed&&(state[id]?.dockZone==='right'||state[id]?.dockZone==='bottom')){
+     if(id==='paper'||id==='ticket')ensurePaperReady()
+   }else if(widgetMeta[id].sidebar&&!state[id]?.floating&&state[id]?.closed){
+     const a=anchors.get(id)
+     if(a)a.el.classList.add('wdClosed')
+   }
  }
 }
+if(!phoneLayout.matches)placeWidgets()
+// Folding, unfolding or rotating a phone switches layouts. Panels go home for the phone
+// pages and return to their saved places afterwards.
+phoneLayout.addEventListener('change',()=>{
+ if(phoneLayout.matches){
+   for(const id of anchors.keys()){
+     restoreAnchor(id)
+     shells.get(id)?.remove()
+     shells.delete(id)
+   }
+ }else placeWidgets()
+ syncDocks()
+ renderDesk()
+})
 syncKeyModeUI()
 if(keyMode){
  if(state.keyboard?.dockZone==='right'||state.keyboard?.dockZone==='bottom')dockWidget('keyboard',state.keyboard.dockZone)
@@ -1597,6 +1692,7 @@ globalThis.deskWidgets={
  setBlur,
  renderDesk,
  syncModules:syncDocks,
+ foldBottom,
  snapshot:()=>structuredClone({widgets:state,keyMode,opacity:globalOpacity,blur:widgetBlur,bottomHeight}),
  apply(snap,quick=false){
    if(!snap){

@@ -6988,7 +6988,7 @@ aside#watchSidebar:has(#eventBox:not([hidden]):not(.moduleOff):not(.wdClosed)) #
  body.widgetsSidebarEmpty:not(.sideOff):not(.focusMode):not(.replaying) #sideGrip{
   display:none;
  }
- body.widgetsSidebarEmpty:not(.sideOff):not(.focusMode):not(.replaying) #sideToggle{
+ body.widgetsSidebarEmpty main>#sideToggle{
   display:none;
  }
 }
@@ -10721,6 +10721,72 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   flex:1 1 120px!important;
   height:32px!important;
   font-size:13px!important;
+ }
+}
+
+/* === Short landscape screens (foldables, small tablets): chart and bottom panels share the height === */
+@media(min-width:851px){
+ body main>section:has(>#wdBottomDock:not([hidden])) #studio{
+  min-height:220px!important;
+ }
+}
+@media(min-width:851px) and (max-height:640px){
+ body.ptActive main>section #studio,
+ body main>section:has(>#wdBottomDock:not([hidden])) #studio{
+  min-height:150px!important;
+ }
+ /* The footer shortcuts give way to an open panel. All of them stay available under 全部功能. */
+ body main>section:has(>#wdBottomDock:not([hidden],.isFolded))>footer#deskFooter,
+ body.ptActive main>section:has(>#paperDock:not(.ptFold))>footer#deskFooter{
+  display:none;
+ }
+ #wdBottomDock:not([hidden],.isFolded),
+ body.ptActive main>section>#paperDock:not(.ptFold){
+  flex-shrink:1;
+  min-height:130px;
+ }
+ .wdBottomPane #eventBox.wdInBottom{
+  padding-block:4px 6px;
+  row-gap:4px;
+ }
+ .wdBottomPane #eventBox.wdInBottom #events .signalLead{
+  padding:6px 12px;
+  gap:4px;
+ }
+}
+
+/* Unfolded phone held sideways: with the sidebar away, both toolbars share one row when they fit. */
+@media(min-width:851px) and (max-width:1000px) and (max-height:640px){
+ body.sideOff #chartToolbar #workbar,
+ body.widgetsSidebarEmpty #chartToolbar #workbar{
+  flex:1 1 max-content;
+  flex-wrap:nowrap;
+  padding-top:0;
+  border-top:0;
+ }
+}
+
+/* No tabs when only the watchlist or only the order form is left in the sidebar. */
+@media(min-width:721px){
+ body.ptActive:is(.ticketDetached,.ticketOnly):not(.replaying) aside#watchSidebar #ptTabs{
+  display:none!important;
+ }
+}
+/* The tab or header a panel was dragged from, kept until the finger lifts. */
+[data-drag-source]{display:none!important}
+/* Unfolded phones: taps between panel buttons reach the nearest one. Nothing changes visually. */
+@media(min-width:851px) and (max-width:1000px) and (max-height:640px){
+ .wdWidgetCtrls button,
+ #wdBottomCtrls button,
+ .wdDockedCtrls button{
+  position:relative;
+ }
+ .wdWidgetCtrls button::before,
+ #wdBottomCtrls button::before,
+ .wdDockedCtrls button::before{
+  content:"";
+  position:absolute;
+  inset:-6px -2.5px;
  }
 }
 
