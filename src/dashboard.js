@@ -990,9 +990,24 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    return groups.map(([category,entries])=>[category,entries.filter(([id])=>ranks.has(id)).sort((a,b)=>rank(a)-rank(b))])
      .filter(([,entries])=>entries.length).sort((a,b)=>rank(a[1][0])-rank(b[1][0]))
  }
+ const featCatIcons={
+   '':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+   '我的常用':'M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5-4.7-4.6 6.5-.9z',
+   '行情与预警':'M3 12h4l3-7 4 14 3-7h4',
+   '选股与回测':'M4 5h16l-6 7v6l-4 2v-8z',
+   '交易与记录':'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+   '指标与公式':'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M10 15v4',
+   '自选与数据':'M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+   '图表工具':'M4 19h16M7 16v-5M12 16V7M17 16v-8'
+ }
  for(const label of ['', '我的常用',...groups.map(g=>g[0])]){
    const tab=document.createElement('button')
-   tab.textContent=label||'全部';tab.dataset.category=label
+   const ic=glyph(featCatIcons[label])
+   ic.classList.add('featCatIcon')
+   const txt=document.createElement('span')
+   txt.textContent=label||'全部'
+   tab.append(ic,txt)
+   tab.dataset.category=label
    tab.onclick=()=>{categoryFilter=label;query.value='';render();items.scrollTop=0}
    nav.append(tab)
  }
@@ -1758,13 +1773,35 @@ $('#moreTools')?.addEventListener('toggle',e=>{
 ;(()=>{
  if(typeof document==='undefined')return
  const panel=$('#preferences'),nav=$('#prefNav'),pages=[...panel.querySelectorAll('.prefPage')]
+ const mobMenu=$('#prefMobMenu'),prefBack=$('#prefBack'),prefTitle=$('#prefTitle')
  if(!chinaMarket){$('#dailyIntegrity').remove();$('#prefManual').remove()}
  const terms=new WeakMap()
  let cacheVisible=false
- panel.addEventListener('close',()=>{cacheVisible=false})
  const search=$('#prefSearch'),empty=$('#prefEmpty')
- let selected=0
+ let selected=0,mobMode='menu'
+ const prefBaseTitle='设置中心'
+ const isMobPref=()=>typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches
  const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱',guideOpen:'新手引导 帮助'}
+ function syncMobHeader(){
+   if(!panel)return
+   panel.dataset.mobPref=mobMode
+   if(prefBack)prefBack.hidden=mobMode!=='detail'
+   if(prefTitle){
+     if(mobMode==='detail'&&isMobPref()&&nav.children[selected]){
+       prefTitle.textContent=nav.children[selected].textContent
+     }else{
+       prefTitle.textContent=i18n.t(prefBaseTitle)
+     }
+   }
+ }
+ function setMobMode(next){
+   mobMode=next
+   syncMobHeader()
+   const visible=panel.open&&!$('#prefCache').hidden&&(!isMobPref()||mobMode!=='menu')
+   if(visible&&!cacheVisible)refreshCacheSettings()
+   cacheVisible=visible
+ }
+ panel.addEventListener('close',()=>{cacheVisible=false;mobMode='menu';syncMobHeader()})
  function filter(){
 
    const q=wdSearchKey(search.value)
@@ -1783,7 +1820,10 @@ $('#moreTools')?.addEventListener('toggle',e=>{
      if(!page.hidden)count++
      nav.children[i].setAttribute('aria-pressed',String(!q&&i===selected))
    })
-   const visible=panel.open&&!$('#prefCache').hidden
+   if(q)mobMode='search'
+   else if(mobMode==='search')mobMode='menu'
+   syncMobHeader()
+   const visible=panel.open&&!$('#prefCache').hidden&&(!isMobPref()||mobMode!=='menu')
    if(visible&&!cacheVisible)refreshCacheSettings()
    cacheVisible=visible
    empty.hidden=count!==0
@@ -1804,13 +1844,75 @@ $('#moreTools')?.addEventListener('toggle',e=>{
      if(visible.length)visible[0].querySelector(':scope > button:not([hidden],[disabled]),.prefCard:not([hidden]) :is(button,select):not([disabled])')?.focus()
    }
  }
+ const prefMeta={
+   appearance:['界面与外观','语言、主题配色、涨跌色与副图','cyan','M12 3a9 9 0 1 0 0 18 2 2 0 0 0 2-2 1.8 1.8 0 0 1 1.8-1.8H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3zM7.5 11.5h.01M10.5 7.5h.01M15 8.5h.01'],
+   desk:['界面与外观','分屏布局、快捷栏与键盘看盘','indigo','M3 4h18v16H3zM14 4v16M3 13h11'],
+   data:['数据与交易','数据源、K 线完整性与本地备份','emerald','M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0'],
+   alerts:['数据与交易','桌面通知与行情预警规则','amber','M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'],
+   ai:['数据与交易','模型服务商与默认模型设置','violet','M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z'],
+   cache:['系统与帮助','普通行情缓存容量与手动清理','orange','M4 7h16M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3'],
+   help:['系统与帮助','功能教程、新手引导与快捷键练习','sky','M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.2 9a3 3 0 0 1 5.6 1c0 2-2.8 3-2.8 3M12 17h.01'],
+   about:['系统与帮助','版本信息、开源仓库与问题反馈','slate','M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01']
+ }
+ const prefMenuGroups=new Map()
  pages.forEach((page,i)=>{
+   const label=page.getAttribute('aria-label')
    const b=document.createElement('button')
-   b.textContent=page.getAttribute('aria-label')
+   b.textContent=label
    b.onclick=()=>show(i)
    nav.append(b)
+   if(mobMenu){
+     const [grp,sub,tone,d]=prefMeta[page.dataset.prefKey]||['系统与帮助','', 'slate','M4 12h16']
+     if(!prefMenuGroups.has(grp))prefMenuGroups.set(grp,[])
+     prefMenuGroups.get(grp).push({i,label,sub,tone,d})
+   }
  })
+ if(mobMenu){
+   const ns='http://www.w3.org/2000/svg'
+   for(const [grp,rows] of prefMenuGroups){
+     const sec=document.createElement('div')
+     sec.className='prefMobGroup'
+     const h=document.createElement('div')
+     h.className='prefMobGroupTitle'
+     h.textContent=grp
+     const card=document.createElement('div')
+     card.className='prefMobCard'
+     for(const {i,label,sub,tone,d} of rows){
+       const row=document.createElement('button')
+       row.type='button'
+       row.className='prefMobRow'
+       row.setAttribute('role','listitem')
+       const icWrap=document.createElement('span')
+       icWrap.className='prefMobIcon prefTone-'+tone
+       const svg=document.createElementNS(ns,'svg')
+       svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+       const path=document.createElementNS(ns,'path')
+       path.setAttribute('d',d);svg.append(path);icWrap.append(svg)
+       const copy=document.createElement('span')
+       copy.className='prefMobCopy'
+       const strong=document.createElement('strong')
+       strong.textContent=label
+       const small=document.createElement('small')
+       small.textContent=sub
+       copy.append(strong,small)
+       const chev=document.createElement('span')
+       chev.className='prefMobChev'
+       chev.setAttribute('aria-hidden','true')
+       chev.textContent='›'
+       row.append(icWrap,copy,chev)
+       row.onclick=()=>{show(i);setMobMode('detail');$('#prefContent').scrollTop=0}
+       card.append(row)
+     }
+     sec.append(h,card)
+     mobMenu.append(sec)
+   }
+ }
+ if(prefBack)prefBack.onclick=()=>{search.value='';setMobMode('menu');filter();mobMenu.scrollTop=0}
+ if(typeof matchMedia==='function'){
+   matchMedia('(max-width:720px)').addEventListener?.('change',()=>syncMobHeader())
+ }
  show(0)
+ syncMobHeader()
  function refresh(){
    const theme=[...$('#theme').options].find(o=>o.value===themeName)
    const palette=$('#prefPalette')
@@ -1849,8 +1951,9 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  $('#preferencesOpen').onclick=()=>{
    refresh()
    panel.showModal()
+   mobMode='menu'
    show(selected)
-   if(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches)$('#prefClose')?.focus({preventScroll:true})
+   if(isMobPref()){setMobMode('menu');if(mobMenu)mobMenu.scrollTop=0;$('#prefClose')?.focus({preventScroll:true})}
    else search.focus()
  }
  $('#prefClose').onclick=()=>panel.close()

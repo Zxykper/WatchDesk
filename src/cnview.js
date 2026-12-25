@@ -131,13 +131,19 @@
    factsBar(getTick(stock.name))
  }
  function factsBar(tick){
-   const list=$('#factValues'),toggle=$('#factToggle')
+   const list=$('#factValues'),toggle=$('#factToggle'),edit=$('#factEdit')
    list.hidden=collapsed
-   const bar=$('#quoteFacts')
-   const parent=collapsed?$('#ticker'):bar
-   if(toggle.parentNode!==parent){
-     if(collapsed)parent.insertBefore(toggle,$('#minuteStatus'))
-     else parent.insertBefore(toggle,$('#factEdit'))
+   const bar=$('#quoteFacts'),ticker=$('#ticker')
+   const isMob=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches
+   const toggleParent=(collapsed||isMob)?ticker:bar
+   if(toggle.parentNode!==toggleParent){
+     if(toggleParent===ticker)ticker.insertBefore(toggle,$('#minuteStatus'))
+     else bar.insertBefore(toggle,edit)
+   }
+   const editParent=(isMob&&!collapsed)?ticker:bar
+   if(edit&&edit.parentNode!==editParent){
+     if(editParent===ticker)ticker.insertBefore(edit,toggle)
+     else bar.append(edit)
    }
    bar.hidden=collapsed
    toggle.textContent=collapsed?'展开行情':'收起'
@@ -155,6 +161,10 @@
    }))
  }
  $('#factToggle').onclick=()=>{collapsed=!collapsed;saveFacts()}
+ if(typeof matchMedia==='function'){
+   const mq=matchMedia('(max-width:720px)')
+   mq.addEventListener?.('change',()=>factsBar(getTick(stock.name)))
+ }
  function countFacts(){
    $('#factCount').textContent='已选 '+enabled.size+' / '+keys.length+' 项'
    $('#factSave').disabled=!enabled.size

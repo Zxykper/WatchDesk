@@ -4616,4 +4616,18 @@ i18n.start({
  "最新 ›|":"Latest ›|",
  "回到最新 K 线":"Jump to latest bar",
  "发现新版本 v{0} · 点击立即更新":"New version v{0} · Tap to update",
+ "返回设置分类":"Back to settings categories",
+ "‹ 设置":"‹ Settings",
+ "设置分类列表":"Settings categories",
+ "界面与外观":"Interface & appearance",
+ "数据与交易":"Data & trading",
+ "系统与帮助":"System & help",
+ "语言、主题配色、涨跌色与副图":"Language, themes, colors and sub-panes",
+ "分屏布局、快捷栏与键盘看盘":"Layouts, shortcut bar and keyboard mode",
+ "数据源、K 线完整性与本地备份":"Data sources, bar checks and backups",
+ "桌面通知与行情预警规则":"Desktop notifications and alert rules",
+ "模型服务商与默认模型设置":"Model providers and default model",
+ "普通行情缓存容量与手动清理":"Quote cache limit and cleanup",
+ "功能教程、新手引导与快捷键练习":"Tutorials, guided tour and key drills",
+ "版本信息、开源仓库与问题反馈":"Version info, repository and feedback"
 })

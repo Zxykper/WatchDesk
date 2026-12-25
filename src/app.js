@@ -33,8 +33,10 @@ function setAppearance(pref){
    const changed=document.body.dataset.theme&&document.body.dataset.theme!==themeName
    if(changed)document.body.classList.add('themeSwitching')
    document.body.dataset.theme=themeName
+   const topBg=themeName==='light'?'#f3f6fa':themeName==='carbon'?'#19191c':'#121b29'
    const tc=document.querySelector?.('meta[name="theme-color"]')
-   if(tc?.setAttribute)tc.setAttribute('content',themeName==='light'?'#f7f9fc':themeName==='carbon'?'#13161b':'#111925')
+   if(tc?.setAttribute)tc.setAttribute('content',topBg)
+   if(document.documentElement?.style)document.documentElement.style.backgroundColor=topBg
    if(changed){
      void document.body.offsetHeight
      requestAnimationFrame(()=>document.body.classList.remove('themeSwitching'))

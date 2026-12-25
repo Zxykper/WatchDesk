@@ -9361,7 +9361,8 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
 
 /* === Mobile Option A: Broker 5-Tab Responsive Shell (<= 720px only; zero desktop impact) === */
 .mobOnly,
-.mobPwaCard{
+.mobPwaCard,
+#featureNav .featCatIcon{
  display:none!important;
 }
 #pwaUpdateBanner:not([hidden]){
@@ -9410,11 +9411,23 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   height:100lvh!important;
   min-height:100lvh!important;
  }
- body{
+ html{
+  background:#121b29;
+ }
+ html:has(body[data-theme="carbon"]){
+  background:#19191c;
+ }
+ html:has(body[data-theme="light"]){
+  background:#f3f6fa;
+ }
+ body,
+ body[data-theme="night"],
+ body[data-theme="carbon"],
+ body[data-theme="light"]{
   display:flex;
   flex-direction:column;
-  background:var(--panel-ui);
-  padding-top:env(safe-area-inset-top);
+  background:var(--panel-ui)!important;
+  padding-top:0!important;
  }
  body .mobPwaCard{
   display:grid!important;
@@ -9432,14 +9445,15 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   line-height:1.45;
   color:var(--subtle-ui);
  }
- /* 1. Compact 1-Row Mobile Top App Bar (46px) */
+ /* 1. Seamless Safe-Area 1-Row Mobile Top App Bar (46px + status bar, zero seam across all 3 themes) */
  body>header{
   flex:none;
   position:relative;
-  height:46px!important;
-  min-height:46px!important;
+  background:var(--panel-ui)!important;
+  height:calc(46px + env(safe-area-inset-top))!important;
+  min-height:calc(46px + env(safe-area-inset-top))!important;
   flex-wrap:nowrap!important;
-  padding:0 10px!important;
+  padding:env(safe-area-inset-top) 10px 0!important;
   gap:6px!important;
   z-index:42;
  }
@@ -9686,6 +9700,17 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   overflow:hidden!important;
   text-overflow:ellipsis!important;
  }
+ body #tickerHero #heroMain #factEdit{
+  order:0!important;
+  margin-left:auto!important;
+  flex:none!important;
+  width:24px!important;
+  height:22px!important;
+  padding:0!important;
+  display:inline-grid!important;
+  place-items:center!important;
+  border-radius:5px!important;
+ }
  body #tickerHero #heroMain #factToggle{
   order:0!important;
   margin-left:auto!important;
@@ -9695,19 +9720,26 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   font-size:11px;
   border-radius:5px;
  }
+ body #tickerHero #heroMain #factEdit+#factToggle{
+  margin-left:4px!important;
+ }
+ body #tickerHero:has(#quoteFacts:not([hidden])) #factToggle{
+  color:var(--accent-ui)!important;
+  border-color:color-mix(in srgb,var(--accent-ui) 45%,var(--edge-ui))!important;
+  background:var(--wash-ui)!important;
+ }
  body #tickerHero #quoteFacts:not([hidden]){
-  display:flex!important;
-  flex-wrap:wrap!important;
-  align-items:center!important;
-  padding:5px 10px 6px!important;
-  gap:4px 6px!important;
+  display:block!important;
+  margin:0 10px 6px!important;
+  padding:6px 10px!important;
+  border:1px solid var(--edge-ui)!important;
+  border-radius:8px!important;
+  background:var(--surface-well)!important;
  }
  body #tickerHero #factValues{
-  order:2;
-  flex:1 0 100%;
   display:grid!important;
   grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  gap:4px 6px!important;
+  gap:5px 8px!important;
   font-size:10.5px!important;
  }
  body #tickerHero #factValues>span{
@@ -9717,20 +9749,16 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   gap:1px!important;
   min-width:0!important;
   white-space:nowrap!important;
+  padding-right:6px!important;
+ }
+ body #tickerHero #factValues>span:nth-child(3n){
+  border-right:0!important;
+  padding-right:0!important;
  }
  body #tickerHero #factValues>span>b{
-  font-size:11.5px!important;
+  font-size:12px!important;
+  font-weight:650!important;
   margin:0!important;
- }
- body #tickerHero #quoteFacts>#factToggle{
-  order:1;
-  margin-left:auto!important;
- }
- body #tickerHero #quoteFacts>#factEdit{
-  order:1;
-  width:24px;
-  height:22px;
-  padding:0;
  }
 
  /* 4. Single-Row Swipeable Period Strip + On-Demand Indicator/Draw Buttons (36px) */
@@ -10194,6 +10222,61 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   height:38px!important;
   margin-top:8px!important;
  }
+ /* More / All Features (#features) Option A: Compact 4x2 Icon-Tile Grid (zero horizontal swipe) */
+ body #features #featureNav{
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  gap:6px!important;
+  overflow:visible!important;
+  padding:4px 0 8px!important;
+  margin:2px 0 6px!important;
+  border:0!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  flex:none!important;
+ }
+ body #features #featureNav button{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:4px!important;
+  min-width:0!important;
+  padding:7px 3px!important;
+  border-radius:9px!important;
+  border:1px solid var(--edge-ui)!important;
+  background:var(--surface-well)!important;
+  color:var(--subtle-ui)!important;
+  box-shadow:none!important;
+  text-align:center!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  line-height:1.2!important;
+ }
+ body #features #featureNav button .featCatIcon{
+  display:block!important;
+  width:17px!important;
+  height:17px!important;
+  fill:none!important;
+  stroke:currentColor!important;
+  stroke-width:1.75!important;
+  stroke-linecap:round!important;
+  stroke-linejoin:round!important;
+  flex:none!important;
+ }
+ body #features #featureNav button span{
+  display:block;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+ }
+ body #features #featureNav button[aria-pressed=true]{
+  background:var(--wash-ui)!important;
+  border-color:var(--accent-ui)!important;
+  color:var(--accent-ui)!important;
+  font-weight:650!important;
+  box-shadow:none!important;
+ }
  /* 9. Mobile Market Center (#marketPanel): Single-Row Header/Tabs & Broker Bento Index Cards */
  body #marketPanel>.marketHead{
   flex-wrap:nowrap!important;
@@ -10591,17 +10674,44 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   white-space:nowrap!important;
  }
 
- /* Preferences: Title + X on row 1, full Search on row 2, 1-row swipeable category pills */
+ /* Preferences Option B: iOS Native Grouped List + Clean Drill-Down */
+ body dialog#preferences[open]{
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+ }
  body #preferences>.rvHead{
   display:flex!important;
   flex-wrap:wrap!important;
   align-items:center!important;
   gap:8px!important;
+  flex:none!important;
+ }
+ body #preferences #prefBack:not([hidden]){
+  order:0!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  height:28px!important;
+  padding:0 9px 0 6px!important;
+  border-radius:7px!important;
+  border:1px solid var(--edge-ui)!important;
+  background:var(--surface-well)!important;
+  color:var(--accent-ui)!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+  flex:none!important;
+ }
+ body #preferences #prefBack[hidden]{
+  display:none!important;
  }
  body #preferences #prefTitle{
   order:1;
   margin-right:auto!important;
   font-size:16px!important;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
  }
  body #preferences #prefMarket{
   display:none!important;
@@ -10619,31 +10729,142 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   height:36px!important;
   margin-top:0!important;
  }
+ body #preferences[data-mob-pref="detail"] #prefSearch{
+  display:none!important;
+ }
  body #preferences .prefBody{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  height:auto!important;
   display:flex!important;
   flex-direction:column!important;
-  gap:8px!important;
+  gap:0!important;
+  overflow:hidden!important;
  }
  body #preferences #prefNav{
-  display:flex!important;
-  flex-direction:row!important;
-  flex-wrap:nowrap!important;
-  overflow-x:auto!important;
-  scrollbar-width:none!important;
-  gap:4px!important;
-  padding:0 0 4px!important;
-  border-right:0!important;
-  border-bottom:1px solid var(--edge-ui)!important;
-  width:100%!important;
+  display:none!important;
  }
- body #preferences #prefNav::-webkit-scrollbar{display:none!important;height:0!important}
- body #preferences #prefNav button{
-  flex:none!important;
-  width:auto!important;
-  min-width:max-content!important;
-  white-space:nowrap!important;
-  padding:6px 10px!important;
-  font-size:12.5px!important;
+ body #preferences #prefMobMenu{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  display:flex!important;
+  flex-direction:column!important;
+  gap:12px!important;
+  padding:8px 0 4px!important;
+ }
+ body #preferences:not([data-mob-pref="menu"]) #prefMobMenu{
+  display:none!important;
+ }
+ body #preferences[data-mob-pref="menu"] #prefContent{
+  display:none!important;
+ }
+ body #preferences #prefContent{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  padding:8px 0 4px!important;
+ }
+ body #preferences .prefMobGroup{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+ }
+ body #preferences .prefMobGroupTitle{
+  font-size:11.5px;
+  font-weight:600;
+  color:var(--subtle-ui);
+  padding:0 4px;
+  letter-spacing:.02em;
+ }
+ body #preferences .prefMobCard{
+  display:flex;
+  flex-direction:column;
+  border-radius:11px;
+  border:1px solid var(--edge-ui);
+  background:var(--surface-well);
+  overflow:hidden;
+ }
+ body #preferences .prefMobRow{
+  display:flex!important;
+  align-items:center!important;
+  gap:11px!important;
+  width:100%!important;
+  padding:10px 12px!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  text-align:left!important;
+  color:inherit!important;
+ }
+ body #preferences .prefMobRow+.prefMobRow{
+  border-top:1px solid var(--edge-ui)!important;
+ }
+ body #preferences .prefMobRow:active{
+  background:var(--wash-ui)!important;
+ }
+ body #preferences .prefMobIcon{
+  width:30px;
+  height:30px;
+  border-radius:8px;
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+ }
+ body #preferences .prefMobIcon svg{
+  width:16px;
+  height:16px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.85;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+ }
+ body #preferences .prefTone-cyan{color:#38bdf8;background:rgba(56,189,248,.14)}
+ body #preferences .prefTone-indigo{color:#818cf8;background:rgba(129,140,248,.14)}
+ body #preferences .prefTone-emerald{color:#34d399;background:rgba(52,211,153,.14)}
+ body #preferences .prefTone-amber{color:#fbbf24;background:rgba(251,191,36,.15)}
+ body #preferences .prefTone-violet{color:#c084fc;background:rgba(192,132,252,.15)}
+ body #preferences .prefTone-orange{color:#fb923c;background:rgba(251,146,60,.15)}
+ body #preferences .prefTone-sky{color:#60a5fa;background:rgba(96,165,250,.15)}
+ body #preferences .prefTone-slate{color:#94a3b8;background:rgba(148,163,184,.16)}
+ body[data-theme="light"] #preferences .prefTone-cyan{color:#0284c7;background:rgba(2,132,199,.12)}
+ body[data-theme="light"] #preferences .prefTone-indigo{color:#4f46e5;background:rgba(79,70,229,.11)}
+ body[data-theme="light"] #preferences .prefTone-emerald{color:#059669;background:rgba(5,150,105,.11)}
+ body[data-theme="light"] #preferences .prefTone-amber{color:#b45309;background:rgba(217,119,6,.12)}
+ body[data-theme="light"] #preferences .prefTone-violet{color:#7c3aed;background:rgba(124,58,237,.11)}
+ body[data-theme="light"] #preferences .prefTone-orange{color:#c2410c;background:rgba(234,88,12,.11)}
+ body[data-theme="light"] #preferences .prefTone-sky{color:#2563eb;background:rgba(37,99,235,.11)}
+ body[data-theme="light"] #preferences .prefTone-slate{color:#475569;background:rgba(71,85,105,.11)}
+ body #preferences .prefMobCopy{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+  flex:1 1 auto;
+ }
+ body #preferences .prefMobCopy strong{
+  font-size:13.5px;
+  font-weight:600;
+  line-height:1.25;
+  margin:0;
+ }
+ body #preferences .prefMobCopy small{
+  display:block!important;
+  font-size:11.5px;
+  line-height:1.3;
+  color:var(--subtle-ui);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+ }
+ body #preferences .prefMobChev{
+  color:var(--subtle-ui);
+  font-size:18px;
+  line-height:1;
+  flex:none;
  }
 
  /* Screener & Backtest (#lab): compact header, 1-row tabs & compact rule textarea */
@@ -10904,4 +11125,6 @@ html[lang=en] #watchGrid.pairedQuotes .watchQuote .dailyRef:before{content:'C'}
  html[lang=en] #mobileNav button{font-size:10px;white-space:nowrap}
  html[lang=en] #marketRows .col-amount:before{content:'Turnover '}
  html[lang=en] #marketRows .col-turn:before{content:'Turnover rate '}
+ html[lang=en] body #features #featureNav button{padding:6px 2px!important;font-size:10px!important;min-height:52px}
+ html[lang=en] body #features #featureNav button span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.15}
 }
