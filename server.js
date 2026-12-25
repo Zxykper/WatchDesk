@@ -267,7 +267,7 @@ if(require.main===module){
   })
   server.on('listening',()=>{
     const url='http://127.0.0.1:'+server.address().port
-    const pkgVersion=(()=>{try{return JSON.parse(fs.readFileSync(path.join(__dirname,'package.json'),'utf8')).version||'1.5.1'}catch{return '1.5.1'}})()
+    const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.3'}catch{return '1.5.3'}})()
  console.log('WatchDesk v'+pkgVersion+'  '+url+'   Ctrl+C to stop')
     if(process.argv.includes('--open')) execFile('explorer.exe',[url])
   })
