@@ -1002,7 +1002,8 @@ function draw(){
  }
  const span=hi-lo||1
  const hasSig=lines.some(l=>l.panel==='main'&&l.kind==='signal'&&signalLook(l).text)
- const topPad=Math.min(A*.24,hasSig?46:34),botPad=Math.min(A*.16,hasSig?34:14),plotSpan=Math.max(1,A-topPad-botPad)
+ const readingsEl=$('#readings'),readingsH=readingsEl&&!readingsEl.hidden&&readingsEl.offsetHeight?readingsEl.offsetHeight+10:0
+ const topPad=Math.min(A*.36,Math.max(hasSig?46:34,readingsH)),botPad=Math.min(A*.16,hasSig?34:14),plotSpan=Math.max(1,A-topPad-botPad)
  const y=v=>topPad+(hi-v)/span*plotSpan
  let target=ctx
  function line(a,b,c,e,color='#202c3e'){target.strokeStyle=themeColor(color);target.beginPath();target.moveTo(a,b);target.lineTo(c,e);target.stroke()}

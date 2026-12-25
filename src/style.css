@@ -9359,6 +9359,1346 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  line-height:28px;
 }
 
+/* === Mobile Option A: Broker 5-Tab Responsive Shell (<= 720px only; zero desktop impact) === */
+.mobOnly{
+ display:none!important;
+}
+
+@media(max-width:720px){
+ .mobOnly{
+  display:flex!important;
+ }
+ html,body{
+  height:100dvh;
+  overflow:hidden;
+  overflow-x:hidden;
+ }
+ body{
+  display:flex;
+  flex-direction:column;
+  padding-top:env(safe-area-inset-top);
+ }
+ /* 1. Compact 1-Row Mobile Top App Bar (46px) */
+ body>header{
+  flex:none;
+  position:relative;
+  height:46px!important;
+  min-height:46px!important;
+  flex-wrap:nowrap!important;
+  padding:0 10px!important;
+  gap:6px!important;
+  z-index:42;
+ }
+ body>header #brandLockup{
+  flex:none;
+  gap:5px;
+  font-size:15px;
+ }
+ body>header #brandLockup svg{
+  width:21px;
+  height:19px;
+ }
+ body>header #brandLockup small{
+  display:none!important;
+ }
+ body>header #switchMarket{
+  height:28px;
+  flex:none;
+ }
+ body>header #switchMarket button{
+  height:22px;
+  padding:0 8px;
+  font-size:12px;
+ }
+ body>header #appActions,
+ body>header #featuresBtn,
+ body>header #guideOpen,
+ body>header #feedSummary{
+  display:none!important;
+ }
+ body>header #mobSearchBtn{
+  margin-left:auto;
+  display:inline-grid!important;
+  place-items:center;
+  width:32px;
+  height:32px;
+  padding:0;
+  border-radius:8px;
+  border:1px solid var(--edge-ui);
+  background:var(--surface-well);
+  color:var(--text-ui,inherit);
+  flex:none;
+ }
+ body.mobSearchOpen>header #mobSearchBtn{
+  color:var(--accent-ui);
+  border-color:var(--accent-ui);
+  background:var(--wash-ui);
+ }
+ body>header #preferencesOpen{
+  width:32px;
+  height:32px;
+  padding:0;
+  flex:none;
+ }
+ /* Floating mobile search bar dropped cleanly under header only when toggled */
+ body>header #finder{
+  display:none!important;
+ }
+ body.mobSearchOpen>header #finder{
+  display:block!important;
+  position:fixed;
+  left:8px;
+  right:8px;
+  top:calc(46px + env(safe-area-inset-top) + 6px);
+  width:auto!important;
+  max-width:none!important;
+  margin:0!important;
+  z-index:65;
+  padding:6px;
+  border-radius:10px;
+  background:var(--panel-ui);
+  border:1px solid var(--accent-ui);
+  box-shadow:0 14px 36px rgba(0,0,0,.5);
+ }
+ body.mobSearchOpen>header #finder #query{
+  height:36px;
+  font-size:14px;
+ }
+ body.mobSearchOpen>header #finder #hits{
+  position:static;
+  width:100%!important;
+  margin-top:6px;
+  max-height:52dvh;
+  box-shadow:none;
+ }
+
+ /* 2. Main container fills viewport strictly above fixed 5-Tab Bottom Bar */
+ body>main{
+  flex:1 1 auto;
+  min-height:0!important;
+  height:auto!important;
+  display:flex!important;
+  flex-direction:column;
+  padding-bottom:calc(56px + env(safe-area-inset-bottom));
+  overflow:hidden;
+ }
+ body>main>section{
+  flex:1 1 auto;
+  min-height:0!important;
+  height:100%!important;
+  display:flex!important;
+  flex-direction:column;
+  overflow:hidden!important;
+ }
+ body #sideToggle,
+ body #sideGrip,
+ body #deskFooter,
+ body #deskShortcuts,
+ body #wdBottomDock,
+ body #wdRightDock,
+ body #widgetLayer,
+ body #widgetPopover,
+ body #wdSnapPreview,
+ body .wdFloatBtn,
+ body #alarmFloatBtn,
+ body #widgetDesk,
+ body #features .featurePin{
+  display:none!important;
+ }
+
+ /* 3. Compact warning banner + Ultra-clean 2-line Hero Quote Header */
+ body #message:not(:empty){
+  flex:none;
+  padding:3px 10px;
+  font-size:11px;
+  line-height:1.35;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+ }
+ body #tickerHero{
+  flex:none;
+  padding:0;
+ }
+ body #tickerHero #heroMain{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:4px 6px!important;
+  padding:5px 10px 5px!important;
+  min-height:0!important;
+  overflow:visible!important;
+ }
+ body #tickerHero .heroSpacer,
+ body #tickerHero #stockReturns,
+ body #tickerHero #quickPeer,
+ body #tickerHero #qualityBtn,
+ body #tickerHero #company,
+ body #tickerHero #cnLimits{
+  display:none!important;
+ }
+ body #tickerHero #heroMain #chartNav{
+  order:1!important;
+  display:flex!important;
+  align-items:center!important;
+  padding:0!important;
+  min-height:0!important;
+  height:auto!important;
+  border:0!important;
+  background:transparent!important;
+  flex:1 1 auto!important;
+  min-width:0!important;
+ }
+ body #tickerHero #heroMain #stockIdentity{
+  display:flex!important;
+  align-items:center!important;
+  gap:6px!important;
+  min-width:0!important;
+  flex:1 1 auto!important;
+ }
+ body #tickerHero #heroMain #name{
+  order:0!important;
+  font-size:15px!important;
+  line-height:1.2!important;
+  margin:0!important;
+  max-width:none!important;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+ }
+ body #tickerHero #heroMain #name small{
+  display:inline!important;
+  font-size:11px;
+  margin-left:4px;
+ }
+ body #tickerHero #heroMain #profileOpen{
+  order:0!important;
+  flex:none!important;
+  height:22px;
+  padding:0 7px;
+  font-size:11px;
+ }
+ body #tickerHero #heroMain #quoteRow{
+  display:contents!important;
+ }
+ body #tickerHero #heroMain #info{
+  order:2!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  padding:0!important;
+  margin-left:auto!important;
+  flex:none!important;
+ }
+ body #tickerHero #heroMain #basis{
+  height:24px;
+  max-width:116px;
+  padding:0 5px;
+  font-size:11px;
+ }
+ body #tickerHero #heroMain #ticker:not([hidden]),
+ body.china #tickerHero #heroMain #ticker:not([hidden]){
+  order:3!important;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:baseline!important;
+  gap:6px!important;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  flex:1 0 100%!important;
+  min-width:0!important;
+ }
+ body #tickerHero #heroMain #tickPrice{
+  order:0!important;
+  font-size:19px!important;
+  line-height:1.15!important;
+  flex:none!important;
+ }
+ body #tickerHero #heroMain #tickMove{
+  order:0!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  flex:none!important;
+ }
+ body #tickerHero #heroMain #tickTime:not(:empty){
+  order:0!important;
+  display:inline-block!important;
+  font-size:10.5px!important;
+  padding:1px 6px!important;
+  max-width:128px!important;
+  flex:0 1 auto!important;
+  min-width:0!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+ }
+ body #tickerHero #heroMain #factToggle{
+  order:0!important;
+  margin-left:auto!important;
+  flex:none!important;
+  height:22px;
+  padding:0 7px;
+  font-size:11px;
+  border-radius:5px;
+ }
+ body #tickerHero #quoteFacts:not([hidden]){
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  padding:5px 10px 6px!important;
+  gap:4px 6px!important;
+ }
+ body #tickerHero #factValues{
+  order:2;
+  flex:1 0 100%;
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:4px 6px!important;
+  font-size:10.5px!important;
+ }
+ body #tickerHero #factValues>span{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  gap:1px!important;
+  min-width:0!important;
+  white-space:nowrap!important;
+ }
+ body #tickerHero #factValues>span>b{
+  font-size:11.5px!important;
+  margin:0!important;
+ }
+ body #tickerHero #quoteFacts>#factToggle{
+  order:1;
+  margin-left:auto!important;
+ }
+ body #tickerHero #quoteFacts>#factEdit{
+  order:1;
+  width:24px;
+  height:22px;
+  padding:0;
+ }
+
+ /* 4. Single-Row Swipeable Period Strip + On-Demand Indicator/Draw Buttons (36px) */
+ body #chartToolbar{
+  flex:none;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  height:36px!important;
+  min-height:36px!important;
+  padding:0 8px!important;
+  gap:6px!important;
+  overflow:hidden!important;
+ }
+ body #chartToolbar #studyTools,
+ body #chartToolbar #workbar{
+  display:none!important;
+ }
+ body #chartToolbar #timeBar{
+  flex:1 1 auto;
+  min-width:0;
+  height:36px!important;
+  min-height:0!important;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  scrollbar-width:none!important;
+ }
+ body #chartToolbar #timeBar::-webkit-scrollbar,
+ body #chartToolbar #periods::-webkit-scrollbar{display:none!important;height:0!important;width:0!important}
+ body #chartToolbar #periods{
+  display:flex!important;
+  flex:none!important;
+  flex-wrap:nowrap!important;
+  align-items:center;
+  gap:2px;
+  width:max-content!important;
+  min-width:max-content!important;
+  max-width:none!important;
+  overflow:visible!important;
+  scrollbar-width:none!important;
+ }
+ body #chartToolbar #minutes:not([hidden]),
+ body #chartToolbar #calendarPeriods{
+  display:inline-flex!important;
+  flex-wrap:nowrap!important;
+  gap:2px;
+  margin-right:0!important;
+  padding-right:0!important;
+  border-right:0!important;
+ }
+ body #chartToolbar #calendarPeriods{
+  order:-1;
+  margin-right:4px!important;
+  padding-right:6px!important;
+  border-right:1px solid var(--edge-ui)!important;
+ }
+ body #chartToolbar #periods button{
+  height:26px!important;
+  padding:0 7px!important;
+  font-size:12px!important;
+  white-space:nowrap;
+  flex:none;
+ }
+ body #chartToolbar #mobChartBtns{
+  flex:none;
+  display:inline-flex!important;
+  align-items:center;
+  gap:4px;
+  padding-left:6px;
+  border-left:1px solid var(--edge-ui);
+ }
+ body #chartToolbar #mobChartBtns button{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  height:26px;
+  padding:0 8px;
+  font-size:11.5px;
+  border-radius:6px;
+  border:1px solid var(--edge-ui);
+  background:var(--surface-well);
+  color:var(--text-ui,inherit);
+  white-space:nowrap;
+ }
+ body #chartToolbar #mobChartBtns button svg{
+  width:13px;
+  height:13px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+ }
+ body #chartToolbar #mobChartBtns button.on{
+  color:var(--accent-ui);
+  border-color:var(--accent-ui);
+  background:var(--wash-ui);
+ }
+
+ /* 5. On-Demand Single-Row Drawing Rail (#pens hidden by default, 1 swipeable row when toggled) */
+ body #studio{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  height:auto!important;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden;
+ }
+ body:not(.mobDrawOpen) #studio #pens{
+  display:none!important;
+ }
+ body.mobDrawOpen #studio #pens{
+  display:flex!important;
+  flex-direction:row!important;
+  flex-wrap:nowrap!important;
+  flex:0 0 38px!important;
+  height:38px!important;
+  width:100%!important;
+  padding:3px 8px!important;
+  gap:4px!important;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  scrollbar-width:none;
+  border-right:0!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  align-items:center!important;
+ }
+ body.mobDrawOpen #studio #pens::-webkit-scrollbar{display:none}
+ body.mobDrawOpen #studio #pens>button,
+ body.mobDrawOpen #studio #pens .penTrigger,
+ body.mobDrawOpen #studio #pens .penHistory button{
+  width:30px!important;
+  height:30px!important;
+  flex:none;
+ }
+ body.mobDrawOpen #studio #pens #ink{
+  width:28px!important;
+  height:28px!important;
+  margin:0!important;
+  flex:none;
+ }
+ body.mobDrawOpen #studio #pens .penHistory{
+  display:inline-flex!important;
+  flex-direction:row!important;
+  margin-top:0!important;
+  margin-left:6px!important;
+  padding-top:0!important;
+  padding-left:6px!important;
+  border-top:0!important;
+  border-left:1px solid var(--edge-ui)!important;
+  gap:4px!important;
+  flex:none;
+ }
+ body #studio #boards{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  height:auto!important;
+  width:100%!important;
+ }
+ body #studio #boards #plot{
+  min-height:0!important;
+  height:100%!important;
+  flex:1 1 auto!important;
+ }
+ body #plot>#readings{
+  top:3px;
+  left:4px;
+  right:4px;
+  padding:2px 7px!important;
+  border-radius:6px!important;
+  font-size:10.5px!important;
+ }
+ body #plot>#readings :is(#ohlc,#legend){
+  line-height:15px!important;
+  gap:1px 7px!important;
+  font-size:10.5px!important;
+ }
+
+ /* 6. Mobile 5-Tab View Switching: Chart / Watchlist / Paper */
+ html body[data-mob-tab="chart"] #watchSidebar,
+ html body[data-mob-tab="chart"] #paperDock,
+ html body.ptActive:not(.replaying)[data-mob-tab="chart"] #paperDock,
+ html body[data-mob-tab="chart"] #mobPaperBar,
+ html body[data-mob-tab="watch"] #paperDock,
+ html body.ptActive:not(.replaying)[data-mob-tab="watch"] #paperDock,
+ html body[data-mob-tab="paper"][data-mob-paper="order"] #paperDock,
+ html body.ptActive:not(.replaying)[data-mob-tab="paper"][data-mob-paper="order"] #paperDock{
+  display:none!important;
+ }
+ html body[data-mob-tab="watch"]>main>section,
+ html body[data-mob-tab="watch"] #mobPaperBar,
+ html body[data-mob-tab="watch"] #watchSidebar #ptTabs,
+ html body.ptActive:not(.replaying)[data-mob-tab="watch"] #watchSidebar #ptTabs,
+ html body[data-mob-tab="watch"] #watchSidebar #ticket,
+ html body.ptOrder.ptActive:not(.replaying)[data-mob-tab="watch"] #watchSidebar #ticket{
+  display:none!important;
+ }
+ html body[data-mob-tab="watch"] #watchSidebar,
+ html body.ptActive[data-mob-tab="watch"] #watchSidebar{
+  display:flex!important;
+  flex-direction:column!important;
+  flex:1 1 auto!important;
+  width:100%!important;
+  max-height:none!important;
+  height:100%!important;
+  border-left:0!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+ }
+ html body[data-mob-tab="watch"] #watchSidebar>*{
+  width:100%!important;
+  max-width:none!important;
+  flex-shrink:0!important;
+ }
+ html body[data-mob-tab="watch"] #watchSidebar #watchGrid,
+ html body[data-mob-tab="watch"] #watchSidebar #cnBook,
+ html body[data-mob-tab="watch"] #watchSidebar #eventBox{
+  max-height:none!important;
+  overflow:visible!important;
+  flex:0 0 auto!important;
+ }
+ html body[data-mob-tab="watch"] #watchSidebar .wdFloatBtn{
+  display:none!important;
+ }
+
+ /* Paper Trading Tab: dedicated switcher between Order Ticket & Positions */
+ html body[data-mob-tab="paper"] #mobPaperBar{
+  display:grid!important;
+  grid-template-columns:repeat(2,1fr);
+  gap:6px;
+  padding:6px 10px;
+  background:var(--surface-well);
+  border-bottom:1px solid var(--edge-ui);
+  flex:none;
+ }
+ html body[data-mob-tab="paper"] #mobPaperBar button{
+  height:30px;
+  border-radius:7px;
+  border:1px solid var(--edge-ui);
+  background:transparent;
+  color:var(--subtle-ui);
+  font-size:13px;
+  font-weight:500;
+ }
+ html body[data-mob-tab="paper"] #mobPaperBar button[aria-selected=true]{
+  color:var(--accent-ui);
+  background:var(--wash-ui);
+  border-color:color-mix(in srgb,var(--accent-ui) 48%,var(--edge-ui));
+  font-weight:650;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="order"]>main>section{
+  display:none!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="order"] #watchSidebar,
+ html body.ptActive[data-mob-tab="paper"][data-mob-paper="order"] #watchSidebar{
+  display:flex!important;
+  flex-direction:column!important;
+  flex:1 1 auto!important;
+  width:100%!important;
+  max-height:none!important;
+  height:100%!important;
+  border-left:0!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="order"] #watchSidebar>:not(#ticket),
+ html body.ptActive:not(.replaying)[data-mob-tab="paper"][data-mob-paper="order"] #watchSidebar #ptTabs{
+  display:none!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="order"] #watchSidebar #ticket{
+  display:block!important;
+  width:100%!important;
+  padding:10px 14px 18px!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #watchSidebar{
+  display:none!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"]>main>section>*:not(#paperDock){
+  display:none!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock,
+ html body.ptActive:not(.replaying)[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock{
+  display:flex!important;
+  flex-direction:column!important;
+  flex:1 1 auto!important;
+  flex-basis:auto!important;
+  height:100%!important;
+  max-height:none!important;
+  border-top:0!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptGrip,
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptFold,
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock .wdFloatBtn{
+  display:none!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptBar{
+  height:auto!important;
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  padding:8px 10px!important;
+  gap:6px!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptBar .ptBadge{
+  order:1!important;
+  margin-right:auto!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptBar button{
+  order:2!important;
+  height:26px!important;
+  padding:0 6px!important;
+  flex:none!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptBar #ptSummary{
+  order:3;
+  flex:1 0 100%!important;
+  display:flex!important;
+  justify-content:space-between!important;
+  gap:6px!important;
+  font-size:12px!important;
+  padding-top:4px;
+  border-top:1px solid var(--edge-ui);
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptScroll,
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock.ptFold #ptScroll{
+  display:block!important;
+  flex:1 1 auto!important;
+  overflow:auto!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptTable td[colspan]{
+  text-align:left!important;
+  white-space:normal!important;
+  padding:16px 12px!important;
+ }
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptViews,
+ html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock.ptFold #ptViews{
+  display:grid!important;
+  grid-template-columns:repeat(4,1fr);
+ }
+
+ /* 7. Fixed Safe-Area Bottom 5-Tab Navigation Bar (#mobileNav) */
+ #mobileNav{
+  position:fixed;
+  left:0;
+  right:0;
+  bottom:0;
+  z-index:55;
+  display:grid!important;
+  grid-template-columns:repeat(5,1fr);
+  align-items:center;
+  height:auto!important;
+  min-height:54px!important;
+  padding:4px 4px max(6px,env(safe-area-inset-bottom))!important;
+  gap:0!important;
+  background:color-mix(in srgb,var(--panel-ui) 95%,transparent)!important;
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--outline-strong,var(--edge-ui))!important;
+  border-bottom:0!important;
+ }
+ #mobileNav button{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  height:44px;
+  padding:2px 0;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--subtle-ui);
+  font-size:11px;
+  font-weight:500;
+  line-height:1.1;
+  position:relative;
+ }
+ #mobileNav button svg{
+  width:20px;
+  height:20px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.75;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+ }
+ #mobileNav button[aria-current="page"]{
+  color:var(--accent-ui);
+  font-weight:650;
+  background:transparent;
+ }
+ #mobileNav button[aria-current="page"]::before{
+  content:"";
+  position:absolute;
+  top:0;
+  left:50%;
+  transform:translateX(-50%);
+  width:22px;
+  height:2.5px;
+  border-radius:99px;
+  background:var(--accent-ui);
+ }
+
+ /* 8. Mobile Secondary Dialog Safe Fit & Anti-iOS-Safari Input Zoom */
+ body input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
+ body textarea,
+ body dialog select{
+  font-size:16px!important;
+ }
+ body dialog[open]{
+  width:min(96vw,520px)!important;
+  max-width:96vw!important;
+  max-height:86dvh!important;
+  padding:12px!important;
+  overscroll-behavior:contain;
+ }
+ body #features #shortcutMode,
+ body #features #locateMode{
+  display:none!important;
+ }
+ body #features>.labRow{
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:8px!important;
+ }
+ body #features #featureQuery,
+ body #preferences #prefSearch{
+  width:100%!important;
+  height:38px!important;
+  margin-top:8px!important;
+ }
+ /* 9. Mobile Market Center (#marketPanel): Single-Row Header/Tabs & Broker Bento Index Cards */
+ body #marketPanel>.marketHead{
+  flex-wrap:nowrap!important;
+  gap:6px!important;
+  padding-bottom:8px!important;
+ }
+ body #marketPanel>.marketHead h3{
+  font-size:16px!important;
+  white-space:nowrap!important;
+  margin-right:auto!important;
+ }
+ body #marketPanel #marketSchemeBadge{
+  display:none!important;
+ }
+ body #marketPanel>.marketHead button:not(.dlgClose):not(.learnHelpBtn){
+  height:28px!important;
+  padding:0 9px!important;
+  font-size:12px!important;
+  white-space:nowrap!important;
+  flex:none!important;
+ }
+ body #marketPanel>.marketHead .learnHelpBtn,
+ body #marketPanel>.marketHead .dlgClose{
+  width:28px!important;
+  height:28px!important;
+  flex:none!important;
+ }
+ body #marketPanel #insightTabs{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+  gap:2px!important;
+  margin-bottom:10px!important;
+ }
+ body #marketPanel #insightTabs::-webkit-scrollbar{display:none!important;height:0!important}
+ body #marketPanel #insightTabs button{
+  flex:none!important;
+  white-space:nowrap!important;
+  padding:6px 10px!important;
+  font-size:12.5px!important;
+ }
+ body #marketPanel .marketOptions{
+  flex-wrap:wrap!important;
+  gap:6px!important;
+  margin-bottom:10px!important;
+ }
+ body #marketPanel .marketOptions .marketDiv{
+  display:none!important;
+ }
+ body #marketPanel .marketOptions #marketOrder{
+  font-size:13px!important;
+  height:30px!important;
+ }
+ body #marketPanel .marketKey{
+  display:flex!important;
+  align-items:baseline!important;
+  justify-content:space-between!important;
+  gap:6px!important;
+  margin-bottom:7px!important;
+ }
+ body #marketPanel .marketKey small:last-child{
+  display:none!important;
+ }
+ body #marketPanel #indexCards{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;
+  margin-bottom:14px!important;
+ }
+ body #marketPanel #indexCards button{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) 56px!important;
+  grid-template-rows:auto auto!important;
+  grid-template-areas:"name name" "val spark"!important;
+  align-items:end!important;
+  gap:8px 6px!important;
+  padding:10px 11px!important;
+  border-radius:10px!important;
+  text-align:left!important;
+  min-width:0!important;
+ }
+ body #marketPanel #indexCards button .quoteName{
+  grid-area:name!important;
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:baseline!important;
+  justify-content:space-between!important;
+  gap:4px!important;
+  min-width:0!important;
+  width:100%!important;
+ }
+ body #marketPanel #indexCards button .quoteName>span{
+  font-size:13px!important;
+  font-weight:650!important;
+  line-height:1.25!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  min-width:0!important;
+ }
+ body #marketPanel #indexCards button .quoteName>small{
+  display:inline!important;
+  font-size:10px!important;
+  line-height:1.2!important;
+  opacity:.72;
+  white-space:nowrap!important;
+  word-break:keep-all!important;
+  flex:none!important;
+ }
+ body #marketPanel #indexCards button .quoteValue{
+  grid-area:val!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  text-align:left!important;
+  gap:1px!important;
+  min-width:0!important;
+ }
+ body #marketPanel #indexCards button .quoteValue>strong{
+  font-size:16px!important;
+  font-weight:700!important;
+  line-height:1.15!important;
+  letter-spacing:-.02em;
+  white-space:nowrap!important;
+  margin:0!important;
+ }
+ body #marketPanel #indexCards button .quoteValue>span{
+  font-size:12px!important;
+  font-weight:600!important;
+  line-height:1.2!important;
+  white-space:nowrap!important;
+ }
+ body #marketPanel #indexCards button .sparkSlot{
+  grid-area:spark!important;
+  align-self:end!important;
+  justify-self:end!important;
+  width:56px!important;
+  height:28px!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+ }
+ body #marketPanel #indexCards button .sparkSlot svg{
+  width:56px!important;
+  height:28px!important;
+ }
+ body #marketPanel #marketStats{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
+ }
+ body #marketPanel #marketRows button{
+  grid-template-columns:minmax(0,1fr) 56px 76px!important;
+  gap:6px!important;
+  padding:8px 10px!important;
+ }
+ body #marketPanel #marketRows button .quoteName>small{
+  display:block!important;
+  white-space:nowrap!important;
+  word-break:keep-all!important;
+ }
+ body #marketPanel #marketRows button .quoteValue{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-end!important;
+  text-align:right!important;
+  gap:1px!important;
+ }
+ body #marketPanel #marketHome>.marketHead{
+  flex-wrap:nowrap!important;
+  gap:6px!important;
+ }
+ body #marketPanel #marketHome>.marketHead #breadth{
+  font-size:11.5px!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+ }
+ body #marketPanel .insightControls{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  gap:6px!important;
+ }
+ body #marketPanel .insightControls #insightSearch{
+  flex:1 1 130px!important;
+  min-width:110px!important;
+  height:32px!important;
+ }
+ body #marketPanel .insightControls #insightSort{
+  flex:0 1 auto!important;
+  min-width:96px!important;
+  height:32px!important;
+  font-size:13px!important;
+ }
+
+ /* 10. Mobile Polish for Stock Profile, Indicators, Journal, Preferences, Lab & Flow Board */
+ /* Stock Profile (CN & US): clean 1-column stack + flush sticky header (0px top/side bleed) */
+ body #stockProfile,
+ body #usProfile{
+  overflow-x:hidden!important;
+ }
+ body #stockProfile .profileBox,
+ body #stockProfile .reportCompare{
+  max-width:100%!important;
+  min-width:0!important;
+  overflow-x:auto!important;
+ }
+ body #stockProfile #profilePeriod{
+  max-width:140px!important;
+  font-size:13px!important;
+ }
+ body #stockProfile>.rvHead,
+ body #usProfile>.rvHead{
+  flex-wrap:nowrap!important;
+  gap:5px!important;
+  position:sticky!important;
+  top:-12px!important;
+  margin:-12px -12px 10px!important;
+  padding:12px 12px 10px!important;
+  background:var(--panel-ui)!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ body #usProfile #usStats{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
+ }
+ body #stockProfile #profileTitle{
+  font-size:15px!important;
+  white-space:nowrap!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  min-width:0!important;
+ }
+ body #stockProfile>.rvHead button:not(.dlgClose):not(.learnHelpBtn){
+  height:28px!important;
+  padding:0 8px!important;
+  font-size:12px!important;
+  white-space:nowrap!important;
+  flex:none!important;
+ }
+ body #stockProfile .profileDesk{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:10px!important;
+ }
+ body #stockProfile .profileColLeft,
+ body #stockProfile .profileColRight{
+  width:100%!important;
+  min-width:0!important;
+ }
+ body #stockProfile .profileGrid{
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:6px!important;
+ }
+ body #stockProfile .profileGrid>div{
+  padding:7px 8px!important;
+  min-width:0!important;
+ }
+ body #stockProfile .profileGrid>div b,
+ body #stockProfile .profileGrid>div strong{
+  font-size:13px!important;
+  white-space:nowrap!important;
+ }
+ body #stockProfile #cnDiagnosis .diagGrid{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
+ }
+
+ /* Indicator Center: pinned header + scrollable .hubBody + flush sticky Apply bar */
+ body dialog#indicatorDialog[open]{
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+  padding:12px 12px 0!important;
+ }
+ body #indicatorDialog .hubBody:not([hidden]){
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  padding-bottom:0!important;
+ }
+ body #indicatorDialog #hubDetail{
+  padding:12px 8px 0!important;
+  border-left:0!important;
+  overflow:visible!important;
+ }
+ body #indicatorDialog .hubActions{
+  position:sticky!important;
+  bottom:0!important;
+  margin:8px -8px 0!important;
+  padding:10px 8px 12px!important;
+  background:var(--panel-ui)!important;
+  border-top:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ body #indicatorDialog>.hubBar{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:6px!important;
+  padding:0 0 8px!important;
+ }
+ body #indicatorDialog>.hubBar h3{
+  order:1!important;
+  flex:1 1 calc(100% - 76px)!important;
+  margin:0!important;
+  font-size:16px!important;
+ }
+ body #indicatorDialog>.hubBar button:not(#hubClassic):not(#hubBrowse):not(#hubCombos){
+  order:2!important;
+  width:28px!important;
+  height:28px!important;
+  flex:none!important;
+ }
+ body #indicatorDialog>.hubBar #hubClose{
+  order:3!important;
+ }
+ body #indicatorDialog>.hubBar #hubViews{
+  order:4!important;
+  flex:1 1 auto!important;
+ }
+ body #indicatorDialog>.hubBar #hubClassic{
+  order:5!important;
+  height:28px!important;
+  padding:0 9px!important;
+  font-size:12px!important;
+  white-space:nowrap!important;
+ }
+ body #indicatorDialog>.hubBar #hubQuery{
+  order:6!important;
+  flex:1 0 100%!important;
+  width:100%!important;
+  height:36px!important;
+ }
+ body #indicatorDialog #hubCats{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+  gap:4px!important;
+ }
+ body #indicatorDialog #hubCats::-webkit-scrollbar{display:none!important;height:0!important}
+ body #indicatorDialog #hubCats button{
+  flex:none!important;
+  white-space:nowrap!important;
+ }
+
+ /* Journal: Title + ? + X strictly on row 1, action buttons neatly on row 2 */
+ body #journal>.rvHead{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:6px!important;
+ }
+ body #journal>.rvHead h3{
+  order:1!important;
+  flex:1 1 calc(100% - 76px)!important;
+  margin:0!important;
+  font-size:16px!important;
+ }
+ body #journal #jMarket{
+  display:none!important;
+ }
+ body #journal>.rvHead button:not(#sizeJournal):not(#simExport):not(#jExport):not(#jRestore){
+  order:2!important;
+  width:28px!important;
+  height:28px!important;
+  flex:none!important;
+ }
+ body #journal>.rvHead #jClose{
+  order:3!important;
+ }
+ body #journal>.rvHead #sizeJournal,
+ body #journal>.rvHead #simExport,
+ body #journal>.rvHead #jExport,
+ body #journal>.rvHead #jRestore{
+  order:4!important;
+  height:28px!important;
+  padding:0 10px!important;
+  font-size:12px!important;
+  flex:1 1 auto!important;
+ }
+ body #journal .jTabs{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+ }
+ body #journal .jTabs::-webkit-scrollbar{display:none!important;height:0!important}
+ body #journal .jTabs button{
+  flex:none!important;
+  white-space:nowrap!important;
+ }
+
+ /* Preferences: Title + X on row 1, full Search on row 2, 1-row swipeable category pills */
+ body #preferences>.rvHead{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:8px!important;
+ }
+ body #preferences #prefTitle{
+  order:1;
+  margin-right:auto!important;
+  font-size:16px!important;
+ }
+ body #preferences #prefMarket{
+  display:none!important;
+ }
+ body #preferences #prefClose{
+  order:2;
+  width:28px!important;
+  height:28px!important;
+  flex:none!important;
+ }
+ body #preferences #prefSearch{
+  order:3;
+  flex:1 0 100%!important;
+  width:100%!important;
+  height:36px!important;
+  margin-top:0!important;
+ }
+ body #preferences .prefBody{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:8px!important;
+ }
+ body #preferences #prefNav{
+  display:flex!important;
+  flex-direction:row!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+  gap:4px!important;
+  padding:0 0 4px!important;
+  border-right:0!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  width:100%!important;
+ }
+ body #preferences #prefNav::-webkit-scrollbar{display:none!important;height:0!important}
+ body #preferences #prefNav button{
+  flex:none!important;
+  width:auto!important;
+  min-width:max-content!important;
+  white-space:nowrap!important;
+  padding:6px 10px!important;
+  font-size:12.5px!important;
+ }
+
+ /* Screener & Backtest (#lab): compact header, 1-row tabs & compact rule textarea */
+ body #lab>.labHead small,
+ body #lab #labScopeHint{
+  display:none!important;
+ }
+ body #lab #labTabs{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+ }
+ body #lab #labTabs::-webkit-scrollbar{display:none!important;height:0!important}
+ body #lab #labTabs button{
+  flex:none!important;
+  white-space:nowrap!important;
+ }
+ body #lab #screenRule{
+  height:88px!important;
+  min-height:80px!important;
+ }
+
+ /* Alert Dialog (#alarmDialog): pinned header/tabs + dedicated scroll body + flush sticky footer (0px bleed below buttons) */
+ body #alarmDialog[open]{
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+  padding:12px 12px 0!important;
+ }
+ body #alarmDialog>.rvHead,
+ body #alarmDialog #alarmTabs,
+ body #alarmDialog #alertFilters{
+  flex:none!important;
+ }
+ body #alarmDialog #alarmCreate:not([hidden]){
+  flex:1 1 auto!important;
+  min-height:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  gap:10px!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  padding:0!important;
+ }
+ body #alarmDialog #alarmCreate .alarmSetup,
+ body #alarmDialog #alarmCreate .alarmDelivery,
+ body #alarmDialog #alarmCreate .alarmFeedback{
+  flex:none!important;
+ }
+ body #alarmDialog #alarmCreate .alarmActions{
+  position:sticky!important;
+  bottom:0!important;
+  flex:none!important;
+  flex-wrap:wrap!important;
+  margin-top:auto!important;
+  padding:10px 0 12px!important;
+  gap:6px 8px!important;
+  background:var(--panel-ui)!important;
+  border-top:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ body #alarmDialog #alarmCreate .alarmActions #alarmCount{
+  flex:1 0 100%!important;
+  font-size:12px!important;
+ }
+ body #alarmDialog :is(#ruleList,#historyList,#matrix):not([hidden]){
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  padding-bottom:12px!important;
+ }
+ body #alarmDialog>p:last-child{
+  display:none!important;
+ }
+ body #sizing #sizeActions,
+ body #editor .edBottom,
+ body #marketPanel #insightPages{
+  position:sticky!important;
+  bottom:-12px!important;
+  margin:8px -12px -12px!important;
+  padding:10px 12px 12px!important;
+  background:var(--panel-ui)!important;
+  border-top:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ body #combos .hubBar,
+ body #objectManager .hubBar,
+ body #studyShelf .rvHead{
+  position:sticky!important;
+  top:-12px!important;
+  margin:-12px -12px 8px!important;
+  padding:12px 12px 8px!important;
+  background:var(--panel-ui)!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ /* AI Lab (#aiLab): keep native 0-padding flex shell (0px bleed) and 1-col mobile grid */
+ body dialog#aiLab[open]{
+  padding:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+ }
+ body #aiLab>.rvHead{
+  padding:10px 12px!important;
+ }
+ body #aiLab .aiBody{
+  padding:12px!important;
+  overscroll-behavior:contain;
+ }
+ body #aiLab .aiGrid{
+  grid-template-columns:1fr!important;
+  gap:12px!important;
+ }
+ body #aiLab .aiFoot{
+  padding:10px 12px!important;
+  flex-wrap:wrap!important;
+  gap:6px!important;
+ }
+
+ /* Flow Board (#flowBoard): clean 2-row filter grid */
+ body #flowBoard .flowTools{
+  gap:6px!important;
+ }
+ body #flowBoard #flowSearch{
+  flex:1 1 140px!important;
+  height:32px!important;
+ }
+ body #flowBoard #flowFilter,
+ body #flowBoard #flowDate{
+  flex:1 1 120px!important;
+  height:32px!important;
+  font-size:13px!important;
+ }
+}
+
 /* English interface: generated labels live in CSS, and longer words need room to wrap. */
 #prefLangHint{display:block;margin-top:10px}
 html[lang=en] .brandName{display:none}

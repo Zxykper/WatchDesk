@@ -21,6 +21,9 @@ const skippedElements = 'script,style,textarea,pre,code,[translate="no"],[conten
 const chinese = /[\u3400-\u9fff]/
 const chineseOrPunctuation = /[\u3400-\u9fff（）：，。、；！？「」]/
 
+// A formula such as 信号:C>1; or 均线:=MA(C,5); names its output in Chinese. It is never translated.
+const formula = /^[^\s:：]+:=?\S.*;$/s
+
 const englishMarks = {
   '（': ' (',
   '）': ')',
@@ -245,7 +248,7 @@ function translator(dictionary) {
 
     const [, start, body, end] = raw.match(/^([·\s]*)([\s\S]*?)([·\s]*)$/)
     const text = tidySpaces(body)
-    if (!text) return raw
+    if (!text || formula.test(text)) return raw
 
     const translated = lookUp(text, depth)
     const hasChinese = chinese.test(translated)

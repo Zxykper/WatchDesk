@@ -19,7 +19,8 @@ await Promise.all(['cn','us'].flatMap(market=>[1366,400].map(async width=>{
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
  await page.click('#tourSkip')
  await page.waitForFunction(()=>stock.remote)
- await page.click('#guideOpen')
+ // Phones hide this button, so it is clicked by script.
+ await page.evaluate(()=>document.getElementById('guideOpen').click())
  await page.uncheck('#learnAuto')
  const ids=await page.locator('[data-lesson]').evaluateAll(nodes=>nodes.map(n=>n.dataset.lesson))
  let steps=0

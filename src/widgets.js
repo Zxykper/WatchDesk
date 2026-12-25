@@ -1627,4 +1627,139 @@ globalThis.deskWidgets={
    syncAllOpacity();saveState();syncDocks();renderDesk()
  }
 }
+
+// === Mobile Option A: Broker 5-Tab Navigation & On-Demand Search / Drawing Strip (<= 720px) ===
+;(function initMobileShell(){
+ const mq=window.matchMedia('(max-width:720px)')
+ const nav=document.getElementById('mobileNav')
+ const searchBtn=document.getElementById('mobSearchBtn')
+ const studyBtn=document.getElementById('mobStudyBtn')
+ const drawBtn=document.getElementById('mobDrawBtn')
+ const paperBar=document.getElementById('mobPaperBar')
+ const queryInput=document.getElementById('query')
+ if(!nav)return
+ let mobTab='chart'
+ let mobPaperSub='order'
+
+ function closeSearch(){
+   document.body.classList.remove('mobSearchOpen')
+   searchBtn?.setAttribute('aria-expanded','false')
+ }
+ function syncMobile(){
+   if(!mq.matches){
+     delete document.body.dataset.mobTab
+     delete document.body.dataset.mobPaper
+     document.body.classList.remove('mobSearchOpen','mobDrawOpen')
+     searchBtn?.setAttribute('aria-expanded','false')
+     drawBtn?.setAttribute('aria-pressed','false')
+     return
+   }
+   document.body.dataset.mobTab=mobTab
+   document.body.dataset.mobPaper=mobPaperSub
+   for(const b of nav.querySelectorAll('button[data-mobtab]')){
+     if(b.dataset.mobtab===mobTab)b.setAttribute('aria-current','page')
+     else b.removeAttribute('aria-current')
+   }
+   if(paperBar){
+     for(const b of paperBar.querySelectorAll('button[data-mobpaper]')){
+       b.setAttribute('aria-selected',String(b.dataset.mobpaper===mobPaperSub))
+     }
+   }
+   if(mobTab==='chart'){
+     requestAnimationFrame(()=>{
+       globalThis.deskTools?.resizeBoards?.()
+       if(typeof draw==='function')draw()
+     })
+   }
+ }
+
+ for(const btn of nav.querySelectorAll('button[data-mobtab]')){
+   btn.onclick=()=>{
+     closeSearch()
+     const t=btn.dataset.mobtab
+     if(t==='market'){
+       document.getElementById('cnMarket')?.click()
+       return
+     }
+     if(t==='more'){
+       document.getElementById('featuresBtn')?.click()
+       return
+     }
+     if(t==='paper'){
+       ensurePaperReady()
+       if(mobPaperSub==='order')document.getElementById('ptTrade')?.click()
+       else document.getElementById('paperDock')?.classList.remove('ptFold')
+     }else if(t==='watch'){
+       if(document.body.classList.contains('ptOrder'))document.getElementById('ptWatch')?.click()
+     }
+     mobTab=t
+     syncMobile()
+   }
+ }
+
+ if(paperBar){
+   for(const btn of paperBar.querySelectorAll('button[data-mobpaper]')){
+     btn.onclick=()=>{
+       mobPaperSub=btn.dataset.mobpaper
+       ensurePaperReady()
+       if(mobPaperSub==='order')document.getElementById('ptTrade')?.click()
+       else document.getElementById('paperDock')?.classList.remove('ptFold')
+       syncMobile()
+     }
+   }
+ }
+
+ if(searchBtn){
+   searchBtn.onclick=e=>{
+     e.stopPropagation()
+     const open=!document.body.classList.contains('mobSearchOpen')
+     document.body.classList.toggle('mobSearchOpen',open)
+     searchBtn.setAttribute('aria-expanded',String(open))
+     if(open&&queryInput){queryInput.focus();queryInput.select?.()}
+   }
+   document.addEventListener('pointerdown',e=>{
+     if(!document.body.classList.contains('mobSearchOpen'))return
+     if(!e.target.closest('#finder')&&!e.target.closest('#mobSearchBtn'))closeSearch()
+   })
+   document.getElementById('hits')?.addEventListener('click',()=>{
+     if(!mq.matches)return
+     closeSearch()
+     if(mobTab!=='chart'){mobTab='chart';syncMobile()}
+   })
+   queryInput?.addEventListener('keydown',e=>{
+     if(e.key==='Escape'&&mq.matches)closeSearch()
+   })
+ }
+
+ if(studyBtn)studyBtn.onclick=()=>document.getElementById('settings')?.click()
+ if(drawBtn){
+   drawBtn.onclick=()=>{
+     const open=!document.body.classList.contains('mobDrawOpen')
+     document.body.classList.toggle('mobDrawOpen',open)
+     drawBtn.setAttribute('aria-pressed',String(open))
+     drawBtn.classList.toggle('on',open)
+     requestAnimationFrame(()=>{
+       globalThis.deskTools?.resizeBoards?.()
+       if(typeof draw==='function')draw()
+     })
+   }
+ }
+
+ // Tapping a stock in the mobile Watchlist tab switches cleanly back to the K-line chart.
+ document.getElementById('list')?.addEventListener('click',e=>{
+   if(!mq.matches||mobTab!=='watch')return
+   if(e.target.closest('.row')){
+     mobTab='chart'
+     syncMobile()
+   }
+ })
+ document.getElementById('periods')?.addEventListener('click',e=>{
+   if(!mq.matches)return
+   const btn=e.target.closest('button')
+   if(btn)btn.scrollIntoView?.({behavior:'smooth',inline:'nearest',block:'nearest'})
+ })
+
+ mq.addEventListener('change',syncMobile)
+ syncMobile()
+})()
 })()

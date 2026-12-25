@@ -117,7 +117,7 @@
  $('#profileOpen').onclick=()=>profile(stock.name,stock.title)
  const fields={turnoverPct:'换手率',ratio:'量比',amountWan:'成交额',amplitude:'振幅',capYi:'总市值',floatCapYi:'流通市值',open:'今开',high:'最高',low:'最低',prev:'昨收',pe:'市盈率',pb:'市净率'}
  const keys=Object.keys(fields),factKey='cn.quoteFacts.v1',factDialog=$('#factDialog')
- let shown=keys.slice(0,6),collapsed=false,draft,enabled,dragKey
+ let shown=keys.slice(0,6),collapsed=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches,draft,enabled,dragKey
  try{
    const config=JSON.parse(localStorage.getItem(factKey))
    if(Array.isArray(config?.shown)){
