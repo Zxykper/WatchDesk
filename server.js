@@ -197,7 +197,8 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
   const localOrigin='http://127.0.0.1:'+server.address().port
-  const sameOrigin=req.headers.origin===localOrigin||(publicMode&&req.headers.origin&&new URL(req.headers.origin).host===req.headers.host)
+  // Browsers send "null" for sandboxed or local pages, which is not a valid URL.
+  const sameOrigin=req.headers.origin===localOrigin||(publicMode&&URL.canParse(req.headers.origin)&&new URL(req.headers.origin).host===req.headers.host)
   if(req.headers.origin&&!sameOrigin)return send(403,{})
   if((!publicMode&&req.headers.host!=='127.0.0.1:'+server.address().port) || !['GET','DELETE','POST'].includes(req.method)||req.headers['sec-fetch-site']==='cross-site') return send(403,{})
   try {
