@@ -504,13 +504,35 @@ function watch(){
  resort();filterWatch()
 }
 function side(){
- document.body.classList.toggle('sideOff',!!prefs.sideOff)
+ const off=!!prefs.sideOff||sideYields()
+ document.body.classList.toggle('sideOff',off)
  const toggle=$('#sideToggle')
- toggle.title=prefs.sideOff?'展开自选':'收起自选'
+ toggle.title=off?'展开自选':'收起自选'
  toggle.setAttribute('aria-label',toggle.title)
- toggle.setAttribute('aria-expanded',String(!prefs.sideOff))
+ toggle.setAttribute('aria-expanded',String(!off))
 }
-$('#sideToggle').onclick=()=>{prefs.sideOff=!prefs.sideOff;save();side()}
+// Unfolded phones held sideways are wide but short: the sidebar and an open
+// bottom panel take turns. The saved sidebar preference is left alone.
+const shortWide=matchMedia('(min-width:851px) and (max-width:1000px) and (max-height:640px)')
+function bottomOpen(){
+ if($('#wdBottomDock:not([hidden],.isFolded)'))return true
+ return !!$('body.ptActive main>section>#paperDock:not(.ptFold)')
+}
+function sideYields(){return shortWide.matches&&bottomOpen()}
+$('#sideToggle').onclick=()=>{
+ if(!document.body.classList.contains('sideOff'))prefs.sideOff=true
+ else{
+   prefs.sideOff=false
+   if(sideYields())globalThis.deskWidgets?.foldBottom(true)
+ }
+ save();side()
+}
+const watchBottom=new MutationObserver(side)
+for(const node of [document.body,$('#wdBottomDock'),$('#paperDock')])watchBottom.observe(node,{attributes:true,attributeFilter:['class','hidden']})
+shortWide.addEventListener('change',()=>{
+ if(!shortWide.matches)globalThis.deskWidgets?.foldBottom(false)
+ side()
+})
 side()
 document.addEventListener('click',e=>{const m=$('#moreTools');if(m&&!e.target.closest('#moreTools summary'))m.open=false})
 let selectedFilter='',signalSignature='',signalTimer

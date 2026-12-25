@@ -10755,6 +10755,25 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  }
 }
 
+/* Unfolded phone held sideways: with the sidebar away, both toolbars share one row when they fit. */
+@media(min-width:851px) and (max-width:1000px) and (max-height:640px){
+ body.sideOff #chartToolbar #workbar,
+ body.widgetsSidebarEmpty #chartToolbar #workbar{
+  flex:1 1 max-content;
+  flex-wrap:nowrap;
+  padding-top:0;
+  border-top:0;
+ }
+ /* Keep every drawing tool visible above an open panel. */
+ #studio #pens.shortRail{
+  row-gap:0;
+  padding-block:2px;
+ }
+ #studio #pens.shortRail .penHistory button{
+  margin-top:0;
+ }
+}
+
 /* English interface: generated labels live in CSS, and longer words need room to wrap. */
 #prefLangHint{display:block;margin-top:10px}
 html[lang=en] .brandName{display:none}

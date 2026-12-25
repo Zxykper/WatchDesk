@@ -38,7 +38,8 @@ function detectSnapZone(pointer,bounds){
  const chartBottom=Number(bounds.chartBottom)||0
  const footerTop=Number(bounds.footerTop)||chartBottom
  const sidebarRight=Number(bounds.sidebarRight)||chartRight
- const inV=y>=chartTop&&y<=footerTop-18
+ // Short screens pass the full panel areas, so a finger can go all the way to the edge.
+ const inV=y>=(Number(bounds.rightTop)||chartTop)&&y<=(Number(bounds.rightBottom)||footerTop-18)
  if(inV){
    if(bounds.hasSidebar&&x>=chartRight-28&&x<=sidebarRight+10)return 'right'
    if(!bounds.hasSidebar&&x>=chartRight-edgeW&&x<=chartRight+16)return 'right'
@@ -46,7 +47,7 @@ function detectSnapZone(pointer,bounds){
  const inH=x>=chartLeft&&x<=chartRight
  if(inH){
    const bottomY=bounds.hasBottom?chartBottom-20:chartBottom-edgeH
-   if(y>=bottomY&&y<=footerTop+12)return 'bottom'
+   if(y>=bottomY&&y<=(Number(bounds.bottomLimit)||footerTop+12))return 'bottom'
  }
  return ''
 }
@@ -131,6 +132,9 @@ let widgetBlur=true
 let bottomHeight=DEFAULT_BOTTOM_H
 let bottomActiveTab=''
 let bottomFolded=false
+let foldedForSidebar=false
+// Same range as shortWide in dashboard.js: the sidebar and an open bottom panel take turns.
+const shortWide=window.matchMedia('(min-width:851px) and (max-width:1000px) and (max-height:640px)')
 let state={}
 let activeSnapZone=''
 let draggingState=null
@@ -266,7 +270,9 @@ function measureSnapBounds(){
  const footerEl=document.getElementById('deskFooter')
  const sr=sectionEl?.getBoundingClientRect()||{left:0,right:innerWidth,top:HEADER_SAFE_TOP,bottom:innerHeight-34}
  const st=studioEl?.getBoundingClientRect()||sr
- const fr=footerEl?.getBoundingClientRect()||{top:sr.bottom,bottom:innerHeight}
+ // The footer steps aside for an open panel on short screens and then measures as zero.
+ const fr=footerEl?.offsetHeight?footerEl.getBoundingClientRect():{top:sr.bottom,bottom:innerHeight}
+ const mr=mainEl?.getBoundingClientRect()||sr
  const sideVisible=!document.body.classList.contains('sideOff')&&!document.body.classList.contains('widgetsSidebarEmpty')&&sidebar.offsetWidth>40
  const sideRect=sideVisible?sidebar.getBoundingClientRect():null
  const hasBottom=(bottomDock&&!bottomDock.hidden)||(document.body.classList.contains('ptActive')&&!state.paper?.floating&&state.paper?.dockZone!=='right')
@@ -281,7 +287,8 @@ function measureSnapBounds(){
    hasBottom,
    sideRect,
    sectionRect:sr,
-   studioRect:st
+   studioRect:st,
+   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom}:{}
  }
 }
 function hideSnapPreview(){
@@ -299,10 +306,10 @@ function showSnapPreview(zone,id,bounds){
  const sr=b.sectionRect,st=b.studioRect
  const badge=snapPreview.querySelector('.wdSnapBadge')
  if(activeSnapZone==='right'){
-   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
+   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):b.mainRect?268:Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
    const left=b.hasSidebar&&b.sideRect?b.sideRect.left:Math.max(8,b.sidebarRight-w)
-   const top=b.hasSidebar&&b.sideRect?b.sideRect.top:b.chartTop
-   const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:b.footerTop)-top)
+   const top=b.hasSidebar&&b.sideRect?b.sideRect.top:(b.mainRect?.top??b.chartTop)
+   const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:(b.mainRect?.bottom??b.footerTop))-top)
    snapPreview.style.left=Math.round(left)+'px'
    snapPreview.style.top=Math.round(top)+'px'
    snapPreview.style.width=Math.round(w)+'px'
@@ -310,12 +317,14 @@ function showSnapPreview(zone,id,bounds){
    snapPreview.dataset.zone='right'
    if(badge)badge.innerHTML='<strong>松开吸附至右侧栏</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
  }else{
-   const h=Math.min(bottomHeight,Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
-   const top=Math.max(b.chartTop+60,b.footerTop-h)
+   const h=Math.min(bottomHeight,b.mainRect?Math.round(b.mainRect.height*0.385):Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
+   // An open panel hides the footer on short screens and takes the sidebar's width.
+   const floor=b.mainRect?.bottom??b.footerTop,right=b.mainRect?.right??sr.right
+   const top=b.mainRect?floor-h:Math.max(b.chartTop+60,floor-h)
    snapPreview.style.left=Math.round(st.left)+'px'
    snapPreview.style.top=Math.round(top)+'px'
-   snapPreview.style.width=Math.round(Math.max(240,sr.right-st.left))+'px'
-   snapPreview.style.height=Math.round(Math.max(120,b.footerTop-top))+'px'
+   snapPreview.style.width=Math.round(Math.max(240,right-st.left))+'px'
+   snapPreview.style.height=Math.round(Math.max(120,floor-top))+'px'
    snapPreview.dataset.zone='bottom'
    if(badge)badge.innerHTML='<strong>松开吸附至底部停靠区</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
  }
@@ -740,6 +749,7 @@ function syncBottomDock(){
  bottomDock.hidden=false
  bottomDock.style.setProperty('--wdBottomH',clampBottomHeight(bottomHeight,innerHeight)+'px')
  bottomDock.classList.toggle('isFolded',bottomFolded)
+ if(!bottomFolded)foldedForSidebar=false
 
  // If paper is not supposed to be in bottomDock right now, restore it cleanly if still inside.
  if(!tabs.includes('paper')&&paperEl&&bottomBody.contains(paperEl)){
@@ -830,6 +840,20 @@ function syncBottomDock(){
    pane.hidden=tid!==bottomActiveTab
    if(tid==='alerts')renderAlertWidget()
    if(tid==='keyboard')renderKeyWidget()
+ }
+}
+
+// Fold the open bottom panel to make room for the sidebar, or undo exactly that fold.
+function foldBottom(on){
+ if(!on&&!foldedForSidebar)return
+ foldedForSidebar=on
+ if(bottomDock&&!bottomDock.hidden){
+   bottomFolded=on
+   syncBottomDock()
+   updateSidebarState()
+ }else{
+   const paper=document.getElementById('paperDock')
+   if(paper&&paper.classList.contains('ptFold')!==on)document.getElementById('ptFold').click()
  }
 }
 
@@ -1597,6 +1621,7 @@ globalThis.deskWidgets={
  setBlur,
  renderDesk,
  syncModules:syncDocks,
+ foldBottom,
  snapshot:()=>structuredClone({widgets:state,keyMode,opacity:globalOpacity,blur:widgetBlur,bottomHeight}),
  apply(snap,quick=false){
    if(!snap){
