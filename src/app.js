@@ -22,7 +22,7 @@ function contrast(color){return previewInk(color,themeName)}
 function previewInk(color,theme){
  if(theme!=='light'||!/^#[0-9a-f]{6}$/i.test(color))return color
  const rgb=color.slice(1).match(/../g).map(s=>parseInt(s,16))
- const factor=Math.min(1,108/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
+ const factor=Math.min(1,92/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
  return '#'+rgb.map(v=>Math.round(v*factor).toString(16).padStart(2,'0')).join('')
 }
 function setAppearance(pref){
@@ -36,6 +36,7 @@ function setAppearance(pref){
    if(changed){
      void document.body.offsetHeight
      requestAnimationFrame(()=>document.body.classList.remove('themeSwitching'))
+     window.dispatchEvent(new Event('wd-theme'))
    }
  }
 }

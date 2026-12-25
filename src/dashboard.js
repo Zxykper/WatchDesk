@@ -1479,9 +1479,10 @@ $('#moreTools')?.addEventListener('toggle',e=>{
      const tip=node('span','点 ? 查看教程')
      tip.className='learnBubble'
      btn.append(tip)
-     const hide=()=>{btn.classList.remove('learnHint');tip.remove()}
+     const hide=()=>{btn.classList.remove('learnHint');tip.remove();host.removeEventListener('pointerdown',hide)}
      btn.addEventListener('pointerdown',hide,{once:true})
-     setTimeout(hide,4500)
+     host.addEventListener('pointerdown',hide,{once:true})
+     setTimeout(hide,3200)
    }).observe(host,{attributes:true,attributeFilter:['open']})
  }
  if(window.chrome?.webview){

@@ -4,7 +4,7 @@
  const panel=$('#marketPanel'),canvas=$('#trendCanvas'),g=canvas.getContext('2d')
  const number=n=>n.toLocaleString('zh-CN')
  const color=v=>v===0?'var(--muted)':contrast(v>0?up:down)
- const pct=v=>(v>0?'+':'')+(v&&Math.abs(v)<.00005?(v*100).toFixed(3):fmt(v*100))+'%'
+ const pct=v=>(v>=.00005?'+':'')+fmt(v*100)+'%'
  function node(tag,text){
    const el=document.createElement(tag)
    el.textContent=text
@@ -275,7 +275,9 @@
        const price=node('span',level?fmt(level.price):'—')
        if(level){
          price.style.color=color(level.price-tick.prev)
-         row.style.setProperty('--depth',level.lots/max*100+'%')
+         row.style.setProperty('--depth',Math.max(8,level.lots/max*100)+'%')
+       }else{
+         row.classList.add('bookEmpty')
        }
        row.style.setProperty('--side',contrast(side==='asks'?down:up))
        row.append(node('span',(side==='asks'?'卖':'买')+(i+1)),price,node('span',level?number(level.lots):'—'))
@@ -576,7 +578,7 @@
      const gain=watch.filter(t=>t.price>t.prev).length,loss=watch.filter(t=>t.price<t.prev).length
      const share=watch.length?Math.round(100*gain/watch.length):null
      $('#upShare').textContent=share!=null?share+'%':'—'
-     $('#upShare').style.color=share==null||share===50?'':color(share-50)
+     $('#upShare').style.color=''
 
      renderCenter=()=>{
        $('#indexCards').replaceChildren(...indices.map(i=>quoteButton(i,byId.get(i.name))))
@@ -591,6 +593,7 @@
  }
  // Preserve the original index/watch view if the optional overview script cannot load.
  $('#cnMarket').onclick=()=>{if(!replay){panel.showModal();center()}}
+ window.addEventListener('wd-theme',()=>{if(panel.open)renderCenter()})
  $('#marketClose').onclick=()=>panel.close()
  $('#marketRefresh').onclick=center
  const peer=$('#peerPanel'),symbolBox=$('#peerSymbol'),chart=$('#peerChart')

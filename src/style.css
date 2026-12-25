@@ -6521,12 +6521,24 @@ button.learnHelp:hover{
  background:var(--wash-ui);
 }
 
-/* 2. Reposition coachmark bubble to the left of ? inside header so it never covers search inputs */
+/* 2. Reposition coachmark bubble cleanly below ? with caret so it never covers header buttons */
 .learnBubble{
- right:calc(100% + 9px);
- top:50%;
- transform:translateY(-50%);
- box-shadow:0 6px 18px rgba(0,0,0,.32);
+ right:-6px;
+ top:calc(100% + 9px);
+ transform:none;
+ box-shadow:0 8px 22px rgba(0,0,0,.36);
+ z-index:25;
+}
+.learnBubble::before{
+ content:"";
+ position:absolute;
+ top:-5px;
+ right:12px;
+ width:9px;
+ height:9px;
+ background:var(--accent-ui);
+ transform:rotate(45deg);
+ border-radius:1px;
 }
 
 /* 3. Fix #aiDest multi-line wrapping (no ellipsis truncation), #aiLab short-screen fit & action polish */
@@ -9121,4 +9133,228 @@ body aside#watchSidebar:has(#wdRightDock:not([hidden])) #eventBox{
  white-space:normal;
  line-height:1.5;
  padding:12px 10px;
+}
+
+/* === v1.5.2 Global Audit + Stitch UI Polish === */
+
+/* 1. Left drawing rail (#pens): prevent bottom undo/redo occlusion behind #paperDock & improve contrast */
+#studio{
+ min-height:0;
+}
+@media(min-width:721px){
+ #studio #pens{
+  min-height:0;
+  align-self:stretch;
+  max-height:100%;
+ }
+ #studio #pens #ink{
+  margin:2px 0;
+ }
+}
+#studio #pens .penHistory button:not(:disabled){
+ color:color-mix(in srgb,var(--text-ui,#e4ebf6) 80%,var(--subtle-ui));
+}
+#studio #pens .penHistory button:disabled{
+ opacity:.52;
+}
+
+/* 2. Right sidebar header icon consistency (#remove matches siblings) & 5-level order book polish */
+body #watchSidebar #watchModule>h3 button{
+ color:color-mix(in srgb,var(--text-ui,#e4ebf6) 78%,var(--subtle-ui));
+ opacity:1;
+}
+body #watchSidebar #watchModule>h3 button:is(:hover,[aria-expanded=true]){
+ background:var(--wash-ui);
+ color:var(--accent-ui);
+}
+body #watchSidebar #watchModule>h3 #remove:hover{
+ color:var(--danger-ui);
+ background:color-mix(in srgb,var(--danger-ui) 14%,transparent);
+}
+#cnBook #bookPower{
+ line-height:1.35;
+}
+#cnBook .bookMeter{
+ margin-block:3px;
+}
+#cnBook .bookRatio{
+ margin-block:2px 4px;
+}
+#cnBook #bookLevels>div.bookEmpty{
+ opacity:.46;
+}
+body[data-theme=light] #tickerHero #cnLimits:not([hidden]){
+ background:#ffffff;
+ border-color:#cbd5e1;
+ color:#334155;
+}
+
+/* 3. Market Overview (#marketPanel): unified #sparkDays pill, zero-scroll inner panes across all 5 tabs */
+body dialog#marketPanel[open]{
+ display:flex;
+ flex-direction:column;
+ max-height:min(92dvh,800px);
+ overflow:hidden;
+}
+#marketPanel #marketHome:not([hidden]),
+#marketPanel #insightView:not([hidden]){
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ scrollbar-width:thin;
+}
+#marketPanel #sparkDays{
+ display:inline-flex;
+ align-items:center;
+ height:28px;
+ padding:0 10px;
+ border-radius:6px;
+ border:1px solid var(--edge-ui);
+ background:var(--surface-card);
+ color:var(--text-ui,inherit);
+ font-size:12px;
+ font-weight:500;
+}
+body[data-theme=light] #marketPanel #sparkDays{
+ background:#ffffff;
+ border-color:#cbd5e1;
+ color:#1e293b;
+}
+
+/* 4. Zero outer scroll & 1280x720 viewport height caps across tall secondary dialogs */
+body dialog#capital[open]{
+ display:flex;
+ flex-direction:column;
+ max-height:min(92dvh,680px);
+ overflow:hidden;
+ padding:14px 20px;
+}
+#capital .chipKpis{
+ margin-bottom:6px;
+}
+#capital .chipKpis>div{
+ padding:7px 10px;
+}
+#capital .ledgerGrid{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ scrollbar-width:thin;
+ gap:10px;
+ margin:6px 0;
+}
+#capital .ledgerGrid section{
+ padding:8px 11px;
+}
+#capital #cashResults{
+ max-height:112px;
+ overflow:auto;
+ scrollbar-width:thin;
+}
+#capital>p,
+#capital>small{
+ margin:4px 0;
+ line-height:1.45;
+}
+
+body dialog#stockProfile[open]{
+ display:flex;
+ flex-direction:column;
+ max-height:min(92dvh,760px);
+ overflow:hidden;
+ padding:16px 20px;
+}
+#stockProfile .profileDesk{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ scrollbar-width:thin;
+}
+
+body dialog#alarmDialog.wideMatrix[open]{
+ display:flex;
+ flex-direction:column;
+ max-height:min(92dvh,740px);
+ overflow:hidden;
+}
+#alarmDialog.wideMatrix #matrix{
+ flex:1 1 auto;
+ min-height:0;
+ display:flex;
+ flex-direction:column;
+ overflow:hidden;
+}
+#alarmDialog.wideMatrix #matrixTools{
+ flex:none;
+ flex-wrap:nowrap;
+ gap:6px;
+}
+#alarmDialog.wideMatrix #mxGrid{
+ flex:1 1 auto;
+ min-height:0;
+ overflow:auto;
+ scrollbar-width:thin;
+}
+
+body dialog#indicatorDialog[open]{
+ display:flex;
+ flex-direction:column;
+ max-height:min(92dvh,688px);
+ overflow:hidden;
+}
+#indicatorDialog .hubBody:not([hidden]){
+ flex:1 1 auto;
+ min-height:0;
+ overflow:hidden;
+}
+#indicatorDialog #combos:not([hidden]){
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ scrollbar-width:thin;
+}
+
+body dialog#editor[open]{
+ height:min(92dvh,760px);
+ max-height:92dvh;
+}
+body dialog#watchCenter[open]:not([data-max=true]){
+ height:min(92dvh,736px);
+ max-height:92dvh;
+}
+body dialog#flowBoard[open]{
+ display:flex;
+ flex-direction:column;
+ height:min(92dvh,704px);
+ max-height:92dvh;
+ overflow:hidden;
+}
+#flowBoard .flowTable{
+ flex:1 1 auto;
+ min-height:0;
+ overflow:auto;
+ scrollbar-width:thin;
+}
+
+/* 5. #aiLab & #lab polish (clean URL wrap, calm API key default border, stable #lab width & top-aligned textarea label) */
+#aiLab #aiDest{
+ overflow-wrap:break-word;
+ word-break:normal;
+}
+#aiLab #aiKey:not(:focus){
+ border-color:var(--edge-ui);
+ box-shadow:none;
+}
+#aiLab #aiKey:focus{
+ border-color:var(--accent-ui);
+}
+body dialog#lab[open],
+body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
+ width:min(1130px,96vw);
+}
+#lab #screenOptions .scanRules>label:has(textarea){
+ align-items:flex-start;
+}
+#lab #screenOptions .scanRules>label:has(textarea)::first-line{
+ line-height:28px;
 }
