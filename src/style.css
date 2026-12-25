@@ -4156,6 +4156,14 @@ body[data-theme=light]{
  outline:2px solid var(--accent-ui);
  outline-offset:1px;
 }
+dialog:focus,dialog:focus-visible{
+ outline:none;
+}
+@media(hover:none) and (pointer:coarse){
+ :is(button,summary):focus-visible{
+  outline:none;
+ }
+}
 :is(button,select,input,textarea,.prefCard,.profileBox){
  transition:background-color 100ms ease-out,border-color 100ms ease-out,color 100ms ease-out,box-shadow 100ms ease-out;
 }

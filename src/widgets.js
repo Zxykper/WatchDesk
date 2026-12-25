@@ -1857,6 +1857,18 @@ globalThis.deskWidgets={
 
  mq.addEventListener('change',syncMobile)
  syncMobile()
+ // On mobile, keep modal focus on the dialog container instead of auto-highlighting × / ? buttons or popping up the keyboard.
+ if(typeof HTMLDialogElement!=='undefined'&&HTMLDialogElement.prototype?.showModal&&!HTMLDialogElement.prototype._wdMobFocusPatched){
+   const origShowModal=HTMLDialogElement.prototype.showModal
+   HTMLDialogElement.prototype.showModal=function(){
+     origShowModal.apply(this,arguments)
+     if(mq.matches&&this.id!=='tour'){
+       if(!this.hasAttribute('tabindex'))this.setAttribute('tabindex','-1')
+       this.focus({preventScroll:true})
+     }
+   }
+   HTMLDialogElement.prototype._wdMobFocusPatched=true
+ }
  const standalone=window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator.standalone===true
  if(standalone){
    document.body.classList.add('pwaStandalone')

@@ -598,7 +598,7 @@ function renderDirectory(){
  }))
 }
 query.oninput=filter.onchange=renderDirectory
-$('#fnDirectory').onclick=()=>{renderDirectory();$('#fnBrowser').showModal();query.focus()}
+$('#fnDirectory').onclick=()=>{renderDirectory();$('#fnBrowser').showModal();if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))query.focus()}
 $('#fnExit').onclick=()=>$('#fnBrowser').close()
 function batchTools(entries){
  const bar=$('#batchTools'),summary=el('span'),all=el('button','全选可存项'),save=el('button','保存所选'),exportBtn=el('button','导出报告')

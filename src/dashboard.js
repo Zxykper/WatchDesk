@@ -1094,8 +1094,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    if(replay||document.querySelector('dialog[open]'))return
    toggle(false);editBar(false)
    categoryFilter='';query.value='';render();dialog.showModal();dialog.scrollTop=items.scrollTop=0
-   if(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches)$('#featuresClose')?.focus({preventScroll:true})
-   else query.focus()
+   if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))query.focus()
  }
  $('#featuresBtn').onclick=$('#focusTools').onclick=open
  $('#featuresClose').onclick=()=>dialog.close()
@@ -1423,8 +1422,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    libraryPage.hidden=false;practicePage.hidden=true
    group='全部';find.value='';directory()
    center.showModal();paginate()
-   if(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches)el('learnClose')?.focus({preventScroll:true})
-   else find.focus()
+   if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))find.focus()
  }
  find.oninput=()=>{group='全部';directory()}
  el('learnClose').onclick=()=>center.close()
@@ -1648,7 +1646,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    $('#keyRows').replaceChildren(...nodes)
    if(record)$('#keyRows .on').focus({preventScroll:true})
  }
- $('#keyboardSettings').onclick=()=>{draft={...bindings};record='';status.textContent='';draw();panel.showModal();$('#keyClose').focus({preventScroll:true})}
+ $('#keyboardSettings').onclick=()=>{draft={...bindings};record='';status.textContent='';draw();panel.showModal();panel.tabIndex=-1;panel.focus({preventScroll:true})}
  $('#keyClose').onclick=()=>panel.close()
  const guide=$('#keyGuide'),feedback=$('#kgFeedback')
  const chapters=[
@@ -1953,7 +1951,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    panel.showModal()
    mobMode='menu'
    show(selected)
-   if(isMobPref()){setMobMode('menu');if(mobMenu)mobMenu.scrollTop=0;$('#prefClose')?.focus({preventScroll:true})}
+   if(isMobPref()){setMobMode('menu');if(mobMenu)mobMenu.scrollTop=0}
    else search.focus()
  }
  $('#prefClose').onclick=()=>panel.close()

@@ -713,7 +713,7 @@ api.open=panel=>{
  if(panel){
    const i=active.findIndex(x=>x.panel===panel)
    if(i>=0)pick(lookup(active[i].id),i)
- }else $('#hubQuery').focus()
+ }else if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))$('#hubQuery').focus()
 }
 $('#settings').onclick=()=>api.open()
 $('#hubClose').onclick=()=>dialog.close()

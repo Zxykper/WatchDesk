@@ -1,5 +1,10 @@
 # 更新记录
 
+## v1.5.15 · 统一修复手机端全站弹窗打开时右上角 `×` / `?` 默认高亮与输入法误弹
+
+- **全站弹窗统一焦点策略**（`src/widgets.js`、`src/style.css`）：手机端（`<= 720px`）调用任意 `<dialog>.showModal()` 时自动将初始焦点落在无外框的弹窗容器自身（`tabindex="-1"`，`outline: none`），避免原生 `showModal()` 在预警中心、行情中心、个股详情等 46+ 个弹窗里默认套亮右上角 `?` / `×` 按钮；同时在纯触屏设备（`hover: none` 且 `pointer: coarse`）关闭按钮焦点外框，桌面端键盘 Tab 焦点框保持不变。
+- **清理各弹窗显式焦点抢占**（`src/dashboard.js`、`src/indicators.js`、`src/editor.js`、`src/research.js`）：移除手机端打开设置中心、全部功能、帮助中心与键盘看盘时对关闭按钮（`×`）的显式 `.focus()`，并阻止手机端打开指标中心、函数兼容库与 AI 投研助手时自动聚焦输入框弹出 iOS 软键盘；桌面端保持原有自动聚焦体验。
+
 ## v1.5.14 · 移动端顶部状态栏零色差、行情原位收起、iOS 分组设置与功能 4×2 宫格
 
 - **彻底消除 iOS 独立 Web App 三套主题顶部状态栏色差**（`src/style.css`、`src/app.js`、`src/index.html`）：将移动端顶部安全区（`env(safe-area-inset-top)`）内边距由 `body` 上移至 `<header>` 自身，并统一 `html`、`body`、`body > header` 与 `meta[name="theme-color"]` 为三套主题各自的精确 `--panel-ui` 色值（深海蓝 `#121b29` / 石墨黑 `#19191c` / 浅色 `#f3f6fa`），解决深色与浅色主题下刘海/灵动岛区域与顶栏之间的色带断层。

@@ -1832,7 +1832,7 @@ function mountAI(){
    provider.onchange()
    model.value=saved;url.value=endpoint;address()
    dialog.showModal()
-   ;(provider.value==='Ollama'?(review?book:prompt):key).focus()
+   if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))(provider.value==='Ollama'?(review?book:prompt):key).focus()
    dialog.scrollTop=dialog.querySelector('.aiBody').scrollTop=0
  }
  // The settings panel shares model choices only. Credentials stay in the generator.
