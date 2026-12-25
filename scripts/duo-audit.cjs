@@ -8,7 +8,7 @@ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedg
 try{
 server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
 const base='http://127.0.0.1:'+server.address().port,problems=[]
-const cases=['zh','en'].flatMap(lang=>[[951,537,lang],[951,585,lang]])
+const cases=['zh','en'].flatMap(lang=>[[951,537,lang],[951,620,lang]])
 await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,height,lang])=>{
  const page=await browser.newPage({viewport:{width,height}}),tag=width+'x'+height+' '+lang+' '
  const turns=width<=1000
@@ -72,9 +72,14 @@ await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,he
      const read=q=>page.evaluate(q=>{const n=document.querySelector(q),r=n.getBoundingClientRect();return {zone:n.hidden?'':n.dataset.zone,box:[r.left,r.top,r.right,r.bottom]}},q)
      const preview=await read('#wdSnapPreview');await page.mouse.up();await page.waitForTimeout(250)
      const landed=await read(host)
-     if(preview.zone!==zone||!near(preview.box,landed.box))problems.push(tag+name+' '+JSON.stringify([preview,landed]))
+     // The sidebar only leaves after the drop, so the bottom preview stops at its edge.
+     if(zone==='bottom'&&!await page.evaluate(()=>document.body.classList.contains('widgetsSidebarEmpty')))landed.box[2]=preview.box[2]
+     if(preview.zone!==zone||!near(preview.box,landed.box)||zone==='bottom'&&preview.box[2]>width-200)problems.push(tag+name+' '+JSON.stringify([preview,landed]))
    }
    await drop('snap bottom edge',400,height-4,'bottom','#wdBottomDock')
+   await page.evaluate(()=>deskWidgets.dockTo('eventBox','right'));await page.waitForFunction(()=>!document.body.classList.contains('sideOff'));await page.waitForTimeout(150)
+   await drop('snap bottom upper part',400,height-150,'bottom','#wdBottomDock')
+   await page.evaluate(()=>deskWidgets.dockTo('eventBox','right'));await page.waitForFunction(()=>!document.body.classList.contains('sideOff'));await page.waitForTimeout(150)
    await drop('snap right top',width-40,70,'right','#watchSidebar')
    await page.evaluate(()=>{deskWidgets.float('eventBox');if(!document.body.classList.contains('ptActive'))document.querySelector('#paperOpen').click();const d=document.querySelector('#paperDock');if(d.classList.contains('ptFold'))document.querySelector('#ptFold').click()})
    await drop('snap right from a distance',width-140,220,'right','#watchSidebar')
@@ -85,12 +90,20 @@ await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,he
    const press=act=>page.locator('.wdWidget[data-widget=ticket] [data-wact='+act+'],#wdBottomCtrls [data-wact='+act+']').last().click()
    await page.evaluate(()=>{deskWidgets.reset();deskWidgets.float('ticket')})
    await expect('order form floats inside the window',()=>document.querySelector('.wdWidget').getBoundingClientRect().bottom<=innerHeight)
+   await page.evaluate(()=>{deskWidgets.reset();deskWidgets.float('eventBox')})
+   await expect('floating window leaves the arrow free',()=>{const r=document.querySelector('#sideToggle').getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('#sideToggle')})
+   await page.evaluate(()=>{deskWidgets.reset();deskWidgets.float('ticket')});await page.waitForTimeout(200)
    await press('dockBottom')
    await expect('order form at the bottom',()=>document.querySelector('#wdBottomDock #ticket')?.getClientRects().length)
    await page.click('#sideToggle')
    await expect('sidebar shows the watchlist',()=>document.querySelector('#watchModule').getClientRects().length&&!document.querySelector('#ptTabs').getClientRects().length)
    await page.click('.wdBottomTab[data-tab=ticket]');await press('dockRight')
    await expect('order form back on the right',()=>document.querySelector('#watchSidebar #ticket').getClientRects().length)
+   // Nothing on the right means no arrow. Opening paper trading brings the order form back.
+   await page.evaluate(()=>{deskWidgets.reset();if(document.body.classList.contains('ptActive'))document.querySelector('#paperOpen').click();for(const id of ['watch','eventBox'])deskWidgets.dockTo(id,'bottom')})
+   await expect('arrow without a sidebar',()=>!document.querySelector('#sideToggle').getClientRects().length)
+   await page.click('#paperOpen')
+   await expect('order form after opening paper trading',()=>document.querySelector('#ticket').getClientRects().length&&document.querySelector('#sideToggle').getClientRects().length)
    // Turning the phone upright uses the phone pages, turning it back restores the panels.
    await page.evaluate(()=>{for(const id of ['watch','eventBox','ticket'])deskWidgets.dockTo(id,'bottom')})
    await page.setViewportSize({width:669,height:825})

@@ -46,7 +46,7 @@ function detectSnapZone(pointer,bounds){
  }
  const inH=x>=chartLeft&&x<=chartRight
  if(inH){
-   const bottomY=bounds.hasBottom?chartBottom-20:chartBottom-edgeH
+   const bottomY=Number(bounds.bottomTop)||(bounds.hasBottom?chartBottom-20:chartBottom-edgeH)
    if(y>=bottomY&&y<=(Number(bounds.bottomLimit)||footerTop+12))return 'bottom'
  }
  return ''
@@ -135,6 +135,8 @@ let bottomFolded=false
 let foldedForSidebar=false
 // Same range as shortWide in dashboard.js: the sidebar and an open bottom panel take turns.
 const shortWide=window.matchMedia('(min-width:851px) and (max-width:1000px) and (max-height:640px)')
+// Widest sidebar the stylesheet allows in that range.
+const SHORT_SIDE_W=268
 // Phones show the watchlist, order form and positions as full pages, never as docked or floating panels.
 const phoneLayout=window.matchMedia('(max-width:720px)')
 let state={}
@@ -266,6 +268,9 @@ function restoreAnchor(id){
 }
 
 // === Edge-Snap Detection & Ghost Preview ===
+function shortBottomHeight(main){
+ return Math.min(bottomHeight,Math.round(main.height*0.385))
+}
 function measureSnapBounds(){
  const mainEl=document.querySelector('main')
  const sectionEl=document.querySelector('main > section')
@@ -291,7 +296,9 @@ function measureSnapBounds(){
    sideRect,
    sectionRect:sr,
    studioRect:st,
-   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom,edgeWide:160}:{}
+   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom,edgeWide:160,
+     // The whole previewed area accepts the panel.
+     bottomTop:mr.bottom-shortBottomHeight(mr)}:{}
  }
 }
 function hideSnapPreview(){
@@ -309,7 +316,7 @@ function showSnapPreview(zone,id,bounds){
  const sr=b.sectionRect,st=b.studioRect
  const badge=snapPreview.querySelector('.wdSnapBadge')
  if(activeSnapZone==='right'){
-   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):b.mainRect?268:Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
+   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):b.mainRect?SHORT_SIDE_W:Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
    const left=b.hasSidebar&&b.sideRect?b.sideRect.left:Math.max(8,b.sidebarRight-w)
    const top=b.hasSidebar&&b.sideRect?b.sideRect.top:(b.mainRect?.top??b.chartTop)
    const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:(b.mainRect?.bottom??b.footerTop))-top)
@@ -320,13 +327,13 @@ function showSnapPreview(zone,id,bounds){
    snapPreview.dataset.zone='right'
    if(badge)badge.innerHTML='<strong>松开吸附至右侧栏</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
  }else{
-   const h=Math.min(bottomHeight,b.mainRect?Math.round(b.mainRect.height*0.385):Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
-   // An open panel hides the footer on short screens and takes the sidebar's width.
-   const floor=b.mainRect?.bottom??b.footerTop,right=b.mainRect?.right??sr.right
+   const h=Math.min(bottomHeight,b.mainRect?shortBottomHeight(b.mainRect):Math.max(150,Math.round((b.footerTop-b.chartTop)*0.45)))
+   // An open panel hides the footer on short screens. A visible sidebar stays its own target.
+   const floor=b.mainRect?.bottom??b.footerTop
    const top=b.mainRect?floor-h:Math.max(b.chartTop+60,floor-h)
    snapPreview.style.left=Math.round(st.left)+'px'
    snapPreview.style.top=Math.round(top)+'px'
-   snapPreview.style.width=Math.round(Math.max(240,right-st.left))+'px'
+   snapPreview.style.width=Math.round(Math.max(240,sr.right-st.left))+'px'
    snapPreview.style.height=Math.round(Math.max(120,floor-top))+'px'
    snapPreview.dataset.zone='bottom'
    if(badge)badge.innerHTML='<strong>松开吸附至底部停靠区</strong><span>'+titleFor(id)+' · 按住 Alt 取消吸附</span>'
@@ -683,6 +690,9 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
        const pos=clampWidgetRect({x:ev.clientX-(entry.w||meta.w)/2,y:ev.clientY-18,w:entry.w||meta.w,h:entry.h||meta.h},{width:innerWidth,height:innerHeight},meta)
        Object.assign(entry,pos)
        mountFloating(id)
+       // A finger keeps reporting to the element it first touched. Keep that element in
+       // the page after the docks rebuild, or Safari may never report the release.
+       if(!el.isConnected){el.hidden=true;el.dataset.dragSource='';document.body.append(el)}
        activeShell=shells.get(id)
        activeShell?.classList.add('isDragging')
        draggingState={id,x:ev.clientX,y:ev.clientY}
@@ -710,6 +720,7 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
        if(ev.type==='pointerup'&&onClick)onClick(ev)
        return
      }
+     if('dragSource' in el.dataset)el.remove()
      const dropZone=activeSnapZone
      draggingState=null
      hideSnapPreview()
@@ -929,6 +940,8 @@ function mountFloating(id){
    if(shortWide.matches&&!draggingState&&!document.body.classList.contains('wdDragging')){
      entry.h=Math.max(widgetMeta[id].minH,Math.min(entry.h,innerHeight-HEADER_SAFE_TOP-6))
      entry.y=Math.max(HEADER_SAFE_TOP,Math.min(entry.y,innerHeight-entry.h-6))
+     // Leave the sidebar arrow free, both beside an open sidebar and at the edge.
+     entry.x=Math.max(6,Math.min(entry.x,innerWidth-SHORT_SIDE_W-entry.w-20))
    }
  }
  const body=shell.querySelector('.wdWidgetBody')
@@ -1125,8 +1138,12 @@ if(bottomGrip){
 }
 
 // Keep unified bottom dock synchronized when paper trading mode toggles on/off.
+let paperMode=''
 new MutationObserver(()=>{
  settleTicket()
+ // Opening paper trading can bring back a sidebar that had nothing left to show.
+ const mode=['ptActive','ptOrder'].filter(name=>document.body.classList.contains(name)).join()
+ if(mode!==paperMode){paperMode=mode;updateSidebarState()}
  if(availableIds.some(id=>isDockedInZone(id,'bottom'))){
    syncBottomDock()
  }

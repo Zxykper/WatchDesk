@@ -6988,7 +6988,7 @@ aside#watchSidebar:has(#eventBox:not([hidden]):not(.moduleOff):not(.wdClosed)) #
  body.widgetsSidebarEmpty:not(.sideOff):not(.focusMode):not(.replaying) #sideGrip{
   display:none;
  }
- body.widgetsSidebarEmpty:not(.sideOff):not(.focusMode):not(.replaying) #sideToggle{
+ body.widgetsSidebarEmpty main>#sideToggle{
   display:none;
  }
 }
@@ -10786,6 +10786,21 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  #wdBottomCtrls,
  .wdDockedCtrls{
   gap:0;
+ }
+ body main>#sideToggle{
+  width:26px;
+  height:60px;
+ }
+ body main>#sideToggle::before{
+  content:"";
+  position:absolute;
+  inset:-8px -6px;
+ }
+ body.sideOff main>#sideToggle::before{
+  inset:-8px 0 -8px -14px;
+ }
+ [data-drag-source]{
+  display:none!important;
  }
  .wdWidget .wdWidgetCtrls button,
  #wdBottomDock #wdBottomCtrls button,
