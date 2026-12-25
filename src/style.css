@@ -10307,8 +10307,9 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  }
 
  /* 10. Mobile Polish for Stock Profile, Indicators, Journal, Preferences, Lab & Flow Board */
- /* Stock Profile: clean 1-column stack with 3-col facts & 2-col diagnosis */
- body #stockProfile{
+ /* Stock Profile (CN & US): clean 1-column stack + flush sticky header (0px top/side bleed) */
+ body #stockProfile,
+ body #usProfile{
   overflow-x:hidden!important;
  }
  body #stockProfile .profileBox,
@@ -10321,11 +10322,21 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   max-width:140px!important;
   font-size:13px!important;
  }
- body #stockProfile>.rvHead{
+ body #stockProfile>.rvHead,
+ body #usProfile>.rvHead{
   flex-wrap:nowrap!important;
   gap:5px!important;
-  margin:0 0 8px!important;
-  padding:0 0 8px!important;
+  position:sticky!important;
+  top:-12px!important;
+  margin:-12px -12px 10px!important;
+  padding:12px 12px 10px!important;
+  background:var(--panel-ui)!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ body #usProfile #usStats{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:6px!important;
  }
  body #stockProfile #profileTitle{
   font-size:15px!important;
@@ -10369,7 +10380,35 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   gap:6px!important;
  }
 
- /* Indicator Center: Title + ? + X strictly on row 1, Views + Classic on row 2, full Search on row 3 */
+ /* Indicator Center: pinned header + scrollable .hubBody + flush sticky Apply bar */
+ body dialog#indicatorDialog[open]{
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+  padding:12px 12px 0!important;
+ }
+ body #indicatorDialog .hubBody:not([hidden]){
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  padding-bottom:0!important;
+ }
+ body #indicatorDialog #hubDetail{
+  padding:12px 8px 0!important;
+  border-left:0!important;
+  overflow:visible!important;
+ }
+ body #indicatorDialog .hubActions{
+  position:sticky!important;
+  bottom:0!important;
+  margin:8px -8px 0!important;
+  padding:10px 8px 12px!important;
+  background:var(--panel-ui)!important;
+  border-top:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
  body #indicatorDialog>.hubBar{
   display:flex!important;
   flex-wrap:wrap!important;
@@ -10598,12 +10637,50 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  body #alarmDialog>p:last-child{
   display:none!important;
  }
- body #sizing #sizeActions{
+ body #sizing #sizeActions,
+ body #editor .edBottom,
+ body #marketPanel #insightPages{
+  position:sticky!important;
   bottom:-12px!important;
-  margin-inline:-12px!important;
+  margin:8px -12px -12px!important;
   padding:10px 12px 12px!important;
   background:var(--panel-ui)!important;
+  border-top:1px solid var(--edge-ui)!important;
   z-index:6!important;
+ }
+ body #combos .hubBar,
+ body #objectManager .hubBar,
+ body #studyShelf .rvHead{
+  position:sticky!important;
+  top:-12px!important;
+  margin:-12px -12px 8px!important;
+  padding:12px 12px 8px!important;
+  background:var(--panel-ui)!important;
+  border-bottom:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ /* AI Lab (#aiLab): keep native 0-padding flex shell (0px bleed) and 1-col mobile grid */
+ body dialog#aiLab[open]{
+  padding:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+ }
+ body #aiLab>.rvHead{
+  padding:10px 12px!important;
+ }
+ body #aiLab .aiBody{
+  padding:12px!important;
+  overscroll-behavior:contain;
+ }
+ body #aiLab .aiGrid{
+  grid-template-columns:1fr!important;
+  gap:12px!important;
+ }
+ body #aiLab .aiFoot{
+  padding:10px 12px!important;
+  flex-wrap:wrap!important;
+  gap:6px!important;
  }
 
  /* Flow Board (#flowBoard): clean 2-row filter grid */
