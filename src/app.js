@@ -720,7 +720,8 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
 }
 
 let withExtended=false
-let stock=demoStock,mode='D',rows,lines,end,count=105,hover,drag,step,width
+const defaultCount=()=>typeof matchMedia==='function'&&matchMedia('(max-width:540px)').matches?62:105
+let stock=demoStock,mode='D',rows,lines,end,count=defaultCount(),hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
 function refresh(deferDraw=false,selectionOnly=false){
  rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
@@ -965,7 +966,8 @@ function draw(){
  if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio
  if(!W||!H){globalThis.deskTools?.redrawTiles?.();return}
- resetChartSurface(cv,ctx,W,H,d);ctx.font='12px Consolas,monospace'
+ const compactAxis=W<=540
+ resetChartSurface(cv,ctx,W,H,d);ctx.font=compactAxis?'10.5px Consolas,monospace':'12px Consolas,monospace'
  const start=end-Math.min(count,rows.length),osc=lines.find(x=>x.sub)
  const minutes=globalThis.chinaMarket&&Number.isInteger(mode)
  const view=minutes?minuteProjection():globalThis.dailyView?.()
@@ -973,7 +975,11 @@ function draw(){
  const offset=view?view.slots[start]:start
  const data=view?view.bars.slice(offset,view.slots[end-1]+1):rows.slice(start,end)
  const n=data.length
- const axis=Math.max(58,fmt(data.at(-1).h).length*7+12)
+ let rawHi=-Infinity,rawLo=Infinity
+ for(const bar of data){if(bar.h>rawHi)rawHi=bar.h;if(bar.l<rawLo)rawLo=bar.l}
+ const priceChars=Math.max(fmt(rawHi).length,fmt(rawLo).length,fmt(data.at(-1).c).length)
+ const axis=compactAxis?Math.max(38,Math.min(54,Math.ceil(priceChars*6.3+8))):Math.max(58,fmt(data.at(-1).h).length*7+12)
+ const axisPad=compactAxis?4:7
  const rise=contrast(up),fall=contrast(down)
  const funds=globalThis.capitalView?.layout(W,H)??{lane:0,extra:0}
  width=Math.max(1,W-axis-funds.lane);step=width/n
@@ -1047,7 +1053,13 @@ function draw(){
    if(r.session)data.forEach((bar,i)=>{if(bar.session==='regular')return;target.fillStyle=bar.session==='pre'?'#617de61c':'#ac77ee20';target.fillRect(i*step,0,step+.3,bottom)})
    if(A)for(let i=0;i<=ticksY;i++){const v=hi-span*i/ticksY;line(0,y(v),width,y(v))}
    if(globalThis.chinaMarket&&r.session)drawSessionAxis(target,data,step,width,bottom,H-9)
-   else for(let i=0;i<n;i+=Math.ceil(n/Math.max(1,Math.floor(width/118)))){line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,Math.max(4,x(i)-34),H-9)}
+   else{
+     const tickDiv=compactAxis?92:118,tickStep=Math.max(1,Math.ceil(n/Math.max(1,Math.floor(width/tickDiv))))
+     for(let i=0;i<n;i+=tickStep){
+       const lx=Math.min(Math.max(4,width-(compactAxis?66:78)),Math.max(4,x(i)-(compactAxis?28:34)))
+       line(x(i),0,x(i),bottom);label(r.session?data[i].date.slice(5):data[i].date,lx,H-9)
+     }
+   }
    line(0,bottom,W,bottom,'#334054')
    if(A&&guide){
      target.save()
@@ -1111,7 +1123,7 @@ function draw(){
      }
      if(panel==='rsi'){
        const map=v=>base-4-v/100*(panelHeight-30)
-       for(const v of [30,70]){line(0,map(v),width,map(v));label(v,width+7,map(v)+4)}
+       for(const v of [30,70]){line(0,map(v),width,map(v));label(v,width+axisPad,map(v)+4)}
        plotSeries(target,group,start,end,rawX,()=>map,A,top,base)
        return
      }
@@ -1124,7 +1136,7 @@ function draw(){
      if(panelHeight>=95){const mid=low<0&&high>0?0:(high+low)/2;if(Math.min(map(low)-map(mid),map(mid)-map(high))>=16)refs.push(mid)}
      for(const v of refs){
        line(0,map(v),width,map(v),v===0?'#455268':'#202c3e')
-       label(fmt(v),width+7,map(v)+4)
+       label(fmt(v),width+axisPad,map(v)+4)
      }
    })
    const order=l=>l.background?-3:l.kind==='band'?-2:l.kind==='candle'?-1:['signal','number','fixed'].includes(l.kind)?2:['hist','stick','bar'].includes(l.kind)?0:1
@@ -1173,7 +1185,7 @@ function draw(){
    const tagY=tracking?Math.max(vol.top+36,Math.min(vol.base-10,hover.y)):null
    ctx.save()
    ctx.textAlign='right'
-   const right=width+axis-7
+   const right=width+axis-(compactAxis?4:7)
    for(const tick of scaleV.ticks){
      ctx.fillStyle=themeColor('#899bb3')
      if(!tracking||Math.abs(tick.y-tagY)>17)ctx.fillText(tick.text,right,tick.y+4)
@@ -1190,13 +1202,19 @@ function draw(){
    ctx.restore()
  }
  // Keep the axis labels, drawing previews and cursor live on every frame.
- if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>17&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+7,y(v)+4)}
+ if(A)for(let i=0;i<=ticksY;i++){let v=hi-span*i/ticksY;if(Math.abs(y(v)-closeY)>(compactAxis?15:17)&&(!hover||hover.y>A||Math.abs(y(v)-hover.y)>24))label(fmt(v),width+axisPad,y(v)+4)}
  globalThis.deskTools?.overlay({x:rawX,rawAt,slotX:x,data,cursor,y,A,idx,start,inverse:p=>hi-(p-topPad)*span/plotSpan})
  globalThis.dashboard?.highlight(start,end,rawX,A,slots)
  globalThis.journalOverlay?.(ctx,{start,end,x:rawX,y,width,A,idx,empty:r.placeholder})
  if(A){
- let t=data.at(-1),tag=t.c>=t.o?rise:fall;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-10,axis,20);label(fmt(t.c),width+6,y(t.c)+4,priceInk(tag))
- if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+6,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+6,yy+11,'#fff')}
+ let t=data.at(-1),tag=t.c>=t.o?rise:fall,tagH=compactAxis?17:20,tagTextOff=compactAxis?3.5:4;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-tagH/2,axis,tagH);label(fmt(t.c),width+axisPad,y(t.c)+tagTextOff,priceInk(tag))
+ if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+axisPad,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+axisPad,yy+11,'#fff')}
+ }
+ const mobLatest=document.getElementById?.('mobLatestBtn')
+ if(mobLatest){
+   const showLatest=A>80&&!replay&&end<rows.length
+   if(mobLatest.hidden===showLatest)mobLatest.hidden=!showLatest
+   if(showLatest){mobLatest.style.top=Math.max(42,A-32)+'px';mobLatest.style.right=(axis+6)+'px'}
  }
  ctx.setLineDash([4,4])
  if(hover&&A>120&&hover.y<A&&zoomCursor){
@@ -1211,10 +1229,59 @@ function draw(){
  }
  if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
-cv.onpointerdown=e=>{if(e.button!==0)return;if(globalThis.deskTools?.point(e))return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,end}}
-cv.onpointermove=e=>{if(globalThis.deskTools?.moveShape(e))return;hover={x:e.offsetX,y:e.offsetY};if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/(width/Math.min(count,rows.length)))));if(drag)globalThis.extendMinutes?.();scheduleDraw()}
-cv.onlostpointercapture=()=>{drag=null;globalThis.deskTools?.finishShape()}
-cv.onpointerleave=()=>{hover=null;draw()}
+const touchPts=new Map()
+let pinch=null
+cv.onpointerdown=e=>{
+ if(e.button!==0)return
+ if(e.pointerType==='touch'){
+   touchPts.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(touchPts.size===2){
+     const [p1,p2]=[...touchPts.values()]
+     const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y)||1
+     const mid=(p1.x+p2.x)/2-cv.getBoundingClientRect().left
+     pinch={dist,count:Math.min(count,rows.length),end,ratio:Math.max(0,Math.min(1,mid/Math.max(1,width)))}
+     drag=null;hover=null
+     return
+   }
+ }
+ if(globalThis.deskTools?.point(e))return
+ cv.setPointerCapture(e.pointerId)
+ drag={x:e.clientX,end}
+}
+cv.onpointermove=e=>{
+ if(e.pointerType==='touch'&&touchPts.has(e.pointerId)){
+   touchPts.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(pinch&&touchPts.size===2){
+     const [p1,p2]=[...touchPts.values()]
+     const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y)||1
+     const next=Math.min(rows.length,400,Math.max(15,Math.round(pinch.count*(pinch.dist/dist))))
+     if(next!==count){
+       const old=pinch.count
+       count=next
+       if(projected?.rows===rows&&projected.mode===mode)end=market.zoomEnd(projected.slots,pinch.end,old,count,pinch.ratio)
+       else end=Math.min(rows.length,Math.max(count,pinch.end+Math.round((count-old)*(1-pinch.ratio))))
+       globalThis.extendMinutes?.()
+       scheduleDraw()
+     }
+     return
+   }
+ }
+ if(globalThis.deskTools?.moveShape(e))return
+ hover={x:e.offsetX,y:e.offsetY}
+ if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/(width/Math.min(count,rows.length)))))
+ if(drag)globalThis.extendMinutes?.()
+ scheduleDraw()
+}
+function endPointer(e){
+ if(e&&touchPts.has(e.pointerId))touchPts.delete(e.pointerId)
+ if(touchPts.size<2)pinch=null
+ drag=null
+ globalThis.deskTools?.finishShape()
+}
+cv.onpointerup=endPointer
+cv.onpointercancel=endPointer
+cv.onlostpointercapture=endPointer
+cv.onpointerleave=()=>{if(!touchPts.size){hover=null;draw()}}
 cv.onwheel=e=>{
  e.preventDefault()
  const old=Math.min(count,rows.length),ratio=Math.min(e.offsetX/width,1)
@@ -1228,7 +1295,9 @@ cv.onwheel=e=>{
  draw()
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
-$('#reset').onclick=()=>{focusedGap=null;clearGap.hidden=true;count=105;refresh()}
+$('#reset').onclick=()=>{focusedGap=null;clearGap.hidden=true;count=defaultCount();refresh()}
+const mobLatestBtn=document.getElementById?.('mobLatestBtn')
+if(mobLatestBtn)mobLatestBtn.onclick=()=>$('#reset').click()
 $('#settings').onclick=studyOptions
 $('#cancel').onclick=()=>$('dialog').close()
 $('form').onsubmit=applyStudies

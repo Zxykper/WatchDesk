@@ -4613,4 +4613,6 @@ i18n.start({
  "已作为独立 App 运行":"Running as standalone app",
  "在 iPhone Safari 点击底部「分享」按钮，选择「添加到主屏幕」，即可像原生 App 一样全屏看盘（无浏览器地址栏）。":"In iPhone Safari, tap Share at the bottom and choose \"Add to Home Screen\" to launch WatchDesk full-screen like a native app (without the browser bar).",
  "主屏幕独立 App 与 Safari 浏览器数据相互独立，可在「行情与数据」中使用备份恢复同步自选。":"The Home Screen app keeps separate storage from Safari. Use Backup & Restore under Market & Data to sync your watchlist.",
+ "最新 ›|":"Latest ›|",
+ "回到最新 K 线":"Jump to latest bar",
 })
