@@ -10094,6 +10094,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   max-width:96vw!important;
   max-height:86dvh!important;
   padding:12px!important;
+  overscroll-behavior:contain;
  }
  body #features #shortcutMode,
  body #features #locateMode{
@@ -10542,6 +10543,67 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  body #lab #screenRule{
   height:88px!important;
   min-height:80px!important;
+ }
+
+ /* Alert Dialog (#alarmDialog): pinned header/tabs + dedicated scroll body + flush sticky footer (0px bleed below buttons) */
+ body #alarmDialog[open]{
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+  padding:12px 12px 0!important;
+ }
+ body #alarmDialog>.rvHead,
+ body #alarmDialog #alarmTabs,
+ body #alarmDialog #alertFilters{
+  flex:none!important;
+ }
+ body #alarmDialog #alarmCreate:not([hidden]){
+  flex:1 1 auto!important;
+  min-height:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  gap:10px!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  padding:0!important;
+ }
+ body #alarmDialog #alarmCreate .alarmSetup,
+ body #alarmDialog #alarmCreate .alarmDelivery,
+ body #alarmDialog #alarmCreate .alarmFeedback{
+  flex:none!important;
+ }
+ body #alarmDialog #alarmCreate .alarmActions{
+  position:sticky!important;
+  bottom:0!important;
+  flex:none!important;
+  flex-wrap:wrap!important;
+  margin-top:auto!important;
+  padding:10px 0 12px!important;
+  gap:6px 8px!important;
+  background:var(--panel-ui)!important;
+  border-top:1px solid var(--edge-ui)!important;
+  z-index:6!important;
+ }
+ body #alarmDialog #alarmCreate .alarmActions #alarmCount{
+  flex:1 0 100%!important;
+  font-size:12px!important;
+ }
+ body #alarmDialog :is(#ruleList,#historyList,#matrix):not([hidden]){
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  padding-bottom:12px!important;
+ }
+ body #alarmDialog>p:last-child{
+  display:none!important;
+ }
+ body #sizing #sizeActions{
+  bottom:-12px!important;
+  margin-inline:-12px!important;
+  padding:10px 12px 12px!important;
+  background:var(--panel-ui)!important;
+  z-index:6!important;
  }
 
  /* Flow Board (#flowBoard): clean 2-row filter grid */
