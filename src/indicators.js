@@ -717,7 +717,8 @@ api.open=panel=>{
 }
 $('#settings').onclick=()=>api.open()
 $('#hubClose').onclick=()=>dialog.close()
-$('#hubClassic').onclick=()=>{dialog.close();studyOptions()}
+// Opens on top, so that closing the settings returns to the indicator center.
+$('#hubClassic').onclick=()=>studyOptions()
 $('#hubPane').onchange=()=>{
  $('#hubList').scrollTop=0
  const first=results()[0]
