@@ -10293,6 +10293,28 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   font-weight:650!important;
   box-shadow:none!important;
  }
+ /* Mobile Touch Scrollbars: hide persistent thin/webkit bars & push inner scroll panes into outer 12px gutter */
+ body dialog,
+ body dialog :is(#marketHome,#insightView,#alarmCreate,#ruleList,#historyList,#matrix,#prefMobMenu,#prefContent,#featureItems,.hubBody,#hubList,#rvBody,.aiBody,#pulseList,#ptScroll,.labTable,.reportScroll,#mxGrid,#savedItems,#members,#wcScroll,#pickItems),
+ body #watchSidebar,
+ body #paperDock #ptScroll{
+  scrollbar-width:none!important;
+ }
+ body dialog::-webkit-scrollbar,
+ body dialog :is(#marketHome,#insightView,#alarmCreate,#ruleList,#historyList,#matrix,#prefMobMenu,#prefContent,#featureItems,.hubBody,#hubList,#rvBody,.aiBody,#pulseList,#ptScroll,.labTable,.reportScroll,#mxGrid,#savedItems,#members,#wcScroll,#pickItems)::-webkit-scrollbar,
+ body #watchSidebar::-webkit-scrollbar,
+ body #paperDock #ptScroll::-webkit-scrollbar{
+  display:none!important;
+  width:0!important;
+  height:0!important;
+ }
+ body #marketPanel #marketHome:not([hidden]),
+ body #marketPanel #insightView:not([hidden]),
+ body #features #featureItems,
+ body #reviewDesk #rvBody{
+  margin-inline:-12px!important;
+  padding-inline:12px!important;
+ }
  /* 9. Mobile Market Center (#marketPanel): Single-Row Header/Tabs & Broker Bento Index Cards */
  body #marketPanel>.marketHead{
   flex-wrap:nowrap!important;
