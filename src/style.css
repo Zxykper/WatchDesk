@@ -10186,12 +10186,6 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   white-space:nowrap!important;
   padding:8px 10px!important;
  }
- html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptTable :is(th:first-child,td:first-child:not([colspan])){
-  position:sticky!important;
-  left:0!important;
-  z-index:2!important;
-  background:var(--panel-ui)!important;
- }
  html body[data-mob-tab="paper"][data-mob-paper="positions"] #paperDock #ptTable td[colspan]{
   text-align:left!important;
   white-space:normal!important;
@@ -10803,11 +10797,8 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   white-space:nowrap!important;
   padding:7px 10px!important;
  }
- body #journal #jTable :is(th:first-child,td:first-child:not([colspan])){
-  position:sticky!important;
-  left:0!important;
-  z-index:2!important;
-  background:var(--panel-ui)!important;
+ body #mxGrid tr>:first-child{
+  position:static!important;
  }
 
  /* Preferences Option B: iOS Native Grouped List + Clean Drill-Down */
