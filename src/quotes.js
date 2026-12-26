@@ -104,17 +104,21 @@ function prepareReferences(item,bars,code){
  if(!chinaMarket||!item?.remote||!bars?.length||bars.at(-1).date.length!==10)return
  const name=item.name,src=typeof code==='string'?code:JSON.stringify(code||'')
  const needsIndex=/\b(?:INDEX[COHLVA]|BETA)\b/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIndex')
- const needsReport=!item.index&&/\b(?:FINANCE\s*\(\s*(?:20|21|23|30|33|34|38|43|44)\s*\)|HYBLOCK\b)/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxReport')
- const needsIncome=!item.index&&/FINANCE\s*\(\s*(21|23)\s*\)/i.test(src)&&!Object.hasOwn(bars.at(-1),'tdxIncome')
+ const fields=item.index?new Set():tdx.referenceTables(src)
+ const tasks=[['tdxReport','reports'],['tdxIncome','income'],['tdxBalance','balance'],['tdxCash','cash'],['tdxNet','flow']]
+ const required=tasks.map(([field])=>fields.has(field)&&!Object.hasOwn(bars.at(-1),field))
  const flow=!item.index&&globalThis.prepareFlow?.(name,bars,src)
  const auction=prepareAuction(item,bars,src)
- if(!needsIndex&&!needsReport&&!needsIncome)return flow&&auction?Promise.all([flow,auction]):flow||auction
+ if(!needsIndex&&!required.some(Boolean))return flow&&auction?Promise.all([flow,auction]):flow||auction
  const symbol=name.endsWith('.BJ')?'899050.BJ':/^68[89]/.test(name)?'000688.SH':/^30[01]/.test(name)?'399006.SZ':name.endsWith('.SZ')?'399001.SZ':'000001.SH'
- return Promise.all([needsIndex?referenceData('history?q='+symbol):null,needsReport?referenceData('reports?q='+name):null,needsIncome?referenceData('income?q='+name).catch(()=>null):null,flow,auction])
-   .then(([index,reports,income])=>{
-     if((needsIndex&&!Array.isArray(index?.data))||(needsReport&&!Array.isArray(reports?.rows)))throw Error('指数或财报数据不可用')
-     if(needsIncome&&!Array.isArray(income?.rows)&&!needsReport&&!needsIndex)throw Error('利润表数据不可用')
-     return tdx.joinReferences(bars,index?.data,reports?.rows,income?.rows)
+ const statements=tasks.map(([,route],i)=>required[i]?referenceData(route+'?q='+name).then(result=>{
+   if(result.name&&result.name!==name||!Array.isArray(result.rows)||result.stale)throw Error('指数或财报数据不可用')
+   return result.rows
+ }):null)
+ return Promise.all([needsIndex?referenceData('history?q='+symbol):null,Promise.all(statements),flow,auction])
+   .then(([index,tables])=>{
+     if(needsIndex&&!Array.isArray(index?.data))throw Error('指数或财报数据不可用')
+     tdx.joinReferences(bars,index?.data,...tables)
    })
 }
 function displayData(item){

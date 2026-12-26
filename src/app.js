@@ -1331,14 +1331,40 @@ $('#formula').onclick=()=>{
  globalThis.formulaUI?.open()
 }
 $('#pane').onchange=()=>{drafts[editing]=draft.value;showPane(activePane())}
-for(const key of Object.keys(examples)){
- $('#'+key).onclick=()=>{
+const extraExamples={
+ "periodBreak": [
+  "main",
+  "上周高:REF(HIGH#WEEK,1);\nMO:OPEN#MONTH;"
+ ],
+ "cashQuality": [
+  "sub",
+  "现金营收比:FINANCE(25)/FINANCE(20)*100;"
+ ],
+ "costWindow": [
+  "sub",
+  "近期:LWINNER(5,C)*100;\n远期:PWINNER(5,C)*100;"
+ ],
+ "orderFlow": [
+  "sub",
+  "MAIN:WD_MAINNET/10000;\nXL:WD_XLNET/10000;\nLARGE:WD_LNET/10000;"
+ ],
+ "moneyIndex": [
+  "sub",
+  "TYP:=(H+L+C)/3;\nMF:=TYP*V;\nPOS:=SUM(IF(TYP>REF(TYP,1),MF,0),14);\nNEG:=SUM(IF(TYP<REF(TYP,1),MF,0),14);\nMFI:100*POS/(POS+NEG);"
+ ]
+}
+$('#moreSamples').onchange=e=>{
+ const sample=extraExamples[e.target.value]
+ e.target.value=''
+ if(sample)useExample(sample)
+}
+for(const key of Object.keys(examples))$('#'+key).onclick=()=>useExample(examples[key])
+function useExample(sample){
   drafts[editing]=draft.value
-  const [target,src]=examples[key]
+  const [target,src]=sample
   const pane=target==='sub'&&editing!=='main'?editing:target
   drafts[pane]=src
   showPane(pane)
- }
 }
 $('#closeEditor').onclick=()=>$('#editor').close()
 $('#clear').onclick=()=>{if(!globalThis.formulaUI||confirm('移除'+paneName(activePane())+'当前公式？指标库中的副本会保留。'))saveFormula('')}

@@ -1,0 +1,46 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+require('../src/market')
+require('../src/tdx')
+const {parseProfile}=require('../src/china')
+const cases=require('./fixtures/tdx-cases.json')
+const bars=market.demo(23,90).map(b=>({...b,turn:5,tdxReport:{revenue:100},tdxCash:{operatingCash:10},tdxNet:{net:100,large:0,huge:100}}))
+for(const {name,source,origin} of cases)test(origin+' / '+name,()=>{
+ const run=data=>{
+   tdx.joinAuction(data,{name:'600519.SH',title:'贵州茅台'},[],[])
+   return tdx(source,data,{screen:true})
+ }
+ const full=run(bars),prefix=run(bars.slice(0,-17))
+ assert.ok(full.some(l=>l.values.some(Number.isFinite)))
+ assert.deepEqual(full.map(l=>l.values.slice(0,-17)),prefix.map(l=>l.values))
+})
+const rows=[10,20,30,40].map((c,i)=>({date:'2025-01-0'+[2,3,6,7][i],o:c,c,h:c,l:c,v:c,amount:c*10,turn:25}))
+test('raw week windows count completed weeks and a partial current week',()=>{
+ const lines=tdx('上周高:REF(HIGH#WEEK,1);月开:"O#MONTH";量:VOL#WEEK;均:MA(H#WEEK,2);低:LLV(L#WEEK,2);额:SUM(AMO#WEEK,2);',rows)
+ assert.deepEqual(lines.map(l=>l.values),[[null,null,20,20],[10,10,10,10],[10,30,30,70],[null,null,25,30],[null,null,10,10],[null,null,600,1000]])
+})
+test('recent and past distributions, reversed price range and empty cost interval',()=>{
+ const [a,b,c,d]=tdx('近:LWINNER(2,20);远:PWINNER(1,10);成本:COSTEX(20,10);空:COSTEX(1,2);',rows)
+ assert.ok(Math.abs(a.values[2]-3/7)<1e-8)
+ assert.equal(b.values[2],.75)
+ assert.ok(Math.abs(c.values[2]-12.5)<1e-8)
+ assert.equal(d.values[2],null)
+ assert.equal(a.values[0],null)
+ assert.throws(()=>tdx('A:LWINNER(2,C);',rows.map(r=>({...r,turn:null}))),/换手率/)
+})
+test('statements follow notice dates while net flow stays on its trade date',()=>{
+ const name='600519.SH',data=[{SECUCODE:name,REPORT_DATE:'2024-12-31',NOTICE_DATE:'2025-01-03',TOTAL_ASSETS:123,NETCASH_OPERATE:0}]
+ const parse=k=>parseProfile(name,k,{result:{data}})
+ const sample=rows.map(r=>({...r}))
+ tdx.joinReferences(sample,null,[{date:'2024-12-31',notice:'2025-01-03'}],null,parse('balance'),parse('cash'),[{date:rows[2].date,net:-30}])
+ const result=tdx('资产:FINANCE(10);现金:FINANCE(25);季度:FINANCE(37);流:WD_MAINNET;',sample)
+ assert.deepEqual(result.map(l=>l.values),[[null,null,123,123],[null,null,0,0],[null,null,4,4],[null,null,-30,null]])
+ assert.deepEqual([...tdx.referenceTables('{FINANCE(10)} A:FINANCE(25)+WD_MAINNET;')],['tdxCash','tdxNet'])
+ assert.throws(()=>parseProfile('000001.SZ','cash',{result:{data}}),/匹配/)
+})
+test('worker transport preserves turnover and amount for long histories',()=>{
+ const {packBars,unpackBars}=require('../src/research')
+ const input=bars.map(({date,o,h,l,c,v},i)=>({date,o,h,l,c,v,turn:i%7,amount:v*c}))
+ const buffers=[],packed=packBars(input,buffers)
+ assert.equal(buffers.length,1)
+ assert.deepEqual(unpackBars(packed),input)
+})

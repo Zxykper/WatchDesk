@@ -1,0 +1,62 @@
+[
+  {
+    "name": "粘贴版 MACD 飞箭",
+    "origin": "tests/formula.test.js",
+    "source": "DIFF:=EMA(CLOSE,12)-EMA(CLOSE,26);\\\nDEA:=EMA(DIFF,9),COLORWHITE;\\\nMACD:=(DIFF-DEA)\\*2;\\\nA:=STICKLINE(MACD>=0 AND MACD>=REF(MACD,1) AND REF(MACD,1)<0 \\\nAND MACD>=0.01,90,MACD,1,1) ,COLORRED;\\\nSTICKLINE(A,C,O,1.8,0),COLORFF66E0;\\\nDRAWTEXT(A=1,C\\*0.93,'↑飞'),COLORYELLOW;"
+  },
+  {
+    "name": "回踩60周线与月趋势",
+    "origin": "tests/formula.test.js",
+    "source": "{回踩60周线+月趋势}周MA60:=\"JXYY.MA60#WEEK\",COLORLIGREEN;XX:=L-0.09<周MA60 AND C>周MA60 AND REF(C,1)>周MA60;TT:=BARSLAST(XX>0);月DIF:=\"MACD.DIF#MONTH\";月DEA:=\"MACD.DEA#MONTH\";月MACD:=\"MACD.MACD#MONTH\";RTY:=BARSLAST(MONTH<>REF(MONTH,1))+1;月趋势:=COUNT(月MACD>REF(月MACD,1)AND 月DIF>月DEA,RTY);选股:TT>=1 AND TT<=7 AND 月趋势;"
+  },
+  {
+    "name": "竞价量逐级回退",
+    "origin": "tests/formula.test.js",
+    "source": "实:=IF(CURRBARSCOUNT=1 AND DYNAINFO(15)>0 AND O>0,DYNAINFO(15)/O/100,DRAWNULL);扩:=GPJYVALUE(25,1,0);量:IF(实>0,实,IF(扩>0,扩,V*0.1));"
+  },
+  {
+    "name": "cross",
+    "origin": "WatchDesk 内置指标",
+    "source": "快线:MA(C,5),COLORYELLOW,LINETHICK2;\r\n慢线:MA(C,20),COLORCYAN;\r\nDRAWTEXT(CROSS(快线,慢线),L*0.98,'金叉'),COLORGREEN;\r\nDRAWTEXT(CROSS(慢线,快线),H*1.02,'死叉'),COLORRED;"
+  },
+  {
+    "name": "macd",
+    "origin": "WatchDesk 内置指标",
+    "source": "DIF:EMA(C,12)-EMA(C,26),COLORYELLOW;\r\nDEA:EMA(DIF,9),COLORCYAN;\r\nMACD:2*(DIF-DEA),COLORSTICK;"
+  },
+  {
+    "name": "weeklyTrend",
+    "origin": "WatchDesk 内置指标",
+    "source": "{回踩 60 周线＋月趋势 · 日线选股，至少 60 周历史}\r\n周MA60:=\"MA.MA60#WEEK\";\r\nXX:=L-0.09<周MA60 AND C>周MA60 AND REF(C,1)>周MA60;\r\nTT:=BARSLAST(XX>0);\r\n月DIF:=\"MACD.DIF#MONTH\";\r\n月DEA:=\"MACD.DEA#MONTH\";\r\n月MACD:=\"MACD.MACD#MONTH\";\r\nRTY:=BARSLAST(MONTH<>REF(MONTH,1))+1;\r\n月趋势:=COUNT(月MACD>REF(月MACD,1) AND 月DIF>月DEA,RTY);\r\n选股:TT>=1 AND TT<=7 AND 月趋势;"
+  },
+  {
+    "name": "kdj",
+    "origin": "WatchDesk 内置指标",
+    "source": "低值:=LLV(L,9);\r\n区间:=HHV(H,9)-低值;\r\nRSV:=IF(区间=0,50,(C-低值)/区间*100);\r\nK:SMA(RSV,3,1),COLORYELLOW;\r\nD:SMA(K,3,1),COLORCYAN;\r\nJ:3*K-2*D,COLORMAGENTA;"
+  },
+  {
+    "name": "periodBreak",
+    "origin": "WatchDesk 专项样例",
+    "source": "上周高:REF(HIGH#WEEK,1);\nMO:OPEN#MONTH;"
+  },
+  {
+    "name": "cashQuality",
+    "origin": "WatchDesk 专项样例",
+    "source": "现金营收比:FINANCE(25)/FINANCE(20)*100;"
+  },
+  {
+    "name": "costWindow",
+    "origin": "WatchDesk 专项样例",
+    "source": "近期:LWINNER(5,C)*100;\n远期:PWINNER(5,C)*100;"
+  },
+  {
+    "name": "orderFlow",
+    "origin": "WatchDesk 专项样例",
+    "source": "MAIN:WD_MAINNET/10000;\nXL:WD_XLNET/10000;\nLARGE:WD_LNET/10000;"
+  },
+  {
+    "name": "moneyIndex",
+    "origin": "WatchDesk 专项样例",
+    "source": "TYP:=(H+L+C)/3;\nMF:=TYP*V;\nPOS:=SUM(IF(TYP>REF(TYP,1),MF,0),14);\nNEG:=SUM(IF(TYP<REF(TYP,1),MF,0),14);\nMFI:100*POS/(POS+NEG);"
+  }
+]

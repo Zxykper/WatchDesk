@@ -107,10 +107,14 @@ const functions={
  FILTERX:['条件,N','反向过滤，仅图表，历史会重绘'],TFILTER:['买,卖,模式','交替过滤，0 双向、1 买、2 卖'],
  DRAWNUMBER_FIX:['条件,X,Y,对齐,数值','固定位置显示数字'],PARTLINE:['数值,颜色,方向','分段变色线，方向 0 或 1'],DRAWSL:['条件,价格,斜率,长度,方向','绘制斜线，方向 0 右 1 左 2 双向'],
  DRAWRECTREL:['左,上,右,下,颜色','按千分比绘制矩形'],DRAWGBK:['条件,颜色1,颜色2,方向,0,0','透明渐变背景，不支持图片'],
+ LWINNER:['N,价格','最近 N 日换手筹码获利比例估算'],PWINNER:['N,价格','按 N 日前筹码分布估算获利比例'],
+ COSTEX:['价格一,价格二','两价之间筹码加权平均成本估算'],
+ WD_MAINNET:['','主力净额（元）'],WD_XLNET:['','超大单净额（元）'],WD_LNET:['','大单净额（元）'],
+ WD_MNET:['','中单净额（元）'],WD_SNET:['','小单净额（元）'],
  WINNER:['价格','估算获利比例，需日线换手率'],COST:['百分位','估算持仓成本，0 至 100'],
  INDEXC:['','大盘收盘价'],INDEXO:['','大盘开盘价'],INDEXH:['','大盘最高价'],INDEXL:['','大盘最低价'],INDEXV:['','大盘成交量，股'],INDEXA:['','大盘成交额，元'],
  AMOUNT:['','成交额，元'],AMO:['','成交额，元'],CAPITAL:['','估算流通股本，手，仅末根'],TOTALCAPITAL:['','估算总股本，手，仅末根'],
- INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','3 板块类型、46 自由流通股本、7 流通股本估算（仅末根）、20 营收、21 营业成本、23 营业利润、30 归母净利、33 年化每股收益估算、34 每股净资产、38 每股收益、43 利润同比、44 营收同比'],HYBLOCK:['','行业名称，限图表'],
+ INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','财报编号与数据依赖详见函数兼容库'],HYBLOCK:['','行业名称，限图表'],
  STRCAT:['A,B','拼接文字'],STRCAT6:['A,B,C,D,E,F','拼接六段文字'],VARCAT:['A,B','拼接文字序列'],VARCAT6:['A,B,C,D,E,F','拼接六段文字序列'],
  CON2STR:['X,N','转为保留 N 位小数的文字'],VAR2STR:['X,N','数值序列转文字'],STR2CON:['文字','文字转数字'],STRLEN:['文字','字符数'],SUBSTR:['文字,位置,长度','截取文字，从 1 开始'],STRCMP:['A,B','文字相等'],FINDSTR:['文字,子串','是否包含子串'],
 
@@ -191,13 +195,15 @@ const basic=new Set('OPEN HIGH LOW CLOSE VOL O H L C V DRAWNULL COLORSTICK VOLST
 // Keep syntax separate from callable functions and local extensions.
 const syntax=new Set('# + - * / < > <= >= = == != <> && | $ ( ) , : := " . ; {'.split(' '))
 const financeHints={
+ 10:'总资产',12:'固定资产',19:'股东权益',22:'应收账款',24:'投资收益',25:'经营现金流量净额',26:'现金及现金等价物净增加额',
+ 27:'存货',28:'利润总额',29:'税后利润估算',37:'报告季度',
  3:'A 股板块类型',7:'流通股本估算，仅末根有效',20:'营业收入',21:'营业成本',23:'营业利润',
  30:'归母净利润',33:'年化每股收益估算',34:'每股净资产',38:'基本每股收益',43:'利润同比',44:'营收同比',46:'自由流通股本'
 }
 function groupOf(name){
  if(syntax.has(name)||['||','AND','OR','NOT'].includes(name))return '语法与运算'
  if(/^FINANCE|^FINVALUE|^FINONE|CAPITAL|^GPJY|^DYNAINFO/.test(name))return '财务与动态行情'
- if(/WINNER|COST|FLOW|^L2_|^LEVEL2|^BID|^ASK/.test(name))return '筹码与资金'
+ if(/WINNER|COST|FLOW|^WD_.*NET|^L2_|^LEVEL2|^BID|^ASK/.test(name))return '筹码与资金'
  if(/^DRAW|STICK|COLOR|DOT|LINETHICK|NODRAW|^RGB/.test(name))return '绘图与样式'
  if(/^(INDEX|OPEN|CLOSE|HIGH|LOW|VOL|AMOUNT|AMO|[OHLCV]$)|BLOCK|CODE|NAME/.test(name))return '行情与证券'
  if(/DATE|TIME|DAY|YEAR|WEEK|MONTH|PERIOD|HOUR|MINUTE/.test(name))return '时间与周期'
@@ -215,16 +221,16 @@ function catalog(){
    }else if(name==='VOLUME'){status='已接入';desc='成交量'}
    else if(name==='CLOUDREF.T?'){status='缺少数据';desc='未接入云端引用'}
    else if(['GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(name)){status='缺少数据';desc='识别字段，缺少板块信息时文字留空'}
-   else if(['COSTEX','LWINNER','PWINNER'].includes(name)){status='缺少数据';desc='需要筹码分布数据，当前公式引擎未接入'}
+   else if(['COSTEX','LWINNER','PWINNER'].includes(name))status='近似支持'
    else if(restricted.has(name))status='重绘风险'
    else if(/^(FINANCE|DYNAINFO)\(/.test(name)){
-     const ok=/^(FINANCE\((3|7|20|21|23|30|33|34|38|43|44|46)\)|DYNAINFO\((8|15)\))$/.test(name)
-     status=ok?'依赖数据':'缺少数据'
+     const ok=name.startsWith('FINANCE(')?Object.hasOwn(financeHints,name.slice(8,-1)):/^DYNAINFO\((8|15)\)$/.test(name)
+     status=!ok?'缺少数据':/^FINANCE\((7|26|29|33)\)$/.test(name)?'近似支持':'依赖数据'
      desc=ok?(financeHints[name.slice(8,-1)]||functions.DYNAINFO[1]):'尚未接入该字段'
    }else if(def||basic.has(name)){
      if(!def)desc='行情字段、运算符或绘图样式'
      status=/^(COST|WINNER|DRAWGBK|DRAWICON|DRAWSL|SAR|SARTURN|TTFILTER|ZTPRICE|DTPRICE|DCLOSE)$/.test(name)?'近似支持':
-       /^(PERIOD|DARKFLOW|LIGHTFLOW|INDEX.|BETA|AMO|AMOUNT|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE|INBLOCK|.*BLOCK|.*CAPITAL|SETCODE|STKNAME|CODE)$/.test(name)?'依赖数据':'已接入'
+       /^(WD_.*NET|PERIOD|DARKFLOW|LIGHTFLOW|INDEX.|BETA|AMO|AMOUNT|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE|INBLOCK|.*BLOCK|.*CAPITAL|SETCODE|STKNAME|CODE)$/.test(name)?'依赖数据':'已接入'
    }else if(/^(L2_|LEVEL2|FINANCE|DYNAINFO|GPJY|BID|ASK|HQ|EXTERN|ADVANCE|DECLINE)/.test(name)){
      status='缺少数据';desc='未接入对应数据'
    }
@@ -268,7 +274,14 @@ function inspectCompatibility(source){
    for(;from<start;from++)if(source[from]==='\n'){line++;lineStart=from+1}
    if(next===':='||next===':'){defined.add(name);continue}
    let field=name,end=start+word.length,entry=supportByName.get(name)
-   if(name.startsWith('"')){
+   if(next==='#'&&/^(O|OPEN|H|HIGH|L|LOW|C|CLOSE|V|VOL|VOLUME|AMO|AMOUNT)$/.test(name)&&tokens[i+2]){
+     const last=tokens[i+2]
+     field=name+'#'+last.word.toUpperCase()
+     end=last.start+last.word.length
+     const ref=globalThis.tdx?.periodReference('"'+field+'"')
+     entry={status:ref?'有限支持':'未支持',desc:ref?.desc||'暂不支持此跨周期引用'}
+     i+=2
+   }else if(name.startsWith('"')){
      const custom=/^"([^".#]+)\.([^".#]+)"$/.exec(name)
      const ref=custom&&globalThis.lookupStudy?.(custom[1])?{desc:'本地指标互引，仅供图表使用'}:globalThis.tdx?.periodReference(name)
      entry={status:ref?'有限支持':'未支持',desc:ref?ref.desc+'，逐根试算':'暂不支持此跨周期引用'}
@@ -295,14 +308,16 @@ function dataHint(name,bars){
  const id=Number(/^FINANCE\((\d+)\)$/.exec(name)?.[1])
  const key=globalThis.tdx?.financeFields?.[id]
  if(key){
-   const table=id===21||id===23?'tdxIncome':'tdxReport'
+   const table=globalThis.tdx.financeTable(id)
+   if(id===37&&bars.some(b=>b.tdxReport?.date))return ''
    if(!bars.some(b=>Number.isFinite(b[table]?.[key])))return '样本缺少对应财报字段，请加载 A 股日线并核对公告日期'
  }
  if(id===46&&!bars.some(b=>b.tdxFree>0))return '样本缺少已公告的自由流通股本'
  if(['GPJYVALUE','DYNAINFO(15)'].includes(name)&&!bars.some(b=>b.tdxOpen))return '样本缺少对应交易日的开盘竞价记录'
- if(['COST','WINNER'].includes(name)&&!bars.some(b=>Number.isFinite(b.turn)))return '筹码估算需要含换手率的不复权日线'
+ if(['COST','WINNER','COSTEX','LWINNER','PWINNER'].includes(name)&&!bars.some(b=>Number.isFinite(b.turn)))return '筹码估算需要含换手率的不复权日线'
  if(['AMO','AMOUNT'].includes(name)&&!bars.some(b=>Number.isFinite(b.amount)))return '样本缺少逐根成交额'
  if(/^(INDEX[OHLCVA]|BETA)$/.test(name)&&!bars.some(b=>Number.isFinite(b.tdxIndex?.[name==='INDEXA'?'amount':name==='BETA'?'c':name.at(-1).toLowerCase()])))return '样本缺少同期指数行情'
+ if(globalThis.tdx?.flowKeys?.[name]&&!bars.some(b=>Number.isFinite(b.tdxNet?.[tdx.flowKeys[name]])))return '样本缺少当日资金净额，请加载 A 股日线'
  if(['DARKFLOW','LIGHTFLOW'].includes(name)&&!bars.some(b=>Number.isFinite(b.tdxFlow?.[name==='DARKFLOW'?'dark':'light'])))return '样本缺少盘后资金数据'
  return ''
 }

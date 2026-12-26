@@ -448,10 +448,21 @@ function parseProfile(name,route,raw){
    return list.map(r=>({date:r.END_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
      free:r.FREELIQCI_SHARES})).filter(r=>profileDate(r.date)&&profileDate(r.notice)&&Number.isFinite(r.free)&&r.free>0)
  }
+ if(route==='balance'||route==='cash'){
+   const list=raw?.result?.data
+   if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的财报')
+   return list.map(r=>({
+     date:r.REPORT_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
+     ...(route==='balance'?{assets:r.TOTAL_ASSETS,fixed:r.FIXED_ASSET,equity:r.TOTAL_EQUITY,
+       receivable:r.ACCOUNTS_RECE,inventory:r.INVENTORY}:{operatingCash:r.NETCASH_OPERATE,cashChange:r.CCE_ADD})
+   })).filter(r=>profileDate(r.date)&&profileDate(r.notice))
+ }
  if(route==='income'){
    const list=raw?.result?.data
    if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的利润表')
    return list.map(r=>({date:r.REPORT_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
+     investment:r.INVEST_INCOME,totalProfit:r.TOTAL_PROFIT,
+     netProfit:Number.isFinite(r.TOTAL_PROFIT)&&Number.isFinite(r.INCOME_TAX)?r.TOTAL_PROFIT-r.INCOME_TAX:null,
      cost:r.OPERATE_COST,operatingProfit:r.OPERATE_PROFIT,revenue:r.TOTAL_OPERATE_INCOME,profit:r.PARENT_NETPROFIT})).filter(r=>profileDate(r.date)&&profileDate(r.notice))
  }
  if(route==='reports'){
@@ -492,12 +503,12 @@ async function profile(name,route,force){
  const id=name.slice(0,6)
  const url=route==='equity'?
  'https://datacenter.eastmoney.com/securities/api/data/v1/get?reportName=RPT_F10_EH_EQUITY&columns=ALL&pageSize=50&sortColumns=END_DATE&sortTypes=-1&filter=(SECUCODE%3D%22'+name+'%22)':
- route==='income'?
- 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DMSK_FN_INCOME&columns=ALL&pageSize=12&sortColumns=REPORT_DATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
+ ['income','balance','cash'].includes(route)?
+ 'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DMSK_FN_'+({income:'INCOME',balance:'BALANCE',cash:'CASHFLOW'})[route]+'&columns=ALL&pageSize=12&sortColumns=REPORT_DATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
- const task=request(url,'utf8',route==='income'||route==='reports'?5500:10000).then(async text=>{
+ const task=request(url,'utf8',['income','balance','cash','reports'].includes(route)?5500:10000).then(async text=>{
    const rows=parseProfile(name,route,JSON.parse(text))
    if(!rows.length)throw Error('暂无有效记录')
    const item={name,rows,fetched:Date.now()}
@@ -625,7 +636,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  short=short&&route==='sync'
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='darkflow')return require('./darkflow').api(q)
- if(route==='equity'||route==='income'||route==='reports'||route==='flow')return profile(q,route,force)
+ if(['equity','income','balance','cash','reports','flow'].includes(route))return profile(q,route,force)
  if(route==='review'&&q==='capital'){
    const old=reviewCache.get(q)
    if(!force&&old&&Date.now()-old.fetched<60000)return old

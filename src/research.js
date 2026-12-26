@@ -373,17 +373,19 @@ function monitorDaily(data,src,config){
  catch(e){row.planError=e.message}
  return row
 }
-if(typeof module!=='undefined'){module.exports={researchPeriods,compareStudy,dateWindow,lossStats,monitorPrice,monitorDaily,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={packBars,unpackBars,researchPeriods,compareStudy,dateWindow,lossStats,monitorPrice,monitorDaily,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
- if(bars.length<500||bars.at(-1)?.tdxSecurity||bars.some(b=>b.tdxFlow||b.tdxIndex||b.tdxReport||b.tdxIncome))return bars
- const prices=new Float64Array(bars.length*5),dates=new Array(bars.length)
+ if(bars.length<500||bars.at(-1)?.tdxSecurity||bars.some(b=>b.tdxNet||b.tdxCash||b.tdxBalance||b.tdxFlow||b.tdxIndex||b.tdxReport||b.tdxIncome))return bars
+ const prices=new Float64Array(bars.length*7),dates=new Array(bars.length)
  for(let i=0;i<bars.length;i++){
-   const {date,o,h,l,c,v}=bars[i],j=i*5
+   const {date,o,h,l,c,v,turn,amount}=bars[i],j=i*7
    if(typeof o!=='number'||typeof h!=='number'||typeof l!=='number'||typeof c!=='number'||typeof v!=='number')return bars
    if(typeof date!=='string'||date.length!==10)return bars
    dates[i]=date
    prices[j]=o;prices[j+1]=h;prices[j+2]=l;prices[j+3]=c;prices[j+4]=v
+   prices[j+5]=Number.isFinite(turn)?turn:NaN
+   prices[j+6]=Number.isFinite(amount)?amount:NaN
  }
  buffers.push(prices.buffer)
  return {prices,dates:dates.join('')}
@@ -391,10 +393,12 @@ function packBars(bars,buffers){
 function unpackBars(value){
  if(Array.isArray(value))return value
  const {prices,dates}=value
- const bars=new Array(prices.length/5)
+ const bars=new Array(prices.length/7)
  for(let i=0;i<bars.length;i++){
-   const j=i*5
+   const j=i*7
    bars[i]={date:dates.slice(i*10,i*10+10),o:prices[j],h:prices[j+1],l:prices[j+2],c:prices[j+3],v:prices[j+4]}
+   if(Number.isFinite(prices[j+5]))bars[i].turn=prices[j+5]
+   if(Number.isFinite(prices[j+6]))bars[i].amount=prices[j+6]
  }
  return bars
 }
@@ -1134,6 +1138,12 @@ async function runMarket(){
  const auctionCode=JSON.stringify(src)
  const useAuction=!hv&&/NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(3|46)\s*\)/i.test(auctionCode)
  if(useAuction)await prepareAuction(target,example,auctionCode)
+ const tables=!hv&&tdx.referenceTables(auctionCode)
+ const needTables=!!tables?.size
+ if(needTables){
+   if(local)throw Error('财报与资金条件请使用联网选股')
+   await prepareReferences(target,example,auctionCode)
+ }
  const useFlow=!hv&&/\b(DARKFLOW|LIGHTFLOW)\b/i.test(JSON.stringify(src))
  if(useFlow)await globalThis.prepareFlow(target.name,example,JSON.stringify(src))
 
@@ -1162,10 +1172,11 @@ async function runMarket(){
    status.textContent='已处理 '+done+' / '+all.length+' · 命中 '+hits.length+' · 获取失败 '+failed+' · 无法计算 '+invalid
  }
  async function evaluate(input){
-   if(useFlow||useAuction){
+   if(useFlow||useAuction||needTables){
      const items=input.items||JSON.parse(new TextDecoder().decode(input.buffer))
      for(const item of items){
        if(ticket!==id)throw Error('已取消')
+       if(needTables)await prepareReferences({...item,remote:true},item.data,auctionCode)?.catch(()=>{})
        if(useFlow)await globalThis.prepareFlow(item.name,item.data,auctionCode)
        if(useAuction)await prepareAuction(item,item.data,auctionCode)?.catch(()=>{})
      }
@@ -2072,7 +2083,7 @@ async function screen(id){
    while(i<items.length&&size<12000&&batch.length<24){
      const {data}=items[i++];batch.push({data});size+=data.length
    }
-   if(globalThis.chinaMarket&&/INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|FINANCE|DARKFLOW|LIGHTFLOW|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO/i.test(JSON.stringify(src))){
+   if(globalThis.chinaMarket&&/INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|FINANCE|WD_(MAIN|XL|L|M|S)NET|DARKFLOW|LIGHTFLOW|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO/i.test(JSON.stringify(src))){
      for(let k=0;k<batch.length;k++){
        if(ticket!==id)return
        await prepareReferences(items[list.length+k],batch[k].data,src)?.catch(()=>{})
@@ -2226,7 +2237,7 @@ async function backtest(id){
    try{
      const input=adjusted&&item.remote&&!item.index?await loadForward(item):item.data
      const {bars,period}=dateWindow(input,lookback,from,until)
-     if(/\b(DARKFLOW|LIGHTFLOW)\b/i.test(JSON.stringify([src,exit])))throw Error('盘后资金仅供近期日线选股，不支持历史回测')
+     if(/\b(DARKFLOW|LIGHTFLOW|WD_(MAIN|XL|L|M|S)NET)\b/i.test(JSON.stringify([src,exit])))throw Error('盘后资金仅供近期日线选股，不支持历史回测')
      if(globalThis.chinaMarket)await prepareReferences(item,bars,[src,exit])
      if(ticket!==id)return
      const result=await foreground.run({type:'test',bars,src,carried:!!carried,period,exit,fee,options})

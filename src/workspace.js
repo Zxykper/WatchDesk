@@ -2437,6 +2437,10 @@ async function monitorCN(force=false){
          if(!valid(r,s))continue
          try{
            const bars=alertBars(snap,r.period)
+           if(r.kind==='formula'&&tdx.referenceTables(r.source).size){
+             await prepareReferences({...snap,remote:true},bars,r.source)
+             if(!valid(r,s))continue
+           }
            if(r.kind==='formula'&&/\b(DARKFLOW|LIGHTFLOW)\b/i.test(r.source)){
              if(r.period!=='D')throw Error('明暗资金仅支持日线')
              await globalThis.prepareFlow(t.name,bars,r.source)
@@ -3124,6 +3128,12 @@ $('#addAlarm').onclick=async()=>{
          const item=stock
          await globalThis.prepareFlow(item.name,item.data,r.source)
          if(stock!==item||!panel.open)return
+       }
+       if(tdx.referenceTables(r.source).size){
+         if(periods.some(p=>p!=='D'))throw Error('财报与资金条件仅支持日线')
+         const item=stock
+         await prepareReferences(item,item.data,r.source)
+         if(item!==stock||!panel.open)return
        }
        const out=tdx(r.source,stock.data,{analytical:true})
        if(out.length!==1||out[0].kind!=='line')throw Error('请只输出一条数值条件，例如 信号:C>100;')

@@ -657,10 +657,11 @@ function tokenize(src){
 }
 // Recompute the unfinished period from the last completed period, never its future close.
 function periodReference(s){
- const raw=/^"(?:CLOSE|C)#(DAY|WEEK|MONTH)"$/.exec(s)
+ const raw=/^"(O|OPEN|H|HIGH|L|LOW|C|CLOSE|V|VOL|VOLUME|AMO|AMOUNT)#(DAY|WEEK|MONTH)"$/.exec(s)
  if(raw){
-   const period=raw[1],unit={DAY:'日',WEEK:'周',MONTH:'月'}[period]
-   return {period,unit,family:'CLOSE',desc:unit+'线收盘价，MA / EMA 按原周期计算'}
+   const period=raw[2],unit={DAY:'日',WEEK:'周',MONTH:'月'}[period]
+   const field=raw[1][0]==='A'?'amount':raw[1][0].toLowerCase()
+   return {period,unit,family:'RAW',field,desc:unit+' · '+raw[1]+' · MA / EMA / REF / HHV / LLV / SUM'}
  }
  const m=/^"(JXYY|MA|EMA|MACD|BOLL|KDJ|RSI)\.([A-Z0-9]+)#(DAY|WEEK|MONTH)"$/.exec(s)
  if(!m)return
@@ -677,8 +678,63 @@ function periodReference(s){
  else return
  return {period,unit,family,field,n,desc:unit+'线 '+desc}
 }
+function periodKey(row,period){
+ const date=row.date.slice(0,10)
+ return period==='DAY'?date:period==='WEEK'?Math.floor((Date.parse(date)/86400000+3)/7):date.slice(0,7)
+}
+// The current bucket is provisional. Commit it exactly once, on the next bucket.
+function rawSeries(rows,{period,field}){
+ let key,value
+ return rows.map(row=>{
+   const next=periodKey(row,period),v=row[field]
+   if(next!==key||field==='c')value=v
+   else if(field!=='o'){
+     if(!Number.isFinite(value)||!Number.isFinite(v))value=null
+     else if(field==='h')value=Math.max(value,v)
+     else if(field==='l')value=Math.min(value,v)
+     else value+=v
+   }
+   key=next
+   return Number.isFinite(value)?value:null
+ })
+}
+function rawWindow(rows,values,ref,fn,n){
+ const completed=[],queue=[]
+ let key,previous,sum=0,missing=0,head=0,average=null
+ const ema=v=>average==null?v:average+(v-average)*2/(n+1)
+ const extreme=fn==='HHV'?Math.max:Math.min
+ return values.map((v,i)=>{
+   const next=periodKey(rows[i],ref.period)
+   if(i&&key!==next){
+     const j=completed.length
+     completed.push(previous)
+     if(previous==null)missing++
+     else{
+       sum+=previous
+       if(fn==='EMA')average=ema(previous)
+       if(fn==='HHV'||fn==='LLV'){
+         while(queue.length>head&&extreme(completed[queue.at(-1)],previous)===previous)queue.pop()
+         queue.push(j)
+       }
+     }
+     if(n&&completed.length>=n){
+       const out=completed.length-n
+       if(completed[out]==null)missing--
+       else sum-=completed[out]
+       if(queue[head]===out)head++
+     }
+   }
+   previous=v;key=next
+   if(fn==='REF')return n?completed[completed.length-n]??null:v
+   if(v==null)return null
+   if(fn==='EMA')return ema(v)
+   if(missing||completed.length+1<n)return null
+   if(fn==='HHV'||fn==='LLV')return head<queue.length?extreme(completed[queue[head]],v):v
+   return fn==='MA'?(sum+v)/n:sum+v
+ })
+}
 function periodSeries(rows,{period,family,field,n}){
- if(family==='CLOSE')return rows.map(row=>row.c)
+ if(family==='RAW')return rawSeries(rows,{period,field})
  const closed=[]
  let prior,up,total,nextUp,nextTotal
  let key,fast,slow,signal,close,high,low,k,d,trialK,trialD,average,sum=0
@@ -742,9 +798,37 @@ function periodSeries(rows,{period,family,field,n}){
    return mid+(field==='UPPER'?2:-2)*Math.sqrt(variance)
  })
 }
-const financeKeys={21:'cost',23:'operatingProfit',33:'eps',20:'revenue',30:'profit',34:'bps',38:'eps',43:'profitGrowth',44:'salesGrowth'}
+const financeKeys={
+ 10:'assets',12:'fixed',19:'equity',20:'revenue',21:'cost',22:'receivable',23:'operatingProfit',24:'investment',
+ 25:'operatingCash',26:'cashChange',27:'inventory',28:'totalProfit',29:'netProfit',30:'profit',33:'eps',
+ 34:'bps',37:'quarter',38:'eps',43:'profitGrowth',44:'salesGrowth'
+}
+const financeSources={tdxBalance:[10,12,19,22,27],tdxIncome:[21,23,24,28,29],tdxCash:[25,26]}
+function financeTable(id){
+ return Object.keys(financeSources).find(k=>financeSources[k].includes(id))||'tdxReport'
+}
+const flowKeys={WD_MAINNET:'net',WD_XLNET:'huge',WD_LNET:'large',WD_MNET:'medium',WD_SNET:'small'}
+function referenceTables(source){
+ const fields=new Set()
+ const text=source.replace(/\{[^}]*\}|'[^'\n]*'/g,' ')
+ for(const m of text.matchAll(/\bFINANCE\s*\(\s*(\d+)\s*\)/ig)){
+   const id=Number(m[1])
+   if(Object.hasOwn(financeKeys,id))fields.add(financeTable(id))
+ }
+ if(/\bHYBLOCK\b/i.test(text))fields.add('tdxReport')
+ if(/\bWD_(MAIN|XL|L|M|S)NET\b/i.test(text))fields.add('tdxNet')
+ return fields
+}
+function joinNet(bars,records){
+ const byDay=new Map(records.map(r=>[r.date,r]))
+ for(const b of bars)b.tdxNet=byDay.get(b.date)??null
+}
+
 // Never apply a report to its announcement day's close: publication may be after hours.
-function joinReferences(bars,index,reports,income){
+function joinReferences(bars,index,reports,income,balance,cash,net){
+ if(balance)joinStatements(bars,balance,'tdxBalance')
+ if(cash)joinStatements(bars,cash,'tdxCash')
+ if(net)joinNet(bars,net)
  if(income)joinStatements(bars,income,'tdxIncome')
  if(index){
    const dates=new Map(index.map(b=>[b.date,b]))
@@ -760,17 +844,16 @@ function joinStatements(bars,reports,key){
      .sort((a,b)=>a.notice.localeCompare(b.notice))
    let j=0,known=null
    for(const bar of bars){
-     while(j<sorted.length&&sorted[j].notice<bar.date){
+     while(j<sorted.length&&sorted[j].notice<bar.date.slice(0,10)){
        const r=sorted[j++]
        if(!known||known.date<=r.date)known=r
      }
      bar[key]=known
    }
 }
-function estimateChips(data,index=data.length-1){
- const bars=data.slice(Math.max(0,index-249),index+1)
- if(!bars.length)return null
- if(bars.length<2||bars.some((r,i)=>!Number.isFinite(r.h)||!Number.isFinite(r.l)||r.h<r.l||i&&(!Number.isFinite(r.turn)||r.turn<0)))return null
+function estimateChips(data,index=data.length-1,recent=0){
+ const bars=data.slice(Math.max(0,index-(recent||250)+1),index+1)
+ if(bars.length<(recent||2)||bars.some((r,i)=>!Number.isFinite(r.h)||!Number.isFinite(r.l)||r.h<r.l||(i||recent)&&(!Number.isFinite(r.turn)||r.turn<0)))return null
  const low=Math.min(...bars.map(r=>r.l)),high=Math.max(...bars.map(r=>r.h))
  const size=241,delta=(high-low)/(size-1)||.01
  const bins=Array.from({length:size},(_,i)=>({price:low+i*delta,mass:0}))
@@ -781,7 +864,7 @@ function estimateChips(data,index=data.length-1){
  }
  let left=1,weighted=0
  for(let i=bars.length-1;i>=0&&left>0;i--){
-   const b=bars[i],weight=i?left*Math.min(1,b.turn/100):left
+   const b=bars[i],weight=(i||recent)?left*Math.min(1,b.turn/100):left
    left-=weight
    if(!weight)continue
    const a=Math.round((b.l-low)/delta),z=Math.round((b.h-low)/delta)
@@ -802,6 +885,7 @@ function estimateChips(data,index=data.length-1){
    const v=m*j+b
    total+=bins[j].mass=v>1e-13?v:0
  }
+ if(!(total>0))return null
  for(const bin of bins)bin.mass/=total
  const avg=bins.reduce((s,b)=>s+b.price*b.mass,0)
  const profit=bins.reduce((s,b)=>s+(b.price<=bars.at(-1).c?b.mass:0),0)
@@ -816,12 +900,22 @@ function estimateChips(data,index=data.length-1){
  return {avg,profit,bins,weighted,n:bars.length,wide:band(.9),tight:band(.7)}
 }
 
-function chipValues(fn,rows,arg,cache){
+const chipNames=new Set(['WINNER','COST','COSTEX','LWINNER','PWINNER'])
+function chipValues(fn,rows,args,caches){
+ const timed=fn==='LWINNER'||fn==='PWINNER'
+ const n=timed?constant(args[0],1,fn==='LWINNER'?250:5000):0
+ const recent=fn==='LWINNER'?n:0
+ const arg=args[timed?1:0]
+ if(!caches.has(recent)){
+   if(caches.size>=8)throw Error('筹码窗口过多，请拆分公式')
+   caches.set(recent,[])
+ }
+ const cache=caches.get(recent)
  if(rows.length>5000||rows.some(r=>r.date&&r.date.length>10))throw Error('筹码估算仅支持最多 5000 根日线')
  if(!cache.length){
    if(!rows.some(r=>Number.isFinite(r.turn)))throw Error('筹码估算缺少日线换手率，请更新不复权日线')
    for(let j=0;j<rows.length;j++){
-     const model=estimateChips(rows,j)
+     const model=estimateChips(rows,j,recent)
      if(!model){cache.push(null);continue}
      const cdf=new Float64Array(model.bins.length)
      let total=0
@@ -829,10 +923,23 @@ function chipValues(fn,rows,arg,cache){
      cache.push({cdf,low:model.bins[0].price,step:model.bins[1].price-model.bins[0].price})
    }
  }
- return cache.map((m,i)=>{
+ return cache.map((current,i)=>{
+   const m=fn==='PWINNER'?cache[i-n]:current
    const v=arg[i]
    if(!m||!Number.isFinite(v))return null
-   if(fn==='WINNER'){
+   if(fn==='COSTEX'){
+     const other=args[1][i]
+     if(!Number.isFinite(other))return null
+     const from=Math.max(0,Math.ceil((Math.min(v,other)-m.low)/m.step-1e-9))
+     const to=Math.min(m.cdf.length-1,Math.floor((Math.max(v,other)-m.low)/m.step+1e-9))
+     let mass=0,total=0
+     for(let j=from;j<=to;j++){
+       const w=m.cdf[j]-(m.cdf[j-1]||0)
+       mass+=w;total+=(m.low+m.step*j)*w
+     }
+     return mass>1e-12?total/mass:null
+   }
+   if(fn==='WINNER'||timed){
      const k=Math.floor((v-m.low)/m.step+1e-9)
      return k<0?0:Math.min(1,m.cdf[Math.min(k,m.cdf.length-1)])
    }
@@ -856,7 +963,7 @@ globalThis.tdx=function(src,rows,notes){
   }
   // Trace visible outputs backwards. Hidden drawing assignments can also emit markers.
   const unusedChipLines=new Set()
-  if(words.has('WINNER')||words.has('COST')){
+  if([...chipNames].some(x=>words.has(x))){
     const needed=new Set()
     let end=tokens.length
     for(let j=end-1;j>=-1;j--){
@@ -865,7 +972,7 @@ globalThis.tdx=function(src,rows,notes){
       end=j
       if(!statement.length)continue
       if(statement[1]?.word===':='&&!needed.has(statement[0].word)&&!statement.some(t=>drawings.has(t.word))){
-        if(statement.some(t=>t.word==='WINNER'||t.word==='COST'))unusedChipLines.add(start)
+        if(statement.some(t=>chipNames.has(t.word)))unusedChipLines.add(start)
         continue
       }
       for(const t of statement)needed.add(t.word)
@@ -935,8 +1042,8 @@ globalThis.tdx=function(src,rows,notes){
     if(series.includes(null))warnings.add(name+' 存在缺失期，已保留空值')
     return series
   }
-  const chipCache=[]
-  const periods=new Map(),closePeriods=new WeakMap(),optional=new WeakSet()
+  const chipCache=new Map()
+  const periods=new Map(),rawPeriods=new WeakMap(),optional=new WeakSet()
   if(words.has('DRAWNULL'))optional.add(vars.get('DRAWNULL'))
   if(words.has('TR'))vars.set('TR',rows.map((r,i)=>{
     const prev=rows[i-1]?.c
@@ -964,7 +1071,11 @@ globalThis.tdx=function(src,rows,notes){
   }
   let dif,dea,histogram
   function atom(){
-    const s=next(),fnToken=at
+    let s=next()
+    const fnToken=at
+    if(peek()==='#'&&/^(O|OPEN|H|HIGH|L|LOW|C|CLOSE|V|VOL|VOLUME|AMO|AMOUNT)$/.test(s)){
+      next();s='"'+s+'#'+next()+'"';at=fnToken
+    }
     if(s.startsWith('"')){
       const local=/^"([^".#]+)\.([^".#]+)"$/.exec(s)
       if(local){
@@ -994,7 +1105,7 @@ globalThis.tdx=function(src,rows,notes){
         periods.set(s,periodSeries(rows,ref))
       }
       const values=periods.get(s)
-      if(ref.family==='CLOSE')closePeriods.set(values,ref)
+      if(ref.family==='RAW')rawPeriods.set(values,ref)
       warnings.add(ref.desc)
       if(values.at(-1)==null)warnings.add('历史不足，请加载更多'+ref.unit+'线数据')
       warnings.add('按当前 K 线逐根试算，建议在日线使用')
@@ -1029,6 +1140,12 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='+')return atom()
     if(/^[.\d]/.test(s)&&Number.isFinite(Number(s)))return literal(Number(s))
     if(peek()!=='('){
+      if(Object.hasOwn(flowKeys,s)){
+        if(rows.some(r=>r.date?.length!==10))throw Error('资金净额仅支持 A 股日线')
+        if(!vars.has(s))vars.set(s,fieldValues(s,r=>r.tdxNet?.[flowKeys[s]]))
+        warnings.add('资金净额为东方财富日线数据，单位元，非逐笔买卖额')
+        return vars.get(s)
+      }
       if(s==='DARKFLOW'||s==='LIGHTFLOW'){
         if(!vars.has(s))vars.set(s,fieldValues(s,r=>r.tdxFlow?.[s==='DARKFLOW'?'dark':'light']))
         warnings.add('明暗资金仅近期 A 股日线有效，盘后发布，避免当日回测引用')
@@ -1089,9 +1206,9 @@ globalThis.tdx=function(src,rows,notes){
       optional.add(opening)
       return opening
     }
-    if((s==='MA'||s==='EMA')&&args.length===2&&closePeriods.has(args[0])){
-      const ref=closePeriods.get(args[0]),n=constant(args[1],1)
-      const values=periodSeries(rows,{...ref,family:s,n,field:s+n})
+    if(['MA','EMA','REF','HHV','LLV','SUM'].includes(s)&&args.length===2&&rawPeriods.has(args[0])){
+      const ref=rawPeriods.get(args[0]),n=constant(args[1],s==='MA'||s==='EMA'?1:0)
+      const values=rawWindow(rows,args[0],ref,s,n)
       if(values.at(-1)==null)warnings.add('历史不足，请加载至少 '+n+' '+ref.unit+'数据')
       return values
     }
@@ -1157,12 +1274,18 @@ globalThis.tdx=function(src,rows,notes){
         warnings.add('FINANCE('+id+') 未接入，相关值留空')
         return literal(null)
       }
-      if(!key)throw Error('未接入 FINANCE('+id+')，支持 20、21、23、30、33、34、38、43、44')
+      if(!key)throw Error('未接入 FINANCE('+id+')，支持 '+Object.keys(financeKeys).join('、'))
+      const table=financeTable(id)
+      if(id===26)warnings.add('总现金流量按现金及现金等价物净增加额近似')
+      if(id===29)warnings.add('税后利润按利润总额减所得税费用估算')
       warnings.add('财报按公告日之后的日线生效，可能含后续修订')
       if(id===33)warnings.add('FINANCE(33) 按基本每股收益和报告期月份年化估算')
       return fieldValues('FINANCE('+id+')',r=>{
-        if(id===21||id===23)return r.tdxIncome?.[key]
-        const value=r.tdxReport?.[key]
+        if(id===37){
+          const month=Number(r.tdxReport?.date?.slice(5,7))
+          return [3,6,9,12].includes(month)?month/3:null
+        }
+        const value=r[table]?.[key]
         if(id!==33)return value
         const month=Number(r.tdxReport?.date?.slice(5,7))
         return Number.isFinite(value)&&[3,6,9,12].includes(month)?value*12/month:null
@@ -1172,18 +1295,18 @@ globalThis.tdx=function(src,rows,notes){
       warnings.add('EMA 零周期按 1 期兼容，直接使用输入值，请核对原指标')
       return args[0]
     }
-    if(s==='WINNER'||s==='COST'){
-      if(args.length!==1)throw Error(s+' 需要一个参数')
+    if(chipNames.has(s)){
+      if(args.length!==(s==='WINNER'||s==='COST'?1:2))throw Error(s+' 参数数量不正确')
       if(unusedChipLines.has(statementStart)){
         warnings.add('未参与输出的筹码变量已跳过')
         return rows.map(()=>null)
       }
       warnings.add('筹码为日线换手率估算，最多 250 日、241 档，按成交均价加权，非真实持仓')
-      const values=chipValues(s,rows,args[0],chipCache)
+      const values=chipValues(s,rows,args,chipCache)
       if(values.at(-1)==null)warnings.add('末根筹码不可用，请检查历史换手率')
       return values
     }
-    if(['COSTEX','LWINNER','PWINNER'].includes(s))throw Error(s+' 需要筹码分布数据，当前公式引擎未接入')
+
     if(s.startsWith('L2_'))throw Error(s+' 需要 Level-2 行情，当前公式引擎未接入')
     if(s==='DMA'&&args.length===2&&!notes?.analytical&&!notes?.collectSignals){
       const weights=args[1]
@@ -1386,6 +1509,9 @@ globalThis.tdx=function(src,rows,notes){
     throw err
   }
 }
+globalThis.tdx.financeTable=financeTable
+globalThis.tdx.referenceTables=referenceTables
+globalThis.tdx.flowKeys=Object.freeze(flowKeys)
 globalThis.tdx.financeFields=Object.freeze(financeKeys)
 globalThis.tdx.periodReference=periodReference
 globalThis.tdx.hasAuctionFallback=source=>{
