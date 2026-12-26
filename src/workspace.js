@@ -3486,8 +3486,9 @@ mountDeskBackup()
      store('linked',linked);store('geometry',geometry)
      paperDesk.applyLayout(s.paper)
      dashboard.applySidebar(s.sidebar)
-     if(!quick&&s.personal)globalThis.deskPersonal?.apply(s.personal)
      if(s.widgets||quick)globalThis.deskWidgets?.apply(s.widgets,quick)
+     // Widget anchors move sidebar nodes. Apply the saved order once they settle.
+     if(!quick&&s.personal)globalThis.deskPersonal?.apply(s.personal)
      requestedPeriod=s.mode
      build();requestedPeriod=null
      if(s.mode!==mode)setPeriod(String(s.mode))

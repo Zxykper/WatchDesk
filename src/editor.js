@@ -187,26 +187,48 @@ function inspectFormula(filename,bytes){
 }
 const restricted=new Set('ZIG ZIGA PEAKBARS TROUGHBARS XMA REFXV ALIGNRIGHT IFC TOTALBARSCOUNT REFDATE BARSTATUS PEAK TROUGH BARSNEXT REFX CONST BACKSET FILTERX DRAWLINE ISLASTBAR CURRBARSCOUNT'.split(' '))
 const basic=new Set('OPEN HIGH LOW CLOSE VOL O H L C V DRAWNULL COLORSTICK VOLSTICK LINESTICK CROSSDOT CIRCLEDOT POINTDOT DOTLINE NODRAW STICK LINETHICK AND OR NOT'.split(' '))
+// The official index includes punctuation and parameterized field numbers.
+// Keep syntax separate from callable functions and local extensions.
+const syntax=new Set('# + - * / < > <= >= = == != <> && | $ ( ) , : := " . ; {'.split(' '))
+const financeHints={
+ 3:'A 股板块类型',7:'流通股本估算，仅末根有效',20:'营业收入',21:'营业成本',23:'营业利润',
+ 30:'归母净利润',33:'年化每股收益估算',34:'每股净资产',38:'基本每股收益',43:'利润同比',44:'营收同比',46:'自由流通股本'
+}
+function groupOf(name){
+ if(syntax.has(name)||['||','AND','OR','NOT'].includes(name))return '语法与运算'
+ if(/^FINANCE|^FINVALUE|^FINONE|CAPITAL|^GPJY|^DYNAINFO/.test(name))return '财务与动态行情'
+ if(/WINNER|COST|FLOW|^L2_|^LEVEL2|^BID|^ASK/.test(name))return '筹码与资金'
+ if(/^DRAW|STICK|COLOR|DOT|LINETHICK|NODRAW|^RGB/.test(name))return '绘图与样式'
+ if(/^(INDEX|OPEN|CLOSE|HIGH|LOW|VOL|AMOUNT|AMO|[OHLCV]$)|BLOCK|CODE|NAME/.test(name))return '行情与证券'
+ if(/DATE|TIME|DAY|YEAR|WEEK|MONTH|PERIOD|HOUR|MINUTE/.test(name))return '时间与周期'
+ if(/STR|CON2/.test(name))return '字符串'
+ return '计算与其他'
+}
 function catalog(){
- const names=new Set([...official,...Object.keys(functions),...basic])
+ const names=new Set([...official,...Object.keys(functions),...basic,...syntax,'||','VOLUME',...Object.keys(financeHints).map(n=>'FINANCE('+n+')')])
  return [...names].sort().map(name=>{
    const def=Object.hasOwn(functions,name)?functions[name]:null
    let status='未支持',desc=def?.[1]||'尚未实现'
-   if(name==='CLOUDREF.T?'){status='缺少数据';desc='未接入云端引用'}
+   if(syntax.has(name)||name==='||'){
+     status=['$','|'].includes(name)?'未支持':['.','#','"'].includes(name)?'有限支持':'已接入'
+     desc=status==='未支持'?'尚未实现':status==='有限支持'?'仅支持部分指标与周期引用':'公式语法符号'
+   }else if(name==='VOLUME'){status='已接入';desc='成交量'}
+   else if(name==='CLOUDREF.T?'){status='缺少数据';desc='未接入云端引用'}
    else if(['GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(name)){status='缺少数据';desc='识别字段，缺少板块信息时文字留空'}
+   else if(['COSTEX','LWINNER','PWINNER'].includes(name)){status='缺少数据';desc='需要筹码分布数据，当前公式引擎未接入'}
    else if(restricted.has(name))status='重绘风险'
    else if(/^(FINANCE|DYNAINFO)\(/.test(name)){
      const ok=/^(FINANCE\((3|7|20|21|23|30|33|34|38|43|44|46)\)|DYNAINFO\((8|15)\))$/.test(name)
      status=ok?'依赖数据':'缺少数据'
-     desc=ok?'按市场与样本可用字段计算':'尚未接入该字段'
+     desc=ok?(financeHints[name.slice(8,-1)]||functions.DYNAINFO[1]):'尚未接入该字段'
    }else if(def||basic.has(name)){
      if(!def)desc='行情字段、运算符或绘图样式'
      status=/^(COST|WINNER|DRAWGBK|DRAWICON|DRAWSL|SAR|SARTURN|TTFILTER|ZTPRICE|DTPRICE|DCLOSE)$/.test(name)?'近似支持':
-       /^(INDEX.|BETA|AMO|AMOUNT|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE|INBLOCK|.*BLOCK|.*CAPITAL|SETCODE|STKNAME|CODE)$/.test(name)?'依赖数据':'已接入'
+       /^(PERIOD|DARKFLOW|LIGHTFLOW|INDEX.|BETA|AMO|AMOUNT|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE|INBLOCK|.*BLOCK|.*CAPITAL|SETCODE|STKNAME|CODE)$/.test(name)?'依赖数据':'已接入'
    }else if(/^(L2_|LEVEL2|FINANCE|DYNAINFO|GPJY|BID|ASK|HQ|EXTERN|ADVANCE|DECLINE)/.test(name)){
      status='缺少数据';desc='未接入对应数据'
    }
-   return {name,status,desc,args:def?.[0]||'',official:official.has(name)}
+   return {name,status,desc,group:groupOf(name),args:def?.[0]||'',official:official.has(name)||syntax.has(name)}
  })
 }
 function localRepair(text){
@@ -238,43 +260,101 @@ function suggestPane(out,bars){
 }
 const supportByName=new Map(catalog().map(x=>[x.name,x]))
 function inspectCompatibility(source){
- const tokens=lex(source).filter(x=>!['comment'].includes(x.type)&&x.word.trim())
- const items=new Map()
+ const tokens=lex(source).filter(t=>t.type!=='comment'&&t.word.trim())
+ const items=new Map(),defined=new Set()
+ let line=1,from=0,lineStart=0
  for(let i=0;i<tokens.length;i++){
-   const token=tokens[i],name=token.word.toUpperCase()
-   if(name.startsWith('"')&&!items.has(name)){
+   const {word,start}=tokens[i],name=word.toUpperCase(),next=tokens[i+1]?.word
+   for(;from<start;from++)if(source[from]==='\n'){line++;lineStart=from+1}
+   if(next===':='||next===':'){defined.add(name);continue}
+   let field=name,end=start+word.length,entry=supportByName.get(name)
+   if(name.startsWith('"')){
      const custom=/^"([^".#]+)\.([^".#]+)"$/.exec(name)
      const ref=custom&&globalThis.lookupStudy?.(custom[1])?{desc:'本地指标互引，仅供图表使用'}:globalThis.tdx?.periodReference(name)
-     items.set(name,{name,status:ref?'有限支持':'未支持',desc:ref?ref.desc+'，逐根试算':'暂不支持此跨周期引用',start:token.start})
-     continue
+     entry={status:ref?'有限支持':'未支持',desc:ref?ref.desc+'，逐根试算':'暂不支持此跨周期引用'}
+   }else{
+     if(!/^[A-Z_][A-Z_0-9]*$/.test(name)||['AND','OR','NOTEXT'].includes(name))continue
+     if(next!=='('&&(!entry||defined.has(name)||entry.args||basic.has(name)||name==='VOLUME'))continue
+     if(['FINANCE','DYNAINFO'].includes(name)&&next==='('&&/^\d+$/.test(tokens[i+2]?.word)&&tokens[i+3]?.word===')'){
+       field=name+'('+Number(tokens[i+2].word)+')'
+       end=tokens[i+3].start+1
+       entry=supportByName.get(field)||{status:'缺少数据',desc:'尚未接入该字段'}
+     }
    }
-   if(!/^[A-Z_][A-Z_0-9]*$/.test(name)||items.has(name))continue
-   const known=Object.hasOwn(functions,name)
-   if(tokens[i+1]?.word!== '('&&(!known||functions[name][0])&&!['ISLASTBAR','CURRBARSCOUNT','GNBLOCK','DYBLOCK','ZDBLOCK','FGBLOCK'].includes(name))continue
-   if(['AND','OR','NOTEXT'].includes(name))continue
-   let status='已接入',desc=known?functions[name][1]:'暂未接入此函数'
+   const location={start,length:end-start,line,column:start-lineStart+1}
+   if(items.has(field)){items.get(field).locations.push(location);continue}
+   let status=entry?.status||'未支持'
    if(name==='CURRBARSCOUNT'&&/GPJYVALUE|DYNAINFO/i.test(source))status='有限支持'
-   else if(restricted.has(name)||['TOTALBARSCOUNT','REFDATE','BARSTATUS','BARSNEXT','REFX','PEAK','TROUGH','CONST','FILTERX','DRAWLINE','BACKSET','ISLASTBAR','CURRBARSCOUNT','CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(name))status='仅图表'
-   else if(!known)status='未支持'
-   else if(['GPJYVALUE','DYNAINFO','NAMELIKE','NAMEINCLUDE','CODELIKE','DCLOSE','COST','WINNER','DRAWGBK','DRAWICON','DRAWSL','FINANCE','ZTPRICE','DTPRICE','INBLOCK'].includes(name)||/^(INDEX.|AMO|AMOUNT)$/.test(name))status='有限支持'
-   const field=['FINANCE','DYNAINFO'].includes(name)&&/^\d+$/.test(tokens[i+2]?.word)&&tokens[i+3]?.word===')'?name+'('+tokens[i+2].word+')':name
-   const entry=supportByName.get(field)
-   if(entry?.status==='缺少数据'){status=entry.status;desc=entry.desc}
-   else if(status==='已接入'&&entry?.status==='近似支持')status=entry.status
-   items.set(field,{name:field,status,desc,start:token.start})
+   else if(status==='重绘风险'||['CAPITAL','TOTALCAPITAL','HYBLOCK','FINANCE(7)'].includes(field))status='仅图表'
+   else if(status==='依赖数据'||status==='近似支持')status='有限支持'
+   items.set(field,{name:field,status,desc:entry?.desc||'暂未接入此函数',...location,locations:[location]})
  }
  return [...items.values()]
 }
+function dataHint(name,bars){
+ const id=Number(/^FINANCE\((\d+)\)$/.exec(name)?.[1])
+ const key=globalThis.tdx?.financeFields?.[id]
+ if(key){
+   const table=id===21||id===23?'tdxIncome':'tdxReport'
+   if(!bars.some(b=>Number.isFinite(b[table]?.[key])))return '样本缺少对应财报字段，请加载 A 股日线并核对公告日期'
+ }
+ if(id===46&&!bars.some(b=>b.tdxFree>0))return '样本缺少已公告的自由流通股本'
+ if(['GPJYVALUE','DYNAINFO(15)'].includes(name)&&!bars.some(b=>b.tdxOpen))return '样本缺少对应交易日的开盘竞价记录'
+ if(['COST','WINNER'].includes(name)&&!bars.some(b=>Number.isFinite(b.turn)))return '筹码估算需要含换手率的不复权日线'
+ if(['AMO','AMOUNT'].includes(name)&&!bars.some(b=>Number.isFinite(b.amount)))return '样本缺少逐根成交额'
+ if(/^(INDEX[OHLCVA]|BETA)$/.test(name)&&!bars.some(b=>Number.isFinite(b.tdxIndex?.[name==='INDEXA'?'amount':name==='BETA'?'c':name.at(-1).toLowerCase()])))return '样本缺少同期指数行情'
+ if(['DARKFLOW','LIGHTFLOW'].includes(name)&&!bars.some(b=>Number.isFinite(b.tdxFlow?.[name==='DARKFLOW'?'dark':'light'])))return '样本缺少盘后资金数据'
+ return ''
+}
+function diagnose(source,bars){
+ const references=source.length>12000?[]:inspectCompatibility(source)
+ const problems=[]
+ for(const ref of references){
+   const hint=dataHint(ref.name,bars)
+   if(hint)ref.hint=hint
+   if(ref.status!=='已接入'||hint)problems.push(ref.name+' · '+ref.status+' · '+(hint||ref.desc))
+ }
+ const detail={references,problems,passed:false}
+ try{
+   const notes={},out=compile(source,bars,notes)
+   detail.pane=suggestPane(out,bars)
+   detail.passed=true
+   detail.warnings=notes.warnings||[]
+   problems.push(...detail.warnings)
+   if(out.length===1&&out[0].kind==='line'){
+     try{compile(source,bars,{analytical:true});detail.condition=true}
+     catch(e){detail.condition=false;detail.warnings.push(e.message);problems.push(e.message)}
+   }
+ }catch(e){
+   const ref=e.position!=null?references.find(r=>r.start===e.position):references.find(r=>r.hint)
+   const pos=e.position??ref?.start??0
+   detail.error={message:e.message,start:pos,length:ref?.length??e.length??1,line:source.slice(0,pos).split('\n').length,column:pos-source.lastIndexOf('\n',pos-1)}
+   problems.unshift(e.message)
+ }
+ return detail
+}
 function compile(source,bars,notes){
- const output=tdx(source,bars,notes)
+ let output
+ try{output=tdx(source,bars,notes)}
+ catch(e){
+   if(e.position!=null){
+     const ref=inspectCompatibility(source).flatMap(x=>x.locations).find(loc=>loc.start===e.position)
+     if(ref)e.length=ref.length
+   }
+   throw e
+ }
  if(output.every(l=>!['signal','stick'].includes(l.kind)&&!l.values.some(Number.isFinite))){
-   if(/FINANCE\s*\(\s*46/i.test(source)&&!bars.some(r=>r.tdxFree>0))throw Error('当前日线缺少对应日期的自由流通股本')
-   if(/GPJYVALUE|DYNAINFO\s*\(\s*15/i.test(source)&&!bars.some(r=>r.tdxOpen))throw Error('当前日线与近五日 09:30 竞价记录没有重合，请更新日线')
-   throw Error('没有有效值，请检查周期和数据长度')
+   const refs=inspectCompatibility(source)
+   const ref=refs.find(x=>dataHint(x.name,bars))||refs[0]
+   let reason='没有有效值，请检查周期和数据长度'
+   if(ref?.name==='FINANCE(46)')reason='当前日线缺少对应日期的自由流通股本'
+   if(['GPJYVALUE','DYNAINFO(15)'].includes(ref?.name))reason='当前日线与近五日 09:30 竞价记录没有重合，请更新日线'
+   if(!ref)throw Error(reason)
+   throw Object.assign(Error('第 '+ref.line+' 行 · 第 '+ref.column+' 列 · '+reason),{position:ref.start,length:ref.length})
  }
  return output
 }
-if(typeof document==='undefined'){module.exports={localRepair,catalog,suggestPane,inspectCompatibility,lex,completions,compile,inspectFormula};return}
+if(typeof document==='undefined'){module.exports={diagnose,localRepair,catalog,suggestPane,inspectCompatibility,lex,completions,compile,inspectFormula};return}
 const modal=$('#editor'),paint=$('#paint'),gutter=$('#gutter'),popup=$('#suggest'),error=$('#error')
 const canvas=$('#edChart'),ctx9=canvas.getContext('2d')
 let debounce,output=[],chosen=0,options=[],snapshot=[],bad=0,composing=false
@@ -360,6 +440,7 @@ function validate(){
          $('#validation').textContent=''
          error.title='重试加载'
          error.textContent=e.message+' · 点击重试'
+         if($('#compat').open)paintReport()
        })
        return
      }
@@ -379,6 +460,7 @@ function validate(){
    flag(Number(e.message.match(/第 (\d+) 行/)?.[1]||0))
  }
  preview()
+ if($('#compat').open)paintReport()
 }
 function preview(){renderPreview(output)}
 function renderPreview(output){
@@ -525,23 +607,85 @@ draft.onkeydown=e=>{
    popup.children[chosen].scrollIntoView({block:'nearest'})
  }else if(['ArrowLeft','ArrowRight','End','Home'].includes(e.key))hideOptions()
 }
+function lineAt(target,loc){
+ target.focus({preventScroll:true})
+ target.setSelectionRange(loc.start,loc.start+loc.length)
+ target.scrollTop=Math.max(0,(loc.line-3)*(parseFloat(getComputedStyle(target).lineHeight)||24))
+ if(target===draft){scroll();caret()}
+}
+function positionText(loc){return 'L'+loc.line+' · C'+loc.column}
+function downloadJSON(data,filename){
+ const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+function diagnosticPanel(item,source,single){
+ const detail=item.diagnostic,box=el('details',null,'importDetail')
+ const title=el('summary','诊断详情')
+ box.append(title)
+ box.ontoggle=()=>{
+   if(!box.open||box.childElementCount>1)return
+   const preview=el('textarea')
+   preview.readOnly=true;preview.wrap='off';preview.value=source
+   preview.setAttribute('aria-label',i18n.t('源码预览'))
+   const readings=el('div',null,'diagnosticRows')
+   const show=(loc,label,level)=>{
+     const button=el('button',positionText(loc)+' · '+label)
+     button.dataset.level=level
+     button.onclick=()=>lineAt(preview,loc)
+     readings.append(button)
+   }
+   if(detail.error)show(detail.error,detail.error.message,'error')
+   for(const ref of detail.references){
+     const loc=ref.locations
+     show(ref,ref.name+' × '+loc.length+' · '+ref.status+' · '+(ref.hint||ref.desc),
+       ref.status==='未支持'||ref.status==='缺少数据'?'error':ref.status==='已接入'?'ok':'warn')
+     if(loc.length>1){
+       const row=readings.lastChild
+       let n=0
+       row.onclick=()=>{
+         const current=loc[n++%loc.length]
+         row.textContent=positionText(current)+' · '+ref.name+' × '+loc.length+' · '+ref.status+' · '+(ref.hint||ref.desc)
+         lineAt(preview,current)
+       }
+     }
+   }
+   box.append(preview,el('small','点击定位，重复点击查看下一处'),readings)
+   for(const warning of detail.warnings||[])box.append(el('small',warning))
+   if(detail.error){
+     preview.setSelectionRange(detail.error.start,detail.error.start+detail.error.length)
+     preview.scrollTop=Math.max(0,22*(detail.error.line-3))
+   }
+ }
+ box.open=single
+ return box
+}
 function report(){
  validate()
+ paintReport()
+}
+function paintReport(){
  const items=inspectCompatibility(draft.value),list=$('#compatItems')
  list.replaceChildren()
- for(const {name,status,desc,start} of items){
+ if(issue?.position!=null){
+   const jump=el('button',issue.message)
+   jump.dataset.level='error'
+   jump.onclick=()=>{$('#compat').close();error.click()}
+   list.append(jump)
+ }
+ for(const {name,status,desc,locations} of items){
    const b=el('button','')
-   b.append(el('strong',name),el('span',status),el('small',desc))
+   b.append(el('strong',name),el('span',status),el('small',positionText(locations[0])+' × '+locations.length+' · '+(dataHint(name,snapshot)||desc)))
    b.dataset.warn=String(status!=='已接入')
-   b.dataset.level=status==='已接入'?'ok':status==='未支持'||status==='未来函数'?'error':'warn'
-   b.onclick=()=>{$('#compat').close();draft.focus();draft.setSelectionRange(start,start+name.length);caret()}
+   b.dataset.level=status==='已接入'?'ok':status==='未支持'||status==='缺少数据'?'error':'warn'
+   b.onclick=()=>{$('#compat').close();lineAt(draft,locations[0])}
    list.append(b)
  }
- const reasons=items.filter(x=>x.status!=='已接入')
+ const reasons=items.filter(x=>x.status!=='已接入'||dataHint(x.name,snapshot))
  const detail=issue?issue.message:$('#validation').textContent
  $('#compatSummary').textContent='引用 '+items.length+' 项 · 需核对 '+reasons.length+' 项 · '+[...new Set(items.map(i=>i.status))].map(s=>s+' '+items.filter(i=>i.status===s).length).join(' / ')+' · '+detail
  let usage='图表校验通过。选股、预警和回测需要单一数值条件。',useState='ok'
- if(issue){usage='当前公式无法通过图表校验。请先修正报错。';useState='error'}
+ if(!issue&&!output.length){usage=$('#validation').textContent;useState='warn'}
+ else if(issue){usage='当前公式无法通过图表校验。请先修正报错。';useState='error'}
  else if(output.length===1&&output[0].kind==='line'){
    try{
      compile(draft.value,snapshot,{analytical:true})
@@ -584,12 +728,14 @@ function previewRepair(source,apply){
 $('#cancelLocal').onclick=()=>$('#localPreview').close()
 $('#repairLocal').onclick=()=>previewRepair(draft.value,s=>{$('#compat').close();draft.value=s;sync()})
 const directory=[...supportByName.values()]
-const filter=$('#fnFilter'),query=$('#fnQuery')
+const filter=$('#fnFilter'),query=$('#fnQuery'),group=$('#fnGroup')
+for(const s of new Set(directory.map(x=>x.group)))group.add(new Option(s,s))
 for(const s of new Set(directory.map(x=>x.status)))filter.add(new Option(s,s))
 function renderDirectory(){
- const q=query.value.trim().toUpperCase()
- const items=directory.filter(x=>(!filter.value||filter.value===x.status)&&(x.name+' '+x.desc+' '+i18n.t(x.desc)).toUpperCase().includes(q))
- $('#fnTotal').textContent=items.length+' 项'
+ const q=query.value.trim().toUpperCase().replace(/^(FINANCE|DYNAINFO)\s*\(\s*(\d+)\s*\)$/,'$1($2)')
+ const items=directory.filter(x=>(!group.value||x.group===group.value)&&(!filter.value||filter.value===x.status)&&(x.name+' '+x.args+' '+x.group+' '+x.desc+' '+i18n.t(x.desc)).toUpperCase().includes(q))
+ $('#fnTotal').textContent=items.length+' / '+directory.length+' 项'
+ $('#fnExport').onclick=()=>downloadJSON(items,'WatchDesk-TDX.json')
  $('#fnRows').replaceChildren(...items.map(x=>{
    const row=el('div'),badge=el('span',x.status)
    badge.dataset.level=x.status==='已接入'?'ok':x.status==='未支持'?'muted':(x.status==='重绘风险'||x.status==='未来函数'||x.status==='近似支持')?'warn':'info'
@@ -597,8 +743,8 @@ function renderDirectory(){
    return row
  }))
 }
-query.oninput=filter.onchange=renderDirectory
-$('#fnDirectory').onclick=()=>{renderDirectory();$('#fnBrowser').showModal();if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))query.focus()}
+query.oninput=filter.onchange=group.onchange=renderDirectory
+$('#fileDirectory').onclick=$('#fnDirectory').onclick=()=>{renderDirectory();$('#fnBrowser').showModal();if(!(typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches))query.focus()}
 $('#fnExit').onclick=()=>$('#fnBrowser').close()
 function batchTools(entries){
  const bar=$('#batchTools'),summary=el('span'),all=el('button','全选可存项'),save=el('button','保存所选'),exportBtn=el('button','导出报告')
@@ -633,9 +779,8 @@ function batchTools(entries){
    shelf();update();summary.textContent+=' · 新增 '+n
  }
  exportBtn.onclick=()=>{
-   const data=entries.map(({file,result,pane,issues,saved})=>({file,result,pane,issues,saved:!!saved}))
-   const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
-   a.href=url;a.download='WatchDesk-公式兼容报告.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   const data=entries.map(({file,result,pane,issues,diagnostic,saved})=>({file,result,pane,issues,diagnostic,saved:!!saved}))
+   downloadJSON(data,'WatchDesk-公式兼容报告.json')
  }
  importRows.onchange=update
  update()
@@ -672,10 +817,7 @@ $('#txt').onchange=async event=>{
    if(item.family)entryName.value=item.name
    if(importDialog.open)importDialog.close()
    sync()
- }
- if(entries.length===1&&entries[0].source&&!/\.tn6$/i.test(entries[0].file)){
-   const item=entries[0]
-   if(localRepair(item.source)===item.source){loadText(item,item.source);return}
+   if(item.diagnostic?.error&&source===item.previewSource)lineAt(draft,item.diagnostic.error)
  }
  importRows.replaceChildren()
  const names=new Set(library.map(x=>x.name.toUpperCase())),sources=new Set(library.map(x=>x.source.trim()))
@@ -688,7 +830,7 @@ $('#txt').onchange=async event=>{
    const line=el('div',null,'fileLine'),label=el('div')
    label.append(el('strong',item.file))
    line.append(label)
-   let source=item.source,info=item.error||'公式文本'
+   let source=item.source?.replace(/\r\n?/g,'\n'),info=item.error||'公式文本'
    if(item.family){
      const same=entries.filter(x=>x.source&&x.name===item.name)
      const saved=library.filter(x=>x.name===item.name)
@@ -698,20 +840,24 @@ $('#txt').onchange=async event=>{
      else info+='待补源码'
    }
    if(source){
-     item.issues=inspectCompatibility(source).filter(x=>x.status!=='已接入').map(x=>x.name+' · '+x.status)
-     try{
-       const t=trial(source)
-       item.pane=t.pane
-       item.issues.push(...t.warnings)
-       info+=' · '+t.info
-       if(item.issues.length)info+=' · 核对 '+item.issues.length+' 项 · '+item.issues[0]
+     source=source.replace(/\r\n?/g,'\n')
+     if(!item.family)item.source=source
+     item.previewSource=source
+     const diagnostic=item.diagnostic=diagnose(source,snapshot)
+     item.issues=diagnostic.problems
+     if(diagnostic.passed){
+       item.pane=diagnostic.pane
+       info+=' · 样本通过 · 建议'+(item.pane==='sub'?'副图':'主图')
+       info+=' · '+(diagnostic.condition?'可试算单一条件':'需另核对条件用途')
        if(item.family||!item.name.trim()||names.has(item.name.toUpperCase())||sources.has(source.trim()))info+=' · 仅预览或重复'
        else{
          names.add(item.name.toUpperCase());sources.add(source.trim())
          item.box=el('input');item.box.type='checkbox';item.box.setAttribute('aria-label','保存 '+item.file)
          line.prepend(item.box)
        }
-     }catch(e){info+=' · '+e.message}
+     }
+     if(item.issues.length)info+=' · 核对 '+item.issues.length+' 项 · '+item.issues[0]
+     line.append(diagnosticPanel(item,source,entries.length===1))
      if(localRepair(source)!==source){
        const fix=el('button','修复预览')
        fix.onclick=()=>previewRepair(source,s=>loadText(item,s))
@@ -724,13 +870,26 @@ $('#txt').onchange=async event=>{
    if(item.issues?.length)label.title=item.issues.join('\n')
    if(!item.error){
      const btn=el('button',source?'载入编辑器':'补充源码')
+     if(item.diagnostic?.error)btn.title=i18n.t('载入后定位首个错误')
      btn.onclick=()=>{
        if(source)loadText(item,source)
        else{
          const area=$('#fileSource')
          area.hidden=false;area.value='';area.placeholder='为 '+item.file+' 粘贴可读公式源码'
          $('#useSource').hidden=false
-         $('#useSource').onclick=()=>{if(area.value.trim())loadText(item,area.value)}
+         $('#useSource').onclick=()=>{
+           if(!area.value.trim())return
+           const text=area.value
+           item.previewSource=text
+           item.diagnostic=diagnose(text,snapshot)
+           item.issues=item.diagnostic.problems
+           line.querySelector('.importDetail')?.remove()
+           line.append(diagnosticPanel(item,text,true))
+           item.result=item.label.textContent=info+' · '+(item.diagnostic.passed?'样本通过':item.diagnostic.error.message)
+           btn.textContent='载入编辑器'
+           btn.onclick=()=>loadText(item,text)
+           area.hidden=$('#useSource').hidden=true
+         }
          area.focus()
        }
      }

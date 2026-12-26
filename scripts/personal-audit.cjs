@@ -134,10 +134,11 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  }
  await click('tourSkip')
 
- await page.locator('#moreTools summary').click()
- const left=await page.locator('#moreTools button:visible').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().left))
- assert.ok(left.length>=3&&new Set(left).size===1)
- await page.locator('#moreTools summary').click()
+ await press('Control+k')
+ await page.fill('#featureQuery','导入前诊断')
+ assert.match(await page.innerText('#featureItems'),/公式编辑器/)
+ await click('featuresClose')
+ if(await page.isVisible('#downloadLater'))await click('downloadLater')
  for(const [open,id,close] of [
    ['paperOpen','paperDock','paperOpen'],['alarmBtn','alarmDialog','closeAlarm'],
    ['settings','indicatorDialog','hubClose'],['labOpen','lab','labClose'],
@@ -173,6 +174,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await click('formula')
  const source=Array.from({length:50},(_,i)=>'X'+i+':=MA(C,5);').join('\n')+'\nTEST:X49;'
  await page.setInputFiles('#txt',{name:'test.txt',mimeType:'text/plain',buffer:Buffer.from(source)})
+ await page.locator('#formulaFileList button').filter({hasText:'载入编辑器'}).click()
  await page.waitForFunction(()=>document.querySelector('#edLegend').textContent.includes('TEST'))
  for(const [width,height] of [[1920,1200],[1100,720],[1366,768]]){
    await page.setViewportSize({width,height})

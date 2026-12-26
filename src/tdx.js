@@ -646,7 +646,7 @@ function tokenize(src){
       tokens.push({word:word.startsWith("'")?word:word.toUpperCase(),line,pos:m.index})
     line+=word.split('\n').length-1
   }
-  if(tokens.length>6000)throw Error('公式过长，请拆分使用')
+  if(tokens.length>6000)throw Object.assign(Error('公式过长，请拆分使用'),{position:tokens[6000].pos,length:tokens[6000].word.length})
   const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['ZIG','ZIGA','PEAKBARS','TROUGHBARS','XMA','REFXV','ALIGNRIGHT','IFC','TOTALBARSCOUNT','REFDATE','BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
   if(tokens.length<=1200){
@@ -842,7 +842,7 @@ function chipValues(fn,rows,arg,cache){
  })
 }
 globalThis.tdx=function(src,rows,notes){
-  if(src.length>12000)throw Error('公式限 12000 字符')
+  if(src.length>12000)throw Object.assign(Error('公式限 12000 字符'),{position:12000,length:1})
   const {tokens,escapes,risks,words}=tokenize(src)
   if(escapes.length)notes?.escapes?.push(...escapes)
   // A scan may switch between today's opening match and historical opening matches.
@@ -850,7 +850,10 @@ globalThis.tdx=function(src,rows,notes){
     tokens.every((t,j)=>t.word!=='CURRBARSCOUNT'||
       /^IF\(CURRBARSCOUNT={1,2}1ANDDYNAINFO\(15\)>0AND(?:O|OPEN)>0,DYNAINFO\(15\)\/(?:O|OPEN)\/100,DRAWNULL\)/.test(tokens.slice(j-2,j+32).map(x=>x.word).join(''))||
       /^IF\(CURRBARSCOUNT={1,2}1(?:ANDPERIOD={1,2}5)?,DYNAINFO\(15\)\/(?:O|OPEN)\/100,GPJYVALUE\(25,1,0\)\)/.test(tokens.slice(j-2,j+28).map(x=>x.word).join('')))
-  if(risks.length&&notes?.analytical&&!auctionScan)throw Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、'))
+  if(risks.length&&notes?.analytical&&!auctionScan){
+    const token=tokens.find(t=>t.word===risks[0])
+    throw Object.assign(Error('含回填或依赖末根的函数，仅供图表观察：'+risks.join('、')),{position:token.pos,length:token.word.length})
+  }
   // Trace visible outputs backwards. Hidden drawing assignments can also emit markers.
   const unusedChipLines=new Set()
   if(words.has('WINNER')||words.has('COST')){
@@ -1383,6 +1386,7 @@ globalThis.tdx=function(src,rows,notes){
     throw err
   }
 }
+globalThis.tdx.financeFields=Object.freeze(financeKeys)
 globalThis.tdx.periodReference=periodReference
 globalThis.tdx.hasAuctionFallback=source=>{
  const clean=source.replace(/\{[^{}]*\}|'[^']*'/g,'').replace(/\s|\\/g,'')
