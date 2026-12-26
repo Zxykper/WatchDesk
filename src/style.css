@@ -11329,3 +11329,37 @@ body #watchModule>h3 button[data-float="miniK"][hidden]{display:none}
  body #tickerHero #heroMain #ticker #qualityBtn:before{margin:0;font-size:12px}
  #qualityPanel .qualityGrid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* A-share daily downloads. Keep the action row outside the scrolling body. */
+#downloadOffer:not([hidden]){
+ position:fixed;z-index:80;left:14px;bottom:calc(44px + env(safe-area-inset-bottom));width:min(345px,calc(100vw - 28px));
+ padding:15px;background:var(--panel-ui);color:inherit;border:1px solid var(--edge-ui);border-radius:14px;
+ box-shadow:0 8px 30px #0003;max-height:60dvh;overflow:auto
+}
+body dialog#downloadPanel[open]{
+ display:flex;flex-direction:column;gap:12px;width:min(485px,95vw);max-height:90dvh;
+ background:var(--panel-ui);padding:clamp(12px,3vw,22px);overflow:hidden
+}
+#downloadPanel :is(h3,p),#downloadOffer p{margin:0}
+#downloadPanel p,#downloadOffer p{font-size:12px;color:var(--subtle-ui);line-height:1.6}
+#downloadOffer p{margin:8px 0}
+#downloadPanel .downloadBody{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;overflow:auto;min-height:0;padding-right:4px}
+#downloadPanel :is(.rvHead,.downloadActions,.downloadMode){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:none}
+#downloadPanel fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border:1px solid var(--edge-ui);border-radius:10px;min-width:0}
+#downloadPanel label{display:flex;align-items:center;gap:5px;min-height:30px;font-size:13px}
+#downloadPanel input{flex:none;accent-color:var(--accent-ui)}
+#downloadProgress{padding:12px;background:var(--wash-ui);border-radius:10px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#downloadProgress progress{display:block;width:100%;height:9px;margin:9px 0;accent-color:var(--accent-ui)}
+#downloadProgress #downloadProblem{color:var(--warn-ui,#bf8232)}
+#downloadFailed div{max-height:90px;overflow:auto}
+#downloadPanel .downloadActions{justify-content:flex-end}
+#downloadPanel .downloadActions button,#downloadOffer button{min-height:34px}
+#downloadCancel[hidden],#downloadOffer[hidden]{display:none!important}
+@media(max-width:720px){
+ #downloadOffer:not([hidden]){bottom:calc(74px + env(safe-area-inset-bottom))}
+ #downloadPanel .downloadActions button{min-height:40px}
+ #downloadPanel select{font-size:16px;max-width:100%}
+}
+
+#downloadBadge:not([hidden]){position:fixed;z-index:68;left:10px;bottom:calc(45px + env(safe-area-inset-bottom));padding:6px 10px;border-radius:16px;background:var(--panel-ui);color:var(--accent-ui);border:1px solid var(--edge-ui);font-size:12px}
+@media(max-width:720px){#downloadBadge:not([hidden]){bottom:calc(75px + env(safe-area-inset-bottom))}}

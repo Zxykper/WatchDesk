@@ -517,8 +517,8 @@ function tencentDaily(name,raw){
  for(const b of item.data)b.vendor='腾讯'
  return {...item,provider:'腾讯',status:'备用源 · 腾讯日线'}
 }
-async function alternateDay(name,end=''){
- const url='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+ticker(name)+',day,,'+end+',640,'
+async function alternateDay(name,end='',limit=640){
+ const url='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+ticker(name)+',day,,'+end+','+limit+','
  const res=await fetch(url,{signal:AbortSignal.timeout(2700),redirect:'error'})
  if(!res.ok)throw Object.assign(Error('腾讯日线暂不可用'),{status:res.status})
  return tencentDaily(name,await res.json())
@@ -552,7 +552,8 @@ async function repairDaily(item,calendar,fetchRange,backup){
  result.gapDates=missing.map(b=>b.date).filter(date=>date>result.data[0].date&&!present.has(date))
  return result
 }
-async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer=''){
+async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer='',short=false){
+ short=short&&route==='sync'
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='darkflow')return require('./darkflow').api(q)
  if(route==='equity'||route==='income'||route==='reports'||route==='flow')return profile(q,route,force)
@@ -613,8 +614,8 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  const inspect=repair&&['history','sync'].includes(route)&&!indexNames.has(q)
  const dual=['history','sync'].includes(route)&&(!indexNames.has(q)||q==='000001.SH')
  const tencentFirst=dual&&prefer==='tencent'
- const key=(tencentFirst?'tencent/':'')+route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
- if(!force&&old&&Date.now()-old.fetched<(old.fallback?30000:isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
+ const key=(short?'60/':'')+(tencentFirst?'tencent/':'')+route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
+ if(!short&&!force&&old&&Date.now()-old.fetched<(old.fallback?30000:isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const started=Date.now()
@@ -624,14 +625,14 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        db=require('./cnstore').store()
        stored=db.get(q)
        // A first explicit sync can reuse the chart's in-memory tail without persisting chart reads.
-       if(!stored&&route==='sync')stored=cache.get((tencentFirst?'tencent/':'')+'history'+q)
+       if(!short&&!stored&&route==='sync')stored=cache.get((tencentFirst?'tencent/':'')+'history'+q)
        if(!stored&&route==='history')stored=old
      }
      catch{if(route==='sync')throw Error('本地库不可用，请使用 Node.js 22.13 或更高版本并检查写入权限')}
    }
-   const recent=stored&&((route==='sync'&&!inspect)||route==='history'&&!force&&stored.data.length>=250)&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
+   const recent=!short&&stored&&((route==='sync'&&!inspect&&!stored.shortHistory)||route==='history'&&!force&&stored.data.length>=250)&&Date.now()-Date.parse(stored.data.at(-1).date)<14*86400000
    const secid=(q.endsWith('SH')?'1.':'0.')+q.slice(0,6)
-   const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
+   const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(short?60:route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const primary=async(full=false)=>{
@@ -653,7 +654,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        if(dual)item.provider='东方财富'
        return item
      }
-     const backup=()=>chartRead('tencent/'+q,()=>monitor.measure('cn-tencent-day',()=>alternateDay(q))).then(item=>({...item}))
+     const backup=()=>chartRead((short?'tencent60/':'tencent/')+q,()=>monitor.measure('cn-tencent-day',()=>alternateDay(q,'',short?60:640))).then(item=>({...item}))
      const preferId=tencentFirst?'cn-tencent-day':'cn-east-day'
      const otherId=tencentFirst?'cn-east-day':'cn-tencent-day'
      const bypass=dual&&!force&&monitor.cooling(preferId)&&!monitor.cooling(otherId)
@@ -677,7 +678,11 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        if(item.fallback)item.status='备用源 · '+item.provider+'日线'
        else if(tencentFirst)item.status='腾讯日线'
      }
+     if(short)item.data=item.data.slice(-60)
+     // Re-read inside the synchronous commit so a concurrent full sync wins.
+     if(route==='sync')stored=db.get(q)||(!short&&stored)
      if(stored)item=require('./cnstore').merge(stored,item)
+     if(short)item.shortHistory=!stored||!!stored.shortHistory
      if(inspect&&Date.now()-started<8500){
        try{
          const reference=await Promise.race([api('history','000001.SH',false),new Promise((_,reject)=>setTimeout(reject,2300).unref())])
@@ -691,7 +696,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
      }
      if(db){
        // The scanner owns persistent records. Chart reads may reuse but never replace them.
-       if(route==='sync')try{db.put(item)}catch{throw Error('本地库写入失败')}
+       if(route==='sync')try{if(!db.put(item))throw Error()}catch{throw Error('本地库写入失败')}
        for(const prefix of ['','tencent/']){
          for(const type of ['history','sync']){
            cache.delete(prefix+type+q);cache.delete(prefix+type+q+'/repair')
@@ -699,6 +704,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        }
 
      }
+     if(short)return {name:q,last:item.data.at(-1).date,count:item.data.length,fetched:item.fetched}
      if(route==='minutes'){
        if(old&&item.data.at(-1).t<old.data.at(-1).t)throw Error('分钟线更新落后')
        item=restoreMinutes(old,item)

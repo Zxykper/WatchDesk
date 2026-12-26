@@ -12,7 +12,7 @@ function open(file){
  return {
    put(item){
      if(item.index||item.stale||!item.data.length)return
-     save.run(item.name,item.fetched,item.data.at(-1).date,deflateRawSync(JSON.stringify(item),{level:1}))
+     return save.run(item.name,item.fetched,item.data.at(-1).date,deflateRawSync(JSON.stringify(item),{level:1})).changes===1
    },
    jsonBatch(names){
      const parts=[]

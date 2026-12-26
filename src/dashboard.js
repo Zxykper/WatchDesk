@@ -785,6 +785,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
     ['windowsOpen','独立窗口','多窗口 / 多显示器 · K 线投屏、自选行情、市场概览和模拟盘监视'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
+    ['downloadsOpen','行情缓存下载','下载管理 · 板块日线 · 后台进度与续传'],
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','左右停靠、分屏、悬浮组件、快捷键与本地备份 · Alt+L'],
     ['widgetMenuBtn','悬浮窗管理','迷你 K 线、悬浮组件管理与停靠'],
@@ -802,7 +803,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  try{const v=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(v))saved=v}catch{}
  const favorites=new Set(saved)
  $('#cnMarket').onclick=()=>alert('行情中心未加载，请重启 WatchDesk 服务后刷新页面。')
- const available=id=>chinaMarket||!['reviewOpen','pulseOpen'].includes(id)
+ const available=id=>chinaMarket||!['reviewOpen','pulseOpen','downloadsOpen'].includes(id)
  const titles=new Map(groups.flatMap(([,entries])=>entries.filter(([id])=>available(id)).map(([id,title])=>[id,title])))
  const shortcutKey='watchdesk.shortcuts.v1',bar=$('#deskShortcuts'),strip=$('#shortcutList'),editor=$('#shortcutEditor')
  const display=$('#showShortcuts'),mode=$('#shortcutMode'),order=$('#shortcutOrder'),message=$('#shortcutMessage')
@@ -1305,6 +1306,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
    add(chart,'异动雷达','pulseOpen','pulsePanel',['pulseMarket','市场异动','留意时间与异常类型，区分市场异动和自选股变化。'],['pulseWatch','自选盯盘','核对自选中的异动品种，再回图表确认。'])
    add(chart,'明暗资金','flowOpen','flowBoard',['flowDate','选择日期','先确认榜单日期和数据覆盖范围。'],['flowFilter','筛选榜单','根据明暗资金或连续流入条件筛选，再查看个股历史。'])
    add(chart,'筹码与资金','capitalOpen','capital',['chips','查看筹码','对照成本区间和当前价。筹码是估算结果。'],['flows','资金流向','切换口径，留意单位和数据覆盖日期。'])
+   add(lab,'行情缓存下载','downloadsOpen','downloadPanel',['downloadBoards','选择板块','下载近 60 个交易日的日线，可选择多个板块。'],['downloadProgress','下载进度','关闭管理窗口后继续下载，也可以暂停后续传。'])
    add(lab,'选股库管理','dbOpen','dbPanel',['dbUsage','查看已存数据','手动选股库独立保存，普通行情缓存清理不会影响它。'],['dbSearch','查找记录','搜索股票并核对日线日期。需要补库时，回条件选股选择范围后更新日线。'])
    add(lab,'定时选股','labOpen','lab',['timedScan','设置时间','展开定时选股，按北京时间设置工作日运行时间。扫描使用已缓存的日线。'],['labTabs','核对执行结果','保存条件并保持 A 股页面运行。到扫描记录核对日期和失败项。'])
  }
