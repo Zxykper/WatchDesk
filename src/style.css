@@ -11363,3 +11363,12 @@ body dialog#downloadPanel[open]{
 
 #downloadBadge:not([hidden]){position:fixed;z-index:68;left:10px;bottom:calc(45px + env(safe-area-inset-bottom));padding:6px 10px;border-radius:16px;background:var(--panel-ui);color:var(--accent-ui);border:1px solid var(--edge-ui);font-size:12px}
 @media(max-width:720px){#downloadBadge:not([hidden]){bottom:calc(75px + env(safe-area-inset-bottom))}}
+
+#smartOptions,#smartCombo,#smartLine{min-width:0}
+#smartOptions :is(select,fieldset){width:100%;min-width:0;max-width:100%;margin:3px 0}
+#smartOptions fieldset{display:flex;flex-wrap:wrap;gap:2px 12px;border:1px solid var(--edge-ui);border-radius:8px;padding:4px 9px}
+#alarmCreate #smartOptions label{display:inline-flex;align-items:center;gap:5px;white-space:normal}
+#smartOptions input[type=number]{width:74px}
+#alarmDialog #alarmCreate:has(#smartOptions:not([hidden])){overflow:auto;align-items:start}
+#pulseList b{overflow-wrap:anywhere}
+#alarmDialog #smartTests.volumeOnly :is(legend,label:not(:last-child)){display:none}

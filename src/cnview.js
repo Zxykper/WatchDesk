@@ -780,13 +780,13 @@
  function paintPulse(){
    const q=$('#pulseSearch').value.trim().toUpperCase(),type=$('#pulseType').value
    const rows=(watchOnly?log:events).filter(r=>(r.name+r.title+r.type+i18n.t(r.type)).toUpperCase().includes(q)&&
-    (!type||(type==='volume'?/量比/.test(r.type):type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
+    (!type||(type==='smart'?r.smart:type==='volume'?/量比|突然放量/.test(r.type):type==='limit'?/停/.test(r.type):type==='large'?/大/.test(r.type)&&/买|卖/.test(r.type):r.positive===(type==='rise'))))
    const box=$('#pulseList'),scroll=box.scrollTop
    const fresh=[...samples.values()].filter(s=>Math.abs(Date.now()-s.at(-1).time)<=90000).length
    $('#pulseHint').textContent=watchOnly?(paused?'已暂停':'近 90 秒采样 '+fresh+' 只')+' · 页面可见时使用行情快照，优先当前股及自选前 30 个品种。仅记录本次会话最近 100 条，轮询可能漏报。':feedHint
    box.replaceChildren(...rows.map(r=>{
      const row=node('div',''),tag=node('b',r.type)
-     tag.style.color=color(r.positive?1:-1)
+     if(!r.smart)tag.style.color=color(r.positive?1:-1)
      row.append(node('span',r.time),node('b',r.title+' · '+r.name),tag,action('对比',()=>peers(r.name,r.title)),chartButton(r))
      return row
    }))
@@ -840,6 +840,7 @@
        if(!ranked.length)box.textContent='暂无已加载的自选股'
      }catch(e){box.textContent=e.message}
    }
+   $('#pulseType option[value=smart]').hidden=!local
    $('#pulseType option[value=volume]').hidden=!local
    $('#pulseSearch').value='';$('#pulseType').value=''
    $('#pulseList').scrollTop=0
@@ -860,5 +861,18 @@
  $('#pauseWatch').onclick=()=>{paused=!paused;radarSettings();paintPulse()}
  $('#pulseSearch').oninput=$('#pulseType').onchange=paintPulse
  setInterval(()=>{if(pulse.open&&!watchOnly&&!document.hidden&&cnTradingWindow())refreshPulse()},15000)
- globalThis.cnView={scan,peers,profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketHome').hidden&&!$('#marketRefresh').disabled)center()}}
+ $('#pulseSmart').onclick=()=>{
+   $('#pulsePanel').close()
+   $('#alarmBtn').click()
+   $('#kind').value='smart'
+   $('#kind').onchange()
+ }
+ function smartEvent(r,text){
+   const title=stocks.find(x=>x.name===r.name)?.title||r.name
+   log.unshift({name:r.name,title,type:'智能盯盘 · '+r.title+' · '+text,time:etStamp(Date.now()).slice(5),smart:true})
+   if(log.length>100)log.length=100
+   if(watchOnly&&pulse.open)paintPulse()
+   else $('#pulseOpen').dataset.count=String(++unread)
+ }
+ globalThis.cnView={smartEvent,scan,peers,profile,book,sync,get active(){return active},poll(){if(active&&!$('#trendRefresh').disabled)update();if(panel.open&&!$('#marketHome').hidden&&!$('#marketRefresh').disabled)center()}}
 })()
