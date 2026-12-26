@@ -2621,7 +2621,12 @@ body:is(.focusMode,.replaying) #deskShortcuts{display:none}
 
 /* Compact paper controls follow the available chart width, including a resized sidebar. */
 #paperDock{container-type:inline-size;container-name:paper}
-@container paper (max-width:810px){
+/* Keep actions reachable even when long balances exceed the compact layout. */
+@media(min-width:721px){
+ #paperDock:not(.wdInRight) #ptSummary{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:thin}
+ #paperDock:not(.wdInRight) #ptSummary strong{flex:none}
+}
+@container paper (max-width:1160px){
  #paperDock #ptBar :is(#ptMarks,#simLog,#ptAccount){font-size:0;gap:0;width:28px;justify-content:center;padding:0}
  #paperDock #ptBar{gap:3px}
  #ptSummary strong{margin-right:0;padding-inline:7px}
