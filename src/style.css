@@ -11341,10 +11341,12 @@ body dialog#downloadPanel[open]{
  background:var(--panel-ui);padding:clamp(12px,3vw,22px);overflow:hidden
 }
 #downloadPanel :is(h3,p),#downloadOffer p{margin:0}
+#downloadPanel .rvHead h3{margin-right:auto}
 #downloadPanel p,#downloadOffer p{font-size:12px;color:var(--subtle-ui);line-height:1.6}
 #downloadOffer p{margin:8px 0}
 #downloadPanel .downloadBody{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;overflow:auto;min-height:0;padding-right:4px}
 #downloadPanel :is(.rvHead,.downloadActions,.downloadMode){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:none}
+#downloadPanel .rvHead{flex-wrap:nowrap;justify-content:flex-start}
 #downloadPanel fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border:1px solid var(--edge-ui);border-radius:10px;min-width:0}
 #downloadPanel label{display:flex;align-items:center;gap:5px;min-height:30px;font-size:13px}
 #downloadPanel input{flex:none;accent-color:var(--accent-ui)}
@@ -11357,6 +11359,8 @@ body dialog#downloadPanel[open]{
 #downloadCancel[hidden],#downloadOffer[hidden]{display:none!important}
 @media(max-width:720px){
  #downloadOffer:not([hidden]){bottom:calc(74px + env(safe-area-inset-bottom))}
+ #downloadPanel .downloadBody{padding-right:0;scrollbar-width:none}
+ #downloadPanel .downloadBody::-webkit-scrollbar{display:none;width:0;height:0}
  #downloadPanel .downloadActions button{min-height:40px}
  #downloadPanel select{font-size:16px;max-width:100%}
 }
