@@ -4629,5 +4629,6 @@ i18n.start({
  "模型服务商与默认模型设置":"Model providers and default model",
  "普通行情缓存容量与手动清理":"Quote cache limit and cleanup",
  "功能教程、新手引导与快捷键练习":"Tutorials, guided tour and key drills",
- "版本信息、开源仓库与问题反馈":"Version info, repository and feedback"
+ "版本信息、开源仓库与问题反馈":"Version info, repository and feedback",
+ "暂无记录 · 点击上方「模拟下单」提交首笔模拟委托":"No records yet · Tap Order above to submit your first paper trade"
 })
