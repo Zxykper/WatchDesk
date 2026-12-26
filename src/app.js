@@ -1214,12 +1214,6 @@ function draw(){
  let t=data.at(-1),tag=t.c>=t.o?rise:fall,tagH=compactAxis?17:20,tagTextOff=compactAxis?3.5:4;ctx.setLineDash([4,4]);line(0,y(t.c),width,y(t.c),tag);ctx.fillStyle=tag;ctx.fillRect(width,y(t.c)-tagH/2,axis,tagH);label(fmt(t.c),width+axisPad,y(t.c)+tagTextOff,priceInk(tag))
  if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+axisPad,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+axisPad,yy+11,'#fff')}
  }
- const mobLatest=document.getElementById?.('mobLatestBtn')
- if(mobLatest){
-   const showLatest=A>80&&!replay&&end<rows.length
-   if(mobLatest.hidden===showLatest)mobLatest.hidden=!showLatest
-   if(showLatest){mobLatest.style.top=Math.max(42,A-32)+'px';mobLatest.style.right=(axis+6)+'px'}
- }
  ctx.setLineDash([4,4])
  if(hover&&A>120&&hover.y<A&&zoomCursor){
    const z=x(cursor),left=z>width/2?16:width-132,top=26
@@ -1234,7 +1228,7 @@ function draw(){
  if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 const touchPts=new Map()
-let pinch=null
+let pinch=null,tapStart=null,lastTap={time:0,x:0,y:0}
 cv.onpointerdown=e=>{
  if(e.button!==0)return
  if(e.pointerType==='touch'){
@@ -1244,13 +1238,14 @@ cv.onpointerdown=e=>{
      const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y)||1
      const mid=(p1.x+p2.x)/2-cv.getBoundingClientRect().left
      pinch={dist,count:Math.min(count,rows.length),end,ratio:Math.max(0,Math.min(1,mid/Math.max(1,width)))}
-     drag=null;hover=null
+     drag=null;hover=null;tapStart=null;lastTap.time=0
      return
    }
  }
- if(globalThis.deskTools?.point(e))return
+ if(globalThis.deskTools?.point(e)){tapStart=null;return}
  cv.setPointerCapture(e.pointerId)
  drag={x:e.clientX,end}
+ tapStart=e.pointerType==='touch'?{x:e.clientX,y:e.clientY,t:Date.now()}:null
 }
 cv.onpointermove=e=>{
  if(e.pointerType==='touch'&&touchPts.has(e.pointerId)){
@@ -1277,6 +1272,17 @@ cv.onpointermove=e=>{
  scheduleDraw()
 }
 function endPointer(e){
+ const isTapUp=e?.type==='pointerup'&&e.pointerType==='touch'&&tapStart&&!pinch&&!replay&&touchPts.size===1
+ if(isTapUp){
+   const now=Date.now()
+   if(now-tapStart.t<280&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<14){
+     if(now-lastTap.time<320&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<36){
+       lastTap.time=0
+       if(end<rows.length||count!==defaultCount())$('#reset').click()
+     }else lastTap={time:now,x:e.clientX,y:e.clientY}
+   }
+ }
+ tapStart=null
  if(e&&touchPts.has(e.pointerId))touchPts.delete(e.pointerId)
  if(touchPts.size<2)pinch=null
  drag=null
@@ -1298,10 +1304,11 @@ cv.onwheel=e=>{
  globalThis.extendMinutes?.()
  draw()
 }
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setPeriod(b.dataset.mode))
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+ if(b.dataset.mode===mode&&!replay&&!document.body.classList.contains('trendMode')&&(end<rows.length||count!==defaultCount()))$('#reset').click()
+ else setPeriod(b.dataset.mode)
+})
 $('#reset').onclick=()=>{focusedGap=null;clearGap.hidden=true;count=defaultCount();refresh()}
-const mobLatestBtn=document.getElementById?.('mobLatestBtn')
-if(mobLatestBtn)mobLatestBtn.onclick=()=>$('#reset').click()
 $('#settings').onclick=studyOptions
 $('#cancel').onclick=()=>$('dialog').close()
 $('form').onsubmit=applyStudies
