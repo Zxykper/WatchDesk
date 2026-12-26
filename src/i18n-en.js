@@ -1,6 +1,12 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+ "迷你 K 线":"Mini candles",
+ "迷你 K 线、悬浮组件管理与停靠":"Mini candles, floating widgets and docking",
+ "日线根数":"Daily bars",
+ "回放期间暂停迷你 K 线":"Mini candles paused during replay",
+ "复权日线收盘":"Adjusted daily close",
+ "暂无日线数据":"No daily data",
  // server.js
  "未找到该美股代码":"US ticker not found",
  "行情源限流，请稍后重试":"The data source is rate limiting requests. Try again shortly.",

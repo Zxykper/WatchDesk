@@ -11292,3 +11292,14 @@ html[lang=en] #watchGrid.pairedQuotes .watchQuote .dailyRef:before{content:'C'}
  html[lang=en] body #features #featureNav button{padding:6px 2px!important;font-size:10px!important;min-height:52px}
  html[lang=en] body #features #featureNav button span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.15}
 }
+
+/* Mini daily candles share the floating, right and bottom widget hosts. */
+#miniKPanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:5px 10px;gap:4px}
+#miniKPanel.wdInRight{flex:0 0 196px}
+#miniKPanel>div{display:flex;align-items:center;gap:4px}
+#miniKPanel strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#miniKPanel :is(button,select){height:24px;padding:0 6px;font-size:12px}
+#miniKPanel canvas{display:block;position:static;width:100%;height:0;flex:1;min-height:0;pointer-events:none}
+#miniKPanel small{font-size:11px;color:var(--subtle-ui);font-variant-numeric:tabular-nums;text-align:right}
+body #watchModule>h3 button[data-float="miniK"][hidden]{display:none}
+@media(max-width:720px){body #watchModule>h3 button[data-float="miniK"]{display:none!important}}

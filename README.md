@@ -1,8 +1,8 @@
 # 观澜 WatchDesk
 
-![版本 1.5.17](https://img.shields.io/badge/version-1.5.17-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.5.18](https://img.shields.io/badge/version-1.5.18-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
-在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。
+在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 
 **[下载最新源码 ZIP](https://github.com/Zxykper/WatchDesk/archive/refs/heads/main.zip)**　·　[使用指南](docs/GUIDE.md)　·　[更新记录](docs/CHANGELOG.md)　·　[开发待办](docs/ROADMAP.md)　·　[反馈问题](https://github.com/Zxykper/WatchDesk/issues)
 

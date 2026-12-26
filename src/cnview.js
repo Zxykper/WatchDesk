@@ -138,7 +138,7 @@
    const toggleParent=(collapsed||isMob)?ticker:bar
    if(toggle.parentNode!==toggleParent){
      if(toggleParent===ticker)ticker.insertBefore(toggle,$('#minuteStatus'))
-     else bar.insertBefore(toggle,edit)
+     else bar.insertBefore(toggle,edit?.parentNode===bar?edit:null)
    }
    const editParent=(isMob&&!collapsed)?ticker:bar
    if(edit&&edit.parentNode!==editParent){

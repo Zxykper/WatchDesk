@@ -787,7 +787,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','左右停靠、分屏、悬浮组件、快捷键与本地备份 · Alt+L'],
-    ['widgetMenuBtn','悬浮窗管理','拆出、置前、停靠或重新打开已关闭的悬浮组件'],
+    ['widgetMenuBtn','悬浮窗管理','迷你 K 线、悬浮组件管理与停靠'],
     ['keyModeBtn','键盘模式','开启键盘看盘快捷键悬浮窗并支持实时修改按键'],
     ['keyboardSettings','键盘看盘','自定义 K 线周期、导航与常用面板快捷键'],
     ['chartZoom','十字放大镜','放大光标附近的 K 线'],

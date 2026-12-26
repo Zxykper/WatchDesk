@@ -3,6 +3,7 @@ const HEADER_SAFE_TOP=52,EDGE_GAP=6,COLLAPSED_H=36
 const DEFAULT_OPACITY=50,MIN_OPACITY=20,MAX_OPACITY=100
 const DEFAULT_BOTTOM_H=216,MIN_BOTTOM_H=140,MAX_BOTTOM_H=440
 const widgetMeta={
+ miniK:{title:'迷你 K 线',dockable:false,sidebar:false,minW:260,minH:180,w:360,h:252,dx:28,dy:158},
  watch:{title:'自选行情',dockable:true,sidebar:true,minW:250,minH:220,w:320,h:420,dx:18,dy:160},
  cnBook:{title:'五档盘口',dockable:true,sidebar:true,cnOnly:true,minW:220,minH:210,w:276,h:436,dx:352,dy:160},
  eventBox:{title:'近期信号',dockable:true,sidebar:true,minW:240,minH:200,w:300,h:340,dx:642,dy:160},
@@ -175,7 +176,69 @@ alertContent.innerHTML=`
 `
 let alertTab='rules'
 
+// A single view of the committed selection. Never subscribe or load bars here.
+const mini=document.createElement('div')
+mini.id='miniKPanel'
+mini.innerHTML='<div><button type="button" title="上一只" aria-label="上一只">‹</button><strong></strong><button type="button" title="下一只" aria-label="下一只">›</button><select aria-label="日线根数"><option>30</option><option selected>60</option><option>120</option></select></div><canvas role="img" aria-label="迷你 K 线"></canvas><small></small>'
+const miniCanvas=mini.querySelector('canvas'),miniPeriod=mini.querySelector('select')
+const miniName=i18n.own(mini.querySelector('strong')),miniInfo=mini.querySelector('small')
+for(const [i,button] of mini.querySelectorAll('button').entries()){
+ button.onclick=()=>{
+   if(replay)return
+   // Delegate to the visible rows to preserve group, filter, sorting and scan semantics.
+   const items=Array.from(document.querySelectorAll('#list .row')).filter(el=>!el.hidden&&el.style.display!=='none')
+   if(!items.length)return
+   const pos=items.findIndex(el=>el.item===stock)
+   items[pos<0?(i?0:items.length-1):(pos+(i?1:-1)+items.length)%items.length].click()
+ }
+}
+function renderMiniK(){
+ if(!mini.isConnected)return
+ const width=miniCanvas.clientWidth,height=miniCanvas.clientHeight
+ const scale=window.devicePixelRatio||1
+ miniCanvas.width=Math.round(width*scale)
+ miniCanvas.height=Math.round(height*scale)
+ const waiting=stock===demoStock&&location.protocol.startsWith('http')
+ miniName.textContent=miniName.title=waiting?'':(stock.title&&stock.title!==stock.name?stock.title+' · ':'')+stock.name
+ for(const button of mini.querySelectorAll('button'))button.disabled=!!replay
+ const bars=replay||waiting?[]:displayData(stock)?.slice(-Number(miniPeriod.value))||[]
+ const last=bars.at(-1)
+ if(!last||!bars.every(b=>[b.o,b.h,b.l,b.c].every(Number.isFinite))){
+   miniInfo.textContent=i18n.t(replay?'回放期间暂停迷你 K 线':'暂无日线数据')
+   return
+ }
+ const adjusted=stock.remote&&basis.value==='adj'&&(!cn||(!stock.index&&stock.forward))
+ const label=adjusted?'复权日线收盘':'日线收盘'
+ miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
+ if(width<60||height<24)return
+ const ctx=miniCanvas.getContext('2d')
+ ctx.scale(scale,scale)
+ ctx.font='11px system-ui'
+ const high=Math.max(...bars.map(b=>b.h)),low=Math.min(...bars.map(b=>b.l))
+ const plot=width-Math.ceil(ctx.measureText(fmt(high)).width)-10
+ const y=value=>high===low?height/2:8+(high-value)*(height-16)/(high-low)
+ ctx.fillStyle=getComputedStyle(miniInfo).color
+ ctx.textAlign='right'
+ ctx.textBaseline='middle'
+ for(const price of new Set([high,low])){
+   ctx.globalAlpha=0.22
+   ctx.fillRect(0,y(price),plot,1)
+   ctx.globalAlpha=1
+   ctx.fillText(fmt(price),width-1,y(price))
+ }
+ const step=plot/bars.length,body=Math.min(16,Math.max(1,step*0.68))
+ bars.forEach((b,index)=>{
+   const x=(index+0.5)*step
+   ctx.fillStyle=b.c>=b.o?up:down
+   ctx.fillRect(x-0.5,y(b.h),1,Math.max(1,y(b.l)-y(b.h)))
+   ctx.fillRect(x-body/2,y(Math.max(b.o,b.c)),body,Math.max(1,Math.abs(y(b.o)-y(b.c))))
+ })
+}
+miniPeriod.onchange=renderMiniK
+new ResizeObserver(renderMiniK).observe(miniCanvas)
+
 function getContentNode(id){
+ if(id==='miniK')return mini
  if(id==='keyboard')return keyContent
  if(id==='alerts')return alertContent
  return anchors.get(id)?.el||null
@@ -253,7 +316,7 @@ function titleFor(id){
 }
 function isDockedInZone(id,zone){
  const st=state[id]
- if(phoneLayout.matches&&anchors.has(id))return false
+ if(phoneLayout.matches&&(anchors.has(id)||id==='miniK'))return false
  return !!st&&!st.floating&&!st.closed&&st.dockZone===zone
 }
 function isNonNativeRightDocked(id){
@@ -938,6 +1001,7 @@ function ensurePaperReady(){
 }
 
 function mountFloating(id){
+ if(id==='miniK'&&phoneLayout.matches)return
  if(!availableIds.includes(id))return
  const entry=ensureEntry(id)
  entry.floating=true
@@ -957,7 +1021,10 @@ function mountFloating(id){
    }
  }
  const body=shell.querySelector('.wdWidgetBody')
- if(id==='keyboard'){
+ if(id==='miniK'){
+   mini.classList.remove('wdInRight','wdInBottom')
+   body.append(mini)
+ }else if(id==='keyboard'){
    keyContent.classList.remove('wdInRight','wdInBottom')
    if(keyContent.parentNode!==body)body.append(keyContent)
    renderKeyWidget()
@@ -1656,6 +1723,8 @@ if(!phoneLayout.matches)placeWidgets()
 // pages and return to their saved places afterwards.
 phoneLayout.addEventListener('change',()=>{
  if(phoneLayout.matches){
+   shells.get('miniK')?.remove()
+   shells.delete('miniK')
    for(const id of anchors.keys()){
      restoreAnchor(id)
      shells.get(id)?.remove()
@@ -1674,6 +1743,7 @@ syncDocks()
 renderDesk()
 
 globalThis.deskWidgets={
+ renderMiniK,
  float:mountFloating,
  dock:dockWidget,
  dockTo:dockWidget,

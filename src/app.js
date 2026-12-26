@@ -37,6 +37,7 @@ function setAppearance(pref){
    const tc=document.querySelector?.('meta[name="theme-color"]')
    if(tc?.setAttribute)tc.setAttribute('content',topBg)
    if(document.documentElement?.style)document.documentElement.style.backgroundColor=topBg
+   globalThis.deskWidgets?.renderMiniK?.()
    if(changed){
      void document.body.offsetHeight
      requestAnimationFrame(()=>document.body.classList.remove('themeSwitching'))
@@ -740,6 +741,7 @@ function refresh(deferDraw=false,selectionOnly=false){
    $('#source').textContent=navigator.onLine?'等待数据':'网络离线'
    $('#company').textContent=$('#name').title=$('#company').title=$('#note').textContent=''
  }
+ globalThis.deskWidgets?.renderMiniK?.()
  if(selectionOnly&&globalThis.dashboard?.selectRow?.(stock))globalThis.deskTools?.syncTiles()
  else renderList()
  if(deferDraw!==true)draw()
