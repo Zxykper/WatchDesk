@@ -48,3 +48,49 @@ test('resonance needs every period, starts silently and deduplicates within the 
  assert.equal(check(false,'c'),false)
  assert.equal(check(true,'c'),true)
 })
+
+const {alertSnapshotData,recordMonitorDay,finalizeReports,syncLine}=require('../src/workspace')
+test('alert snapshots copy the observed quote and bars, never substituting a stale price',()=>{
+ const tick={time:100000,price:101,prev:99}
+ const bar={date:'2026-01-05',o:100,h:103,l:98,c:102,v:22}
+ const snap=alertSnapshotData(tick,[{period:'D',bar}],100010)
+ tick.price=77;bar.c=80
+ assert.equal(snap.quote.price,101)
+ assert.equal(snap.bars[0].c,102)
+ assert.equal(alertSnapshotData(tick,[],200000).quote,null)
+})
+test('reports respect exchange wall time, early closes and restart catch-up',()=>{
+ const day='2026-07-02',book={}
+ const d=recordMonitorDay(book,day)
+ assert.equal(finalizeReports(book,day+' 14:59',true),false)
+ assert.equal(finalizeReports(book,day+' 15:00',true),true)
+ assert.equal(finalizeReports(book,day+' 15:01',true),false)
+ delete d.closed
+ assert.equal(finalizeReports(book,day+' 15:59',false),false)
+ d.close='13:00'
+ assert.equal(finalizeReports(book,day+' 13:00',false),true)
+ delete d.closed
+ assert.equal(finalizeReports(book,'2026-07-06 09:00',false),true)
+ assert.equal(Object.keys(book).length,1)
+})
+test('reports retain 30 monitored days, count all events and bound daily details',()=>{
+ const book={}
+ for(let i=1;i<=31;i++)recordMonitorDay(book,'2026-03-'+String(i).padStart(2,'0'))
+ assert.equal(Object.keys(book).length,30)
+ for(let i=0;i<70;i++)recordMonitorDay(book,'2026-03-31',{name:'AAPL',kind:'smart'})
+ const d=book['2026-03-31']
+ assert.deepEqual([d.total,d.events.length,d.symbols.AAPL,d.kinds.smart],[70,60,70,70])
+})
+test('linked lines match by scope and ID, deletion pauses and undo does not reactivate',()=>{
+ const r={active:true,smart:{link:{key:'a',id:'1'}}}
+ const shape={alertId:'1',tool:'flat',a:{price:100}}
+ assert.equal(syncLine(r,{a:[shape]}),true)
+ shape.a.price=105
+ assert.equal(r.smart.line.a.price,100)
+ assert.equal(syncLine(r,{a:[shape]}),true)
+ assert.equal(syncLine(r,{b:[shape]}),true)
+ assert.equal(r.active,false)
+ syncLine(r,{a:[shape]})
+ assert.ok(!r.missing&&!r.active)
+ assert.equal(syncLine({smart:{line:shape}},{}),false)
+})

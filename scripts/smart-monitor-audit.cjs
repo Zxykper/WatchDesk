@@ -67,8 +67,22 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    }
  },{cn,name})
  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('wd5.alarms')||'[]').some(x=>x.includes('↔'))))
+ await page.click('[data-alarm=historyList]')
+ await page.click('#historyList details summary')
+ assert.match(await page.textContent('#historyList details'),/101/)
+ assert.ok((await saved())[0].smart.link.id)
+ await click('closeAlarm')
+ await page.evaluate(()=>document.querySelector('#objects').click())
+ if(await page.isVisible('#tourSkip'))await click('tourSkip')
+ await page.locator('#objectList button').filter({hasText:'编辑'}).first().click()
+ await page.fill('#priceA','105')
+ await click('applyShape')
+ assert.equal((await saved())[0].smart.line.a.price,105)
+ await page.evaluate(()=>document.querySelector('#objects').click())
+ await page.locator('#objectList button').filter({hasText:'删除'}).first().click()
+ assert.equal((await saved())[0].missing,true)
+ await page.evaluate(()=>document.querySelector('#objectManager').close())
  if(cn){
-   await click('closeAlarm')
    await page.evaluate(()=>document.querySelector('#pulseOpen').click())
    if(await page.isVisible('#tourSkip'))await click('tourSkip')
    await click('pulseWatch')
@@ -79,6 +93,26 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    await page.selectOption('#smartType','volume')
    await click('addAlarm')
    assert.deepEqual((await saved())[0].smart.tests,['volume'])
+ }
+ await page.evaluate(()=>{
+   const book=JSON.parse(localStorage.getItem('wd5.monitorDays'))
+   const day=Object.keys(book).sort().at(-1)
+   const d=book[day]
+   delete d.closed
+   localStorage.setItem('wd5.monitorDays',JSON.stringify({'2025-05-01':d}))
+ })
+ await page.reload()
+ await page.waitForSelector('#list .row:nth-child(2)',{state:'attached'})
+ await page.evaluate(()=>document.querySelector('#alarmBtn').click())
+ await page.click('[data-alarm=monitorReports]')
+ await page.selectOption('#reportDay','2025-05-01')
+ await page.locator('#reportBody summary').first().click()
+ assert.match(await page.textContent('#reportBody'),/101/)
+ assert.ok(await page.evaluate(()=>alarmDialog.scrollWidth<=alarmDialog.clientWidth+1))
+ for(const width of [720,721,1100,1366,360]){
+   await page.setViewportSize({width,height:690})
+   await page.waitForTimeout(120)
+   assert.ok(await page.evaluate(()=>alarmDialog.scrollWidth<=alarmDialog.clientWidth+1&&monitorReports.scrollWidth<=monitorReports.clientWidth+1),market+' '+width)
  }
  assert.deepEqual(errors,[])
  console.log(market,'smart alerts OK')

@@ -1,6 +1,17 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+"盯盘报告": "Monitoring reports",
+ "跟随画线编辑，删除画线时暂停": "Follow drawing edits and pause on deletion",
+ "报告日期": "Report date",
+ "请在当前不复权、常规时段图上画线。联动编辑后重建基准，取消联动则固定锚点。趋势线按 K 线延伸。": "Use an unadjusted regular-session chart. Linked edits reset the baseline. Uncheck for fixed anchors. Trends extend by bar.",
+ "联动画线": "Linked drawing",
+ "固定画线": "Fixed drawing",
+ "触发时无有效行情": "No valid quote at trigger",
+ "暂无收盘报告，收盘后自动汇总本机记录。": "Local alerts will be summarized after the close.",
+ "次触发": "triggers",
+ "仅展示最近 60 条明细": "Showing the latest 60 events",
+ "画线已删除，预警暂停": "Drawing removed, alert paused",
  "选择智能盯盘可组合指标、设置多周期共振、放量、急涨急跌或画线提醒。":"Choose smart monitoring for combined indicators, aligned timeframes, volume spikes, rapid moves or drawing alerts.",
 "条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警": "Conditional price alerts smart monitoring multi-timeframe volume surge rapid moves drawing alerts",
  "等待成交量": "Waiting for volume",

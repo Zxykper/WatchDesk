@@ -11376,3 +11376,14 @@ body dialog#downloadPanel[open]{
 #alarmDialog #alarmCreate:has(#smartOptions:not([hidden])){overflow:auto;align-items:start}
 #pulseList b{overflow-wrap:anywhere}
 #alarmDialog #smartTests.volumeOnly :is(legend,label:not(:last-child)){display:none}
+
+#alarmDialog #monitorReports:not([hidden]){min-height:0;max-height:58dvh;overflow:auto;overflow-wrap:anywhere;padding:8px 4px}
+#monitorReports select{margin-bottom:10px}
+#reportBody article{padding:12px 4px;border-top:1px solid var(--edge-ui);line-height:1.6}
+#reportBody p,#historyList details p{margin:5px 0;color:var(--subtle-ui)}
+#historyList details,#reportBody details{grid-column:1/-1;font-size:13px;line-height:1.5}
+#historyList summary,#reportBody summary{cursor:pointer;color:var(--accent-ui);padding:6px 0}
+@media(max-width:600px){
+ body #alarmDialog #alarmTabs{flex-wrap:wrap;gap:3px 10px}
+ body #alarmDialog #alarmTabs button{min-height:34px;flex:none}
+}

@@ -118,6 +118,52 @@ function cnTasks(rules,names){
  }
  return [...groups.values()]
 }
+function alertSnapshotData(tick,bars=[],now=Date.now()){
+ const quote=freshAlertQuote(tick,now)?{
+   time:tick.time,price:tick.price,prev:tick.prev,provider:tick.provider,volume:tick.volume,
+   high:tick.high,low:tick.low,open:tick.open
+ }:null
+ return {quote,bars:bars.filter(x=>x.bar).map(({period,bar,provider})=>{
+   const {date,o,h,l,c,v}=bar
+   return {period,date,o,h,l,c,v,provider}
+ })}
+}
+function recordMonitorDay(book,day,event){
+ const d=book[day]??={total:0,symbols:{},kinds:{},events:[]}
+ if(event){
+   d.total++
+   for(const [map,k] of [[d.symbols,event.name],[d.kinds,event.kind]])map[k]=(Object.hasOwn(map,k)?map[k]:0)+1
+   d.events.unshift(event)
+   if(d.events.length>60)d.events.length=60
+ }
+ for(const old of Object.keys(book).sort().reverse().slice(30))delete book[old]
+ return d
+}
+function finalizeReports(book,stamp,china){
+ const today=stamp.slice(0,10),time=stamp.slice(11,16)
+ let changed=false
+ for(const [day,d] of Object.entries(book)){
+   if(d.closed||day>today||day===today&&time<(china?'15:00':d.close||'16:00'))continue
+   d.closed=stamp
+   changed=true
+ }
+ return changed
+}
+function syncLine(r,drawings){
+ const c=r.smart
+ if(!c?.link)return false
+ const shape=drawings[c.link.key]?.find(x=>x.alertId===c.link.id)
+ if(!shape){
+   if(r.missing&&!r.active)return false
+   r.missing=true;r.active=false
+   return true
+ }
+ const next={tool:shape.tool,a:shape.a,b:shape.b}
+ if(!r.missing&&JSON.stringify(next)===JSON.stringify(c.line))return false
+ delete r.missing
+ c.line=structuredClone(next)
+ return true
+}
 function smartBar(data,c){
  const bars=c.confirm?data.slice(0,-1):data
  const n=Math.max(...c.tests.map(k=>({ma:20,macd:35,rsi:15,volume:6,high:21})[k]))
@@ -448,7 +494,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={smartTransition,smartBar,smartTick,linePrice,freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={alertSnapshotData,recordMonitorDay,finalizeReports,syncLine,smartTransition,smartBar,smartTick,linePrice,freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -491,8 +537,28 @@ function historyFor(){
  }
  return histories.get(key())
 }
-function remember(){historyFor().record(sketches[key()]||[])}
-function commitDrawing(){store('drawings',sketches);draw()}
+function assignLineIds(){
+ for(const s of sketches[key()]||[]){
+   if(['flat','trend','ray'].includes(s.tool)&&!s.alertId)
+     s.alertId=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+ }
+}
+function refreshLinks(){
+ let changed=false
+ for(const r of rules){
+   if(!syncLine(r,sketches))continue
+   if(!r.missing)r.title=lineTitle(r.smart)
+   resetCN(r);changed=true
+ }
+ if(changed){saveRules();syncMonitoring();if(panel.open)renderAlarms()}
+}
+function saveDrawings(){
+ assignLineIds()
+ store('drawings',sketches)
+ refreshLinks()
+}
+function remember(){assignLineIds();historyFor().record(sketches[key()]||[])}
+function commitDrawing(){saveDrawings();draw()}
 function gap(a,b,p){
  const at=q=>({...q,index:locate(rows,q.date)})
  return channelGap(at(a),at(b),at(p))
@@ -605,7 +671,7 @@ $('#eraseShape').onclick=()=>{
  const list=sketches[key()]||[],idx=list.indexOf(chosen)
  if(chosen.locked)return
  if(idx>=0){remember();list.splice(idx,1)}
- selectShape(null);store('drawings',sketches);draw()
+ selectShape(null);saveDrawings();draw()
 }
 document.addEventListener('keydown',e=>{
  if(!chosen||document.querySelector('dialog[open]')||e.target.matches('input,textarea,select'))return
@@ -652,7 +718,7 @@ $('#applyShape').onclick=()=>{
  chosen.a.price=a;chosen.b.price=['flat','text'].includes(chosen.tool)?a:b
  chosen.color=$('#shapeColor').value;chosen.weight=Number($('#shapeWeight').value)
  chosen.role=chosen.tool==='flat'?$('#shapeRole').value:''
- store('drawings',sketches);$('#shapeEditor').close();selectShape(chosen);draw()
+ saveDrawings();$('#shapeEditor').close();selectShape(chosen);draw()
 }
 $('#shapeEditor').onclose=()=>{if(pendingText){pendingText=null;selectShape(null);draw()}}
 function highlight(){
@@ -785,8 +851,14 @@ function objects(){
    action(s.hidden?'显示':'隐藏',()=>mutate(()=>s.hidden=!s.hidden))
    action(s.locked?'解锁':'锁定',()=>mutate(()=>s.locked=!s.locked))
    action('编辑',()=>{manager.close();selectShape(s);$('#editShape').click()},s.locked||s.hidden)
+   if(['flat','trend','ray'].includes(s.tool)&&!replay&&stock.remote)action('画线预警',()=>{
+     manager.close();$('#alarmBtn').click()
+     kind.value='smart';smartType.value='line';alarmForm()
+     $('#smartDrawing').selectedIndex=lineChoices.indexOf(s)
+   },minuteMode()?withExtended:basis.value!=='close')
    action('复制',()=>mutate(()=>{
      const copy=structuredClone(s)
+     delete copy.alertId
      const gap=Math.max(.01,Math.abs(copy.a.price)*.01)
      copy.a.price+=gap
      if(copy.b&&copy.a!==copy.b)copy.b.price+=gap
@@ -832,7 +904,7 @@ function point(e){
    }
    remember()
    list.push({tool,a:first||p,b:second||p,color:ink.value,offset})
-   store('drawings',sketches);selectTool('');selectShape(list.at(-1))
+   saveDrawings();selectTool('');selectShape(list.at(-1))
  }
  draw()
  return true
@@ -1216,7 +1288,7 @@ cv.oncontextmenu=e=>{
    const list=sketches[key()]??=[]
    remember()
    list.push({a:p,b:p,tool:'flat',color:ink.value})
-   store('drawings',sketches);selectShape(list.at(-1));draw()
+   saveDrawings();selectShape(list.at(-1));draw()
  }
  $('#quickAlert').onclick=()=>{
    const current=ticks.get(stock.name)?.price??rows.at(-1).c
@@ -2213,12 +2285,17 @@ function smartForm(){
      (x.tool==='flat'?i18n.t('水平线'):i18n.t('趋势线'))+' '+x.a.date+' @ '+x.a.price+
      (x.tool==='flat'?'':' → '+x.b.date+' @ '+x.b.price),i)))
  }
- $('#ruleHint').textContent=line?'请在当前不复权、常规时段图上画线。保存锚点副本，趋势线按 K 线延伸，接近或穿越时提醒。':
+ $('#ruleHint').textContent=line?'请在当前不复权、常规时段图上画线。联动编辑后重建基准，取消联动则固定锚点。趋势线按 K 线延伸。':
  type==='rapid'?'按最近 60 秒内最早与最新报价计算，首笔仅建立基准。':
  '每个选中周期均需满足全部条件。首次只建立基准，未收盘信号可能变化。'
  targetSummary()
 }
 smartType.onchange=smartForm
+function lineTitle(c){
+ const {a,b,tool}=c.line
+ return tag(c.period)+' · '+(c.link?'联动画线':'固定画线')+' · '+a.date+' @ '+a.price+
+   (tool==='flat'?'':' → '+b.date+' @ '+b.price)+' ±'+c.threshold+'%'
+}
 function addSmart(){
  const type=smartType.value,names=targetNames()
  if(!names.length||replay)throw Error('请选择至少一只联网自选股')
@@ -2247,7 +2324,12 @@ function addSmart(){
      c.period=mode
      c.line=structuredClone({tool:shape.tool,a:shape.a,b:shape.b})
      linePrice(c.line,rows)
-     title=tag(mode)+' · '+$('#smartDrawing').selectedOptions[0].text+' ±'+c.threshold+'%'
+     if($('#followDrawing').checked){
+       assignLineIds()
+       localStorage.setItem('wd5.drawings',JSON.stringify(sketches))
+       c.link={key:key(),id:shape.alertId}
+     }
+     title=lineTitle(c)
    }
  }
  const added=names.filter(name=>!rules.some(r=>r.name===name&&r.kind==='smart'&&JSON.stringify(r.smart)===JSON.stringify(c)))
@@ -2306,7 +2388,7 @@ function stateCN(r){
  return runtime.get(r)
 }
 function activeCN(r){
- return r.active&&rules.includes(r)&&stocks.some(s=>s.remote&&s.name===r.name)&&!replay
+ return !r.missing&&r.active&&rules.includes(r)&&stocks.some(s=>s.remote&&s.name===r.name)&&!replay
 }
 function livePrices(){
  return [...new Set(rules.filter(r=>!r.period&&(priceRule(r)||r.smart&&r.smart.type!=='combo')&&activeCN(r)).map(r=>r.name))]
@@ -2319,7 +2401,7 @@ function cnTick(tick){
    const s=stateCN(r)
    if(s.time&&s.time>=tick.time)continue
    s.time=tick.time
-   if(evaluateRule(r,tick.price))fire(r,'快照 '+fmt(tick.price))
+   if(evaluateRule(r,tick.price))fire(r,'快照 '+fmt(tick.price),[],tick)
  }
 }
 async function monitorCN(force=false){
@@ -2363,7 +2445,7 @@ async function monitorCN(force=false){
            }
            const hit=evaluateCN(r,bars)
            s.checked=Date.now();r.error=''
-           if(hit)fire(r,hit)
+           if(hit)fire(r,hit,[{period:r.period,bar:bars.at((r.config?.confirm||r.confirm)?-2:-1),provider:snap.provider}])
          }catch(e){r.error=e.message}
        }
      }catch(e){
@@ -2451,8 +2533,77 @@ function showAlarm(text){
 }
 $('#alertPopup button').onclick=()=>$('#alertPopup').hidden=true
 const followups=read('alertReturns',{})
-function trackAlert(entry,name,kind){
- followups[entry]={name,kind,day:entry.slice(0,10)}
+const monitorBook=read('monitorDays',{})
+function updateReports(){
+ const stamp=etStamp(Date.now()),day=stamp.slice(0,10)
+ let dirty=false
+ if(!replay&&rules.some(r=>r.active)&&!monitorBook[day]&&stocks.some(item=>item.remote&&
+    (item.data?.at(-1)?.date===day||freshAlertQuote(ticks.get(item.name))))){
+   recordMonitorDay(monitorBook,day)
+   dirty=true
+ }
+ const d=monitorBook[day]
+ if(!cn&&d&&!d.closed){
+   for(const item of stocks){
+     const session=item.minutes?.periods?.find(p=>p.session==='regular'&&etStamp(p.end*1000).slice(0,10)===day)
+     if(!session)continue
+     const close=etStamp(session.end*1000).slice(11,16)
+     if(close>= '13:00'&&close<='16:00'&&close!==d.close){d.close=close;dirty=true}
+     break
+   }
+ }
+ if(finalizeReports(monitorBook,stamp,cn)||dirty){
+   store('monitorDays',monitorBook)
+   if(panel.open)paintReports()
+ }
+}
+function reportNode(tag,text){
+ const el=document.createElement(tag)
+ el.textContent=text
+ return el
+}
+function snapshotView(snapshot){
+ const el=document.createElement('details'),q=snapshot.quote
+ el.append(reportNode('summary','行情快照'))
+ const value=x=>Number.isFinite(x)?x:'—'
+ if(q){
+   el.append(reportNode('p',[etStamp(q.time),q.provider,'@ '+q.price,q.prev>0?((q.price/q.prev-1)*100).toFixed(2)+'%':'—'].filter(Boolean).join(' · ')))
+   el.append(reportNode('p','昨收 '+value(q.prev)+' · O / H / L / V '+[q.open,q.high,q.low,q.volume].map(value).join(' / ')))
+ }
+ for(const b of snapshot.bars){
+   el.append(reportNode('p',[tag(b.period),b.date,b.provider,'OHLCV '+[b.o,b.h,b.l,b.c,b.v].map(value).join(' / ')].filter(Boolean).join(' · ')))
+ }
+ if(!q&&!snapshot.bars.length)el.append(reportNode('p','触发时无有效行情'))
+ return el
+}
+function paintReports(){
+ const box=$('#monitorReports')
+ if(box.hidden)return
+ const dates=Object.keys(monitorBook).filter(day=>monitorBook[day].closed).sort().reverse()
+ const picker=$('#reportDay'),prev=picker.value
+ picker.replaceChildren(...dates.map(day=>new Option(day,day)))
+ if(dates.includes(prev))picker.value=prev
+ picker.hidden=!dates.length
+ const d=monitorBook[picker.value],body=$('#reportBody')
+ body.replaceChildren()
+ if(!d){body.textContent='暂无收盘报告，收盘后自动汇总本机记录。';return}
+ const summary=map=>Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([k,n])=>k+' × '+n).join(' · ')
+ body.append(reportNode('strong',(cn?'北京时间':'ET')+' · '+d.closed+' · '+d.total+' 次触发'),
+   reportNode('p',summary(d.kinds)),reportNode('p',summary(d.symbols)))
+ if(d.total>d.events.length)body.append(reportNode('small','仅展示最近 60 条明细'))
+ for(const e of d.events){
+   const row=document.createElement('article')
+   row.append(reportNode('span',e.entry),snapshotView(e.snapshot))
+   body.append(row)
+ }
+}
+$('#reportDay').onchange=paintReports
+setInterval(updateReports,30000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateReports()})
+function trackAlert(entry,name,kind,snapshot=alertSnapshotData(ticks.get(name))){
+ recordMonitorDay(monitorBook,entry.slice(0,10),{entry,name,kind,snapshot})
+ store('monitorDays',monitorBook);updateReports();paintReports()
+ followups[entry]={name,kind,snapshot,day:entry.slice(0,10)}
  for(const key of Object.keys(followups))if(!historyLog.includes(key))delete followups[key]
  store('alertReturns',followups)
 }
@@ -2462,7 +2613,7 @@ function alertSettings(){
  if(sound&&window.AudioContext){chime??=new AudioContext();chime.resume().catch(()=>{})}
  return {sound,cooldown:+$('#ruleCooldown').value}
 }
-function fire(r,text){
+function fire(r,text,bars=[],quote=ticks.get(r.name)){
  if(r.cooldown&&Date.now()<r.nextAlert)return
  if(r.cooldown)r.nextAlert=Date.now()+60000*r.cooldown
  else r.active=false
@@ -2475,7 +2626,7 @@ function fire(r,text){
  const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+description(r)+' · '+text
  if(cn&&r.kind==='smart')globalThis.cnView?.smartEvent(r,text)
  historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
- trackAlert(entry,r.name,Array.from(kind.options).filter(o=>o.value===r.kind).map(i18n.source)[0]||r.kind)
+ trackAlert(entry,r.name,Array.from(kind.options).filter(o=>o.value===r.kind).map(i18n.source)[0]||r.kind,alertSnapshotData(quote,bars))
  store('alarms',historyLog);saveRules();showAlarm(entry)
  desktop.notify('观澜 · '+r.name,description(r)+' · '+text)
  if(panel.open)renderAlarms()
@@ -2490,7 +2641,7 @@ function checkAlerts(item,tick){
    if(!r.active||r.name!==item.name)continue
    try{
      if(priceRule(r)){
-       if(freshAlertQuote(tick)&&evaluateRule(r,tick.price))fire(r,'推送价 '+fmt(tick.price))
+       if(freshAlertQuote(tick)&&evaluateRule(r,tick.price))fire(r,'推送价 '+fmt(tick.price),[],tick)
        continue
      }
      if(typeof r.period==='number'){
@@ -2501,13 +2652,14 @@ function checkAlerts(item,tick){
      const last=data.at(-1)
      if(r.kind==='engine'){
        const hit=signals.alertHit(r,data)
-       if(hit)fire(r,hit)
-     }else if(evaluateRule(r,null,data))fire(r,'K 线 '+last.date+' · '+fmt(last.c))
+       if(hit)fire(r,hit,[{period:r.period,bar:data.at(r.config?.confirm?-2:-1)}])
+     }else if(evaluateRule(r,null,data))fire(r,'K 线 '+last.date+' · '+fmt(last.c),[{period:r.period,bar:last}])
      r.error=''
    }catch(e){r.error=e.message}
  }
 }
 function ruleState(r,item){
+ if(r.missing)return '画线已删除，预警暂停'
  if(!r.active)return '已暂停'
  if(!item)return '需加入自选'
  if(r.error)return r.error
@@ -2784,6 +2936,7 @@ function alarmView(id){
  }
  panel.scrollTop=0
  panel.classList.toggle('wideMatrix',id==='matrix')
+ if(id==='monitorReports'){updateReports();paintReports()}
  alertFind.value='';alertStatus.value=''
  alertStatus.hidden=id!=='ruleList'
  alertFind.placeholder=id==='historyList'?'搜索触发时间或内容':'搜索股票或条件'
@@ -2791,7 +2944,9 @@ function alarmView(id){
  resetMatrix()
 }
 for(const button of document.querySelectorAll('#alarmTabs button'))button.onclick=()=>alarmView(button.dataset.alarm)
+const expanded=new Set()
 function renderAlarms(){
+ for(const text of expanded)if(!historyLog.includes(text))expanded.delete(text)
  const riskNames=globalThis.positionRisk?.active()||[]
  const planned=globalThis.planAlerts?.active()||[]
  $('#alarmTotal').textContent=rules.length+riskNames.length+planned.length
@@ -2809,6 +2964,7 @@ function renderAlarms(){
    txt.append(name,state,condition)
    txt.title=r.source||''
    toggle.textContent=r.active?'暂停':'启用';del.textContent='删除'
+   toggle.disabled=!!r.missing
    toggle.onclick=()=>{
      r.active=!r.active;resetCN(r)
      if(r.active&&item)checkAlerts(item,ticks.get(item.name))
@@ -2848,6 +3004,12 @@ function renderAlarms(){
    body.textContent=parts.join(' · ')
    el.append(stamp,body)
    const event=followups[text]
+   if(event?.snapshot){
+     const details=snapshotView(event.snapshot)
+     details.open=expanded.has(text)
+     details.ontoggle=()=>details.open?expanded.add(text):expanded.delete(text)
+     el.append(details)
+   }
    if(event){
      const item=stocks.find(s=>s.name===event.name&&s.remote)
      const values=alertReturns(item?.data||[],event.day)
@@ -3009,7 +3171,7 @@ function smartQuote(t){
    const s=stateCN(r)
    if(r.smart.line?.tool==='flat')s.level=r.smart.line.a.price
    const hit=smartTick(r.smart,s,t)
-   if(hit)fire(r,etStamp(t.time)+' · '+hit)
+   if(hit)fire(r,etStamp(t.time)+' · '+hit,[],t)
  }
 }
 let smartBusy=false
@@ -3038,12 +3200,12 @@ async function monitorSmart(){
          const bars=scale&&!cn?market.intraday(snap,p,false):alertBars(snap,p)
          if(c.type==='line'){
            s.level=linePrice(c.line,bars);s.trend=true
-         }else results.push(smartBar(bars,c))
+         }else results.push({...smartBar(bars,c),period:p,bar:bars.at(c.confirm?-2:-1),provider:snap.provider})
        }
        if(!valid())continue
        s.checked=Date.now();s.invalid=false;r.error=''
        if(c.type==='combo'&&smartTransition(s,results)){
-         fire(r,results.map((x,i)=>tag(c.periods[i])+' '+x.text).join(' · '))
+         fire(r,results.map((x,i)=>tag(c.periods[i])+' '+x.text).join(' · '),results)
        }
      }catch(e){
        if(valid()){s.invalid=true;delete s.distance;r.error=e.message}
@@ -3085,7 +3247,9 @@ async function reloadDaily(){
  }
 }
 for(const r of rules)resetCN(r)
+refreshLinks()
 setInterval(monitorSmart,5000)
+setTimeout(updateReports,0)
 saveRules()
 if(cn){
  setInterval(()=>{syncFollowers();monitorCN()},5000)
@@ -3114,7 +3278,7 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
     }
   },
   toggleAlertRule(index){
-    const r=rules[index];if(!r)return
+    const r=rules[index];if(!r||r.missing)return
     const item=stocks.find(s=>s.remote&&s.name===r.name)
     r.active=!r.active;resetCN(r)
     if(r.active&&item)checkAlerts(item,ticks.get(item.name))
@@ -3779,7 +3943,7 @@ if(cn){
    }
    const result=states.filter(s=>match(s.item?.title,description(s.r),s.status)&&(!filter.value||({active:s.r.active,paused:!s.r.active,near:s.near,attention:s.attention})[filter.value]))
    function toggle(list,active){
-     for(const {r} of list)if(r.active!==active){r.active=active;resetCN(r)}
+     for(const {r} of list)if(!r.missing&&r.active!==active){r.active=active;resetCN(r)}
      saveRules();syncMonitoring();if(active)queueSnapshot();paint()
    }
    for(const active of [false,true]){
