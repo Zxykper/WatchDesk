@@ -91,6 +91,7 @@ async function minutes(name,request,force=false){
    try{
      const raw=await request('/v8/finance/chart/'+name+'?range=5d&interval=1m&includePrePost=true')
      const item=restoreMinutes(old,parseMinutes(raw,name))
+     if(raw.gateway)item.gateway=raw.gateway
      if(old&&item.data.at(-1).t<old.data.at(-1).t)return {...old,stale:true}
      snapshots.delete(name)
      if(snapshots.size>=20)snapshots.delete(snapshots.keys().next().value)

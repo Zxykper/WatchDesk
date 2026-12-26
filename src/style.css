@@ -11308,3 +11308,24 @@ html[lang=en] #watchGrid.pairedQuotes .watchQuote .dailyRef:before{content:'C'}
 #miniKPanel small{font-size:11px;color:var(--subtle-ui);font-variant-numeric:tabular-nums;text-align:right}
 body #watchModule>h3 button[data-float="miniK"][hidden]{display:none}
 @media(max-width:720px){body #watchModule>h3 button[data-float="miniK"]{display:none!important}}
+
+#qualityPanel :is(#sourceHealth,#historyAudit){
+ padding:10px 12px;border:1px solid var(--edge-ui);border-radius:10px;font-size:12px;
+ overflow-wrap:anywhere;background:var(--wash-ui)
+}
+#sourceHealth summary{cursor:pointer;font-weight:600;color:var(--accent-ui)}
+#qualityPanel :is(#sourceHealth,#historyAudit) p{color:var(--subtle-ui);margin:6px 0 0;line-height:1.55}
+#historyResult:empty{display:none}
+#sourceRows>div{display:grid;gap:4px;border-top:1px solid var(--edge-ui);margin-top:8px;padding-top:8px}
+#sourceRows span{font-variant-numeric:tabular-nums;color:var(--subtle-ui)}
+#sourceRows [data-warn=true] b{color:var(--warn-ui,#bd7829)}
+#historyDates{max-height:110px;overflow:auto;white-space:pre-line;font-variant-numeric:tabular-nums;margin-top:6px;line-height:1.65}
+#qualityPanel .qualityMainCol dd{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){
+ body #tickerHero #heroMain #ticker #qualityBtn:not([hidden]){
+  display:inline-grid!important;place-items:center;align-self:center;order:0!important;
+  flex:0 0 24px!important;height:23px;padding:0!important;font-size:0!important
+ }
+ body #tickerHero #heroMain #ticker #qualityBtn:before{margin:0;font-size:12px}
+ #qualityPanel .qualityGrid{grid-template-columns:minmax(0,1fr)}
+}

@@ -273,5 +273,30 @@ function dailyReview(data){
  }
  return out
 }
-root.market={dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+// Compare only the intersection of observed ranges. No synthetic calendar or prices.
+function historyAudit(data,reference){
+ if(!data.length||!reference.length)return null
+ const start=[data[0].date,reference[0].date].sort()[1]
+ const end=[data.at(-1).date,reference.at(-1).date].sort()[0]
+ if(!start||!end||start>=end)return null
+ const observed=new Set(data.map(b=>b.date))
+ const dates=[...new Set(reference.filter(b=>b.date>=start&&b.date<=end&&b.c>0&&
+   /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(b.date)&&new Date(b.date).getUTCDay()%6!==0).map(b=>b.date))]
+ if(dates.length<2)return null
+ return {start:dates[0],end:dates.at(-1),total:dates.length,missing:dates.filter(d=>!observed.has(d))}
+}
+function sessionGaps(snapshot,extended){
+ const step=(snapshot.scale||1)*60,periods=snapshot.periods||[]
+ const last=new Map(),gaps=[]
+ for(const bar of snapshot.data){
+   const session=periods.find(p=>p.start<=bar.t&&bar.t<p.end&&(extended||p.session==='regular'))
+   if(!session)continue
+   const prev=last.get(session)
+   const steps=(bar.t-prev)/step
+   if(Number.isInteger(steps)&&steps>1)gaps.push({first:prev+step,last:bar.t-step,count:steps-1})
+   last.set(session,bar.t)
+ }
+ return gaps
+}
+root.market={historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

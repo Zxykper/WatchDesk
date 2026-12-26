@@ -1,4 +1,4 @@
-const {readQuote,singleFlight,batchQuotes,restoreMinutes}=require('./quote-engine')
+const {readQuote,singleFlight,batchQuotes,restoreMinutes,monitor}=require('./quote-engine')
 const chartRead=singleFlight()
 // Mainland equities only. Keep exchange as part of the cache and watchlist identity.
 const venues={SH:'上交所',SZ:'深交所',BJ:'北交所'}
@@ -115,7 +115,7 @@ function search(input,entries=directory){
 const ticker=name=>name.slice(-2).toLowerCase()+name.slice(0,6)
 async function request(url,encoding='utf8',timeout=10000){
  const res=await fetch(url,{signal:AbortSignal.timeout(timeout),redirect:'error'})
- if(!res.ok)throw Error('行情源返回 '+res.status)
+ if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
  return new TextDecoder(encoding).decode(await res.arrayBuffer())
 }
 function bar(o,h,l,c,v){
@@ -279,14 +279,24 @@ async function snapshots(names,sinaFirst=false,verify=false){
    async list=>quotes(list,await request('https://qt.gtimg.cn/q='+list.map(ticker).join(','),'gb18030',3000)),
    async list=>{
      const res=await fetch('https://hq.sinajs.cn/list='+list.map(ticker).join(','),{headers:{Referer:'https://finance.sina.com.cn/'},redirect:'error',signal:AbortSignal.timeout(3000)})
-     return res.ok?sinaQuotes(list,new TextDecoder('gb18030').decode(await res.arrayBuffer())):[]
+     if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
+     return sinaQuotes(list,new TextDecoder('gb18030').decode(await res.arrayBuffer()))
    }
- ]
+ ].map((read,i)=>{
+   const id=i?'cn-sina-tick':'cn-tencent-tick'
+   const get=list=>monitor.measure(id,async()=>{
+     const rows=await read(list)
+     if(!rows.length)throw Error('未返回快照')
+     return rows
+   })
+   return Object.assign(get,{id})
+ })
  if(verify){
    const rows=await Promise.all(providers.map(get=>get(names).catch(()=>[])))
    return compareTicks(names[0],rows[0][0],rows[1][0])
  }
  if(sinaFirst)providers.reverse()
+ if(monitor.cooling(providers[0].id)&&!monitor.cooling(providers[1].id))providers.reverse()
  const result=new Map()
  for(const get of providers){
    const now=Date.now()
@@ -510,7 +520,7 @@ function tencentDaily(name,raw){
 async function alternateDay(name,end=''){
  const url='https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+ticker(name)+',day,,'+end+',640,'
  const res=await fetch(url,{signal:AbortSignal.timeout(2700),redirect:'error'})
- if(!res.ok)throw Error('腾讯日线暂不可用')
+ if(!res.ok)throw Object.assign(Error('腾讯日线暂不可用'),{status:res.status})
  return tencentDaily(name,await res.json())
 }
 async function repairDaily(item,calendar,fetchRange,backup){
@@ -604,7 +614,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  const dual=['history','sync'].includes(route)&&(!indexNames.has(q)||q==='000001.SH')
  const tencentFirst=dual&&prefer==='tencent'
  const key=(tencentFirst?'tencent/':'')+route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
- if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
+ if(!force&&old&&Date.now()-old.fetched<(old.fallback?30000:isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const started=Date.now()
@@ -626,11 +636,13 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
    try{
      const primary=async(full=false)=>{
        const target=full?url.replace('&lmt=20&','&lmt=1250&'):url
-       const raw=await chartRead(target,()=>readQuote(target,res=>{
-         if(!res.ok)throw Error('行情源返回 '+res.status)
-         return res.json()
-       },{retry:!dual,timeout:dual?3500:4000}))
-       const item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+       const channel=isDay?'cn-east-day':route==='minutes'?'cn-sina-minute':'cn-tencent-trend'
+       const parsed=await chartRead(target,()=>monitor.measure(channel,()=>readQuote(target,async res=>{
+         if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
+         const raw=await res.json()
+         return route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+       },{retry:!dual,timeout:dual?3500:4000})))
+       const item={...parsed}
        if(recent&&!full){
          const last=stored.data.at(-1).date
          const prior=new Map(stored.data.slice(-30).map(b=>[b.date,b]))
@@ -641,17 +653,29 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        if(dual)item.provider='东方财富'
        return item
      }
-     const backup=()=>chartRead('tencent/'+q,()=>alternateDay(q)).then(item=>({...item}))
+     const backup=()=>chartRead('tencent/'+q,()=>monitor.measure('cn-tencent-day',()=>alternateDay(q))).then(item=>({...item}))
+     const preferId=tencentFirst?'cn-tencent-day':'cn-east-day'
+     const otherId=tencentFirst?'cn-east-day':'cn-tencent-day'
+     const bypass=dual&&!force&&monitor.cooling(preferId)&&!monitor.cooling(otherId)
+     const firstTencent=bypass?!tencentFirst:tencentFirst
+     async function readDay(tencent){
+       const next=await (tencent?backup:primary)()
+       if(isDay){
+         const last=next.data.at(-1).date
+         if((stored&&last<stored.data.at(-1).date)||(old&&last<old.data.at(-1).date))throw Error('日线更新落后')
+       }
+       return next
+     }
      let item
-     try{
-       item=await (tencentFirst?backup:primary)()
-       if(tencentFirst)item.status='腾讯日线'
-       if(stored&&item.data.at(-1).date<stored.data.at(-1).date)throw Error('日线更新落后')
-     }catch(err){
+     try{item=await readDay(firstTencent)}
+     catch(err){
        if(!dual)throw err
-       try{item=await (tencentFirst?primary:backup)()}catch{throw err}
-       item.status='备用源 · '+item.provider+'日线'
-       item.fallback=true
+       try{item=await readDay(!firstTencent)}catch{throw err}
+     }
+     if(dual){
+       item.fallback=item.provider!==(tencentFirst?'腾讯':'东方财富')
+       if(item.fallback)item.status='备用源 · '+item.provider+'日线'
+       else if(tencentFirst)item.status='腾讯日线'
      }
      if(stored)item=require('./cnstore').merge(stored,item)
      if(inspect&&Date.now()-started<8500){

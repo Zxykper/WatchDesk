@@ -74,4 +74,48 @@ function restoreMinutes(old,item){
  const restored=data.length-item.data.length
  return restored?{...item,data,restored}:item
 }
-module.exports={singleFlight,readQuote,batchQuotes,restoreMinutes}
+// Fixed channel IDs only. Do not record symbols, URLs, credentials or error messages.
+function createMonitor(now=Date.now){
+ const channels=new Map()
+ function cooling(id){return (channels.get(id)?.until||0)>now()}
+ async function measure(id,read){
+   const start=now()
+   const state=channels.get(id)||{samples:[],failures:0,until:0}
+   channels.set(id,state)
+   let ok=false
+   try{
+     const value=await read()
+     ok=true
+     state.failures=state.until=0
+     return value
+   }catch(error){
+     // A missing ticker or a permission error isn't evidence of an outage.
+     if(error.name==='TimeoutError'||error instanceof TypeError||error.status>=500||error.transient){
+       if(now()-(state.lastFailure??0)>60000)state.failures=0
+       state.lastFailure=now()
+       if(++state.failures>=2&&/^(cn-(east-day|tencent-day|sina-tick|tencent-tick)|us-yahoo[12])$/.test(id))
+         state.until=now()+30000
+     }else state.failures=0
+     throw error
+   }finally{
+     const end=now()
+     state.samples.push({ms:Math.max(0,end-start),ok,end})
+     if(state.samples.length>20)state.samples.shift()
+   }
+ }
+ function report(){
+   const rows=[]
+   for(const [id,state] of channels){
+     const recent=state.samples.filter(x=>now()-x.end<300000)
+     if(!recent.length)continue
+     const good=recent.filter(x=>x.ok)
+     rows.push({id,ms:recent.at(-1).ms,ok:recent.at(-1).ok,total:recent.length,
+       failed:recent.length-good.length,avg:good.length?Math.round(good.reduce((n,x)=>n+x.ms,0)/good.length):null,
+       cooldown:Math.max(0,Math.ceil((state.until-now())/1000))})
+   }
+   return rows
+ }
+ return {measure,cooling,report}
+}
+const monitor=createMonitor()
+module.exports={singleFlight,readQuote,batchQuotes,restoreMinutes,createMonitor,monitor}

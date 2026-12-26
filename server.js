@@ -9,7 +9,7 @@ const venues = new Set(['NMS','NGM','NCM','NYQ','ASE','PCX','BTS','BZX'])
 const valid = (type, exchange) => ['EQUITY','ETF'].includes(type) && venues.has(exchange)
 const calendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'})
 const day = seconds => calendar.format(seconds * 1000)
-const {readQuote,singleFlight}=require('./src/quote-engine')
+const {readQuote,singleFlight,monitor}=require('./src/quote-engine')
 const pendingHistory=singleFlight()
 const cache = path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'history-v2')
 
@@ -18,12 +18,27 @@ async function request(url) {
   const decode=res=>{
     if(res.status===404)throw Object.assign(Error('未找到该美股代码'),{status:404})
     if(res.status===429)throw Object.assign(Error('行情源限流，请稍后重试'),{status:429})
-    if(!res.ok)throw Error('行情源返回 '+res.status)
+    if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
     return res.json()
   }
   if(!url.startsWith('/v8/finance/chart/'))return decode(await fetch(base+url,{headers,signal:AbortSignal.timeout(12000)}))
-  // An incremental miss already falls through to a full history request.
-  return readQuote(base+url,decode,{headers,retry:!url.includes('range=1mo')&&!url.includes('includePrePost=false'),timeout:3500})
+  // Independent Yahoo gateways, same currency, venue and adjustment checks.
+  const primary='us-yahoo1',mirror='us-yahoo2'
+  const order=monitor.cooling(primary)&&!monitor.cooling(mirror)?[mirror,primary]:[primary,mirror]
+  const get=async id=>{
+    const host=id===primary?base:'https://query2.finance.yahoo.com'
+    const raw=await monitor.measure(id,async()=>{
+      const payload=await readQuote(host+url,decode,{headers,retry:false,timeout:3500})
+      if(payload?.chart?.result?.[0]?.meta?.symbol!==url.split('?')[0].split('/').at(-1))throw Object.assign(Error('行情源连接失败，请检查网络后重试'),{transient:true})
+      return payload
+    })
+    return {...raw,gateway:id}
+  }
+  try{return await get(order[0])}
+  catch(error){
+    if(error.status<500||url.includes('range=1mo')||url.includes('includePrePost=false'))throw error
+    return get(order[1])
+  }
 }
 
 async function statements(symbol,fetcher=request){
@@ -72,7 +87,7 @@ function normalize(raw,name) {
   }
   if(data.length<2) throw Error('可用日线不足两根')
   return {name,title:m.longName||m.shortName||name,venue:m.fullExchangeName,
-    fetched:Date.now(),skipped,data}
+    fetched:Date.now(),skipped,data,gateway:raw.gateway}
 }
 
 function mergeRecent(saved,item){
@@ -237,7 +252,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.20'}catch{return '1.5.20'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.21'}catch{return '1.5.21'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -282,6 +297,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const q=(url.searchParams.get('q')||'').trim()
     if(route==='/api/version')return send(200,{version:pkgVersion})
+    if(route==='/api/quote-health')return send(200,monitor.report())
     if(route==='/api/overview'){
       if(!/^(us|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})
       return send(200,await require('./src/overview').snapshot(q,url.searchParams.has('refresh')))

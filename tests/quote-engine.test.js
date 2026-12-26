@@ -145,3 +145,87 @@ test('same-day stale snapshot switches only to a newer secondary observation',as
  assert.equal(a[0].time,now-1000)
  assert.deepEqual(a,b)
 })
+
+test('monitor separates samples, ignores 404 for failover, bounds history and probes after cooldown',async()=>{
+ let now=0
+ const health=require('../src/quote-engine').createMonitor(()=>now)
+ const id='cn-east-day'
+ const read=(ms,status=200)=>health.measure(id,async()=>{
+   now+=ms
+   if(status!==200)throw Object.assign(Error('private failure'),{status})
+ })
+ for(let i=0;i<22;i++)await read(25)
+ await assert.rejects(read(100,404))
+ await assert.rejects(read(100,502))
+ assert.equal(health.cooling(id),false)
+ await assert.rejects(read(300,503))
+ assert.equal(health.cooling(id),true)
+ assert.deepEqual(health.report(),[{id,ms:300,avg:25,total:20,failed:3,ok:false,cooldown:30}])
+ now+=30001
+ assert.equal(health.cooling(id),false)
+ await read(10)
+ assert.equal(health.report()[0].ok,true)
+ now+=300000
+ assert.deepEqual(health.report(),[])
+})
+
+test('CN bypasses a repeatedly failed preferred source, explicit refresh probes it again',async t=>{
+ const name='600016.SH',day=[['2025-03-10','5','6','7','4','100'],['2025-03-11','6','7','8','5','120']]
+ let offline=true
+ const calls=[]
+ t.mock.method(global,'fetch',async url=>{
+   if(url.includes('gtimg')){
+     calls.push('tencent')
+     return Response.json({data:{sh600016:{qt:{sh600016:['1','test','600016']},day}}})
+   }
+   calls.push('east')
+   if(offline)return new Response('',{status:502})
+   return Response.json({data:{name:'test',code:'600016',klines:day.map(row=>row.join(','))}})
+ })
+ for(let i=0;i<2;i++)assert.ok((await cn.api('history',name,true)).fallback)
+ // Same channel, separate request key avoids a cache hit.
+ const next=await cn.api('history',name,false,1,false,true)
+ assert.equal(next.provider,'腾讯')
+ assert.equal(calls[4],'tencent')
+ offline=false
+ assert.equal((await cn.api('history',name,true)).provider,'东方财富')
+})
+
+test('day comparison stays within both ranges, skips weekends, and leaves actual price gaps alone',()=>{
+ require('../src/market')
+ const bars=days=>days.map(day=>({date:'2025-03-'+day,c:Number(day)*10}))
+ const data=bars(['07','11','13'])
+ const ref=bars(['06','07','08','09','10','11','13','14'])
+ assert.deepEqual(market.historyAudit(data,ref),{start:'2025-03-07',end:'2025-03-13',total:4,missing:['2025-03-10']})
+ assert.equal(data.length,3)
+ assert.equal(market.historyAudit(data,[]),null)
+ assert.equal(market.historyAudit(data,bars(['14','17'])),null)
+})
+
+test('internal gaps never bridge lunch, an early close, or extended sessions',()=>{
+ require('../src/market')
+ const periods=[[0,300,'regular'],[3600,3720,'regular'],[3720,4200,'post']].map(([start,end,session])=>({start,end,session}))
+ const snap={periods,data:[0,120,3600,3660,3720,3900].map(t=>({t}))}
+ assert.deepEqual(market.sessionGaps(snap,false),[{first:60,last:60,count:1}])
+ assert.deepEqual(market.sessionGaps(snap,true).at(-1),{first:3780,last:3840,count:2})
+ assert.deepEqual(market.sessionGaps({...snap,scale:2},false),[])
+})
+
+test('US gateway fallback preserves the symbol and never retries permission errors',async t=>{
+ const dir=await temp(t),hosts=[]
+ let status=502
+ t.mock.method(global,'fetch',async url=>{
+   const u=new URL(url)
+   hosts.push(u.hostname)
+   if(u.hostname.startsWith('query1'))return new Response('',{status})
+   assert.match(u.pathname,/\/TEST$/)
+   return Response.json(sample(['10','11']))
+ })
+ const first=await history('TEST',true,undefined,dir)
+ assert.equal(first.gateway,'us-yahoo2')
+ assert.deepEqual(hosts,['query1.finance.yahoo.com','query2.finance.yahoo.com'])
+ status=403
+ const saved=await history('TEST',true,undefined,dir)
+ assert.equal(saved.stale,true)
+ assert.equal(hosts.length,3)
+})

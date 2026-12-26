@@ -102,7 +102,7 @@ async function history(port,name,minute=false,force=false){
  const cached=cache.get(key)
  if(!force&&cached&&Date.now()-cached.fetched<(minute?30000:300000))return cached
  if(requests.has(key))return requests.get(key)
- const task=(async()=>{
+ const task=require('./quote-engine').monitor.measure('us-opend',async()=>{
    const conn=connection(port)
    try{
      await conn.init()
@@ -123,7 +123,7 @@ async function history(port,name,minute=false,force=false){
      cache.set(key,result)
      return result
    }finally{conn.close()}
- })()
+ })
  requests.set(key,task)
  try{return await task}finally{requests.delete(key)}
 }

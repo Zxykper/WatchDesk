@@ -1325,7 +1325,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  add(data,'缓存设置','preferencesOpen','preferences',['prefLimit','管理容量','普通日线按市场设置上限，最长保留 7 天。'],['prefClearCache','清空范围','只清空当前市场普通日线，不影响自选及手动选股库。'])
  add(data,'模型与 API 设置','preferencesOpen','preferences',['prefProvider','选择服务商','选股、公式修复和投研共用此服务配置。'],['prefModel','核对模型','记住模型只保存服务商和模型名。生成时密钥会发送给所选服务进行认证。'])
  add(data,'行情数据源','feedSummary','providers',['providerHeading','核对数据源',chinaMarket?'日线与快照可分别选择优先来源，切换后检查最新时间。':'按需选择 Yahoo Finance 或富途 OpenD，检查连接和行情权限。'],['providerClose','确认切换','保存前留意页面中的重载提示，先保留未完成的编辑。'])
- add(data,'行情质量','qualityBtn','qualityPanel',['qualityStock','检查时间','核对行情来源和最后一根 K 线时间，区分延迟和停牌。'],['dailySettings','缓存与缺口','本地缓存可能不是最新。推算蜡烛仅供显示，不参与指标和回测。'])
+ add(data,'行情质量','qualityBtn','qualityPanel',['qualityStock','检查时间','核对行情来源和最后一根 K 线时间，区分延迟和停牌。'],['checkHistory','核查历史 K 线','对照交易日期或检查时段内的分钟记录，缺口需要进一步核实。'],['dailySettings','缓存与缺口','本地缓存可能不是最新。推算蜡烛仅供显示，不参与指标和回测。'])
  add(data,'独立窗口','windowsOpen','windowMenu',['windowTitle','选择窗口','选择图表、自选或其他可用窗口，将它拖至第二块屏幕。'],['windowHint','多屏使用','若窗口未打开，检查浏览器是否允许弹窗。'])
  add(data,'导入日线 CSV','featuresBtn','features',['featureQuery','找到导入入口','按 Ctrl + K 搜索「导入日线 CSV」。先准备日期、开高低收和成交量列。'],['featuresTitle','核对数据','选择本地文件后核对日期顺序与单位。导入历史行情不提供实时推送。'])
  add(study,'副图管理','paneMenu','panelManager',['panelList','管理副图','选择显示的副图，拖动标题排序，双击副图放大或还原。关闭副图仍会保留公式。'],['resetPanels','调整比例','拖动分隔线调整副图高度，必要时恢复比例。'])
@@ -1779,7 +1779,7 @@ $('#moreTools')?.addEventListener('toggle',e=>{
  let selected=0,mobMode='menu'
  const prefBaseTitle='设置中心'
  const isMobPref=()=>typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches
- const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱',guideOpen:'新手引导 帮助'}
+ const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱 行情源延迟监控 历史核查',guideOpen:'新手引导 帮助'}
  function syncMobHeader(){
    if(!panel)return
    panel.dataset.mobPref=mobMode

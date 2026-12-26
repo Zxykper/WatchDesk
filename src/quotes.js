@@ -466,12 +466,15 @@ function updateQuality(){
  qualityBtn.textContent=cached?'缓存 · '+stock.data.at(-1).date+(navigator.onLine?'':' · 离线'):issue||sparse?'行情质量 · '+label:'行情质量'
  qualityBtn.title='查看报价时间、图表数据与连接状态'
  if(!qualityPanel.open)return
+ if(auditData!==(minuteMode()?stock.minutes:stock.data)||auditMode!==mode||auditExtended!==withExtended)resetHistoryAudit()
+ showHealth()
  $('#qualityStock').textContent=stock.name+' · '+(minuteMode()?mode+' 分钟':({D:'日线',W:'周线',M:'月线'})[mode])
  const rejected=quoteRejects.get(stock.name)
  $('#quoteChecks').textContent=rejected?'本次已拦截 '+rejected.count+' 条 · 最近 '+etStamp(rejected.time)+' · '+rejected.reason:'本次尚未发现异常报价'
  $('#qualityState').textContent=label+(cached?' · 日线截至 '+stock.data.at(-1).date:chinaMarket?' · 非实时快照':age==null?' · 等待报价':age>90?' · 延迟报价':' · 推送报价')+(stock.incremental&&!stock.stale&&!stock.status?.includes('失败')?' · 日线增量更新':'')+(age==null?'':' · 报价距今 '+Math.max(0,age)+' 秒')
  $('#qualityState').dataset.warn=qualityBtn.dataset.warn
  $('#qualityFeed').textContent=useFutu?'富途 OpenD · '+state:chinaMarket?(tick?.provider||'腾讯')+'快照 · '+(snapshotFailed?(tick?'获取失败 · 上次有效报价':'获取失败'):tick?'已获取':snapshotBusy?'请求中':'暂无快照'):state
+ if(!chinaMarket&&snap?.gateway&&channelNames[snap.gateway])$('#qualityFeed').textContent+=' · '+channelNames[snap.gateway]
  if(snap?.fallback)$('#qualityFeed').textContent+=' · 备用 K 线 '+(chinaMarket?snap.provider:'Yahoo')
  $('#qualityTime').textContent=tick?etStamp(tick.time):'—'
  const fmtAge=sec=>{
@@ -508,6 +511,84 @@ function updateQuality(){
  $('#qualityNote').textContent=(chinaMarket?'北京时间':'美东时间')+' · 按工作日常规时段估算，未排除节假日。报价距今超过 90 秒时提示，可能受停牌或成交稀少影响。'+(coverage?'覆盖率按各时段首尾记录之间的原始数据计算，不含午休与隔夜。':'')
  $('#qualityRetry').disabled=refreshingQuality||!!wanted||!navigator.onLine
 }
+const channelNames={
+ 'cn-east-day':'东方财富 · 日线','cn-tencent-day':'腾讯 · 日线',
+ 'cn-sina-minute':'新浪 · 分钟线','cn-tencent-trend':'腾讯 · 分时',
+ 'cn-sina-tick':'新浪 · 快照','cn-tencent-tick':'腾讯 · 快照',
+ 'us-yahoo1':'Yahoo · 1','us-yahoo2':'Yahoo · 2','us-opend':'OpenD'
+}
+const healthBox=$('#sourceHealth'),healthRows=$('#sourceRows')
+let healthBusy=false,lastHealth=0
+async function showHealth(){
+ if(!qualityPanel.open||!healthBox.open||healthBusy||document.hidden||Date.now()-lastHealth<4500)return
+ healthBusy=true
+ lastHealth=Date.now()
+ try{
+   const response=await fetch('/api/quote-health',{cache:'no-store',signal:AbortSignal.timeout(4000)})
+   if(!response.ok)throw Error()
+   const list=await response.json()
+   const nodes=[]
+   for(const item of list){
+     if(!item.id?.startsWith(chinaMarket?'cn-':'us-')||!channelNames[item.id])continue
+     const row=document.createElement('div'),title=document.createElement('b'),line=document.createElement('span')
+     row.dataset.warn=String(!item.ok||item.ms>=1500||item.cooldown>0)
+     title.textContent=i18n.t(channelNames[item.id])+' · '+i18n.t(item.ok?(item.ms>=1500?'响应较慢':'最近成功'):'最近失败')+' '+item.ms+' ms'
+     line.textContent=i18n.t('成功均耗时')+' '+(item.avg==null?'—':item.avg+' ms')+' · '+i18n.t('失败次数')+' '+item.failed+'/'+item.total+
+       (item.cooldown?' · '+i18n.t('暂缓首选')+' '+item.cooldown+' s':'')
+     row.append(title,line)
+     nodes.push(row)
+   }
+   healthRows.replaceChildren(...nodes)
+   if(!nodes.length)healthRows.textContent=i18n.t('暂无近期请求样本')
+ }catch{healthRows.textContent=i18n.t('监控暂不可用')}
+ finally{healthBusy=false}
+}
+healthBox.ontoggle=()=>{if(healthBox.open)showHealth()}
+
+const auditButton=$('#checkHistory'),auditResult=$('#historyResult'),auditDates=$('#historyDates')
+let auditId=0,auditData,auditMode,auditExtended
+function resetHistoryAudit(){
+ auditId++
+ auditData=minuteMode()?stock.minutes:stock.data
+ auditMode=mode
+ auditExtended=withExtended
+ auditButton.disabled=false
+ auditResult.textContent=auditDates.textContent=''
+ auditDates.hidden=true
+}
+qualityPanel.addEventListener('close',resetHistoryAudit)
+auditButton.onclick=async()=>{
+ if(!stock.remote||replay)return
+ const target=stock,id=++auditId
+ const valid=()=>id===auditId&&qualityPanel.open&&!replay&&target===stock&&auditMode===mode&&auditData===(minuteMode()?stock.minutes:stock.data)
+ auditButton.disabled=true
+ auditResult.textContent=i18n.t('正在核查历史记录')
+ auditDates.hidden=true
+ try{
+   let dates=[],report
+   if(minuteMode()){
+     const gaps=market.sessionGaps(target.minutes,withExtended)
+     const stamp=t=>etStamp(t*1000).slice(0,16)
+     dates=gaps.map(g=>stamp(g.first)+' – '+stamp(g.last).slice(11)+' × '+g.count)
+     report=i18n.t('原始分钟周期')+' '+(target.minutes.scale||1)+' min · '+i18n.t('时段内待核实')+' '+gaps.reduce((n,g)=>n+g.count,0)
+   }else{
+     const ref=chinaMarket?(target.name==='000001.SH'?'399001.SZ':'000001.SH'):(target.name==='SPY'?'QQQ':'SPY')
+     let peer=stocks.find(s=>s.remote&&s.name===ref&&!s.stale&&!s.localDaily&&Date.now()-s.fetched<300000)
+     if(!peer)peer=await api('history?q='+encodeURIComponent(ref))
+     if(!valid())return
+     if(peer.name!==ref||peer.stale||!peer.data?.length)throw Error()
+     const check=market.historyAudit(target.data,peer.data)
+     if(!check)throw Error()
+     dates=check.missing
+     report=ref+' · '+check.start+' – '+check.end+' · '+i18n.t('对照日线')+' '+check.total+' · '+i18n.t('日线待核实')+' '+dates.length
+   }
+   if(!valid())return
+   auditResult.textContent=report+' · '+i18n.t('仅核查重叠区间，停牌或无成交也可能产生缺口，不改写行情。')
+   auditDates.textContent=dates.join('\n')
+   auditDates.hidden=!dates.length
+ }catch{if(valid())auditResult.textContent=i18n.t('缺少可用对照记录，暂无法核查')}
+ finally{if(id===auditId)auditButton.disabled=false}
+}
 let verifyId=0
 $('#verifyTick').onclick=async()=>{
  const id=++verifyId,name=stock.name,output=$('#verifyStatus')
@@ -530,6 +611,7 @@ qualityBtn.onclick=()=>{
  verifyId++;$('#verifyTick').disabled=false;$('#dualCheck').hidden=!chinaMarket;$('#verifyStatus').textContent='仅比较同一秒的成交报价'
  $('#qualityResult').textContent=''
  if(shownGaps!==projected?.gaps){gapPage=0;$('#gapBrowser').open=false}
+ lastHealth=0
  qualityPanel.showModal()
  updateQuality()
 }
@@ -1269,7 +1351,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
    item.remote=true
    item.stale=!!item.stale
    item.fallback=!!item.fallback
-   if(!chinaMarket){item.gapDates??=[];item.recovered??=0}
+   if(!chinaMarket){item.gapDates??=[];item.recovered??=0;item.gateway??=null}
    if(chinaMarket){item.gapDates??=null;item.checkedDaily??=false;item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background&&!revalidate&&!existing.localDaily)return

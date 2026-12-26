@@ -5,27 +5,33 @@ const {once}=require('node:events')
 const {server}=require('../server')
 
 async function check(browser,market,width){
- const page=await browser.newPage({viewport:{width,height:800}})
+ const page=await browser.newPage({viewport:{width,height:width===1024?600:800}})
  page.setDefaultTimeout(6000)
  const errors=[],cn=market==='cn',names=cn?['600519.SH','000001.SZ']:['AAPL','MSFT']
  page.on('pageerror',e=>errors.push(e.message))
- await page.addInitScript(({names,cn})=>{
+ await page.addInitScript(({names,cn,width})=>{
+   if(width===320||width===1024)window.localStorage.setItem('watchdesk.lang','en')
    window.localStorage.setItem('watchdesk.guide.1','seen')
    window.localStorage.setItem((cn?'cn:':'')+'watchdesk.v2',JSON.stringify(names))
- },{names,cn})
+ },{names,cn,width})
  const data=Array.from({length:80},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:10,h:12,l:9,c:11,v:100}))
  const calls=[]
  let delay=false,release,failOnce=true
  const gate=new Promise(resolve=>release=resolve)
  await page.route('**/api/**',async r=>{
    const u=new URL(r.request().url())
+   if(u.pathname==='/api/quote-health')return r.fulfill({json:[
+     {id:cn?'cn-east-day':'us-yahoo1',ok:false,ms:1725,total:4,failed:2,avg:124,cooldown:22},
+     {id:cn?'cn-tencent-day':'us-yahoo2',ok:true,ms:65,total:8,failed:0,avg:72,cooldown:0}
+   ]})
    if(!u.pathname.endsWith('/history'))return r.fulfill({json:[]})
    const name=u.searchParams.get('q')
    calls.push(name)
    if(name===names[0]&&failOnce){failOnce=false
      return r.fulfill({status:502,contentType:'text/html',body:'bad gateway'})}
    if(delay&&name===names[0])await gate
-   return r.fulfill({json:{name,title:name,data,status:'fixture',fetched:Date.now()}})
+   const series=names.includes(name)?data.filter(row=>row.date!=='2025-01-14'):data
+   return r.fulfill({json:{name,title:name,data:series,status:'fixture',fetched:Date.now()}})
  })
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
  await page.waitForFunction(n=>stock.name===n&&stocks.length===2,names[0])
@@ -54,6 +60,17 @@ async function check(browser,market,width){
  })
  await page.waitForFunction(()=>stock.fetched>1)
  assert.deepEqual(calls,[names[1]])
+ await page.click('#qualityBtn')
+ await page.click('#sourceHealth summary')
+ await page.waitForSelector('#sourceRows [data-warn=true]')
+ assert.match(await page.innerText('#sourceRows'),/1725 ms/)
+ assert.equal(await page.locator('#sourceRows>div').count(),2)
+ await page.click('#checkHistory')
+ await page.waitForSelector('#historyDates')
+ assert.equal(await page.innerText('#historyDates'),'2025-01-14')
+ assert.equal(await page.evaluate(()=>stock.data.length),79)
+ assert.equal(await page.evaluate(()=>document.querySelector('#qualityPanel .qualityGrid').scrollWidth<=document.querySelector('#qualityPanel .qualityGrid').clientWidth+1),true)
+ await page.click('#qualityClose')
  assert.deepEqual(errors,[])
  await page.close()
  console.log(market,width,'passed')
@@ -63,6 +80,6 @@ async function check(browser,market,width){
  try{
    server.listen(0,'127.0.0.1')
    await once(server,'listening')
-   for(const market of ['cn','us'])for(const width of [390,1366])await check(browser,market,width)
+   for(const market of ['cn','us'])for(const width of [320,390,1024,1366])await check(browser,market,width)
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
