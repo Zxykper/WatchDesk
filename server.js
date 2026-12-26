@@ -9,15 +9,21 @@ const venues = new Set(['NMS','NGM','NCM','NYQ','ASE','PCX','BTS','BZX'])
 const valid = (type, exchange) => ['EQUITY','ETF'].includes(type) && venues.has(exchange)
 const calendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'})
 const day = seconds => calendar.format(seconds * 1000)
-const pending = new Map()
+const {readQuote,singleFlight}=require('./src/quote-engine')
+const pendingHistory=singleFlight()
 const cache = path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'history-v2')
 
 async function request(url) {
-  const res = await fetch(base+url, {headers:{'User-Agent':'Mozilla/5.0 WatchDesk/0.9'},signal:AbortSignal.timeout(12000)})
-  if (res.status===404) throw Error('未找到该美股代码')
-  if (res.status===429) throw Error('行情源限流，请稍后重试')
-  if (!res.ok) throw Error('行情源返回 '+res.status)
-  return res.json()
+  const headers={'User-Agent':'Mozilla/5.0 WatchDesk/0.9'}
+  const decode=res=>{
+    if(res.status===404)throw Object.assign(Error('未找到该美股代码'),{status:404})
+    if(res.status===429)throw Object.assign(Error('行情源限流，请稍后重试'),{status:429})
+    if(!res.ok)throw Error('行情源返回 '+res.status)
+    return res.json()
+  }
+  if(!url.startsWith('/v8/finance/chart/'))return decode(await fetch(base+url,{headers,signal:AbortSignal.timeout(12000)}))
+  // An incremental miss already falls through to a full history request.
+  return readQuote(base+url,decode,{headers,retry:!url.includes('range=1mo')&&!url.includes('includePrePost=false'),timeout:3500})
 }
 
 async function statements(symbol,fetcher=request){
@@ -79,43 +85,86 @@ function mergeRecent(saved,item){
     return !n||n.date!==b.date||n.c!==b.c||!Number.isFinite(b.adj)||!Number.isFinite(n.adj)||Math.abs(n.adj-b.adj)>.00001*b.c
   })||item.data.some(b=>b.split||b.dividend))return null
   const min=String(+item.data.at(-1).date.slice(0,4)-5)+item.data.at(-1).date.slice(4)
-  return {...item,incremental:true,data:saved.data.filter(b=>b.date>=min&&b.date<first).concat(item.data)}
+  return {...item,incremental:true,recovered:0,gapDates:[],data:saved.data.filter(b=>b.date>=min&&b.date<first).concat(item.data)}
+}
+// Compare only observed dates within the five-year window. Never infer trading
+// days from weekdays, or splice bars across different adjustment histories.
+function missingDays(item,saved,raw){
+  const dates=new Set(item.data.map(b=>b.date))
+  const last=item.data.at(-1).date
+  const start=String(Number(last.slice(0,4))-5)+last.slice(4)
+  const missing=new Set()
+  for(const bar of saved?.data||[])if(bar.date>start&&bar.date<=last&&!dates.has(bar.date))missing.add(bar.date)
+  for(const date of saved?.gapDates||[])if(date>start&&!dates.has(date))missing.add(date)
+  if(item.skipped)for(const time of raw.chart.result[0].timestamp){
+    if(Number.isFinite(time)&&time>0&&time<=Date.now()/1000+86400&&day(time)>start&&!dates.has(day(time)))missing.add(day(time))
+  }
+  return missing
 }
 async function history(name,force,fetcher=request,dir=cache) {
-  if(!ticker.test(name)) throw Error('无效代码')
+  // Include the disk read and atomic write in the same flight.
+  if(!ticker.test(name))throw Error('无效代码')
+  const file=path.join(dir,'us-'+name+'.json')
+  const load=()=>loadHistory(name,force,fetcher,dir)
+  const item=await pendingHistory(file,load)
+  // A manual refresh may have joined a cache-only read.
+  return force&&item.status==='缓存'?pendingHistory(file,load):item
+}
+async function loadHistory(name,force,fetcher,dir) {
   const file=path.join(dir,'us-'+name+'.json')
   let saved
   try {
     const item=JSON.parse(await fs.readFile(file,'utf8'))
-    if(item.name===name && item.data?.length>=2 && item.fetched) saved=item
+    if(item.name===name && item.data?.length>=2 && item.fetched){delete item.raw;saved=item}
   } catch {}
   if(saved&&!force&&Date.now()-saved.fetched<900000) return {...saved,status:'缓存'}
-  if(pending.has(name)) return pending.get(name)
-  const task=(async()=>{
-    let raw,item
-    try {
-      const pathFor=range=>'/v8/finance/chart/'+name+'?range='+range+'&interval=1d&events=div%2Csplits'
-      if(!force&&saved?.data.length>=250&&Date.now()-saved.fetched<14*86400000){
-        try{item=mergeRecent(saved,normalize(await fetcher(pathFor('1mo')),name))}catch{}
-      }
-      if(!item){
-        raw=await fetcher(pathFor('5y'))
-        item=normalize(raw,name)
-      }
-      if(saved&&item.data.at(-1).date<saved.data.at(-1).date)throw Error("返回日线早于缓存")
-    } catch(e) {
-      if(saved) return {...saved,status:'更新失败 · 旧缓存'}
-      throw e
+
+  let raw,item
+  try {
+    const pathFor=range=>'/v8/finance/chart/'+name+'?range='+range+'&interval=1d&events=div%2Csplits'
+    if(!force&&!saved?.gapDates?.length&&saved?.data.length>=250&&Date.now()-saved.fetched<14*86400000){
+      try{item=mergeRecent(saved,normalize(await fetcher(pathFor('1mo')),name))}
+      catch(error){if(error.status===404||error.status===429)throw error}
     }
-    try {
-      await fs.mkdir(dir,{recursive:true})
-      await fs.writeFile(file+'.tmp',JSON.stringify({...item,raw}))
-      await fs.rename(file+'.tmp',file)
-    } catch { return {...item,status:'未能缓存'} }
-    return {...item,status:'已更新'}
-  })()
-  pending.set(name,task)
-  try {return await task} finally {pending.delete(name)}
+    if(!item){
+      raw=await fetcher(pathFor('5y'))
+      item=normalize(raw,name)
+      const missing=missingDays(item,saved,raw)
+      item.recovered=0
+      if(missing.size){
+        // One independent read. Replace only with a strict superset of real bars.
+        try{
+          const retry=await fetcher(pathFor('5y')+'&includePrePost=false')
+          const next=normalize(retry,name)
+          const dates=new Set(next.data.map(b=>b.date))
+          const recovered=[...missing].filter(date=>dates.has(date)).length
+          if(recovered&&item.data.every(b=>dates.has(b.date))){
+            item={...next,recovered}
+            raw=retry
+          }
+        }catch{} // Keep validated rows and report unresolved dates.
+      }
+      const present=new Set(item.data.map(b=>b.date))
+      item.gapDates=[...new Set([...missing,...missingDays(item,saved,raw)])].filter(date=>!present.has(date)).sort()
+      // Don't overwrite a more complete cache with a truncated copy ending on
+      // the same date. Never graft old adjusted prices onto a revised series.
+      if(item.gapDates.length&&saved&&saved.data.at(-1).date===item.data.at(-1).date){
+        const known=new Set(saved.data.map(b=>b.date))
+        if(item.gapDates.some(date=>known.has(date))&&item.data.every(b=>known.has(b.date)))
+          return {...saved,stale:true,status:'更新失败 · 旧缓存'}
+      }
+    }
+    if(saved&&item.data.at(-1).date<saved.data.at(-1).date)throw Error("返回日线早于缓存")
+  } catch(e) {
+    if(saved) return {...saved,stale:true,status:'更新失败 · 旧缓存'}
+    throw e
+  }
+  try {
+    await fs.mkdir(dir,{recursive:true})
+    await fs.writeFile(file+'.tmp',JSON.stringify(item))
+    await fs.rename(file+'.tmp',file)
+  } catch { return {...item,status:'未能缓存'} }
+  return {...item,status:'已更新'}
 }
 
 const faviconSvg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f1826"/><rect x=".75" y=".75" width="30.5" height="30.5" rx="6.25" fill="none" stroke="#58dacf" stroke-opacity=".35" stroke-width="1.5"/><path d="M5.5 22.5L12 11.5L17 18L26.5 6.5M14.5 25L26.5 13" fill="none" stroke="#58dacf" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
@@ -188,7 +237,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.19'}catch{return '1.5.19'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.20'}catch{return '1.5.20'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')

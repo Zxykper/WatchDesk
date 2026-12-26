@@ -1,0 +1,68 @@
+// Exercise the shared browser/PWA loader without any live market traffic.
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const {once}=require('node:events')
+const {server}=require('../server')
+
+async function check(browser,market,width){
+ const page=await browser.newPage({viewport:{width,height:800}})
+ page.setDefaultTimeout(6000)
+ const errors=[],cn=market==='cn',names=cn?['600519.SH','000001.SZ']:['AAPL','MSFT']
+ page.on('pageerror',e=>errors.push(e.message))
+ await page.addInitScript(({names,cn})=>{
+   window.localStorage.setItem('watchdesk.guide.1','seen')
+   window.localStorage.setItem((cn?'cn:':'')+'watchdesk.v2',JSON.stringify(names))
+ },{names,cn})
+ const data=Array.from({length:80},(_,i)=>({date:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:10,h:12,l:9,c:11,v:100}))
+ const calls=[]
+ let delay=false,release,failOnce=true
+ const gate=new Promise(resolve=>release=resolve)
+ await page.route('**/api/**',async r=>{
+   const u=new URL(r.request().url())
+   if(!u.pathname.endsWith('/history'))return r.fulfill({json:[]})
+   const name=u.searchParams.get('q')
+   calls.push(name)
+   if(name===names[0]&&failOnce){failOnce=false
+     return r.fulfill({status:502,contentType:'text/html',body:'bad gateway'})}
+   if(delay&&name===names[0])await gate
+   return r.fulfill({json:{name,title:name,data,status:'fixture',fetched:Date.now()}})
+ })
+ await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
+ await page.waitForFunction(n=>stock.name===n&&stocks.length===2,names[0])
+ assert.equal(calls.filter(n=>n===names[0]).length,2)
+ calls.length=0
+ const isolated=await page.evaluate(async name=>{
+   const [first,second]=await Promise.all([api('history?q='+name+'&refresh=1'),api('history?refresh=1&q='+name)])
+   first.data[0].c=42
+   return second.data[0].c
+ },names[0])
+ assert.equal(isolated,11)
+ assert.equal(calls.length,1)
+ delay=true
+ await page.evaluate(names=>{
+   window.lateRead=load(names[0],true)
+   choose(stocks.find(item=>item.name===names[1]))
+ },names)
+ release()
+ await page.evaluate(()=>window.lateRead)
+ assert.equal(await page.evaluate(()=>stock.name),names[1])
+ calls.length=0
+ await page.evaluate(()=>{
+   stock.fetched=1
+   document.dispatchEvent(new Event('visibilitychange'))
+   document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await page.waitForFunction(()=>stock.fetched>1)
+ assert.deepEqual(calls,[names[1]])
+ assert.deepEqual(errors,[])
+ await page.close()
+ console.log(market,width,'passed')
+}
+;(async()=>{
+ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
+ try{
+   server.listen(0,'127.0.0.1')
+   await once(server,'listening')
+   for(const market of ['cn','us'])for(const width of [390,1366])await check(browser,market,width)
+ }finally{await browser.close();server.closeAllConnections();server.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

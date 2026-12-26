@@ -1,3 +1,4 @@
+const {restoreMinutes}=require('./quote-engine')
 // Yahoo pricing protobuf fields checked against https://github.com/ranaroussi/yfinance/blob/main/yfinance/pricing.proto
 function decode(message){
  const buf=Buffer.from(message,'base64')
@@ -89,7 +90,8 @@ async function minutes(name,request,force=false){
  const task=(async()=>{
    try{
      const raw=await request('/v8/finance/chart/'+name+'?range=5d&interval=1m&includePrePost=true')
-     const item=parseMinutes(raw,name)
+     const item=restoreMinutes(old,parseMinutes(raw,name))
+     if(old&&item.data.at(-1).t<old.data.at(-1).t)return {...old,stale:true}
      snapshots.delete(name)
      if(snapshots.size>=20)snapshots.delete(snapshots.keys().next().value)
      snapshots.set(name,item)

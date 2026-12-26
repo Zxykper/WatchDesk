@@ -11,7 +11,7 @@ RequestExecutionLevel user
 !endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-Name "WatchDesk 1.5.19"
+Name "WatchDesk 1.5.20"
 OutFile "${OUT}"
 Icon "${ICO}"
 UninstallIcon "${ICO}"
@@ -22,10 +22,10 @@ InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 !else
  SetCompressor /SOLID lzma
 !endif
-VIProductVersion "1.5.19.0"
+VIProductVersion "1.5.20.0"
 VIAddVersionKey "ProductName" "WatchDesk"
 VIAddVersionKey "FileDescription" "WatchDesk Setup"
-VIAddVersionKey "FileVersion" "1.5.19"
+VIAddVersionKey "FileVersion" "1.5.20"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
 ; Setup asks for the language on every run and preselects the previous choice. The uninstaller reuses it.
@@ -191,6 +191,7 @@ install:
  File "${APP}\runtime\src\flowboard.js"
  File "${APP}\runtime\src\darkflow.js"
  File "${APP}\runtime\src\intraday.js"
+ File "${APP}\runtime\src\quote-engine.js"
  File "${APP}\runtime\src\opend.js"
  File "${APP}\runtime\src\market.js"
  File "${APP}\runtime\src\quotes.js"
@@ -214,7 +215,7 @@ install:
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKCU "${KEY}" "DisplayName" "WatchDesk"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.5.19"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.5.20"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\WatchDesk.exe"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -270,6 +271,7 @@ Section "Uninstall"
  Delete "$INSTDIR\runtime\src\flowboard.js"
  Delete "$INSTDIR\runtime\src\darkflow.js"
  Delete "$INSTDIR\runtime\src\intraday.js"
+ Delete "$INSTDIR\runtime\src\quote-engine.js"
  Delete "$INSTDIR\runtime\src\opend.js"
  Delete "$INSTDIR\runtime\src\market.js"
  Delete "$INSTDIR\runtime\src\quotes.js"

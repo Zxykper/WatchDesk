@@ -457,7 +457,8 @@ function updateQuality(){
  const stale=snap?.stale||snap?.status?.includes('失败')
  const {issue,regular}=market.quoteHealth(etStamp(Date.now()),chinaMarket,age,!navigator.onLine,snapshotFailed||(!chinaMarket&&retrying),stale)
  const coverage=chinaMarket&&minuteMode()?minuteProjection().coverage:null
- const sparse=coverage?.filled>0
+ const usGap=!chinaMarket&&!minuteMode()&&stock.gapDates?.length>0
+ const sparse=coverage?.filled>0||usGap
  const paused=snapshotFailed&&snapshotFailures>=4&&!cnTradingWindow()&&navigator.onLine
  const cached=!minuteMode()&&(stock.localDaily||stock.status==='缓存'||stock.status?.includes('旧缓存'))
  const label=cached?(navigator.onLine?'本地缓存':'离线缓存'):paused?'快照失败':issue||(sparse?'记录稀疏':regular?'常规时段':'非常规时段')
@@ -486,6 +487,11 @@ function updateQuality(){
  const latest=rows.at(-1),prior=rows.at(-2)
  const dailyGap=mode==='D'&&prior?.c>0&&latest.o!==prior.c?' · 开盘较前收 '+((latest.o/prior.c-1)*100).toFixed(2)+'%':''
  $('#qualityLast').textContent=(latest?.date||'—')+' · '+rows.length+' 根'+dailyGap+(tick?.noTrades?' · 暂无成交，需核实是否停牌':'')
+ if(minuteMode()&&snap?.restored)$('#qualityLast').textContent+=' · '+i18n.t('同源缓存补回分钟线')+' '+snap.restored
+ if(!chinaMarket&&!minuteMode()){
+   if(stock.recovered)$('#qualityLast').textContent+=' · '+i18n.t('日线补回')+' '+stock.recovered
+   if(usGap)$('#qualityLast').textContent+=' · '+i18n.t('日线待核实')+' '+stock.gapDates.length+' · '+stock.gapDates.slice(-3).join(', ')
+ }
  $('#guideRow').hidden=!chinaMarket||!minuteMode()
  $('#dayRepair').hidden=!chinaMarket||minuteMode()||stock.index||basis.value!=='close'
  const report=stock.stale?'旧缓存，暂未复查':stock.missing==null?'可点击重新获取行情以核查':
@@ -680,6 +686,17 @@ async function requestMinutes(interval,keep=false,more=false,target=stock){
    if(snap.name&&snap.name!==target.name)throw Error('返回的分钟线代码不匹配')
    if(chinaMarket&&snap.scale!==interval)throw Error('返回周期不匹配')
    const tick=ticks.get(target.name)
+   const prior=chinaMarket?target.cnBars?.[interval]||target.minutes:target.minutes
+   if(prior&&(!chinaMarket||prior.scale===interval)&&prior.data.at(-1)?.t>snap.data.at(-1)?.t){
+     if(!market.intraday(prior,interval,withExtended).length)throw Error('暂无所选时段的数据')
+     prior.stale=true
+     target.minutes=prior
+     if(switching){mode=interval;commitStock(target)}
+     else if(mode!==interval){mode=interval;chartSync(false)}
+     $('#loadingBars').textContent='更新失败，保留原图'
+     quoteStatus()
+     return false
+   }
    if(!chinaMarket&&tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
    if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
    if(!switching&&snap.stale&&target.minutes&&(!chinaMarket||target.minutes.scale===interval)&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
@@ -1252,6 +1269,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
    item.remote=true
    item.stale=!!item.stale
    item.fallback=!!item.fallback
+   if(!chinaMarket){item.gapDates??=[];item.recovered??=0}
    if(chinaMarket){item.gapDates??=null;item.checkedDaily??=false;item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
    const existing=stocks.find(x=>x.remote&&x.name===name)
    if(existing&&background&&!revalidate&&!existing.localDaily)return
@@ -1487,6 +1505,16 @@ if(online){
  }
  $('#bootRetry').onclick=()=>{if(navigator.onLine)recover();else boot('网络离线，连接后将自动重试',true)}
  window.addEventListener('online',recover)
+ // Resume the selected daily chart after sleep without refreshing the whole watchlist.
+ let lastResume=0
+ document.addEventListener('visibilitychange',()=>{
+   if(document.hidden||starting||replay||!navigator.onLine||!stock.remote||minuteMode()||wanted)return
+   const now=Date.now()
+   if(now-lastResume<30000||(!stock.stale&&!stock.localDaily&&now-stock.fetched<300000))return
+   lastResume=now
+   const active=stock
+   load(active.name,false,true,dailyRequest(active.name,true,false),true)
+ })
  if(chinaMarket){
    function pollCN(includeViews){
      if(document.hidden||replay||!navigator.onLine)return

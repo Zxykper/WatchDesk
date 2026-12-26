@@ -1,6 +1,10 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+ "同源缓存补回分钟线":"Minute bars restored from same-source cache",
+ "分钟线更新落后":"Older minute data received",
+ "日线补回":"Daily bars restored",
+ "日线待核实":"Unverified daily gaps",
  "迷你 K 线":"Mini candles",
  "迷你 K 线、悬浮组件管理与停靠":"Mini candles, floating widgets and docking",
  "日线根数":"Daily bars",

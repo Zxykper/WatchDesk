@@ -411,7 +411,7 @@ test('radar parses recognized signals once and rejects invalid times and board i
 })
 
 test('daily repair keeps real cached bars and only adds confirmed missing sessions',async()=>{
- const bars=[1,2,3,4,5].map(i=>({date:'2026-01-0'+i,c:i}))
+ const bars=[1,2,3,4,5].map(i=>({date:'2026-01-0'+i,c:i,v:100}))
  const a={name:'600000.SH',data:bars.slice(0,2)}
  const merged=require('../src/cnstore').merge(a,{name:a.name,data:[bars[0],bars[4]]})
  assert.equal(merged.restored,1)

@@ -1,3 +1,5 @@
+const {readQuote,singleFlight,batchQuotes,restoreMinutes}=require('./quote-engine')
+const chartRead=singleFlight()
 // Mainland equities only. Keep exchange as part of the cache and watchlist identity.
 const venues={SH:'上交所',SZ:'深交所',BJ:'北交所'}
 const indices=[
@@ -263,6 +265,15 @@ function compareTicks(name,first,second){
  const status=!a||!b?'来源不足':a.noTrades||b.noTrades?'暂无成交':a.time!==b.time?'时间不同':a.price===b.price?'同秒价格一致':'同秒价格有差异'
  return {ticks,status}
 }
+const sharedSnapshots=batchQuotes((names,sina)=>snapshots(names,sina))
+// Compare delayed same-day ticks only during mainland sessions, never over lunch.
+function delayedSnapshot(tick,now){
+ if(!tick||tick.noTrades||now-tick.time<=90000)return false
+ const local=new Date(now+8*3600000)
+ const minute=local.getUTCHours()*60+local.getUTCMinutes()
+ return local.getUTCDay()%6!==0&&Math.floor((tick.time+8*3600000)/86400000)===Math.floor((now+8*3600000)/86400000)&&
+   ((minute>=570&&minute<691)||(minute>=780&&minute<901))
+}
 async function snapshots(names,sinaFirst=false,verify=false){
  const providers=[
    async list=>quotes(list,await request('https://qt.gtimg.cn/q='+list.map(ticker).join(','),'gb18030',3000)),
@@ -278,9 +289,15 @@ async function snapshots(names,sinaFirst=false,verify=false){
  if(sinaFirst)providers.reverse()
  const result=new Map()
  for(const get of providers){
-   const missing=names.filter(n=>!result.has(n))
+   const now=Date.now()
+   const missing=names.filter(n=>!result.has(n)||delayedSnapshot(result.get(n),now))
    if(!missing.length)break
-   try{for(const tick of await get(missing))if(missing.includes(tick.name))result.set(tick.name,tick)}catch{}
+   try{
+     for(const tick of await get(missing)){
+       const prev=result.get(tick.name)
+       if(missing.includes(tick.name)&&tick.time<=now+300000&&(!prev||tick.time>prev.time))result.set(tick.name,tick)
+     }
+   }catch{}
  }
  if(!result.size)throw Error('腾讯及新浪快照均不可用')
  return [...result.values()]
@@ -506,7 +523,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
    const retry=await fetchRange(end)
    if(retry.name!==item.name)throw Error('标的不一致')
    const wanted=new Set(missing.map(b=>b.date))
-   const extra=retry.data.filter(b=>wanted.has(b.date))
+   const extra=retry.data.filter(b=>b.v>0&&wanted.delete(b.date))
    result.data=item.data.concat(extra).sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
    result.recovered=extra.length
  }catch{result.retryFailed=true}
@@ -516,7 +533,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
    try{
      const secondary=await backup([...needed].at(-1))
      if(secondary.name!==item.name)throw Error()
-     const extra=secondary.data.filter(b=>needed.has(b.date)&&b.v>0)
+     const extra=secondary.data.filter(b=>b.v>0&&needed.delete(b.date))
      result.data=result.data.concat(extra).sort((a,b)=>a.date.localeCompare(b.date)).slice(-1250)
      result.secondary=extra.length;result.recovered+=extra.length
    }catch{result.backupFailed=true}
@@ -576,7 +593,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  if(route==='snapshot'){
    const names=q.split(',')
    if(names.length>30||!names.every(n=>n&&code(n)===n))throw Error('无效自选代码')
-   return snapshots(names,prefer==='sina')
+   return sharedSnapshots(names,prefer==='sina')
  }
  if(!q||code(q)!==q||!['history','adjusted','minutes','trend','five','spark','sync'].includes(route))throw Error('无效的 A 股请求')
  const isDay=route==='history'||route==='adjusted'||route==='spark'||route==='sync'
@@ -590,6 +607,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  if(!force&&old&&Date.now()-old.fetched<(isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
+   const started=Date.now()
    let db,stored
    if((route==='history'||route==='sync')&&!indexNames.has(q)){
      try{
@@ -607,7 +625,11 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      const primary=async(full=false)=>{
-       const raw=JSON.parse(await request(full?url.replace('&lmt=20&','&lmt=1250&'):url,'utf8',db?5500:10000))
+       const target=full?url.replace('&lmt=20&','&lmt=1250&'):url
+       const raw=await chartRead(target,()=>readQuote(target,res=>{
+         if(!res.ok)throw Error('行情源返回 '+res.status)
+         return res.json()
+       },{retry:!dual,timeout:dual?3500:4000}))
        const item=route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
        if(recent&&!full){
          const last=stored.data.at(-1).date
@@ -619,7 +641,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        if(dual)item.provider='东方财富'
        return item
      }
-     const backup=()=>alternateDay(q)
+     const backup=()=>chartRead('tencent/'+q,()=>alternateDay(q)).then(item=>({...item}))
      let item
      try{
        item=await (tencentFirst?backup:primary)()
@@ -632,7 +654,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        item.fallback=true
      }
      if(stored)item=require('./cnstore').merge(stored,item)
-     if(inspect){
+     if(inspect&&Date.now()-started<8500){
        try{
          const reference=await Promise.race([api('history','000001.SH',false),new Promise((_,reject)=>setTimeout(reject,2300).unref())])
          item=await repairDaily(item,reference.data,async end=>{
@@ -653,7 +675,11 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
        }
 
      }
-     if(route==='minutes')item.expanded=more
+     if(route==='minutes'){
+       if(old&&item.data.at(-1).t<old.data.at(-1).t)throw Error('分钟线更新落后')
+       item=restoreMinutes(old,item)
+       item.expanded=more
+     }
      if(cache.size>=120)cache.delete(cache.keys().next().value)
      cache.set(key,item)
      return item
@@ -667,4 +693,4 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
