@@ -49,8 +49,8 @@ function batchQuotes(read){
 }
 // Both snapshots come from the same provider cache. Restore only closed,
 // traded bars bracketed by matching observations in one continuous session.
-function restoreMinutes(old,item){
- if(!old||old.name!==item.name||old.scale!==item.scale||old.stale)return item
+function restoreMinutes(old,item,network=false){
+ if(!old||old.provider!==item.provider||old.name!==item.name||old.scale!==item.scale||old.stale)return item
  const step=(item.scale||1)*60
  const previous=new Map(old.data.map(b=>[b.t,b]))
  const matches=b=>{
@@ -62,7 +62,7 @@ function restoreMinutes(old,item){
    const left=data.at(-1)
    if(left&&bar.t-left.t>step&&bar.t<old.data.at(-1).t&&matches(left)&&matches(bar)){
      const session=item.periods.find(p=>p.start<=left.t&&bar.t<p.end)
-     if(session&&old.periods.some(p=>p.start===session.start&&p.end===session.end&&p.session===session.session)){
+     if(session&&(!network||session.session==='regular')&&old.periods.some(p=>p.start===session.start&&p.end===session.end&&p.session===session.session)){
        for(let t=left.t+step;t<bar.t;t+=step){
          const known=previous.get(t)
          if(known?.v>0)data.push({...known,restored:true})
@@ -74,6 +74,41 @@ function restoreMinutes(old,item){
  const restored=data.length-item.data.length
  return restored?{...item,data,restored}:item
 }
+// Recheck recent internal gaps only. A fresh read must agree on both sides.
+// Never combine providers, rebuild a missing OHLCV or cross a session break.
+function hasMinuteGap(item){
+ const step=(item.scale||1)*60
+ const bars=item.data.slice(-480)
+ return bars.some((b,i)=>i&&b.t-bars[i-1].t>step&&
+   item.periods.some(p=>p.session==='regular'&&p.start<=bars[i-1].t&&b.t<p.end))
+}
+const probes=new Map()
+async function recheckMinutes(item,read,now=Date.now()){
+ if(!hasMinuteGap(item))return item
+ const key=[item.name,item.scale,item.provider,item.data.at(-1).t].join('/')
+ if(now-probes.get(key)<120000)return item
+ if(probes.size>=200)probes.delete(probes.keys().next().value)
+ probes.set(key,now)
+ try{
+   const other=await read()
+   if(other.provider!==item.provider)return item
+   const result=restoreMinutes(other,item,true)
+   if(result!==item)return {...result,restored:item.restored||0,recovered:result.restored}
+ }catch{} // Retain the validated primary result.
+ return item
+}
+function minuteLag(item,now=Date.now()){
+ const last=item.data.at(-1)
+ const session=item.periods.find(p=>p.session==='regular'&&p.start<=now/1000&&now/1000<p.end)
+ if(!session||!last||last.t<session.start||last.t>now/1000)return null
+ return Math.max(0,Math.floor(now/1000-last.t-(item.scale||1)*60))
+}
+function healthScore(row){
+ const errors=50*row.failed/row.total
+ const slow=Math.min(25,Math.max(0,(row.avg||0)-500)/100)
+ const stale=Math.min(40,Math.max(0,(row.lag||0)-30)/3)
+ return Math.max(0,Math.round(100-errors-slow-stale-(row.cooldown?40:0)))
+}
 // Fixed channel IDs only. Do not record symbols, URLs, credentials or error messages.
 function createMonitor(now=Date.now){
  const channels=new Map()
@@ -82,7 +117,7 @@ function createMonitor(now=Date.now){
    const start=now()
    const state=channels.get(id)||{samples:[],failures:0,until:0}
    channels.set(id,state)
-   let ok=false
+   let ok=false,transient=false
    try{
      const value=await read()
      ok=true
@@ -91,19 +126,31 @@ function createMonitor(now=Date.now){
    }catch(error){
      // A missing ticker or a permission error isn't evidence of an outage.
      if(error.name==='TimeoutError'||error instanceof TypeError||error.status>=500||error.transient){
+       transient=true
        if(now()-(state.lastFailure??0)>60000)state.failures=0
        state.lastFailure=now()
-       if(++state.failures>=2&&/^(cn-(east-day|tencent-day|sina-tick|tencent-tick)|us-yahoo[12])$/.test(id))
+       if(++state.failures>=2&&/^(cn-(east-minute|sina-minute|east-day|tencent-day|sina-tick|tencent-tick)|us-yahoo[12](-minute)?)$/.test(id))
          state.until=now()+30000
      }else state.failures=0
      throw error
    }finally{
      const end=now()
-     state.samples.push({ms:Math.max(0,end-start),ok,end})
+     state.samples.push({ms:Math.max(0,end-start),ok,end,transient})
      if(state.samples.length>20)state.samples.shift()
    }
  }
- function report(){
+ function observe(id,lag){
+   const state=channels.get(id)
+   if(!state||!Number.isFinite(lag)||lag<0)return
+   state.lag=lag;state.observed=now()
+ }
+ function preferBackup(a,b){
+   if(cooling(b))return false
+   if(cooling(a))return true
+   const recent=report(true),x=recent.find(r=>r.id===a),y=recent.find(r=>r.id===b)
+   return !!(x&&x.total>=3&&x.score<80&&y?.ok&&y.score>=x.score+15)
+ }
+ function report(detailed=false){
    const rows=[]
    for(const [id,state] of channels){
      const recent=state.samples.filter(x=>now()-x.end<300000)
@@ -113,9 +160,15 @@ function createMonitor(now=Date.now){
        failed:recent.length-good.length,avg:good.length?Math.round(good.reduce((n,x)=>n+x.ms,0)/good.length):null,
        cooldown:Math.max(0,Math.ceil((state.until-now())/1000))})
    }
+   if(detailed)for(const row of rows){
+     const state=channels.get(row.id)
+     row.lag=now()-state.observed<90000?state.lag:null
+     const failed=state.samples.filter(s=>now()-s.end<300000&&s.transient).length
+     row.score=healthScore({...row,failed})
+   }
    return rows
  }
- return {measure,cooling,report}
+ return {measure,cooling,report,observe,preferBackup}
 }
 const monitor=createMonitor()
-module.exports={singleFlight,readQuote,batchQuotes,restoreMinutes,createMonitor,monitor}
+module.exports={recheckMinutes,minuteLag,healthScore,singleFlight,readQuote,batchQuotes,restoreMinutes,createMonitor,monitor}

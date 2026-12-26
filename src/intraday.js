@@ -1,4 +1,4 @@
-const {restoreMinutes}=require('./quote-engine')
+const {restoreMinutes,minuteLag,recheckMinutes,monitor}=require('./quote-engine')
 // Yahoo pricing protobuf fields checked against https://github.com/ranaroussi/yfinance/blob/main/yfinance/pricing.proto
 function decode(message){
  const buf=Buffer.from(message,'base64')
@@ -89,9 +89,29 @@ async function minutes(name,request,force=false){
  if(pending.has(name))return pending.get(name)
  const task=(async()=>{
    try{
-     const raw=await request('/v8/finance/chart/'+name+'?range=5d&interval=1m&includePrePost=true')
-     const item=restoreMinutes(old,parseMinutes(raw,name))
-     if(raw.gateway)item.gateway=raw.gateway
+     const path='/v8/finance/chart/'+name+'?range=5d&interval=1m&includePrePost=true'
+     const parse=raw=>{
+       const snap=parseMinutes(raw,name)
+       if(raw.gateway){
+         snap.gateway=raw.gateway
+         monitor.observe(raw.gateway,minuteLag(snap))
+       }
+       return snap
+     }
+     const raw=await request(path)
+     let first,probe
+     const check=()=>probe??=request(path,raw.gateway).then(parse)
+     try{first=parse(raw)}catch(error){
+       if(!raw.gateway)throw error
+       first=await check()
+     }
+     if(raw.gateway&&(minuteLag(first)>90||old&&first.data.at(-1).t<old.data.at(-1).t)){
+       try{
+         const other=await check()
+         if(other.data.at(-1).t>first.data.at(-1).t)first=other
+       }catch{}
+     }
+     const item=await recheckMinutes(restoreMinutes(old,first),check)
      if(old&&item.data.at(-1).t<old.data.at(-1).t)return {...old,stale:true}
      snapshots.delete(name)
      if(snapshots.size>=20)snapshots.delete(snapshots.keys().next().value)

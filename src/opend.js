@@ -119,6 +119,10 @@ async function history(port,name,minute=false,force=false){
        options.nextReqKey=page.nextReqKey
      }
      const result=bars(name,rows,minute,title)
+     if(minute){
+       const {monitor,minuteLag}=require('./quote-engine')
+       monitor.observe('us-opend',minuteLag(result))
+     }
      if(cache.size>=64)cache.delete(cache.keys().next().value)
      cache.set(key,result)
      return result

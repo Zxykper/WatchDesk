@@ -21,7 +21,7 @@ async function check(browser,market,width){
  await page.route('**/api/**',async r=>{
    const u=new URL(r.request().url())
    if(u.pathname==='/api/quote-health')return r.fulfill({json:[
-     {id:cn?'cn-east-day':'us-yahoo1',ok:false,ms:1725,total:4,failed:2,avg:124,cooldown:22},
+     {id:cn?'cn-east-day':'us-yahoo1',ok:false,ms:1725,total:4,failed:2,avg:124,cooldown:22,score:37,lag:106},
      {id:cn?'cn-tencent-day':'us-yahoo2',ok:true,ms:65,total:8,failed:0,avg:72,cooldown:0}
    ]})
    if(!u.pathname.endsWith('/history'))return r.fulfill({json:[]})
@@ -64,6 +64,7 @@ async function check(browser,market,width){
  await page.click('#sourceHealth summary')
  await page.waitForSelector('#sourceRows [data-warn=true]')
  assert.match(await page.innerText('#sourceRows'),/1725 ms/)
+ assert.match(await page.innerText('#sourceRows'),/37\/100.*106 s/)
  assert.equal(await page.locator('#sourceRows>div').count(),2)
  await page.click('#checkHistory')
  await page.waitForSelector('#historyDates')
@@ -71,6 +72,15 @@ async function check(browser,market,width){
  assert.equal(await page.evaluate(()=>stock.data.length),79)
  assert.equal(await page.evaluate(()=>document.querySelector('#qualityPanel .qualityGrid').scrollWidth<=document.querySelector('#qualityPanel .qualityGrid').clientWidth+1),true)
  await page.click('#qualityClose')
+ const queue=await page.evaluate(async()=>{
+   const jobs=Array.from({length:9},(_,i)=>api('reports?q=QUEUE'+i))
+   const before=activeQuotes
+   jobs.push(api('reports?q=QUEUE8',undefined,2))
+   const during=activeQuotes,waiting=quoteQueue.filter(t=>t.key.includes('QUEUE')).length
+   await Promise.all(jobs)
+   return {before,during,waiting}
+ })
+ assert.deepEqual(queue,{before:4,during:5,waiting:4})
  assert.deepEqual(errors,[])
  await page.close()
  console.log(market,width,'passed')

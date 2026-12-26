@@ -13,7 +13,7 @@ const {readQuote,singleFlight,monitor}=require('./src/quote-engine')
 const pendingHistory=singleFlight()
 const cache = path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'history-v2')
 
-async function request(url) {
+async function request(url,avoid) {
   const headers={'User-Agent':'Mozilla/5.0 WatchDesk/0.9'}
   const decode=res=>{
     if(res.status===404)throw Object.assign(Error('未找到该美股代码'),{status:404})
@@ -21,10 +21,15 @@ async function request(url) {
     if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
     return res.json()
   }
-  if(!url.startsWith('/v8/finance/chart/'))return decode(await fetch(base+url,{headers,signal:AbortSignal.timeout(12000)}))
+  if(!url.startsWith('/v8/finance/chart/')){
+    const financial=url.startsWith('/ws/fundamentals-')
+    const host=financial&&avoid==='us-yahoo1'?'https://query2.finance.yahoo.com':base
+    return decode(await fetch(host+url,{headers,redirect:'error',signal:AbortSignal.timeout(financial?7000:12000)}))
+  }
   // Independent Yahoo gateways, same currency, venue and adjustment checks.
-  const primary='us-yahoo1',mirror='us-yahoo2'
-  const order=monitor.cooling(primary)&&!monitor.cooling(mirror)?[mirror,primary]:[primary,mirror]
+  const suffix=url.includes('interval=1m&')?'-minute':''
+  const primary='us-yahoo1'+suffix,mirror='us-yahoo2'+suffix
+  const order=(avoid?avoid===primary:monitor.preferBackup(primary,mirror))?[mirror,primary]:[primary,mirror]
   const get=async id=>{
     const host=id===primary?base:'https://query2.finance.yahoo.com'
     const raw=await monitor.measure(id,async()=>{
@@ -36,26 +41,36 @@ async function request(url) {
   }
   try{return await get(order[0])}
   catch(error){
-    if(error.status<500||url.includes('range=1mo')||url.includes('includePrePost=false'))throw error
+    if(avoid||error.status<500||url.includes('range=1mo')||url.includes('includePrePost=false'))throw error
     return get(order[1])
   }
 }
 
+const statementRead=singleFlight()
 async function statements(symbol,fetcher=request){
  const keys={revenue:'annualOperatingRevenue',profit:'annualNetIncome',eps:'annualDilutedEPS',cash:'annualOperatingCashFlow',gross:'annualGrossProfit'}
  const end=Math.floor(Date.now()/1000),start=end-6*366*86400
- const raw=await fetcher('/ws/fundamentals-timeseries/v1/finance/timeseries/'+symbol+'?symbol='+symbol+'&type='+Object.values(keys).join(',')+'&period1='+start+'&period2='+end)
+ const pathFor=fields=>'/ws/fundamentals-timeseries/v1/finance/timeseries/'+symbol+'?symbol='+symbol+'&type='+fields.join(',')+'&period1='+start+'&period2='+end
+ const raw=await fetcher(pathFor(Object.values(keys)))
  const map=new Map()
- for(const series of raw?.timeseries?.result||[]){
-   if(series.meta?.symbol?.[0]!==symbol)continue
-   for(const [key,field] of Object.entries(keys))for(const point of series[field]||[]){
-     const date=point.asOfDate,v=point.reportedValue?.raw,unit=point.currencyCode
-     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(v)||!unit||point.periodType!=='12M')continue
-     const row=map.get(date)||{date,unit}
-     if(row.unit===unit){row[key]=v;map.set(date,row)}
+ function collect(raw,fill=false){
+   for(const series of raw?.timeseries?.result||[]){
+     if(series.meta?.symbol?.[0]!==symbol)continue
+     for(const [key,field] of Object.entries(keys))for(const point of series[field]||[]){
+       const date=point.asOfDate,v=point.reportedValue?.raw,unit=point.currencyCode
+       if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(v)||!unit||point.periodType!=='12M')continue
+       if(fill&&(!map.has(date)||map.get(date)[key]!=null))continue
+       const row=map.get(date)||{date,unit}
+       if(row.unit===unit){row[key]=v;map.set(date,row)}
+     }
    }
  }
+ collect(raw)
  const rows=[...map.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5)
+ const missing=Object.keys(keys).filter(k=>rows.some(r=>r[k]==null))
+ if(missing.length){
+   try{collect(await fetcher(pathFor(missing.map(k=>keys[k])),'us-yahoo1'),true)}catch{} // Partial annual data remains useful.
+ }
  if(!rows.length)throw Error('暂无该标的年度财报')
  return rows
 }
@@ -145,15 +160,27 @@ async function loadHistory(name,force,fetcher,dir) {
       raw=await fetcher(pathFor('5y'))
       item=normalize(raw,name)
       const missing=missingDays(item,saved,raw)
+      // A cached benchmark supplies observed trading dates, never prices.
+      // Include only internal gaps since listing, without a new SPY subscription.
+      if(name!=='SPY'){
+        try{
+          const ref=JSON.parse(await fs.readFile(path.join(dir,'us-SPY.json'),'utf8'))
+          const days=new Set(item.data.map(b=>b.date))
+          if(ref.name==='SPY'&&Array.isArray(ref.data))for(const b of ref.data.slice(-60)){
+            if(b.v>0&&b.c>0&&/^\d{4}-\d\d-\d\d$/.test(b.date)&&b.date>item.data[0].date&&
+               b.date<item.data.at(-1).date&&!days.has(b.date))missing.add(b.date)
+          }
+        }catch{} // Benchmark not loaded on this device.
+      }
       item.recovered=0
       if(missing.size){
         // One independent read. Replace only with a strict superset of real bars.
         try{
-          const retry=await fetcher(pathFor('5y')+'&includePrePost=false')
+          const retry=await fetcher(pathFor('5y')+'&includePrePost=false',raw.gateway)
           const next=normalize(retry,name)
           const dates=new Set(next.data.map(b=>b.date))
-          const recovered=[...missing].filter(date=>dates.has(date)).length
-          if(recovered&&item.data.every(b=>dates.has(b.date))){
+          const recovered=next.data.filter(b=>b.v>0&&missing.has(b.date)).length
+          if(recovered&&!next.data.some(b=>missing.has(b.date)&&!(b.v>0))&&item.data.every(b=>dates.has(b.date))){
             item={...next,recovered}
             raw=retry
           }
@@ -252,7 +279,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.25'}catch{return '1.5.25'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.26'}catch{return '1.5.26'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -304,7 +331,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const q=(url.searchParams.get('q')||'').trim()
     if(route==='/api/version')return send(200,{version:pkgVersion})
-    if(route==='/api/quote-health')return send(200,monitor.report())
+    if(route==='/api/quote-health')return send(200,monitor.report(true))
     if(route==='/api/overview'){
       if(!/^(us|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})
       return send(200,await require('./src/overview').snapshot(q,url.searchParams.has('refresh')))
@@ -334,7 +361,7 @@ const server=http.createServer(async(req,res)=>{
       return send(400,{error:'无效的订阅代码'})
     }
     if(route==='/api/search'&&q&&q.length<=70) return send(200,await search(q))
-    if(route==='/api/statements'&&ticker.test(q))return send(200,await statements(q))
+    if(route==='/api/statements'&&ticker.test(q))return send(200,await statementRead(q,()=>statements(q)))
     if(route==='/api/history'&&ticker.test(q)) return send(200,await history(q,url.searchParams.has('refresh')))
     send(404,{error:'请检查代码或请求路径'})
   } catch(e) {

@@ -229,3 +229,103 @@ test('US gateway fallback preserves the symbol and never retries permission erro
  assert.equal(saved.stale,true)
  assert.equal(hosts.length,3)
 })
+
+test('recheck uses bracketed real bars once, separating providers and trading sessions',async()=>{
+ const {recheckMinutes,minuteLag}=require('../src/quote-engine')
+ const bar=t=>({t,o:10,h:12,l:9,c:11,v:100})
+ const periods=[{start:0,end:600,session:'regular'}]
+ const item={provider:'新浪',name:'TEST',scale:1,periods,data:[0,120,180].map(bar)}
+ const full={...item,data:[0,60,120,180].map(bar)}
+ let calls=0
+ const read=async()=>{calls++;return full}
+ const result=await recheckMinutes(item,read,0)
+ assert.equal(result.recovered,1)
+ assert.equal(result.data[1].v,100)
+ assert.equal(item.data.length,3)
+ assert.equal(await recheckMinutes(item,read,2000),item)
+ assert.equal(calls,1)
+ assert.equal(await recheckMinutes(item,async()=>({...full,provider:'东方财富'}),130000),item)
+ assert.equal(minuteLag(item,350000),110)
+ assert.equal(minuteLag(item,650000),null)
+ const lunch={...item,periods:[{start:0,end:60,session:'regular'},{start:120,end:240,session:'regular'}]}
+ assert.equal(await recheckMinutes(lunch,read,260000),lunch)
+ assert.equal(calls,1)
+})
+test('Eastmoney fallback enforces market, symbol, interval, volume and session boundaries',async t=>{
+ const name='600888.SH'
+ const raw={data:{code:'600888',market:1,klines:['2025-03-10 09:45,10,11,12,9,20']}}
+ const hits=[]
+ t.mock.method(global,'fetch',async url=>{
+   hits.push(new URL(url))
+   return url.includes('sina.cn')?new Response('',{status:503}):Response.json(raw)
+ })
+ const result=await cn.api('minutes',name,true,15)
+ assert.equal(hits.length,3)
+ assert.equal(hits.at(-1).searchParams.get('klt'),'15')
+ assert.equal(result.provider,'东方财富')
+ assert.equal(result.data[0].v,2000)
+ assert.equal(result.data[0].t,Date.parse('2025-03-10T09:30:00+08:00')/1000)
+ assert.throws(()=>cn.eastMinutes('600889.SH',raw,15))
+ assert.throws(()=>cn.eastMinutes(name,raw,30))
+ raw.data.market=0
+ assert.throws(()=>cn.eastMinutes(name,raw,15))
+})
+test('health scores distinguish transport and data lag, age samples out and require a healthy alternative',async()=>{
+ let now=0
+ const m=require('../src/quote-engine').createMonitor(()=>now)
+ const a='cn-sina-minute',b='cn-east-minute'
+ for(let i=0;i<3;i++)await m.measure(a,()=>{now+=15})
+ m.observe(a,180)
+ assert.equal(m.preferBackup(a,b),false)
+ await m.measure(b,()=>{now+=300})
+ assert.equal(m.preferBackup(a,b),true)
+ assert.equal(m.report(true)[0].lag,180)
+ assert.equal(m.report(true)[0].ms,15)
+ now+=91000
+ assert.equal(m.preferBackup(a,b),false)
+ assert.equal(m.report(true)[0].lag,null)
+})
+test('financial fills preserve zeros, disclosure date, currency, symbol and annual period',async()=>{
+ const rows=[{date:'2025-12-31',notice:'2026-03-01',profit:0,revenue:null}]
+ const extra={...rows[0],profit:22,revenue:66}
+ assert.equal(cn.completeReports(rows,[{...extra,notice:'2026-03-02'}]),0)
+ assert.equal(cn.completeReports(rows,[extra]),1)
+ assert.equal(rows[0].profit,0)
+ const point=(raw,currencyCode='USD')=>({asOfDate:'2025-12-31',reportedValue:{raw},currencyCode,periodType:'12M'})
+ let calls=0
+ const result=await require('../server').statements('TEST',async()=>({timeseries:{result:[
+   {meta:{symbol:['TEST']},...(!calls++?{annualNetIncome:[point(0)]}:
+     {annualNetIncome:[point(30)],annualDilutedEPS:[point(2)],annualGrossProfit:[point(3,'EUR')],annualOperatingRevenue:[{...point(5),periodType:'3M'}]})},
+   {meta:{symbol:['OTHER']},annualOperatingCashFlow:[point(60)]}
+ ]}}))
+ assert.equal(calls,2)
+ assert.deepEqual(result,[{date:'2025-12-31',unit:'USD',profit:0,eps:2}])
+})
+
+test('US daily recheck uses cached SPY dates but never benchmark prices',async t=>{
+ const dir=await temp(t)
+ await fs.writeFile(path.join(dir,'us-SPY.json'),JSON.stringify({name:'SPY',data:[{date:'2025-03-11',c:500,v:200}]}))
+ let n=0
+ const result=await history('TEST',true,async()=>sample(++n===1?['10','12']:['10','11','12']),dir)
+ assert.equal(n,2)
+ assert.equal(result.recovered,1)
+ assert.equal(result.data[1].c,10)
+})
+test('US minutes verify a missing bar with the other gateway and preserve the source',async()=>{
+ const {minutes}=require('../src/intraday')
+ const calls=[]
+ const snap=await minutes('DEMO',async(path,avoid)=>{
+   calls.push(avoid)
+   const stamp=Date.parse('2025-03-10T14:30:00Z')/1000
+   const raw=sample(avoid?['10','11','12','13']:['10','12','13'],-1,'DEMO')
+   const result=raw.chart.result[0]
+   Object.assign(result.meta,{dataGranularity:'1m',exchangeTimezoneName:'America/New_York',tradingPeriods:{regular:[[{start:stamp,end:stamp+300}]]}})
+   result.timestamp=(avoid?[0,60,120,180]:[0,120,180]).map(s=>stamp+s)
+   raw.gateway=avoid?'us-yahoo2-minute':'us-yahoo1-minute'
+   return raw
+ },true)
+ assert.deepEqual(calls,[undefined,'us-yahoo1-minute'])
+ assert.equal(snap.recovered,1)
+ assert.equal(snap.data.length,4)
+ assert.equal(snap.gateway,'us-yahoo1-minute')
+})

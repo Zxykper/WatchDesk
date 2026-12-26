@@ -1,4 +1,4 @@
-const {readQuote,singleFlight,batchQuotes,restoreMinutes,monitor}=require('./quote-engine')
+const {readQuote,singleFlight,batchQuotes,restoreMinutes,monitor,minuteLag,recheckMinutes}=require('./quote-engine')
 const chartRead=singleFlight()
 // Mainland equities only. Keep exchange as part of the cache and watchlist identity.
 const venues={SH:'上交所',SZ:'深交所',BJ:'北交所'}
@@ -156,6 +156,54 @@ function minutes(name,rows,scale=1){
  if(!data.length)throw Error('暂无分钟线')
  return {name,china:true,scale,data,periods,fetched:Date.now()}
 }
+function eastMinutes(name,raw,scale){
+ const source=raw?.data
+ if(source?.code!==name.slice(0,6)||source.market!==(name.endsWith('.SH')?1:0)||!Array.isArray(source.klines))throw Error('分钟行情暂不可用')
+ const rows=source.klines.map(line=>{
+   const [stamp,open,close,high,low,lots]=line.split(',')
+   if(!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(stamp)||!lots?.trim())throw Error('分钟线时间异常')
+   return {day:stamp+':00',open,close,high,low,volume:Number(lots)*100}
+ })
+ const item=minutes(name,rows,scale)
+ if(item.data.length!==rows.length||item.data.some(b=>!item.periods.some(p=>
+   b.t>=p.start&&b.t+scale*60<=p.end&&(b.t-p.start)%(scale*60)===0)))throw Error('分钟周期不匹配')
+ return {...item,provider:'东方财富',fallback:true}
+}
+async function readMinutes(name,scale,more,url,secid,old,force){
+ const first='cn-sina-minute',second='cn-east-minute'
+ const eligible=!indexNames.has(name)&&!name.endsWith('.BJ')
+ const read=async (east,check=false)=>{
+   const id=east?second:first
+   const target=east?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt='+scale+
+     '&fqt=0&end=20500101&lmt='+(more?1970:1023)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56':
+     url
+   return chartRead(target,()=>monitor.measure(id,()=>readQuote(target,async res=>{
+     if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
+     const raw=await res.json()
+     const result=east?eastMinutes(name,raw,scale):{...minutes(name,raw,scale),provider:'新浪'}
+     if(old&&result.data.at(-1).t<old.data.at(-1).t)throw Error('分钟线更新落后')
+     monitor.observe(id,minuteLag(result))
+     return result
+   },{retry:!east&&!check,timeout:check?2200:3000})))
+ }
+ let east=eligible&&!force&&monitor.preferBackup(first,second),item,failed=false
+ try{item=await read(east)}
+ catch(error){
+   if(!eligible)throw error
+   failed=true
+   east=!east
+   item=await read(east)
+ }
+ if(!failed&&eligible&&minuteLag(item)>90){
+   try{
+     const other=await read(!east,true)
+     if(other.data.at(-1).t>item.data.at(-1).t){item=other;east=!east}
+   }catch{}
+ }
+ const current=restoreMinutes(old,item)
+ const checked=await recheckMinutes(current,()=>read(east,true))
+ return {...checked,expanded:more}
+}
 function trend(name,raw){
  const record=raw?.data?.[ticker(name)],series=record?.data,info=record?.qt?.[ticker(name)]
  const prev=Number(info?.[4]),day=series?.date
@@ -287,6 +335,10 @@ async function snapshots(names,sinaFirst=false,verify=false){
    const get=list=>monitor.measure(id,async()=>{
      const rows=await read(list)
      if(!rows.length)throw Error('未返回快照')
+     const now=Date.now(),local=new Date(now+28800000),m=local.getUTCHours()*60+local.getUTCMinutes()
+     const ages=rows.filter(t=>!t.noTrades&&t.time<=now&&Math.floor((t.time+28800000)/86400000)===Math.floor((now+28800000)/86400000))
+       .map(t=>Math.floor((now-t.time)/1000)).sort((a,b)=>a-b)
+     if(local.getUTCDay()%6&&((m>=570&&m<690)||(m>=780&&m<900)))monitor.observe(id,ages[Math.floor(ages.length/2)])
      return rows
    })
    return Object.assign(get,{id})
@@ -296,7 +348,7 @@ async function snapshots(names,sinaFirst=false,verify=false){
    return compareTicks(names[0],rows[0][0],rows[1][0])
  }
  if(sinaFirst)providers.reverse()
- if(monitor.cooling(providers[0].id)&&!monitor.cooling(providers[1].id))providers.reverse()
+ if(monitor.preferBackup(providers[0].id,providers[1].id))providers.reverse()
  const result=new Map()
  for(const get of providers){
    const now=Date.now()
@@ -400,7 +452,7 @@ function parseProfile(name,route,raw){
    const list=raw?.result?.data
    if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的利润表')
    return list.map(r=>({date:r.REPORT_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
-     cost:r.OPERATE_COST,operatingProfit:r.OPERATE_PROFIT})).filter(r=>profileDate(r.date)&&profileDate(r.notice))
+     cost:r.OPERATE_COST,operatingProfit:r.OPERATE_PROFIT,revenue:r.TOTAL_OPERATE_INCOME,profit:r.PARENT_NETPROFIT})).filter(r=>profileDate(r.date)&&profileDate(r.notice))
  }
  if(route==='reports'){
    const list=raw?.result?.data
@@ -421,6 +473,17 @@ function parseProfile(name,route,raw){
  if(!rows.length||rows.some((r,i)=>!profileDate(r.date)||!Number.isFinite(r.net)||(i&&rows[i-1].date>=r.date)))throw Error('资金流数据不完整')
  return rows
 }
+function completeReports(rows,income){
+ let filled=0
+ for(const row of rows){
+   const match=income.find(v=>v.date===row.date&&row.notice&&v.notice===row.notice)
+   if(!match)continue
+   for(const key of ['revenue','profit']){
+     if(row[key]==null&&Number.isFinite(match[key])){row[key]=match[key];filled++}
+   }
+ }
+ return filled
+}
 async function profile(name,route,force){
  if(!name||code(name)!==name||indexNames.has(name))throw Error('仅支持 A 股个股')
  const key=route+name,old=cache.get(key)
@@ -434,10 +497,16 @@ async function profile(name,route,force){
  route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
- const task=request(url).then(text=>{
+ const task=request(url,'utf8',route==='income'||route==='reports'?5500:10000).then(async text=>{
    const rows=parseProfile(name,route,JSON.parse(text))
    if(!rows.length)throw Error('暂无有效记录')
    const item={name,rows,fetched:Date.now()}
+   if(route==='reports'&&rows.some(r=>r.notice&&(r.revenue==null||r.profit==null))){
+     try{
+       const income=await profile(name,'income',force)
+       if(!income.stale)item.filled=completeReports(rows,income.rows)
+     }catch{} // Never substitute total net profit for attributable profit.
+   }
    if(cache.size>=120)cache.delete(cache.keys().next().value)
    cache.set(key,item)
    return item
@@ -635,13 +704,19 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
    const url=route==='five'?'https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+ticker(q):route==='trend'?'https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+ticker(q):isDay?'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+secid+'&klt=101&end=20500101&lmt='+(short?60:route==='spark'||recent?20:1250)+'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&fqt='+(route==='adjusted'?1:0):
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
+     if(route==='minutes'){
+       const result=await readMinutes(q,scale,more,url,secid,old,force)
+       if(cache.size>=120)cache.delete(cache.keys().next().value)
+       cache.set(key,result)
+       return result
+     }
      const primary=async(full=false)=>{
        const target=full?url.replace('&lmt=20&','&lmt=1250&'):url
-       const channel=isDay?'cn-east-day':route==='minutes'?'cn-sina-minute':'cn-tencent-trend'
+       const channel=isDay?'cn-east-day':'cn-tencent-trend'
        const parsed=await chartRead(target,()=>monitor.measure(channel,()=>readQuote(target,async res=>{
          if(!res.ok)throw Object.assign(Error('行情源返回 '+res.status),{status:res.status})
          const raw=await res.json()
-         return route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):isDay?daily(q,raw):minutes(q,raw,scale)
+         return route==='five'?fiveTrend(q,raw):route==='trend'?trend(q,raw):daily(q,raw)
        },{retry:!dual,timeout:dual?3500:4000})))
        const item={...parsed}
        if(recent&&!full){
@@ -657,7 +732,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
      const backup=()=>chartRead((short?'tencent60/':'tencent/')+q,()=>monitor.measure('cn-tencent-day',()=>alternateDay(q,'',short?60:640))).then(item=>({...item}))
      const preferId=tencentFirst?'cn-tencent-day':'cn-east-day'
      const otherId=tencentFirst?'cn-east-day':'cn-tencent-day'
-     const bypass=dual&&!force&&monitor.cooling(preferId)&&!monitor.cooling(otherId)
+     const bypass=dual&&!force&&monitor.preferBackup(preferId,otherId)
      const firstTencent=bypass?!tencentFirst:tencentFirst
      async function readDay(tencent){
        const next=await (tencent?backup:primary)()
@@ -705,11 +780,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
 
      }
      if(short)return {name:q,last:item.data.at(-1).date,count:item.data.length,fetched:item.fetched}
-     if(route==='minutes'){
-       if(old&&item.data.at(-1).t<old.data.at(-1).t)throw Error('分钟线更新落后')
-       item=restoreMinutes(old,item)
-       item.expanded=more
-     }
+
      if(cache.size>=120)cache.delete(cache.keys().next().value)
      cache.set(key,item)
      return item
@@ -723,4 +794,4 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={completeReports,eastMinutes,delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

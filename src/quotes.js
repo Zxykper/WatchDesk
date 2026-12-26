@@ -490,6 +490,7 @@ function updateQuality(){
  const latest=rows.at(-1),prior=rows.at(-2)
  const dailyGap=mode==='D'&&prior?.c>0&&latest.o!==prior.c?' · 开盘较前收 '+((latest.o/prior.c-1)*100).toFixed(2)+'%':''
  $('#qualityLast').textContent=(latest?.date||'—')+' · '+rows.length+' 根'+dailyGap+(tick?.noTrades?' · 暂无成交，需核实是否停牌':'')
+ if(minuteMode()&&snap?.recovered)$('#qualityLast').textContent+=' · '+i18n.t('联网补回分钟线')+' '+snap.recovered
  if(minuteMode()&&snap?.restored)$('#qualityLast').textContent+=' · '+i18n.t('同源缓存补回分钟线')+' '+snap.restored
  if(!chinaMarket&&!minuteMode()){
    if(stock.recovered)$('#qualityLast').textContent+=' · '+i18n.t('日线补回')+' '+stock.recovered
@@ -513,8 +514,9 @@ function updateQuality(){
 }
 const channelNames={
  'cn-east-day':'东方财富 · 日线','cn-tencent-day':'腾讯 · 日线',
- 'cn-sina-minute':'新浪 · 分钟线','cn-tencent-trend':'腾讯 · 分时',
+ 'cn-east-minute':'东方财富 · 分钟线','cn-sina-minute':'新浪 · 分钟线','cn-tencent-trend':'腾讯 · 分时',
  'cn-sina-tick':'新浪 · 快照','cn-tencent-tick':'腾讯 · 快照',
+ 'us-yahoo1-minute':'Yahoo · 1 · 1m','us-yahoo2-minute':'Yahoo · 2 · 1m',
  'us-yahoo1':'Yahoo · 1','us-yahoo2':'Yahoo · 2','us-opend':'OpenD'
 }
 const healthBox=$('#sourceHealth'),healthRows=$('#sourceRows')
@@ -531,10 +533,12 @@ async function showHealth(){
    for(const item of list){
      if(!item.id?.startsWith(chinaMarket?'cn-':'us-')||!channelNames[item.id])continue
      const row=document.createElement('div'),title=document.createElement('b'),line=document.createElement('span')
-     row.dataset.warn=String(!item.ok||item.ms>=1500||item.cooldown>0)
+     row.dataset.warn=String(!item.ok||item.ms>=1500||item.cooldown>0||item.lag>90||item.score<70)
      title.textContent=i18n.t(channelNames[item.id])+' · '+i18n.t(item.ok?(item.ms>=1500?'响应较慢':'最近成功'):'最近失败')+' '+item.ms+' ms'
      line.textContent=i18n.t('成功均耗时')+' '+(item.avg==null?'—':item.avg+' ms')+' · '+i18n.t('失败次数')+' '+item.failed+'/'+item.total+
        (item.cooldown?' · '+i18n.t('暂缓首选')+' '+item.cooldown+' s':'')
+     if(Number.isFinite(item.score))line.textContent+=' · '+i18n.t('健康评分')+' '+item.score+'/100'
+     if(Number.isFinite(item.lag))line.textContent+=' · '+i18n.t('行情时间差')+' '+item.lag+' s'
      row.append(title,line)
      nodes.push(row)
    }
@@ -762,7 +766,7 @@ async function requestMinutes(interval,keep=false,more=false,target=stock){
  quoteStatus()
  $('#loadingBars').textContent=switching?'正在载入 '+target.name+' · '+interval+' 分钟线…':more?'加载更早行情…':keep?'同步中…':'正在载入 '+interval+' 分钟线…'
  try{
-   const snap=await api(minuteURL(target,interval,keep&&!more,more))
+   const snap=await api(minuteURL(target,interval,keep&&!more,more),undefined,target===stock?2:0)
    if(obsolete())return
    if(replay){$('#loadingBars').textContent='';return}
    if(snap.name&&snap.name!==target.name)throw Error('返回的分钟线代码不匹配')
@@ -881,6 +885,7 @@ function compareReports(el,rows,cn,selected){
  const note=document.createElement('small')
  note.className='reportNote'
  note.textContent=cn?'币种：CNY · 营收与归母净利润为年初至报告期末累计值，单位亿元。':'按报告币种列示'+(hasEps?'，稀释 EPS 按每股计':'')+'。同比基数非正或缺少可比期时显示 —。'
+ if(!hasEps)note.textContent+=' · '+i18n.t('行情源未提供稀释 EPS')
  const analysis=document.createElement('div')
  analysis.className='financialSummary'
  const foot=document.createElement('div'),toggle=document.createElement('button')
@@ -1071,8 +1076,8 @@ function details(){
      $('#note').classList.remove('warning')
      return
    }
-   $('#source').textContent=minuteMode()?'新浪 · 分钟线':(basis.value==='adj'?'东方财富':stock.provider||'东方财富')+(stock.fallback&&basis.value!=='adj'?' · 备用':' · 日线')
-   $('#note').textContent=(minuteMode()?'新浪原生分钟线，时间为区间起点。':(stock.provider||'东方财富')+'日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · '+(!minuteMode()&&basis.value==='adj'?'前复权':'不复权')+' · 成交量（股）。行情可能延迟，盘中数据可能不完整。快照与 K 线独立更新。'
+   $('#source').textContent=minuteMode()?(stock.minutes?.provider==='东方财富'?'东方财富 · 分钟线':'新浪 · 分钟线'):(basis.value==='adj'?'东方财富':stock.provider||'东方财富')+(stock.fallback&&basis.value!=='adj'?' · 备用':' · 日线')
+   $('#note').textContent=(minuteMode()?(stock.minutes?.provider==='东方财富'?'东方财富备用分钟线，时间为区间起点。':'新浪原生分钟线，时间为区间起点。'):(stock.provider||'东方财富')+'日线截至 '+stock.data.at(-1).date+' · '+stock.status+' · 获取于 '+time)+'\n北京时间 · '+(!minuteMode()&&basis.value==='adj'?'前复权':'不复权')+' · 成交量（股）。行情可能延迟，盘中数据可能不完整。快照与 K 线独立更新。'
    $('#note').classList.toggle('warning',stock.status.includes('失败')||!!stock.minutes?.stale)
    return
  }
@@ -1329,7 +1334,7 @@ async function dailyRequest(name,force,background){
  startupWatch.pending.delete(route)
  try{
    if(!navigator.onLine)throw Error('网络离线')
-   return await (task||api(route))
+   return await (task||api(route,undefined,background?0:2))
  }catch(error){
    if(!force){
      const cached=await dailyCache.read(name)

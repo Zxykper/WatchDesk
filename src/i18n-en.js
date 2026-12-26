@@ -1,6 +1,13 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+ "行情源未提供稀释 EPS":"Diluted EPS unavailable from provider",
+ "近 5 分钟最多 20 次读取。行情时间差按交易时段内的快照时间或分钟线区间结束时间估算，无成交也会影响读数。":"Up to 20 reads in 5 minutes. Lag uses in-session quote times or bar ends and may reflect inactivity.",
+ "东方财富 · 分钟线":"Eastmoney · Intraday",
+ "东方财富备用分钟线，时间为区间起点。":"Eastmoney backup bars use interval start times.",
+ "健康评分":"Health score",
+ "行情时间差":"Data lag",
+ "联网补回分钟线":"Bars recovered online",
 "盯盘报告": "Monitoring reports",
  "跟随画线编辑，删除画线时暂停": "Follow drawing edits and pause on deletion",
  "报告日期": "Report date",
