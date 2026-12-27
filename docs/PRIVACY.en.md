@@ -44,4 +44,4 @@ Use the relevant tools to view, correct, export or delete available records. You
 
 ## 11. Windows update checks
 
-After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device.
+After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device. When you confirm an upgrade or rollback in a version with Update Center, it encrypts local records for both markets under the current Windows account, including watchlists, layouts, formulas, strategies, journals and paper accounts. Snapshots stay on this device until manually deleted and are separate from program backup cleanup.

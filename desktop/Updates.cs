@@ -76,6 +76,13 @@ sealed partial class Desk {
     async Task<string> RunWorker(string args,bool install){
         using(var p=Worker(args,install)){
             var result=await p.StandardOutput.ReadLineAsync();
+            while(result!=null&&result.StartsWith("PROGRESS|",StringComparison.Ordinal)){
+                var parts=result.Split('|');
+                long bytes=long.Parse(parts[1]),total=long.Parse(parts[2]);
+                int pct=(int)(100*bytes/total);
+                SetProgress(T("正在下载","Downloading")+"   "+pct+"%   ·   "+SizeText(bytes)+" / "+SizeText(total),pct);
+                result=await p.StandardOutput.ReadLineAsync();
+            }
             if(result==null)throw new IOException();
             return result;
         }
@@ -88,7 +95,8 @@ sealed partial class Desk {
                 updateTimer.Tick+=(s,e)=>CheckUpdate(false);
                 updateTimer.Start();
                 if(String.IsNullOrEmpty(probe)&&!File.Exists(Ota("rollback")))CheckUpdate(false);
-            }else if(msg=="watchdesk-ota:check")CheckUpdate(true);
+            }else if(msg=="watchdesk-ota:center")ShowCenter();
+            else if(msg=="watchdesk-ota:check")CheckUpdate(true);
             else if(msg=="watchdesk-ota:on")File.Delete(Ota("off"));
             else if(msg=="watchdesk-ota:off"){Directory.CreateDirectory(updates);File.WriteAllText(Ota("off"),"1");}
             if(msg!="watchdesk-ota:check")view.CoreWebView2.PostWebMessageAsString(File.Exists(Ota("off"))?"ota:off":"ota:on");
@@ -100,41 +108,54 @@ sealed partial class Desk {
             if(manual)MessageBox.Show(this,T("正在检查或下载更新。","An update check or download is in progress."),Text);
             return;
         }
-        checking=true;
+        checking=true;ToggleActions();
+        SetProgress(T("正在检查更新…","Checking for updates…"),0);
         bool download=false;
         try{
             string info=await RunWorker("check "+current,false);
             if(closing||(!manual&&File.Exists(Ota("off"))))return;
             if(info=="CURRENT"){
-                if(manual)MessageBox.Show(this,T("当前已是最新版本。","WatchDesk is up to date."),Text);
+                SetProgress(T("当前已是最新版本。","WatchDesk is up to date."),0);
+                if(manual&&!OpenCenter)MessageBox.Show(this,T("当前已是最新版本。","WatchDesk is up to date."),Text);
                 return;
             }
             var parts=info.Split('|');
             var version=parts[0];
-            if(!manual&&File.Exists(Ota("ignored"))&&File.ReadAllText(Ota("ignored"))==version)return;
+            if(!manual&&File.Exists(Ota("ignored"))&&File.ReadAllText(Ota("ignored"))==version){
+                SetProgress(T("已忽略版本","Skipped version")+" "+version,0);return;
+            }
             var notes=Encoding.UTF8.GetString(Convert.FromBase64String(parts[4]));
             var size=(long.Parse(parts[3])/1048576.0).ToString("0.0")+" MiB";
             var mode=parts[2]=="lite"?T("增量包","Lite package"):T("完整包","Full package");
             var header="WatchDesk "+current+" → "+version+"   ·   "+mode+"   "+size;
             var text=header+"\r\n\r\n"+notes+"\r\n\r\n"+T("签名已验证。现在下载？\r\n是 · 下载    否 · 忽略此版本    取消 · 稍后","Signature verified. Download now?\r\nYes · Download    No · Skip this version    Cancel · Later");
-            var choice=MessageBox.Show(this,text,Text,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button3);
+            SetProgress(header,0);
+            var choice=MessageBox.Show(OpenCenter?center:this,text,Text,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button3);
             if(choice==DialogResult.No)File.WriteAllText(Ota("ignored"),version);
-            if(choice!=DialogResult.Yes||closing)return;
+            if(choice!=DialogResult.Yes||closing){
+                SetProgress(choice==DialogResult.No?T("已忽略版本","Skipped version")+" "+version:T("已推迟下载","Download deferred"),0);
+                return;
+            }
             download=true;
+            if(!OpenCenter){RestoreDesk();ShowCenter();}
+            SetProgress(header,0);
             var args=current+" "+version+" "+parts[1]+" "+parts[2];
             Text=T("正在下载并校验更新…","Downloading and verifying update…")+"  "+header;
             if(await RunWorker("download "+args,false)!="OK")throw new IOException();
             if(closing)return;
             Text=T(title,"WatchDesk");
-            var confirm=T("更新包校验通过。请先保存未完成的编辑。现在备份程序、安装更新并重启观澜？","Package verified. Save any unfinished edits. Back up the application, install and restart now?");
-            if(MessageBox.Show(this,header+"\r\n\r\n"+confirm,Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            SetProgress(T("下载和校验完成","Download verified")+"   ·   "+header,100);
+            var confirm=T("请先保存编辑。现在加密保存两市自选、布局、公式、策略、交易日志和模拟账户，备份程序、安装更新并重启？","Save edits first. Encrypt watchlists, layouts, formulas, strategies, journals and paper accounts, back up the app, install and restart now?");
+            if(MessageBox.Show(OpenCenter?center:this,header+"\r\n\r\n"+confirm,Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            await Snapshot();
             if(await RunWorker("install "+args,true)!="WAIT")throw new IOException();
             Close();
         }catch(Exception){
-            if(!closing&&(manual||download))MessageBox.Show(this,T("更新检查、下载或验证失败。请检查网络和磁盘空间后重试，当前版本未被替换。","Update check, download or verification failed. Check the connection and disk space, then retry. The installed version has not been replaced."),Text);
+            SetProgress(T("更新未完成","Update not completed"),0);
+            if(!closing&&(manual||download))MessageBox.Show(OpenCenter?center:this,T("更新检查、下载或验证失败。请检查网络和磁盘空间后重试，当前版本未被替换。","Update check, download or verification failed. Check the connection and disk space, then retry. The installed version has not been replaced."),Text);
         }finally{
             if(!closing)Text=T(title,"WatchDesk");
-            checking=false;
+            checking=false;ToggleActions();RefreshCenter();
         }
     }
 }

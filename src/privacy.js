@@ -104,7 +104,7 @@
  ],
  [
   "Windows 版本检查",
-  "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。"
+  "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。确认升级或回退时，支持更新管理中心的版本会用当前 Windows 账户加密保存两市自选、布局、公式、策略、交易日志和模拟账户等本机记录。快照不上传，不随程序备份清理，保留至你手动删除。"
  ]
 ]
  function read(store){
@@ -237,9 +237,9 @@
      if(bridge&&window.watchDeskNativeNotifications){
        const about=document.getElementById('aboutDesk')
        if(about){
-         const check=document.createElement('button'),auto=document.createElement('button')
-         check.id='otaCheck';auto.id='otaAuto'
-         check.dataset.search=auto.dataset.search='OTA Windows update GitHub'
+         const center=document.createElement('button'),check=document.createElement('button'),auto=document.createElement('button')
+         center.id='otaCenter';check.id='otaCheck';auto.id='otaAuto'
+         center.dataset.search=check.dataset.search=auto.dataset.search='OTA Windows update GitHub'
          const label=(button,title,detail)=>{
            const name=document.createElement('strong'),hint=document.createElement('small')
            name.textContent=i18n.t(title);hint.textContent=i18n.t(detail)
@@ -256,7 +256,9 @@
          bridge.addEventListener('message',e=>{
            if(e.data==='ota:on'||e.data==='ota:off')show(e.data==='ota:on')
          })
-         about.before(check,auto)
+         label(center,'更新管理中心','下载进度、更新历史、程序备份与版本回退')
+         center.onclick=()=>bridge.postMessage('watchdesk-ota:center')
+         about.before(center,check,auto)
        }
        bridge.postMessage('watchdesk-ota:ready')
      }

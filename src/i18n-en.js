@@ -1,8 +1,10 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "更新管理中心": "Update center",
+  "下载进度、更新历史、程序备份与版本回退": "Download progress, history, backups and rollback",
   "Windows 版本检查": "Windows update checks",
-  "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。": "After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device.",
+  "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。确认升级或回退时，支持更新管理中心的版本会用当前 Windows 账户加密保存两市自选、布局、公式、策略、交易日志和模拟账户等本机记录。快照不上传，不随程序备份清理，保留至你手动删除。": "After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device. When you confirm an upgrade or rollback in a version with Update Center, it encrypts local records for both markets under the current Windows account, including watchlists, layouts, formulas, strategies, journals and paper accounts. Snapshots stay on this device until manually deleted and are separate from program backup cleanup.",
   "检查 Windows 更新": "Check for Windows updates",
   "通过 GitHub 检查版本，下载和安装前分别确认": "Check GitHub releases. Download and installation require separate confirmation.",
   "自动检查更新": "Automatically check for updates",

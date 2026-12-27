@@ -60,31 +60,34 @@ async function latest(){
  const raw=Buffer.concat(chunks)
  return {raw,m:manifest(raw)}
 }
-async function download(m,type,file,get=fetch,restart=false){
+async function download(m,type,file,get=fetch,restart=false,progress=()=>{}){
  const f=m[type]
- if(matches(file,f))return
+ if(matches(file,f)){progress(f.size,f.size);return}
  let offset=fs.existsSync(file)?fs.statSync(file).size:0
  if(restart||offset>=f.size)offset=0
  const r=await request(base+'download/v'+m.version+'/WatchDesk-'+m.version+'-'+type+'.wdz',offset?{Range:'bytes='+offset+'-'}:{},get)
  if(r.status===200)offset=0
  else if(r.status!==206||r.headers.get('content-range')!=='bytes '+offset+'-'+(f.size-1)+'/'+f.size){
    await r.body?.cancel()
-   if(offset&&(r.status===416||r.status===206))return download(m,type,file,get,true)
+   if(offset&&(r.status===416||r.status===206))return download(m,type,file,get,true,progress)
    throw Error('Download failed')
  }
  const resumed=offset>0
+ let last=0
+ progress(offset,f.size)
  const fd=fs.openSync(file,offset?'a':'w')
  try{
    for await(const b of r.body){
      offset+=b.length;check(offset<=f.size)
      fs.writeFileSync(fd,b)
+     if(Date.now()-last>=150||offset===f.size){progress(offset,f.size);last=Date.now()}
    }
  }finally{
    try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
  }
  check(offset===f.size)
  if(!matches(file,f)){
-   if(resumed)return download(m,type,file,get,true)
+   if(resumed)return download(m,type,file,get,true,progress)
    throw Error('Corrupt update')
  }
 }
@@ -244,12 +247,142 @@ async function launch(root,work,v){
    throw Error('Startup failed')
  }finally{fs.rmSync(ready,{force:true})}
 }
+
+// Backups are deltas. Their saved.json is an index, never a trust anchor.
+const backupPattern=/^backup-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
+function events(work){
+ try{return JSON.parse(fs.readFileSync(path.join(work,'history.json'))).filter(e=>
+   Number.isSafeInteger(e.at)&&['download','install','rollback','recover','delete','failed'].includes(e.op)&&
+   [e.from,e.to].every(s=>/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s))).slice(0,100)}
+ catch{return []}
+}
+function logEvent(work,op,from,to){
+ try{
+   const tmp=path.join(work,'history-'+crypto.randomUUID()+'.tmp')
+   fs.writeFileSync(tmp,JSON.stringify([{at:Date.now(),op,from,to},...events(work)].slice(0,100)),{flag:'wx',flush:true})
+   fs.renameSync(tmp,path.join(work,'history.json'))
+ }catch{} // A history write must not interrupt recovery.
+}
+function inspectBackup(work,id,publicKey=key){
+ check(backupPattern.test(id))
+ const dir=safeTarget(work,id)
+ const record=safeTarget(dir,'saved.json')
+ const saved=JSON.parse(fs.readFileSync(record))
+ const to=manifest(fs.readFileSync(safeTarget(dir,'manifest.json')),publicKey)
+ const known=new Set(to.files.map(f=>f.name))
+ const allowed=new Set(['manifest.json','saved.json'])
+ for(const [name,meta] of Object.entries(saved)){
+   check(known.has(name))
+   if(meta!==null)allowed.add(name)
+ }
+ const previous=safeTarget(dir,'runtime/server.js')
+ check(saved['runtime/server.js']&&matches(previous,saved['runtime/server.js']))
+ const from=fs.readFileSync(previous,'utf8').match(/const pkgVersion=.*?\.version\|\|'([0-9.]+)'/)?.[1]
+ check(version(from)>=version('1.5.43')&&from!==to.version)
+ let bytes=0
+ const entries=[]
+ function walk(folder,prefix){
+   for(const item of fs.readdirSync(folder,{withFileTypes:true})){
+     const name=prefix+item.name,file=path.join(folder,item.name)
+     check(!item.isSymbolicLink())
+     if(item.isDirectory()){
+       check(['runtime','runtime/src','runtime/desktop'].includes(name))
+       walk(file,name+'/')
+     }else{
+       check(item.isFile()&&allowed.has(name))
+       bytes+=fs.statSync(file).size
+     }
+     entries.push(file)
+   }
+ }
+ walk(dir,'')
+ return {id,from,to:to.version,at:Math.trunc(fs.statSync(record).mtimeMs),bytes,entries,dir,saved}
+}
+function catalog(work,current,publicKey=key){
+ const list=[]
+ let invalid=0
+ for(const id of fs.readdirSync(work).filter(s=>backupPattern.test(s))){
+   try{list.push(inspectBackup(work,id,publicKey))}catch{invalid++}
+ }
+ list.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id))
+ const newest=list.find(b=>version(b.from)<version(current))
+ const history=events(work)
+ // Older workers recorded the backup, but did not log whether that launch succeeded.
+ for(const b of list){
+   if(!history.some(e=>e.from===b.from&&e.to===b.to&&Math.abs(e.at-b.at)<120000))
+     history.push({op:'backup',from:b.from,to:b.to,at:b.at})
+ }
+ history.sort((a,b)=>b.at-a.at)
+ return {invalid,history:history.slice(0,100),backups:list.map(({id,from,to,at,bytes})=>({id,from,to,at,bytes,
+   protect:id===newest?.id,older:version(from)<version(current)}))}
+}
+function removeBackup(work,current,id,publicKey=key){
+ const lock=path.join(work,'updating')
+ fs.writeFileSync(lock,String(process.pid),{flag:'wx'})
+ try{
+   check(!fs.existsSync(path.join(work,'pending')))
+   const entry=catalog(work,current,publicKey).backups.find(b=>b.id===id)
+   check(entry&&!entry.protect)
+   const backup=inspectBackup(work,id,publicKey)
+   // Never recursively remove a directory that may contain unrelated data.
+   for(const file of backup.entries){
+     if(fs.lstatSync(file).isDirectory())fs.rmdirSync(file)
+     else fs.unlinkSync(file)
+   }
+   fs.rmdirSync(backup.dir)
+   logEvent(work,'delete',current,entry.from)
+ }finally{fs.rmSync(lock,{force:true})}
+}
+async function previousRelease(work,target,get=fetch,publicKey=key){
+ version(target)
+ for(const name of fs.readdirSync(work).filter(s=>/^[a-f0-9]{64}\.json$/.test(s)||backupPattern.test(s))){
+   try{
+     const file=safeTarget(work,name.endsWith('.json')?name:name+'/manifest.json')
+     const raw=fs.readFileSync(file),m=manifest(raw,publicKey)
+     if(m.version===target)return {raw,m}
+   }catch{}
+ }
+ const r=await request(base+'download/v'+target+'/watchdesk-update.json',{},get)
+ check(r.status===200)
+ let n=0
+ const chunks=[]
+ for await(const b of r.body){n+=b.length;check(n<=65536);chunks.push(b)}
+ const raw=Buffer.concat(chunks),m=manifest(raw,publicKey)
+ check(m.version===target)
+ fs.writeFileSync(path.join(work,digest(raw)+'.json'),raw)
+ return {raw,m}
+}
+async function prepareRollback(work,root,current,target,id,stage,get=fetch,publicKey=key){
+ check(version(target)<version(current)&&version(target)>=version('1.5.43'))
+ const selected=inspectBackup(work,id,publicKey)
+ check(selected.from===target)
+ const {raw,m}=await previousRelease(work,target,get,publicKey)
+ const sources=[selected.dir,root]
+ for(const other of fs.readdirSync(work).filter(s=>backupPattern.test(s)&&s!==id)){
+   try{sources.push(inspectBackup(work,other,publicKey).dir)}catch{}
+ }
+ for(const f of m.files){
+   const src=sources.map(d=>safeTarget(d,f.name)).find(file=>matches(file,f))
+   check(src)
+   if(src===path.join(root,f.name))continue
+   const dest=path.join(stage,f.name)
+   fs.mkdirSync(path.dirname(dest),{recursive:true})
+   fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL)
+   check(matches(dest,f))
+ }
+ return {raw,m}
+}
 async function main(){
  const [op,current,target,hash,type]=process.argv.slice(2)
  version(current)
  const root=process.env.WD_OTA_ROOT,work=process.env.WD_OTA_WORK
  check(path.isAbsolute(root)&&path.isAbsolute(work))
  fs.mkdirSync(work,{recursive:true})
+ if(op==='catalog')return console.log(JSON.stringify(catalog(work,current)))
+ if(op==='delete'){
+   removeBackup(work,current,target)
+   return console.log('OK')
+ }
  if(op==='check'){
    const {raw,m}=await latest()
    if(version(m.version)<=version(current))return console.log('CURRENT')
@@ -258,9 +391,9 @@ async function main(){
    fs.writeFileSync(path.join(work,id+'.json'),raw)
    return console.log([m.version,id,mode,m[mode].size,Buffer.from(m.notes).toString('base64')].join('|'))
  }
- const recovery=op==='recover'
+ const recovery=op==='recover',manual=op==='rollback'
  let raw,m,file
- if(!recovery){
+ if(!recovery&&!manual){
    check(version(target)>version(current)&&/^[a-f0-9]{64}$/.test(hash)&&['full','lite'].includes(type))
    raw=fs.readFileSync(path.join(work,hash+'.json'))
    check(digest(raw)===hash)
@@ -268,7 +401,10 @@ async function main(){
    check(m.version===target)
    file=path.join(work,m[type].sha+'.part')
    if(op==='download'){
-     await download(m,type,file)
+     try{
+       await download(m,type,file,fetch,false,(n,total)=>console.log('PROGRESS|'+n+'|'+total))
+       logEvent(work,'download',current,target)
+     }catch(e){logEvent(work,'failed',current,target);throw e}
      return console.log('OK')
    }
    check(op==='install'&&matches(file,m[type]))
@@ -279,21 +415,32 @@ async function main(){
  fs.writeFileSync(lock,String(process.pid),{flag:'wx'})
  let stage,exited=false,restart=false,failedVersion=target
  try{
+   if(!recovery)check(!fs.existsSync(path.join(work,'pending')))
+   if(manual){
+     stage=fs.mkdtempSync(path.join(work,'stage-'))
+     const prior=await prepareRollback(work,root,current,target,hash,stage)
+     raw=prior.raw;m=prior.m
+   }
    console.log('WAIT')
    for(let i=0;i<300&&alive(pid);i++)await wait(100)
    check(!alive(pid))
    exited=true
    if(recovery){
      failedVersion=await recover(root,work)
+     logEvent(work,'recover',current,failedVersion)
      restart=true
    }else{
-     stage=fs.mkdtempSync(path.join(work,'stage-'))
-     unpack(m,type,file,stage,root)
+     if(!manual){
+       stage=fs.mkdtempSync(path.join(work,'stage-'))
+       unpack(m,type,file,stage,root)
+     }else fs.writeFileSync(path.join(work,'ignored'),current)
      await transaction(root,work,raw,stage,v=>launch(root,work,v))
+     logEvent(work,op,current,target)
      // A locked download is not an installation failure after a successful restart.
-     try{fs.rmSync(file,{force:true})}catch{}
+     if(!manual)try{fs.rmSync(file,{force:true})}catch{}
    }
  }catch(e){
+   if(!recovery)logEvent(work,'failed',current,target)
    if(recovery&&exited&&fs.existsSync(path.join(work,'pending'))){
      // Reopen the recovery prompt once. The marker prevents silent retry loops.
      fs.writeFileSync(path.join(work,'recovery-failed'),'1',{flush:true})
@@ -313,5 +460,5 @@ async function main(){
    if(stage)fs.rmSync(stage,{recursive:true,force:true})
  }
 }
-module.exports={recover,launch,digest,manifest,kind,download,unpack,transaction,restore,version,request}
+module.exports={catalog,logEvent,prepareRollback,removeBackup,recover,launch,digest,manifest,kind,download,unpack,transaction,restore,version,request}
 if(require.main===module)main().catch(()=>{process.exitCode=1})

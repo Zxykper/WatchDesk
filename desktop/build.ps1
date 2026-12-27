@@ -49,6 +49,6 @@ $stream = [IO.File]::Create($icon)
 try { [Drawing.Icon]::FromHandle($img.GetHicon()).Save($stream) }
 finally { $stream.Dispose();$g.Dispose();$img.Dispose();$pen.Dispose();$bg.Dispose() }
 $compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\WatchDesk.cs" "$PSScriptRoot\Updates.cs"
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\WatchDesk.cs" "$PSScriptRoot\Updates.cs" "$PSScriptRoot\UpdateCenter.cs" /r:System.Security.dll /r:System.Web.Extensions.dll
 if ($LASTEXITCODE -ne 0) { throw 'Desktop compilation failed' }
 Write-Output "$Output\WatchDesk.exe"

@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.5.45.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.46.0")]
 
 sealed partial class Desk : Form {
     [DllImport("dwmapi.dll")]
@@ -87,6 +87,7 @@ sealed partial class Desk : Form {
         menu.Items.Add(T("打开观澜","Open WatchDesk"),null,(s,e)=>RestoreDesk());
         menu.Items.Add(T("隐藏到托盘","Hide to tray"),null,(s,e)=>Hide());
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(T("更新管理中心","Update center"),null,(s,e)=>{RestoreDesk();ShowCenter();});
         menu.Items.Add(T("检查更新","Check for updates"),null,(s,e)=>CheckUpdate(true));
         menu.Items.Add(T("退出观澜","Exit WatchDesk"),null,(s,e)=>Close());
         tray.ContextMenuStrip=menu;
