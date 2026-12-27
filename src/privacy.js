@@ -110,6 +110,7 @@
  const root=document.documentElement
  if(!accepted)root.classList.add('privacyPending')
  const documents=[['terms','用户协议',terms],['privacy','隐私政策',sections],['disclaimer','免责声明',disclaimer]]
+ const readSeconds=10
  function show(first,initial='terms'){
    const dialog=document.createElement('dialog')
    dialog.id='privacyNotice'
@@ -137,7 +138,9 @@
      b.onclick=()=>select(id)
      return b
    })
+   let current
    function select(id){
+     current=id
      const [,title,rows]=documents.find(d=>d[0]===id)
      choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(documents[i][0]===id)))
      body.replaceChildren()
@@ -159,7 +162,7 @@
    const actions=add(footer,'div',null,'privacyActions')
    const secondary=add(actions,'button',first?'暂不进入':'清除确认记录','privacySecondary')
    const primary=add(actions,'button',first?'确认并进入':'关闭文件','privacyPrimary')
-   let consent
+   let consent,seconds=0,reachedEnd=false
    if(first){
      const label=document.createElement('label')
      label.id='legalConfirm'
@@ -169,6 +172,26 @@
      add(label,'span','我同意《用户协议》，并已阅读《隐私政策》和《免责声明》。')
      footer.prepend(label)
      primary.disabled=true
+     // Consent unlocks after the agreement has been on screen for readSeconds and scrolled to its end.
+     consent.disabled=true
+     const update=()=>{
+       if(!consent.disabled)return
+       if(current==='terms'&&body.clientHeight&&body.scrollTop+body.clientHeight>=body.scrollHeight-4)reachedEnd=true
+       const left=readSeconds-seconds
+       if(left<=0&&reachedEnd){
+         clearInterval(timer)
+         consent.disabled=false
+         primary.textContent=i18n.t('确认并进入')
+       }else if(current!=='terms')primary.textContent=i18n.t('请先阅读用户协议')
+       else primary.textContent=left>0?i18n.t(`请阅读用户协议（${left} 秒）`):i18n.t('请将用户协议拉到底部')
+     }
+     const timer=setInterval(()=>{
+       if(current==='terms'&&!document.hidden)seconds++
+       update()
+     },1000)
+     body.addEventListener('scroll',update)
+     group.addEventListener('click',update)
+     update()
      consent.onchange=()=>{primary.disabled=!consent.checked;status.textContent=''}
    }
    function pause(){

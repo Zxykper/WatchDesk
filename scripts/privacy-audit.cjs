@@ -6,7 +6,8 @@ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedg
 try{
 server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  const base='http://127.0.0.1:'+server.address().port
- for(const lang of ['zh','en'])for(const entry of ['/','/?market=cn','/?market=us']){
+ // Each case waits out the real reading time, so the isolated pages run side by side.
+ const run=async(lang,entry)=>{
    const page=await browser.newPage({viewport:{width:entry==='/'?320:390,height:690},colorScheme:lang==='en'?'light':'dark',serviceWorkers:'block'})
    page.setDefaultTimeout(5500)
    const errors=[],calls=[]
@@ -29,6 +30,30 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    }
    await check()
    if(process.env.WD_POLICY_SHOTS&&entry==='/?market=cn')await page.screenshot({path:process.env.WD_POLICY_SHOTS+'/'+lang+'.png'})
+   assert.ok(await page.isDisabled('#privacyPrimary'))
+   assert.ok(await page.isDisabled('#legalConsent'))
+   const toEnd=()=>page.evaluate(()=>{const b=document.querySelector('#privacyText');b.scrollTop=b.scrollHeight})
+   // Other documents neither run the clock nor count as reaching the end of the agreement.
+   await page.click('#privacyChoice')
+   await toEnd()
+   const label=await page.innerText('#privacyPrimary')
+   await page.waitForTimeout(2200)
+   assert.equal(await page.innerText('#privacyPrimary'),label)
+   await page.click('#termsChoice')
+   assert.match(await page.innerText('#privacyPrimary'),/(10|9)/)
+   if(entry==='/'){
+     // Scrolled first, then the clock runs out.
+     await toEnd()
+     await page.waitForTimeout(5000)
+     assert.ok(await page.isDisabled('#legalConsent'))
+   }else{
+     // The clock runs out first, then scrolled.
+     await page.waitForFunction(t=>document.querySelector('#privacyPrimary').textContent===t,lang==='en'?'Scroll to the end of the User Agreement':'请将用户协议拉到底部',{timeout:15000})
+     assert.ok(await page.isDisabled('#legalConsent'))
+     await toEnd()
+   }
+   await page.waitForFunction(()=>!document.querySelector('#legalConsent').disabled,null,{timeout:15000})
+   assert.equal(await page.innerText('#privacyPrimary'),lang==='en'?'Confirm and continue':'确认并进入')
    assert.ok(await page.isDisabled('#privacyPrimary'))
    for(const id of ['privacy','disclaimer','terms']){
      await page.click('#'+id+'Choice')
@@ -69,5 +94,6 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    await page.close()
    console.log(lang,entry,'privacy OK')
  }
+ await Promise.all(['zh','en'].flatMap(lang=>['/','/?market=cn','/?market=us'].map(entry=>run(lang,entry))))
 }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
