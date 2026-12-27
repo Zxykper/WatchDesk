@@ -4,6 +4,6 @@ module.exports=async page=>{
  if(prepared.has(page))return
  prepared.add(page)
  await page.addInitScript(()=>{
-   if(location.hostname==='127.0.0.1'||location.hostname==='localhost')window.localStorage.setItem('watchdesk.privacy','1.0')
+   if(location.hostname==='127.0.0.1'||location.hostname==='localhost')window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.0|disclaimer:1.0')
  })
 }

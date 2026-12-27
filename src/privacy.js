@@ -1,6 +1,66 @@
 // Shared by the market picker and direct workspace links. Independent of the app release number.
 ;(()=>{
- const key='watchdesk.privacy',version='1.0'
+ const key='watchdesk.privacy',version='terms:1.0|privacy:1.0|disclaimer:1.0'
+ const terms=[
+ [
+  "协议适用范围",
+  "本协议适用于观澜 WatchDesk 网页、主屏幕应用和 Windows 版。你与提供当前服务的运营者依本协议使用和提供服务。项目开发者为 zxy、Penguin，项目联系邮箱为 watchdesk.dev@gmail.com。使用第三方部署时，请核实站点运营者及其补充条款。"
+ ],
+ [
+  "服务用途与使用条件",
+  "观澜提供行情展示、公式分析、预警、回测、AI 投研辅助和模拟交易工具。服务不代客理财、不保管资金、不执行真实交易，也不根据你的完整财务状况评估投资是否适合你。请在具备相应民事行为能力时使用；需要监护人同意的，请先获得同意并在其指导下使用。"
+ ],
+ [
+  "行情数据的使用",
+  "行情可能延迟、缺失、暂停或被修订。请自行核对行情源、时间、交易时段和授权范围。访问工具不代表取得行情的实时使用权、转售权或再分发权。未经许可，不得绕过数据源的授权或访问限制，也不得超出许可范围批量抓取、转售或传播数据。"
+ ],
+ [
+  "AI、第三方服务与费用",
+  "AI 功能由你选择使用。发送前请核对接收方、费用、请求内容和密钥处理方式。连接测试和模型调用可能由服务商计费。自定义 AI 请求经当前站点服务器转发。请勿提交你无权提供的资料。你应核实生成的报告、代码和公式，再决定是否采纳。"
+ ],
+ [
+  "使用规则与资料管理",
+  "请遵守适用法律、市场规则和第三方许可。不得利用服务操纵市场、传播误导性信息、冒用他人身份或干扰系统运行。请妥善管理设备和密钥，备份重要公式、日志和研究资料。你对自有资料享有的权利不因导入而转移。软件及第三方内容的使用范围以各自授权为准。"
+ ],
+ [
+  "隐私与风险确认",
+  "《隐私政策》说明信息处理方式和可用的选择。《免责声明》说明行情、AI 与投资风险。确认已读不代替通知权限、发送 AI 请求或依法需要的其他单独授权。你可在设置中心重新阅读三份文件。"
+ ],
+ [
+  "服务变更与停止使用",
+  "维护、接口调整、第三方限制或安全事件可能影响部分功能。你可以停止使用服务。清除确认记录会重新显示本组文件，不会删除其他资料、撤回已发送的请求或取消第三方订阅。文件有实质变更时会再次提示；如不同意，可暂不进入并联系运营者。"
+ ],
+ [
+  "责任与争议处理",
+  "你可在确认前要求运营者解释涉及你重大利益的条款。双方依法承担各自责任，本协议不排除依法不得限制的权利或责任。如有争议，可先联系运营者协商，也可依法向有关部门投诉或向有管辖权的法院起诉。"
+ ]
+]
+ const disclaimer=[
+ [
+  "投资可能损失本金",
+  "证券价格可能因市场波动、流动性不足、汇率、政策变化、停牌或退市而大幅变化。你可能损失部分或全部本金。杠杆交易的损失还可能超过初始投入。请依据自身财务状况和风险承受能力独立决策，必要时咨询具有相应资质的专业人士。"
+ ],
+ [
+  "行情可能延迟或缺失",
+  "网络、交易所授权、接口限流和缓存会影响行情时效。页面刷新时间不一定是成交时间。数据源切换或断网时，页面可能显示缓存快照、上一交易日收盘价或不完整的 K 线。不同来源的复权、盘前盘后和成交量口径可能不同。工具不保证固定延迟、逐笔完整或连续可用。"
+ ],
+ [
+  "交易前请独立核实",
+  "请核对证券代码、市场、币种、报价时间、来源及延迟标记，并向交易所或有授权的券商核实价格和交易状态。图表价格、盘口、预估成本及预警价格均不保证可以成交。数据冲突或来源不明时，请先核实再作决策。"
+ ],
+ [
+  "AI 投研可能出错",
+  "AI 可能编造事实、数字、公告和出处，误读财务报表，遗漏最新事件或生成含错误及未来数据的公式。语言流畅、附带引用或多次回答一致都不代表内容准确。请对照原始公告、公司披露和独立数据逐项核验，切勿仅凭 AI 输出下单。"
+ ],
+ [
+  "指标、预警与回测局限",
+  "未收盘信号会变化，历史标记可能重绘。预警可能因休市、断网、休眠、页面关闭或权限设置而迟到、遗漏或重复。回测受样本选择、参数拟合、费用和滑点假设影响。模拟盘不能完整还原排队、流动性或实际成交限制。历史和模拟收益不预示未来表现。"
+ ],
+ [
+  "服务边界与法定责任",
+  "行情、排名、信号、AI 报告和模拟结果仅供学习与研究，不构成个性化投资建议、买卖指令或收益承诺。你自行作出投资决定并承担相应市场风险。本声明不免除依法不得免除的责任，包括因人身损害以及因故意或重大过失造成财产损失而依法应承担的责任。"
+ ]
+]
  const sections=[
  [
   "适用范围与联系",
@@ -49,7 +109,8 @@
  const accepted=read('localStorage')||read('sessionStorage')
  const root=document.documentElement
  if(!accepted)root.classList.add('privacyPending')
- function show(first){
+ const documents=[['terms','用户协议',terms],['privacy','隐私政策',sections],['disclaimer','免责声明',disclaimer]]
+ function show(first,initial='terms'){
    const dialog=document.createElement('dialog')
    dialog.id='privacyNotice'
    dialog.setAttribute('aria-labelledby','privacyTitle')
@@ -62,25 +123,57 @@
      return el
    }
    const header=add(dialog,'div')
-   add(header,'h2','隐私政策','privacyTitle')
+   add(header,'h2','协议与风险提示','privacyTitle')
    const meta=add(header,'div')
-   meta.textContent='WatchDesk · '+i18n.t('隐私政策版本')+' '+version+' · 2026-12-27'
+   meta.textContent='WatchDesk · '+i18n.t('文件版本')+' 1.0 · 2026-12-27'
+   const group=add(header,'div',null,'legalChoices')
+   group.setAttribute('role','group')
+   group.setAttribute('aria-labelledby','privacyTitle')
    const body=add(dialog,'article',null,'privacyText')
    body.tabIndex=0
-   add(body,'strong','阅读政策后再选择是否进入。公网部署可能共享行情缓存。自定义 AI 服务的密钥和内容会经当前站点转发。')
-   const host=add(body,'p')
-   host.textContent=i18n.t('当前站点')+' · '+location.host
-   for(const [i,[title,paragraph]] of sections.entries()){
-     const heading=add(body,'h3')
-     heading.textContent=(i+1)+'. '+i18n.t(title)
-     add(body,'p',paragraph)
+   const choices=documents.map(([id,label])=>{
+     const b=add(group,'button',label,id+'Choice')
+     b.setAttribute('aria-controls','privacyText')
+     b.onclick=()=>select(id)
+     return b
+   })
+   function select(id){
+     const [,title,rows]=documents.find(d=>d[0]===id)
+     choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(documents[i][0]===id)))
+     body.replaceChildren()
+     body.setAttribute('aria-label',i18n.t(title))
+     add(body,'strong','行情可能延迟，AI 投研可能出错。投资可能损失全部本金。')
+     const host=add(body,'p')
+     host.textContent=i18n.t('当前站点')+' · '+location.host
+     for(const [i,[heading,paragraph]] of rows.entries()){
+       const h=add(body,'h3')
+       h.textContent=(i+1)+'. '+i18n.t(heading)
+       add(body,'p',paragraph)
+     }
+     body.scrollTop=0
    }
-   const status=add(dialog,'div',null,'privacyStatus')
+   select(initial)
+   const footer=add(dialog,'div',null,'legalFooter')
+   const status=add(footer,'div',null,'privacyStatus')
    status.setAttribute('role','status')
-   const actions=add(dialog,'div',null,'privacyActions')
+   const actions=add(footer,'div',null,'privacyActions')
    const secondary=add(actions,'button',first?'暂不进入':'清除确认记录','privacySecondary')
-   const primary=add(actions,'button',first?'我已阅读并继续':'关闭隐私政策','privacyPrimary')
+   const primary=add(actions,'button',first?'确认并进入':'关闭文件','privacyPrimary')
+   let consent
+   if(first){
+     const label=document.createElement('label')
+     label.id='legalConfirm'
+     consent=add(label,'input',null,'legalConsent')
+     consent.type='checkbox'
+     consent.autocomplete='off'
+     add(label,'span','我同意《用户协议》，并已阅读《隐私政策》和《免责声明》。')
+     footer.prepend(label)
+     primary.disabled=true
+     consent.onchange=()=>{primary.disabled=!consent.checked;status.textContent=''}
+   }
    function pause(){
+     consent.checked=false
+     primary.disabled=true
      status.textContent=i18n.t('已暂停启动。可关闭此页面，或继续阅读后再决定。')
    }
    secondary.onclick=()=>{
@@ -94,6 +187,7 @@
    }
    primary.onclick=()=>{
      if(!first)return dialog.close()
+     if(!consent.checked)return
      for(const store of ['localStorage','sessionStorage']){
        try{window[store].setItem(key,version)}catch{continue}
        if(read(store)){location.reload();return}
@@ -112,8 +206,10 @@
      show(true)
      window.chrome?.webview?.postMessage?.('watchdesk-ready')
    }else{
-     const open=document.getElementById('privacyOpen')
-     if(open)open.onclick=()=>show(false)
+     for(const [id] of documents){
+       const open=document.getElementById(id+'Open')
+       if(open)open.onclick=()=>show(false,id)
+     }
    }
  })
 })()

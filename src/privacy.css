@@ -5,7 +5,7 @@ html body dialog#privacyNotice[open]{
  position:fixed;inset:0;margin:auto;padding:0;box-sizing:border-box;
  width:min(670px,95vw);max-width:95vw;height:min(760px,90vh);
  height:min(760px,calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
- max-height:96dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+ max-height:96dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
  overflow:hidden;border:1px solid #879bbb55;border-radius:14px;
  background:var(--pp-bg);color:var(--pp-ink);text-align:left;
  font:14px/1.65 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:normal;
@@ -23,7 +23,7 @@ html[data-theme=light] body dialog#privacyNotice[open]{
 #privacyNotice #privacyText p{margin:0;color:var(--pp-sub);font-size:14px;line-height:1.75}
 #privacyNotice #privacyStatus{padding:4px 18px;color:var(--pp-accent);font-size:13px}
 #privacyNotice #privacyStatus:empty{display:none}
-#privacyNotice #privacyActions{grid-row:4;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid #8095b43d}
+#privacyNotice #privacyActions{display:flex;gap:8px;justify-content:flex-end;border-top:1px solid #8095b43d}
 #privacyNotice #privacyActions button{
  margin:0;min-width:0;min-height:42px;height:auto;white-space:normal;padding:7px 12px;
  border:1px solid #829aba80;border-radius:var(--control-radius,8px);color:inherit;
@@ -35,4 +35,24 @@ html[data-theme=light] body dialog#privacyNotice[open]{
  #privacyNotice>div:first-child,#privacyNotice #privacyActions,#privacyNotice #privacyText{padding:10px 12px}
  #privacyNotice #privacyActions button{padding:6px 8px;flex:1 1 45%}
  #privacyNotice #privacyTitle{font-size:17px}
+}
+
+#privacyNotice #legalChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+#privacyNotice #legalChoices button{
+ margin:0;min-width:0;min-height:40px;height:auto;padding:5px 3px;white-space:normal;overflow-wrap:anywhere;
+ font:600 13px/1.25 system-ui;color:var(--pp-sub);background:transparent;cursor:pointer;
+ border:1px solid #829aba70;border-radius:var(--control-radius,8px)
+}
+#privacyNotice #legalChoices button[aria-pressed=true]{color:var(--pp-accent);border-color:currentColor;background:var(--wash-ui,#849bbb16)}
+#privacyNotice #legalFooter{border-top:1px solid #8095b43d}
+#privacyNotice #legalConfirm{display:flex;align-items:flex-start;gap:10px;padding:12px 18px 0;line-height:1.5;font-size:13px;cursor:pointer;color:var(--pp-ink)}
+#privacyNotice #legalConsent{flex:none;width:19px;height:19px;min-height:0;margin:1px 0;accent-color:var(--pp-accent)}
+#privacyNotice #privacyActions{border-top:0}
+#privacyNotice #privacyActions #privacyPrimary:disabled{background:transparent;border-color:#829aba55;color:var(--pp-sub);cursor:not-allowed}
+@media(max-height:520px){
+ #privacyNotice>div:first-child,#privacyNotice #privacyActions,#privacyNotice #legalConfirm{padding:5px 10px}
+ #privacyNotice>div:first-child>div:first-of-type{display:none}
+ #privacyNotice #legalChoices{margin-top:3px}
+ #privacyNotice #legalChoices button,#privacyNotice #privacyActions button{min-height:32px}
+ #privacyNotice #legalFooter{max-height:38dvh;overflow:auto}
 }
