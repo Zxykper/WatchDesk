@@ -450,6 +450,16 @@ watchTerm.onkeydown=e=>{
  }
 }
 const watchRows=new Map()
+window.addEventListener('wd-theme',()=>{
+   for(const [item,row] of watchRows){
+     const tick=ticks.get(item.name),delta=row.querySelector('.watchQuote small')
+     if(tick&&tickCells.get(item.name)?.item===item)updateTickCell(item.name)
+     else if(delta){
+       const move=moveOf(item)
+       paintMove(delta,move);tintRow(row,move,item.data.at(-1).date)
+     }
+   }
+})
 let activeRow
 function selectRow(item){
  const next=watchRows.get(item)
@@ -810,7 +820,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
     ['replay','K 线回放','从历史日期逐根播放'],
     ['objects','画线管理','形态识别、复制与编辑图表画线'],
     ['preferencesOpen','设置中心','主题、工作台、数据源、通知、AI 模型、备份与教程'],
-    ['appearanceBtn','图表外观','主题、配色和涨跌颜色'],
+    ['appearanceBtn','图表外观','跟随系统、定时切换、暗黑模式、主题和涨跌颜色'],
     ['windowsOpen','独立窗口','多窗口 / 多显示器 · K 线投屏、自选行情、市场概览和模拟盘监视'],
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
@@ -1810,7 +1820,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  let selected=0,mobMode='menu'
  const prefBaseTitle='设置中心'
  const isMobPref=()=>typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches
- const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱 行情源延迟监控 历史核查',guideOpen:'新手引导 帮助'}
+ const aliases={appearanceBtn:'外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色 跟随系统 暗黑模式 定时切换 深色',deskOpen:'分屏 侧栏 布局',feedSummary:'行情源 切换数据源',keyboardSettings:'热键',qualityBtn:'分钟线 断线 缺柱 行情源延迟监控 历史核查',guideOpen:'新手引导 帮助'}
  function syncMobHeader(){
    if(!panel)return
    panel.dataset.mobPref=mobMode
@@ -1943,9 +1953,9 @@ $('#dataImport').onclick=()=>$('#upload').click()
  show(0)
  syncMobHeader()
  function refresh(){
-   const theme=[...$('#theme').options].find(o=>o.value===themeName)
+   const option=[...$('#appearanceMode').options].find(o=>o.value===appearancePref.mode)
    const palette=$('#prefPalette')
-   palette.replaceChildren(theme?.text||themeName)
+   palette.replaceChildren((option?.text||'')+' · '+i18n.t(themeLabels[themeName]))
    for(const [label,color] of [['上涨',up],['下跌',down]]){
      const dot=document.createElement('i')
      dot.style.backgroundColor=color
@@ -1986,13 +1996,9 @@ $('#dataImport').onclick=()=>$('#upload').click()
    else search.focus()
  }
  $('#prefClose').onclick=()=>panel.close()
- function applyQuickAppearance(pref){
-   setAppearance(pref)
-   $('#theme').value=themeName;$('#rise').value=up;$('#fall').value=down
-   try{localStorage.setItem('wd7.appearance',JSON.stringify({theme:themeName,up,down}))}catch{}
-   recalculate();renderList();globalThis.paperDesk?.refreshAppearance?.();draw()
-   refresh()
- }
+ window.addEventListener('wd-theme',()=>{
+   if(panel.open)refresh()
+ })
  for(const button of panel.querySelectorAll('[data-lang]')){
    button.setAttribute('aria-pressed',String(button.dataset.lang===i18n.lang))
    button.onclick=()=>{
@@ -2002,8 +2008,12 @@ $('#dataImport').onclick=()=>$('#upload').click()
  }
  panel.addEventListener('click',e=>{
    const pick=e.target.closest('[data-theme-pick]')
-   if(pick){applyQuickAppearance({theme:pick.dataset.themePick,up,down});return}
-   if(e.target.closest('#prefSwapColors')){applyQuickAppearance({theme:themeName,up:down,down:up});return}
+   if(pick){
+     const theme=pick.dataset.themePick
+     saveAppearance({...appearanceSnapshot(),mode:theme==='light'?'light':'dark',darkTheme:theme==='light'?appearancePref.darkTheme:theme})
+     return
+   }
+   if(e.target.closest('#prefSwapColors')){saveAppearance({...appearanceSnapshot(),up:down,down:up});return}
    const button=e.target.closest('[data-open]')
    if(!button)return
    const id=button.dataset.open

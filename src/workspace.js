@@ -974,6 +974,11 @@ function paintShape({tool,a,b,color,role,weight,offset,text,hidden},preview=fals
 }
 // Detached views share the owner's data. Never initialize another trading or alert engine.
 const detached=new Map()
+window.addEventListener('wd-theme',()=>{
+ for(const view of detached.values()){
+   try{if(!view.win.closed&&view.win.location.href==='about:blank')view.theme?.()}catch{}
+ }
+})
 const windowMenu=$('#windowMenu')
 $('#windowsOpen').onclick=()=>{
  const m=$('#moreTools');if(m)m.open=false
@@ -1019,6 +1024,7 @@ function fillWindow(v){
  d.body.replaceChildren(head,main)
  function theme(){
    const style=getComputedStyle(document.body)
+   d.documentElement.style.colorScheme=themeName==='light'?'light':'dark'
    for(const [k,value] of Object.entries({bg:style.backgroundColor,fg:style.color,edge:style.getPropertyValue('--edge-ui'),accent:style.getPropertyValue('--accent-ui')}))
      d.body.style.setProperty('--'+k,value)
  }
@@ -3396,8 +3402,9 @@ function mountDeskBackup(){
  const validGeometry=g=>g&&typeof g==='object'&&!Array.isArray(g)&&['side','x','y'].every(k=>g[k]==null||Number.isFinite(g[k]))
  const config=[
    ['自选股','watchdesk.v2',strings],
+   ['图表外观','wd7.appearance',v=>appearanceEngine.valid(v)],
    ['自选分组','wd5.lists',v=>strings(v.order)&&Array.isArray(v.groups)&&v.groups.every(g=>typeof g.name==='string'&&strings(g.names))],
-   ['命名布局','wd5.workspaces.v1',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&x.sidebar&&x.paper&&x.appearance&&validGeometry(x.geometry))],
+   ['命名布局','wd5.workspaces.v1',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&x.sidebar&&x.paper&&appearanceEngine.valid(x.appearance)&&validGeometry(x.geometry))],
    ['停靠与分屏','wd5.geometry',validGeometry],
    ['悬浮组件','watchdesk.widgets.v1',v=>v&&typeof v==='object'&&!Array.isArray(v)],
    ['侧栏模块','watchdesk.modules',v=>Array.isArray(v)&&v.every(x=>typeof x.id==='string')],
@@ -3500,7 +3507,7 @@ mountDeskBackup()
  function snapshot(){
    return structuredClone({
      size:+layout.value,periods:independent,companions,linked,anchorTime,geometry,count,mode,extended:withExtended,
-     personal:globalThis.deskPersonal?.snapshot(),widgets:globalThis.deskWidgets?.snapshot(),appearance:{theme:themeName,up,down},sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
+     personal:globalThis.deskPersonal?.snapshot(),widgets:globalThis.deskWidgets?.snapshot(),appearance:appearanceSnapshot(),sidebar:dashboard.captureSidebar(),paper:paperDesk.layout(),
      studies:layoutStudies.snapshot()
    })
  }
@@ -3528,7 +3535,8 @@ mountDeskBackup()
    try{
      if(!quick){
        layoutStudies.apply(s.studies)
-       setAppearance(s.appearance);storeAppearance(s.appearance)
+       setAppearance(s.appearance);storeAppearance(appearanceSnapshot())
+       window.dispatchEvent(new Event('wd-theme'))
        withExtended=!useFutu&&s.extended
        count=s.count
      }

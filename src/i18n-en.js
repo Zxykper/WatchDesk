@@ -1,6 +1,19 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "智能外观与 K 线预览": "Smart appearance and chart preview",
+  "外观模式": "Appearance mode",
+  "跟随系统": "Follow system",
+  "始终浅色": "Always light",
+  "始终深色": "Always dark",
+  "定时切换": "Scheduled",
+  "深色主题": "Dark theme",
+  "浅色开始": "Light from",
+  "深色开始": "Dark from",
+  "使用设备本地时间，可跨午夜。": "Uses device time. Intervals can cross midnight.",
+  "请设置两个不同的切换时间": "Enter two different switch times",
+  "跟随系统、定时切换、暗黑模式、主题和涨跌颜色": "Follow system, schedule, dark mode, themes and price colors",
+  "外观 颜色 涨跌色 红绿 夜间 深海蓝 石墨黑 浅色 跟随系统 暗黑模式 定时切换 深色": "Appearance colors gains losses red green night deep blue graphite light follow system dark mode schedule dark",
   "抛物转向线": "Parabolic SAR",
   "多空转向点": "SAR reversals",
   "上市板块识别": "Listing board",

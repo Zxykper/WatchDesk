@@ -11415,3 +11415,22 @@ body dialog[open]{overscroll-behavior:contain;scroll-padding-block:12px}
  #formulaFiles .importDetail[open] summary::before{content:"▾"}
  #formulaFiles,#fnBrowser{padding-bottom:max(12px,env(safe-area-inset-bottom))}
 }
+
+/* Follow the resolved market palette, including native form controls. */
+body[data-theme=light]{color-scheme:light}
+body:is([data-theme=night],[data-theme=carbon]){color-scheme:dark}
+#appearance :is(#nightPalette,#themeTimes,#themeError)[hidden]{display:none!important}
+body dialog#appearance[open]{max-height:min(94dvh,760px);overflow:auto;scroll-padding-block:48px 68px}
+#appearance label{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0}
+#appearance :is(select,input[type=time]){max-width:58%;min-width:0;margin:0;min-height:36px;padding:6px 10px;color:inherit;background:var(--surface-well);border:1px solid var(--edge-ui);border-radius:7px}
+#appearance #themeTimes{border-block:1px solid var(--edge-ui);padding:5px 0 9px}
+#appearance #themeTimes small{display:block;color:var(--subtle-ui)}
+#appearance #themeError{display:block;color:var(--danger-ui);padding-block:6px}
+#appearance .markActions{position:sticky;bottom:0;background:var(--panel-ui);padding:8px 0;display:flex;flex-wrap:wrap;gap:6px;z-index:2}
+#appearance .markActions button{white-space:normal;min-height:36px;flex:1 1 auto}
+@media(max-width:720px),(max-height:640px){
+ body dialog#appearance[open]{padding:10px 14px max(10px,env(safe-area-inset-bottom));max-height:92dvh}
+ #appearance .rvHead{position:sticky;top:0;background:var(--panel-ui);z-index:3}
+ #appearance #themePreview{max-height:125px;object-fit:contain}
+ #appearance .markActions button{margin:0;padding:6px}
+}

@@ -548,6 +548,7 @@ function validate(){
  if($('#compat').open)paintReport()
 }
 function preview(){renderPreview(output)}
+window.addEventListener('wd-theme',()=>{if(modal.open)preview()})
 function renderPreview(output){
  if(!modal.open||!canvas.clientWidth)return
  const d=devicePixelRatio,W=canvas.clientWidth,H=canvas.clientHeight

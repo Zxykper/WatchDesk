@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.5.31.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.32.0")]
 
 sealed class Desk : Form {
     [DllImport("dwmapi.dll")]
@@ -161,6 +161,11 @@ sealed class Desk : Form {
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
+                if(a.WebMessageAsJson=="\"watchdesk-theme:light\""||a.WebMessageAsJson=="\"watchdesk-theme:dark\""){
+                    int tone=a.WebMessageAsJson.Contains(":dark")?1:0;
+                    if(DwmSetWindowAttribute(Handle,20,ref tone,4)!=0)DwmSetWindowAttribute(Handle,19,ref tone,4);
+                    return;
+                }
                 if(!smoke && a.WebMessageAsJson.StartsWith("\"watchdesk-alert:",StringComparison.Ordinal)){
                     var parts=a.TryGetWebMessageAsString().Substring("watchdesk-alert:".Length).Split(new[]{'\n'},2);
                     if(parts.Length==2 && parts[0].Length<=60 && parts[1].Length<=220 && parts[1].Length>0){

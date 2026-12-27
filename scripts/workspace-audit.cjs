@@ -33,7 +33,8 @@ await page.route('**/history?*',r=>r.fulfill({json:{name,title:cn?'贵州茅台'
  await page.setViewportSize({width,height})
  await page.evaluate(theme=>{
    document.querySelector('#appearanceBtn').click()
-   document.querySelector('#theme').value=theme
+   document.querySelector('#appearanceMode').value=theme==='light'?'light':'dark'
+   if(theme!=='light')document.querySelector('#theme').value=theme
    document.querySelector('#applyTheme').click()
    if(document.body.style.getPropertyValue('--paper-buy')!==contrast(up))throw Error('stale paper color')
  },theme)

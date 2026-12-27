@@ -25,29 +25,73 @@ function previewInk(color,theme){
  const factor=Math.min(1,92/Math.max(1,rgb[0]*.3+rgb[1]*.6+rgb[2]*.1))
  return '#'+rgb.map(v=>Math.round(v*factor).toString(16).padStart(2,'0')).join('')
 }
-function setAppearance(pref){
- themeName=['night','carbon','light'].includes(pref.theme)?pref.theme:'night'
+const appearanceEngine=globalThis.deskAppearance
+let appearancePref
+function appearanceSnapshot(){
+ return {...appearancePref,theme:themeName,up,down}
+}
+function setAppearance(pref={}){
+ const options=appearanceEngine?.normalize(pref)||{mode:'dark',darkTheme:'night'}
+ const theme=appearanceEngine?.current(options)||pref.theme||'night'
+ const prior=themeName
+ themeName=theme
  up=/^#[a-f0-9]{6}$/i.test(pref.up)?pref.up:themeDefaults.up
  down=/^#[a-f0-9]{6}$/i.test(pref.down)?pref.down:themeDefaults.down
- if(document.body){
-   const changed=document.body.dataset.theme&&document.body.dataset.theme!==themeName
+ const changed=appearancePref&&prior!==themeName
+ appearancePref=options
+ if(document.body?.dataset){
    if(changed)document.body.classList.add('themeSwitching')
    document.body.dataset.theme=themeName
-   const topBg=themeName==='light'?'#f3f6fa':themeName==='carbon'?'#19191c':'#121b29'
-   const tc=document.querySelector?.('meta[name="theme-color"]')
-   if(tc?.setAttribute)tc.setAttribute('content',topBg)
-   if(document.documentElement?.style)document.documentElement.style.backgroundColor=topBg
-   globalThis.deskWidgets?.renderMiniK?.()
+   appearanceEngine?.shell(themeName)
    if(changed){
      void document.body.offsetHeight
      requestAnimationFrame(()=>document.body.classList.remove('themeSwitching'))
-     window.dispatchEvent(new Event('wd-theme'))
    }
  }
+ appearanceEngine?.watch(options,autoAppearance)
 }
-try{setAppearance(JSON.parse(localStorage.getItem('wd7.appearance'))||themeDefaults)}catch{}
-function previewAppearance(){
- const theme=$('#theme').value,rise=previewInk($('#rise').value,theme),fall=previewInk($('#fall').value,theme)
+function autoAppearance(theme){
+ if(theme===themeName)appearanceEngine.watch(appearancePref,autoAppearance)
+ else{
+   setAppearance(appearanceSnapshot())
+   repaintAppearance()
+ }
+ if($('#appearance').open)previewAppearance()
+}
+function repaintAppearance(){
+ chartLayer=null
+ globalThis.deskWidgets?.renderMiniK?.()
+ globalThis.paperDesk?.refreshAppearance?.()
+ if(appearanceEngine)window.dispatchEvent(new Event('wd-theme'))
+ draw()
+}
+function saveAppearance(pref){
+ setAppearance(pref)
+ try{localStorage.setItem('wd7.appearance',JSON.stringify(appearanceSnapshot()))}catch{}
+ repaintAppearance()
+}
+setAppearance(appearanceEngine?.saved||{})
+if(appearanceEngine)window.addEventListener('storage',event=>{
+ if(event.key!==appearanceEngine.key)return
+ let pref
+ try{pref=JSON.parse(event.newValue)}catch{return}
+ if(pref&&!appearanceEngine.valid(pref))return
+ setAppearance(pref||{})
+ repaintAppearance()
+})
+const themeLabels={night:'深海蓝',carbon:'石墨黑',light:'浅色'}
+function appearanceDraft(){
+ return {mode:$('#appearanceMode').value,darkTheme:$('#theme').value,lightAt:$('#lightAt').value,darkAt:$('#darkAt').value,up:$('#rise').value,down:$('#fall').value}
+}
+function previewAppearance(showDark=false){
+ const draft=appearanceDraft(),timed=draft.mode==='schedule'
+ $('#themeTimes').hidden=!timed
+ $('#nightPalette').hidden=draft.mode==='light'
+ const invalid=timed&&(!draft.lightAt||!draft.darkAt||draft.lightAt===draft.darkAt)
+ $('#applyTheme').disabled=invalid
+ $('#themeError').hidden=!invalid
+ $('#themeError').textContent=invalid?'请设置两个不同的切换时间':''
+ const theme=showDark?draft.darkTheme:appearanceEngine.current(draft),rise=previewInk($('#rise').value,theme),fall=previewInk($('#fall').value,theme)
  const canvas=$('#themePreview'),g=canvas.getContext('2d')
  g.setTransform(2,0,0,2,0,0)
  g.fillStyle={night:'#0c111b',carbon:'#0e0e10',light:'#fff'}[theme]
@@ -57,7 +101,7 @@ function previewAppearance(){
  for(let x=40;x<400;x+=80)g.fillRect(x,30,1,136)
  g.font='13px "Microsoft YaHei",sans-serif'
  g.fillStyle=theme==='light'?'#435166':'#bdcadd'
- g.fillText(i18n.t('效果预览 · '+i18n.source($('#theme').selectedOptions[0])),12,20)
+ g.fillText(i18n.t('效果预览 · '+themeLabels[theme]),12,20)
  g.fillStyle=rise;g.fillText(i18n.t('↑ 上涨'),274,20)
  g.fillStyle=fall;g.fillText(i18n.t('↓ 下跌'),339,20)
  const close=[99,86,78,88,94,81,72,66,73,85,78,69,52,46,58,68,64,54,60,49,39,51,62,56,44]
@@ -73,22 +117,28 @@ function previewAppearance(){
    if(i>=4)g.lineTo(x,close.slice(i-4,i+1).reduce((s,v)=>s+v,0)/5)
  })
  g.strokeStyle=previewInk(colors[0],theme);g.lineWidth=1.5;g.stroke()
- canvas.setAttribute('aria-label',i18n.source($('#theme').selectedOptions[0])+'主题示例，上涨 '+rise+'，下跌 '+fall)
+ canvas.setAttribute('aria-label',i18n.t(themeLabels[theme]+'主题示例，上涨 '+rise+'，下跌 '+fall))
 }
-for(const id of ['theme','rise','fall'])$('#'+id).oninput=previewAppearance
+for(const id of ['appearanceMode','theme','lightAt','darkAt','rise','fall'])$('#'+id).oninput=()=>previewAppearance(id==='theme')
 function fillAppearance(v){
- $('#theme').value=v.theme;$('#rise').value=v.up;$('#fall').value=v.down;previewAppearance()
+ const pref=appearanceEngine.normalize(v)
+ $('#appearanceMode').value=pref.mode
+ $('#theme').value=pref.darkTheme
+ $('#lightAt').value=pref.lightAt
+ $('#darkAt').value=pref.darkAt
+ $('#rise').value=v.up;$('#fall').value=v.down;previewAppearance()
 }
-$('#appearanceBtn').onclick=()=>{fillAppearance({theme:themeName,up,down});$('#appearance').showModal()}
+$('#appearanceBtn').onclick=()=>{fillAppearance(appearanceSnapshot());$('#appearance').showModal()}
 $('#reverseColors').onclick=()=>{const a=$('#rise').value;$('#rise').value=$('#fall').value;$('#fall').value=a;previewAppearance()}
-$('#resetTheme').onclick=()=>fillAppearance(themeDefaults)
+$('#resetTheme').onclick=()=>fillAppearance({...themeDefaults,mode:'system'})
 $('#cancelTheme').onclick=()=>$('#appearance').close()
 $('#applyTheme').onclick=()=>{
- const pref={theme:$('#theme').value,up:$('#rise').value,down:$('#fall').value}
- setAppearance(pref)
- try{localStorage.setItem('wd7.appearance',JSON.stringify(pref))}catch{}
- $('#appearance').close();recalculate();renderList();globalThis.paperDesk?.refreshAppearance?.();draw()
+ const draft=appearanceDraft()
+ if(appearanceEngine&&draft.mode==='schedule'&&(!draft.lightAt||!draft.darkAt||draft.lightAt===draft.darkAt)){previewAppearance();return}
+ $('#appearance').close()
+ saveAppearance(draft)
 }
+
 
 const defs=[
  ['MA',20,true,a=>[market.sma(a.close,a.n)]],

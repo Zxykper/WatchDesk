@@ -136,7 +136,7 @@ for(const market of ['cn','us']){
    await page.click('[data-theme-pick="night"]')
    assert.equal(await page.getAttribute('body','data-theme'),'night')
    await launch('appearanceBtn')
- await page.selectOption('#theme','light')
+ await page.selectOption('#appearanceMode','light')
  await click('applyTheme')
  await page.waitForFunction(()=>document.querySelector('#prefPalette').textContent.includes('浅色'))
  await tab(2)
