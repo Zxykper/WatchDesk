@@ -321,7 +321,73 @@ function dataHint(name,bars){
  if(['DARKFLOW','LIGHTFLOW'].includes(name)&&!bars.some(b=>Number.isFinite(b.tdxFlow?.[name==='DARKFLOW'?'dark':'light'])))return '样本缺少盘后资金数据'
  return ''
 }
-function diagnose(source,bars){
+function readTable(bytes){
+ let source
+ try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+ catch{source=new TextDecoder('gb18030',{fatal:true}).decode(bytes)}
+ const rows=source.trim().split(/\r?\n/),sep=rows[0].includes('\t')?'\t':','
+ const cells=row=>row.split(sep).map(v=>v.trim().replace(/^"([^"]*)"$/,'$1').trim())
+ const [header,...labels]=cells(rows.shift())
+ if(!/^(日期|时间|date|datetime)$/i.test(header)||!labels.length||labels.some(x=>!x)||new Set(labels).size!==labels.length)throw Error('首列需为日期，后续列使用唯一输出名')
+ const expected=[],dates=new Set()
+ for(const row of rows){
+   const [raw,...values]=cells(row)
+   const date=raw.replace(/^(\d{4})[/-]?(\d{2})[/-]?(\d{2})(.*)$/,'$1-$2-$3$4')
+   if(!/^\d{4}-\d\d-\d\d( \d\d:\d\d(:\d\d)?)?$/.test(date)||dates.has(date)||values.length!==labels.length)throw Error('对照表日期重复或格式错误')
+   dates.add(date)
+   values.forEach((s,i)=>{
+     if(!s||s==='--')return
+     if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s)||!Number.isFinite(+s))throw Error('样本对照数据无效')
+     expected.push({date,label:labels[i],value:+s})
+     if(expected.length>1000)throw Error('对照表需含 1 至 1000 个数值')
+   })
+ }
+ if(!expected.length)throw Error('对照表需含 1 至 1000 个数值')
+ return expected
+}
+function readCases(bytes){
+ const list=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+ if(!Array.isArray(list)||!list.length||list.length>200)throw Error('样本包需包含 1 至 200 个公式')
+ return list.map(item=>{
+   const {name,source,expected,symbol,period,tolerance=0.0001}=item||{}
+   if(typeof name!=='string'||!name.trim()||name.length>100||typeof source!=='string')throw Error('样本名称或源码无效')
+   const text=inspectFormula(name+'.txt',new TextEncoder().encode(source))
+   if(!Number.isFinite(tolerance)||tolerance<0||
+      symbol!=null&&typeof symbol!=='string'||period!=null&&typeof period!=='string'||
+      expected!==undefined&&(!Array.isArray(expected)||!expected.length||expected.length>1000||
+      expected.some(p=>!p||typeof p.date!=='string'||!p.date||typeof p.label!=='string'||!p.label||!Number.isFinite(p.value))))throw Error('样本对照数据无效')
+   return {...text,name:name.trim(),expected,symbol,period,tolerance}
+ })
+}
+function comparePoints(lines,bars,item,symbol,period){
+ const index=new Map(),outputs=new Map()
+ bars.forEach((bar,i)=>index.set(bar.date,index.has(bar.date)?null:i))
+ for(const line of lines)outputs.set(line.label,outputs.has(line.label)?null:line)
+ const mismatch=item.symbol!=null&&symbol!==item.symbol||item.period!=null&&period!==item.period
+ const result={matched:0,different:0,missing:0,mismatch,tolerance:item.tolerance,details:[]}
+ for(const {date,label,value} of item.expected){
+   const i=index.get(date),actual=mismatch||i==null?null:outputs.get(label)?.values?.[i]
+   if(!Number.isFinite(actual))result.missing++
+   else if(Math.abs(actual-value)<=item.tolerance){result.matched++;continue}
+   else result.different++
+   result.details.push({date,label,expected:value,actual:Number.isFinite(actual)?actual:null})
+ }
+ return result
+}
+function samplePoints(lines,bars){
+ const points=[],seen=new Set()
+ for(const line of lines){
+   if(!line.label||seen.has(line.label)||lines.some(x=>x!==line&&x.label===line.label))continue
+   seen.add(line.label)
+   for(let i=bars.length-1;i>=Math.max(0,bars.length-20);i--){
+     const value=line.values?.[i]
+     if(bars[i].date&&Number.isFinite(value))points.push({date:bars[i].date,label:line.label,value})
+     if(points.length===1000)return points
+   }
+ }
+ return points
+}
+function diagnose(source,bars,item,symbol,period){
  const references=source.length>12000?[]:inspectCompatibility(source)
  const problems=[]
  for(const ref of references){
@@ -332,6 +398,8 @@ function diagnose(source,bars){
  const detail={references,problems,passed:false}
  try{
    const notes={},out=compile(source,bars,notes)
+   if(item&&!item.family)item.points=samplePoints(out,bars)
+   if(item?.expected)detail.comparison=comparePoints(out,bars,item,symbol,period)
    detail.pane=suggestPane(out,bars)
    detail.passed=true
    detail.warnings=notes.warnings||[]
@@ -369,7 +437,7 @@ function compile(source,bars,notes){
  }
  return output
 }
-if(typeof document==='undefined'){module.exports={diagnose,localRepair,catalog,suggestPane,inspectCompatibility,lex,completions,compile,inspectFormula};return}
+if(typeof document==='undefined'){module.exports={readTable,readCases,comparePoints,samplePoints,diagnose,localRepair,catalog,suggestPane,inspectCompatibility,lex,completions,compile,inspectFormula};return}
 const modal=$('#editor'),paint=$('#paint'),gutter=$('#gutter'),popup=$('#suggest'),error=$('#error')
 const canvas=$('#edChart'),ctx9=canvas.getContext('2d')
 let debounce,output=[],chosen=0,options=[],snapshot=[],bad=0,composing=false
@@ -586,7 +654,7 @@ function sync(){
  if(modal.open){colorize();validate()}
 }
 function open(){
- snapshot=rows.slice()
+ snapshot=rows.slice();chartSymbol=stock.name;chartPeriod=mode
  $('#edSymbol').textContent=stock.name+' · '+({D:'日线',W:'周线',M:'月线'}[mode]||mode+' 分钟')
  $('#libSearch').value='';shelf();sync()
  draft.focus({preventScroll:true});draft.setSelectionRange(0,0);caret()
@@ -639,6 +707,13 @@ function diagnosticPanel(item,source,single){
  box.append(title)
  box.ontoggle=()=>{
    if(!box.open||box.childElementCount>1)return
+   if(detail.comparison?.details.length){
+     box.append(el('strong','日期 / 输出 · 预期 → 实际'))
+     const list=el('pre')
+     list.textContent=detail.comparison.details.map(p=>p.date+' / '+p.label+' · '+p.expected+' → '+(p.actual??'—')).join('\n')
+     list.style.cssText='max-height:12em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere'
+     box.append(i18n.own(list))
+   }
    const preview=el('textarea')
    preview.readOnly=true;preview.wrap='off';preview.value=source
    preview.setAttribute('aria-label',i18n.t('源码预览'))
@@ -763,7 +838,23 @@ $('#fileDirectory').onclick=$('#fnDirectory').onclick=()=>{renderDirectory();$('
 $('#fnExit').onclick=()=>$('#fnBrowser').close()
 function batchTools(entries){
  const bar=$('#batchTools'),summary=el('span'),all=el('button','全选可存项'),save=el('button','保存所选'),exportBtn=el('button','导出报告')
- bar.replaceChildren(summary,all,save,exportBtn)
+ const samples=el('button','导出对照样本')
+ samples.title=i18n.t('包含源码及最近 20 根行情的本地计算值')
+ samples.onclick=()=>{
+   const list=[]
+   try{
+     for(const item of entries){
+       if(!item.diagnostic?.passed||item.family)continue
+       const source=item.previewSource,expected=item.points
+       if(expected?.length)list.push({name:item.name,source,symbol:chartSymbol,period:chartPeriod,expected})
+       if(list.length>20)throw Error('每次最多导出 20 个样本')
+     }
+     if(!list.length)throw Error('没有可对照的数值')
+     if(new Blob([JSON.stringify(list,null,2)]).size>4194304)throw Error('文件超过 4 MB')
+     downloadJSON(list,'WatchDesk-samples.json')
+   }catch(e){summary.textContent=e.message}
+ }
+ bar.replaceChildren(summary,all,save,samples,exportBtn)
  const selected=()=>entries.filter(x=>x.box?.checked&&!x.box.disabled)
  function update(){
    const n=selected().length
@@ -811,7 +902,7 @@ modal.addEventListener('close',()=>{clearTimeout(debounce);hideOptions()})
 const resize=new ResizeObserver(()=>{if(modal.open){scroll();preview()}})
 resize.observe(canvas);resize.observe(draft)
 const importDialog=$('#formulaFiles'),importRows=$('#formulaFileList')
-let readBatch=0
+let readBatch=0,chartSymbol,chartPeriod
 $('#closeFiles').onclick=()=>importDialog.close()
 $('#txt').onchange=async event=>{
  const files=[...event.target.files],batch=++readBatch,original=draft.value,pane=editing
@@ -820,13 +911,34 @@ $('#txt').onchange=async event=>{
  if(files.length>200){error.textContent='每次最多选择 200 个文件';return}
  if(files.reduce((sum,f)=>sum+f.size,0)>16*1024*1024){error.textContent='单批文件总量请控制在 16 MB 内';return}
  const entries=[]
+ const tables=files.filter(f=>/\.(csv|tsv)$/i.test(f.name))
  for(const file of files){
    try{
+     if(tables.includes(file)){
+       if(!files.some(x=>/\.(txt|tdx)$/i.test(x.name)&&x.name.replace(/\.[^.]+$/,'')===file.name.replace(/\.[^.]+$/,'')))throw Error('请同时选择同名 TXT 或 TDX')
+       continue
+     }
      if(file.size>4*1024*1024)throw Error('文件超过 4 MB')
-     entries.push({...inspectFormula(file.name,new Uint8Array(await file.arrayBuffer())),file:file.name})
+     const bytes=new Uint8Array(await file.arrayBuffer())
+     if(/\.json$/i.test(file.name)){
+       const list=readCases(bytes)
+       if(entries.length+list.length>200){error.textContent='样本包需包含 1 至 200 个公式';return}
+       for(const item of list)entries.push({...item,file:file.name+' · '+item.name})
+     }else{
+       const item=inspectFormula(file.name,bytes)
+       const refs=tables.filter(f=>f.name.replace(/\.[^.]+$/,'')===item.name)
+       if(refs.length&&/\.(txt|tdx)$/i.test(file.name)){
+         if(refs.length>1)throw Error('同名对照表只能选择一份')
+         if(refs[0].size>4194304)throw Error('文件超过 4 MB')
+         item.expected=readTable(new Uint8Array(await refs[0].arrayBuffer()))
+         item.tolerance=0.0001
+       }
+       entries.push({...item,file:file.name})
+     }
    }catch(e){entries.push({file:file.name,error:e.message})}
  }
  if(batch!==readBatch||!modal.open||pane!==editing||original!==draft.value)return
+ if(entries.length>200){error.textContent='样本包需包含 1 至 200 个公式';return}
  function loadText(item,source){
    draft.value=source
    if(item.family)entryName.value=item.name
@@ -858,13 +970,19 @@ $('#txt').onchange=async event=>{
      source=source.replace(/\r\n?/g,'\n')
      if(!item.family)item.source=source
      item.previewSource=source
-     const diagnostic=item.diagnostic=diagnose(source,snapshot)
+     const diagnostic=item.diagnostic=diagnose(source,snapshot,item,chartSymbol,chartPeriod)
      item.issues=diagnostic.problems
      if(diagnostic.passed){
        item.pane=diagnostic.pane
        info+=' · 样本通过 · 建议'+(item.pane==='sub'?'副图':'主图')
        info+=' · '+(diagnostic.condition?'可试算单一条件':'需另核对条件用途')
-       if(item.family||!item.name.trim()||names.has(item.name.toUpperCase())||sources.has(source.trim()))info+=' · 仅预览或重复'
+       const check=diagnostic.comparison
+       if(check){
+         if(check.mismatch)info+=' · 标的或周期不符'
+         info+=' · 一致 '+check.matched+' · 差异 '+check.different+' · 缺失 '+check.missing
+       }
+       if(check?.details.length)info+=' · 对照未通过，仅预览'
+       else if(item.family||!item.name.trim()||names.has(item.name.toUpperCase())||sources.has(source.trim()))info+=' · 仅预览或重复'
        else{
          names.add(item.name.toUpperCase());sources.add(source.trim())
          item.box=el('input');item.box.type='checkbox';item.box.setAttribute('aria-label','保存 '+item.file)

@@ -35,6 +35,28 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const text='A:MA(C,2);\r\nB:BAD(C)+BAD(O);\r\nF:FINANCE ( 999 );'
  for(const width of [320,390,720,721,1366]){
    await page.setViewportSize({width,height:690})
+   await page.setInputFiles('#txt',file('price.tdx','PX:C;'))
+   await page.waitForSelector('#formulaFiles[open]')
+   const samples=await readExport('#batchTools button:nth-last-child(2)')
+   assert.equal(samples[0].expected.length,20)
+   await click('closeFiles')
+   const {date,value}=samples[0].expected[0]
+   await page.setInputFiles('#txt',[file('price.csv','日期,PX\n'+date+','+value),file('price.tdx','PX:C;')])
+   await page.waitForSelector('#formulaFiles[open]')
+   const [paired]=await readExport('#batchTools button:last-child')
+   assert.equal(paired.diagnostic.comparison.matched,1)
+   await click('closeFiles')
+   for(const delta of [0,1]){
+     samples[0].expected[0].value+=delta
+     await page.setInputFiles('#txt',file('values.json',JSON.stringify(samples)))
+     await page.waitForSelector('#formulaFiles[open]')
+     assert.equal(await page.locator('#formulaFileList input[type=checkbox]').count(),1-delta)
+     const [report]=await readExport('#batchTools button:last-child')
+     assert.equal(report.diagnostic.comparison.matched,20-delta)
+     if(delta)await page.waitForSelector('.importDetail pre')
+     assert.ok(await page.locator('#formulaFiles').evaluate(x=>x.scrollWidth<=x.clientWidth+1))
+     await click('closeFiles')
+   }
    await page.setInputFiles('#txt',file('bad.txt',text))
    await page.waitForSelector('#formulaFiles[open] .diagnosticRows')
    assert.equal(await draft.inputValue(),original)
