@@ -702,6 +702,79 @@ auditButton.onclick=async()=>{
  const primary=chinaMarket?'000001.SH':'SPY',alternate=chinaMarket?'399001.SZ':'QQQ'
  const reference=name=>name===primary?alternate:primary
  let serial=0,comparisonId=0,page=0,items=[],busy=false,bench=new Map()
+ // One bounded sampler per page. Never wake a background tab for diagnostics.
+ const samples=[],runtime=$('#runtimeStats'),minuteButton=$('#minuteRepair'),summary=$('#minuteSummary')
+ let timer,due,minuteId=0,eventId=0
+ function runtimeView(){
+   const last=samples.at(-1)
+   if(!last)return
+   const peak=k=>Math.max(...samples.map(s=>s[k]))
+   const lines=[
+     t('页面运行分钟')+' '+Math.floor(performance.now()/60000)+' · '+t('采样次数')+' '+samples.length,
+     t('请求中 / 排队')+' '+activeQuotes+' / '+quoteQueue.length+' · '+t('采样峰值')+' '+peak('active')+' / '+peak('waiting'),
+     t('最大定时偏差')+' '+peak('delay')+' ms · '+t('连续排队采样')+' '+last.streak,
+     t('JS 堆内存 / 峰值')+' '+(last.heap==null?t('浏览器未提供'):last.heap+' / '+peak('heap')+' MB · '+t('窗口内变化')+' '+(last.heap-(samples[0].heap??last.heap))+' MB')
+   ]
+   if(last.streak>=4||last.delay>=3000)lines.push(t('近期有持续排队或明显卡顿，请检查行情源及页面负载'))
+   runtime.replaceChildren(...lines.map(s=>el('div',s)))
+ }
+ function sample(){
+   if(document.hidden)return
+   const now=performance.now(),heap=performance.memory?.usedJSHeapSize
+   while(samples.length&&now-samples[0].at>=3600000)samples.shift()
+   samples.push({at:now,active:activeQuotes,waiting:quoteQueue.length,
+     streak:quoteQueue.length&&due?(samples.at(-1)?.streak||0)+1:0,
+     delay:due?Math.max(0,Math.round(now-due)):0,heap:heap?Math.round(heap/1048576):null})
+   if(samples.length>240)samples.shift()
+   if(panel.open&&$('#runtimePanel').open)runtimeView()
+   due=now+15000
+   timer=setTimeout(sample,15000)
+ }
+ document.addEventListener('visibilitychange',()=>{clearTimeout(timer);due=0;sample()})
+ sample()
+ $('#runtimePanel').ontoggle=runtimeView
+ async function events(){
+   const id=++eventId,log=$('#faultLog')
+   log.textContent=t('正在加载…')
+   try{
+     const response=await fetch('/api/quote-events',{cache:'no-store',signal:AbortSignal.timeout(4000)})
+     if(!response.ok)throw Error()
+     const list=await response.json()
+     if(id!==eventId||!panel.open)return
+     const labels={failed:'请求失败',timeout:'请求超时',cooling:'进入冷却',recovered:'恢复成功'}
+     const entries=list.filter(e=>e.id?.startsWith(chinaMarket?'cn-':'us-')&&channelNames[e.id]&&labels[e.kind])
+     log.replaceChildren(...entries.map(e=>el('div',new Date(e.at).toLocaleString()+' · '+t(channelNames[e.id])+
+       ' · '+t(labels[e.kind])+(e.status?' HTTP '+e.status:'')+(e.count>1?' ×'+e.count:'')+
+       (e.until>e.at?' · '+Math.round((e.until-e.at)/1000)+' s':''))))
+     if(!entries.length)log.textContent=t('暂无故障记录')
+   }catch{if(id===eventId)log.textContent=t('监控暂不可用')}
+ }
+ function minuteView(prefix=''){
+   const snap=minuteMode()&&stock.remote&&stock.minutes
+   const gaps=snap?market.sessionGaps(snap,false):[]
+   minuteButton.disabled=!gaps.length||!!wanted||!!replay
+   summary.textContent=prefix+(!snap?t('请先打开在线分钟图'):stock.name+' · '+(snap.scale||1)+'m · '+
+     t('疑似缺失')+' '+gaps.reduce((n,g)=>n+g.count,0)+' · '+t('仅补同源且两端一致的真实成交，跳过午休和隔夜'))
+ }
+ minuteButton.onclick=async()=>{
+   const id=++minuteId,target=stock,snap=stock.minutes,interval=mode
+   if(!minuteMode()||!snap||wanted||replay)return
+   minuteButton.disabled=true
+   summary.textContent=t('正在加载…')
+   let result=t('未找到可安全补入的分钟线')
+   try{
+     const fresh=await api(minuteURL(target,interval,true),undefined,2)
+     if(id!==minuteId||!panel.open||target!==stock||snap!==stock.minutes||mode!==interval||wanted||replay)return
+     const fixed=market.restoreMinutes(fresh,snap,true)
+     if(fixed!==snap){
+       target.minutes=fixed
+       if(chinaMarket)(target.cnBars??={})[interval]=fixed
+       chartSync(true,true)
+       result=t('已补回分钟线')+' '+fixed.restored
+     }
+   }catch{result=t('更新失败，保留原图')}
+   finally{if(id===minuteId&&panel.open)minuteView(result+' · ')}
+ }
  const valid=id=>panel.open&&id===serial&&!replay
  function controls(running){
    busy=running
@@ -835,13 +908,13 @@ auditButton.onclick=async()=>{
  $('#healthPrev').onclick=()=>{page--;render()}
  $('#healthNext').onclick=()=>{page++;render()}
  stop.onclick=()=>{serial++;controls(false);progress.textContent=t('已停止')+' · '+progress.textContent}
- refresh.onclick=()=>{resetCompare();scan();sources()}
+ refresh.onclick=()=>{minuteId++;minuteView();runtimeView();events();resetCompare();scan();sources()}
  $('#healthOpen').onclick=()=>{
    if(replay)return notice(t('回放期间暂停行情核查'))
    panel.showModal();refresh.click()
  }
  $('#healthClose').onclick=()=>panel.close()
- panel.addEventListener('close',()=>{serial++;comparisonId++;items=[];bench.clear();controls(false)})
+ panel.addEventListener('close',()=>{serial++;comparisonId++;minuteId++;eventId++;items=[];bench.clear();controls(false)})
 })()
 
 let verifyId=0

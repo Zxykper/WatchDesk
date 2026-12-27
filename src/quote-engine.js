@@ -49,31 +49,7 @@ function batchQuotes(read){
 }
 // Both snapshots come from the same provider cache. Restore only closed,
 // traded bars bracketed by matching observations in one continuous session.
-function restoreMinutes(old,item,network=false){
- if(!old||old.provider!==item.provider||old.name!==item.name||old.scale!==item.scale||old.stale)return item
- const step=(item.scale||1)*60
- const previous=new Map(old.data.map(b=>[b.t,b]))
- const matches=b=>{
-   const prior=previous.get(b.t)
-   return prior&&['o','h','l','c','v'].every(field=>prior[field]===b[field])
- }
- const data=[]
- for(const bar of item.data){
-   const left=data.at(-1)
-   if(left&&bar.t-left.t>step&&bar.t<old.data.at(-1).t&&matches(left)&&matches(bar)){
-     const session=item.periods.find(p=>p.start<=left.t&&bar.t<p.end)
-     if(session&&(!network||session.session==='regular')&&old.periods.some(p=>p.start===session.start&&p.end===session.end&&p.session===session.session)){
-       for(let t=left.t+step;t<bar.t;t+=step){
-         const known=previous.get(t)
-         if(known?.v>0)data.push({...known,restored:true})
-       }
-     }
-   }
-   data.push(bar)
- }
- const restored=data.length-item.data.length
- return restored?{...item,data,restored}:item
-}
+const {restoreMinutes}=require('./market')
 // Recheck recent internal gaps only. A fresh read must agree on both sides.
 // Never combine providers, rebuild a missing OHLCV or cross a session break.
 function hasMinuteGap(item){
@@ -111,7 +87,15 @@ function healthScore(row){
 }
 // Fixed channel IDs only. Do not record symbols, URLs, credentials or error messages.
 function createMonitor(now=Date.now){
- const channels=new Map()
+ const channels=new Map(),events=[]
+ const history=()=>events.filter(e=>now()-e.at<86400000).map(e=>({...e})).reverse()
+ function record(id,kind,status=0,until=0){
+   const at=now(),last=events.at(-1)
+   if(last&&last.id===id&&last.kind===kind&&last.status===status&&at-last.at<60000){
+     last.at=at;last.count++;last.until=until
+   }else events.push({id,at,kind,status,until,count:1})
+   if(events.length>200)events.shift()
+ }
  function cooling(id){return (channels.get(id)?.until||0)>now()}
  async function measure(id,read){
    const start=now()
@@ -130,6 +114,7 @@ function createMonitor(now=Date.now){
          state.recovered=now()
          state.observed=undefined
        }
+       if(state.failures)record(id,'recovered')
        state.failures=state.until=state.probeUntil=state.badGateway=state.round=0
      }
      return value
@@ -149,6 +134,8 @@ function createMonitor(now=Date.now){
          state.until=now()+30000*2**(state.round-1)
          state.epoch=epoch+1
        }
+       record(id,state.until>now()?'cooling':error.name==='TimeoutError'?'timeout':'failed',
+         Number.isInteger(error.status)&&error.status>=500&&error.status<600?error.status:0,state.until)
      }else state.failures=0
      throw error
    }finally{
@@ -206,7 +193,7 @@ function createMonitor(now=Date.now){
    }
    return rows
  }
- return {measure,cooling,report,observe,preferBackup}
+ return {history,measure,cooling,report,observe,preferBackup}
 }
 const monitor=createMonitor()
 module.exports={recheckMinutes,minuteLag,healthScore,singleFlight,readQuote,batchQuotes,restoreMinutes,createMonitor,monitor}

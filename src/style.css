@@ -11568,3 +11568,9 @@ body dialog#healthCenter[open]{
  #healthCenter button{min-height:38px}
  #healthCenter .healthBar h4{font-size:14px}
 }
+
+#healthCenter :is(#runtimePanel,#faultPanel){border-bottom:1px solid var(--edge-ui);padding:6px 0 10px}
+#healthCenter :is(#runtimePanel,#faultPanel) summary{padding:6px 0}
+#healthCenter :is(#runtimeStats,#faultLog,#minuteSummary){font-size:13px;line-height:1.65;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#healthCenter #faultLog{max-height:24vh;overflow:auto;overscroll-behavior:contain}
+#healthCenter #faultLog div{padding:6px 0;border-top:1px solid var(--edge-ui)}

@@ -344,5 +344,35 @@ function sessionGaps(snapshot,extended){
  }
  return gaps
 }
-root.market={coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+function restoreMinutes(old,item,network=false){
+ if(!old||old.provider!==item.provider||old.name!==item.name||old.scale!==item.scale||old.stale)return item
+ const step=(item.scale||1)*60
+ if(!Number.isSafeInteger(step)||step<=0||!Array.isArray(old.data)||!Array.isArray(old.periods)||
+   old.data.some((b,i)=>!Number.isSafeInteger(b.t)||i&&old.data[i-1].t>=b.t))return item
+ const previous=new Map(old.data.map(b=>[b.t,b]))
+ const matches=b=>{
+   const prior=previous.get(b.t)
+   return prior&&['o','h','l','c','v'].every(field=>prior[field]===b[field])
+ }
+ const data=[]
+ for(const bar of item.data){
+   const left=data.at(-1)
+   if(left&&bar.t-left.t>step&&(bar.t-left.t)%step===0&&bar.t<old.data.at(-1).t&&matches(left)&&matches(bar)){
+     const session=item.periods.find(p=>p.start<=left.t&&bar.t<p.end)
+     if(session&&(!network||session.session==='regular')&&old.periods.some(p=>p.start===session.start&&p.end===session.end&&p.session===session.session)){
+       for(let t=left.t+step;t<bar.t;t+=step){
+         const known=previous.get(t)
+         if(known?.v>0&&!known.estimated&&!known.synthetic&&!known.placeholder&&
+           [known.o,known.h,known.l,known.c,known.v].every(Number.isFinite)&&
+           known.l>0&&known.l<=Math.min(known.o,known.c)&&known.h>=Math.max(known.o,known.c))data.push({...known,restored:true})
+       }
+     }
+   }
+   data.push(bar)
+ }
+ const restored=data.length-item.data.length
+ return restored?{...item,data,restored}:item
+}
+root.market={restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+if(typeof module!=='undefined')module.exports=root.market
 })(globalThis)

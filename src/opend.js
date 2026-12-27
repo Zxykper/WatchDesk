@@ -18,7 +18,7 @@ function connection(port,onQuote=()=>{},onEnd=()=>{}){
    for(const p of pending.values()){clearTimeout(p.timeout);p.reject(err)}
    pending.clear();onEnd(err)
  }
- socket.on('error',()=>close(Error('无法连接本机 OpenD，请检查登录状态和端口')))
+ socket.on('error',()=>close(Object.assign(Error('无法连接本机 OpenD，请检查登录状态和端口'),{transient:true})))
  socket.on('close',()=>close())
  socket.on('data',chunk=>{
    try{
@@ -44,7 +44,7 @@ function connection(port,onQuote=()=>{},onEnd=()=>{}){
    return new Promise((resolve,reject)=>{
      if(closed)return reject(Error('OpenD 已断开'))
      const serial=++seq
-     const timeout=setTimeout(()=>close(Error('OpenD 请求超时')),id===1001?3500:8000)
+     const timeout=setTimeout(()=>close(Object.assign(Error('OpenD 请求超时'),{name:'TimeoutError'})),id===1001?3500:8000)
      pending.set(serial,{id,resolve,reject,timeout})
      socket.write(packet(id,serial,{c2s}))
    })

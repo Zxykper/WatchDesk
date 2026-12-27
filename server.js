@@ -290,7 +290,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.40'}catch{return '1.5.40'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.41'}catch{return '1.5.41'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -343,6 +343,10 @@ const server=http.createServer(async(req,res)=>{
     const q=(url.searchParams.get('q')||'').trim()
     if(route==='/api/version')return send(200,{version:pkgVersion})
     if(route==='/api/verify'&&ticker.test(q))return send(200,await verifyRead(q,()=>checkUS(q)))
+    if(route==='/api/quote-events'){
+      res.setHeader('Cache-Control','no-store')
+      return send(200,monitor.history())
+    }
     if(route==='/api/quote-health')return send(200,monitor.report(true))
     if(route==='/api/overview'){
       if(!/^(us|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})

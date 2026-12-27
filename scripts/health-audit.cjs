@@ -21,6 +21,13 @@ for(const lang of ['zh','en'])for(const market of ['cn','us']){
    if(q==='PROXY'){proxyCalls++;return r.fulfill({status:502,contentType:'text/html',body:'bad'})}
    let json=[]
    if(u.pathname.endsWith('quote-health'))json=[{id:cn?'cn-east-day':'us-yahoo1',phase:'cooling',badGateway:2,ms:200,total:3,failed:2,score:27,cooldown:30,lag:100,avg:225}]
+   if(u.pathname.endsWith('quote-events'))json=['cooling','recovered'].map((kind,i)=>({id:cn?'cn-east-day':'us-yahoo1',at:Date.now(),kind,status:i?0:502,count:1}))
+   if(u.pathname.endsWith('/minutes')){
+     const start=Date.parse(cn?'2025-04-09T01:30:00Z':'2025-04-09T13:30:00Z')/1000
+     const bars=data.map((b,i)=>({...b,t:start+i*60}))
+     json={name:q,china:cn,scale:cn?1:undefined,fetched:Date.now(),periods:[{start,end:start+7200,session:'regular'}],
+       data:u.searchParams.has('refresh')?bars:bars.filter((_,i)=>i!==12)}
+   }
    if(u.pathname.endsWith('/history')){
      const batch=u.searchParams.has('refresh')
      if(batch){repaired.push(q);if(freeze)await gate}
@@ -44,11 +51,22 @@ for(const lang of ['zh','en'])for(const market of ['cn','us']){
  await page.waitForFunction(()=>stocks.length===2&&stock.remote)
  await page.evaluate(async()=>{for(let i=0;i<2;i++)await api('spark?q=PROXY').catch(()=>{})})
  assert.equal(proxyCalls,3)
+ await page.evaluate(()=>requestMinutes(1))
+ assert.equal(await page.evaluate(()=>stock.minutes.data.length),99)
  await page.click('#qualityBtn')
  await page.click('#healthOpen')
  await page.waitForSelector('#healthItems details')
  assert.match(await page.innerText('#healthChannels'),/502/)
  assert.equal(await page.locator('#healthItems details').count(),2)
+ await page.click('#runtimePanel summary')
+ await page.click('#faultPanel summary')
+ await page.waitForFunction(()=>document.querySelector('#faultLog').textContent.includes('502'))
+ assert.match(await page.innerText('#runtimeStats'),/JS/)
+ await page.setViewportSize({width:320,height:640})
+ await page.click('#minuteRepair')
+ await page.waitForFunction(()=>stock.minutes.data.length===100)
+ assert.equal(await page.evaluate(()=>stock.minutes.data[12].restored),true)
+ assert.ok(await page.isDisabled('#minuteRepair'))
  for(const width of [320,390,720,721,1100,1366]){
    await page.setViewportSize({width,height:width===1100?600:760})
    assert.ok(await page.locator('#healthCenter').evaluate(d=>[d,d.querySelector('.healthBody')].every(x=>x.scrollWidth<=x.clientWidth+1)),[lang,market,width].join(' '))
