@@ -40,14 +40,18 @@ sealed partial class Desk {
                 try{
                     using(var p=Process.GetProcessById(pid)){
                         Guid token;
-                        if(!p.HasExited)return !(Guid.TryParseExact(probe,"D",out token)&&Environment.GetEnvironmentVariable("WD_OTA_VERSION")==current);
+                        if(!p.HasExited&&p.StartTime.ToUniversalTime()<=File.GetLastWriteTimeUtc(locked).AddSeconds(2))return !(Guid.TryParseExact(probe,"D",out token)&&Environment.GetEnvironmentVariable("WD_OTA_VERSION")==current);
                     }
                 }catch(ArgumentException){}
             }
             File.Delete(locked);
         }
         if(!File.Exists(Ota("pending")))return false;
-        if(File.Exists(Ota("recovery-failed")))throw new IOException();
+        if(File.Exists(Ota("recovery-failed"))){
+            var msg="上次恢复未完成。请检查磁盘空间、文件占用及备份，修复后选择重试。取消将保留备份并退出。\r\n"+
+                "Recovery did not complete. Check disk space, locked files and backups before retrying. Cancel to keep the backup and exit.\r\n\r\n"+updates;
+            if(MessageBox.Show(msg,"WatchDesk",MessageBoxButtons.RetryCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Retry)return true;
+        }
         using(var p=Worker("recover "+current,true)){
             if(p.StandardOutput.ReadLine()!="WAIT")throw new IOException();
         }

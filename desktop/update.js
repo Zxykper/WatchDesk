@@ -113,11 +113,13 @@ function safeTarget(root,name){
  }
  return dest
 }
-async function replace(src,dest){
+async function replace(src,dest,token=crypto.randomUUID()){
  fs.mkdirSync(path.dirname(dest),{recursive:true})
- const tmp=dest+'.'+crypto.randomUUID()+'.tmp'
- fs.copyFileSync(src,tmp,fs.constants.COPYFILE_EXCL)
+ const tmp=dest+'.'+token+'.tmp'
  try{
+   fs.copyFileSync(src,tmp,fs.constants.COPYFILE_EXCL)
+   const fd=fs.openSync(tmp,'r+')
+   try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
    for(let i=0;;i++){
      try{fs.renameSync(tmp,dest);return}catch(e){
        if(i>=24||!['EBUSY','EPERM','EACCES'].includes(e.code))throw e
@@ -126,17 +128,26 @@ async function replace(src,dest){
    }
  }finally{fs.rmSync(tmp,{force:true})}
 }
-async function restore(root,backup,m){
- const saved=JSON.parse(fs.readFileSync(path.join(backup,'saved.json')))
+async function restore(root,backup,m,savedSha,tempToken){
+ const bytes=fs.readFileSync(safeTarget(backup,'saved.json'))
+ if(savedSha!==undefined)check(digest(bytes)===savedSha)
+ const saved=JSON.parse(bytes)
+ check(saved&&typeof saved==='object'&&!Array.isArray(saved))
  // Verify the entire rollback set before changing the first file.
  for(const f of m.files){
    if(!Object.hasOwn(saved,f.name))continue
-   safeTarget(root,f.name)
-   if(saved[f.name]!==null)check(matches(safeTarget(backup,f.name),saved[f.name]))
+   const dest=safeTarget(root,f.name)
+   if(saved[f.name]===null){
+     if(fs.existsSync(dest))check(matches(dest,f))
+   }else check(matches(safeTarget(backup,f.name),saved[f.name]))
  }
  for(const f of m.files){
    if(!Object.hasOwn(saved,f.name))continue
    const dest=safeTarget(root,f.name),old=path.join(backup,f.name)
+   if(tempToken){
+     const tmp=dest+'.'+tempToken+'.tmp'
+     if(matches(tmp,f))fs.rmSync(tmp)
+   }
    if(saved[f.name]===null){
      if(matches(dest,f))fs.unlinkSync(dest)
    }else{
@@ -147,6 +158,8 @@ async function restore(root,backup,m){
 }
 async function transaction(root,work,raw,stage,probe,publicKey=key){
  const m=manifest(raw,publicKey)
+ const journal=path.join(work,'pending')
+ check(!fs.existsSync(journal))
  const backup=path.join(work,'backup-'+crypto.randomUUID())
  fs.mkdirSync(backup)
  const saved=Object.create(null),changes=[]
@@ -160,26 +173,29 @@ async function transaction(root,work,raw,stage,probe,publicKey=key){
      const original=fs.readFileSync(dest)
      saved[f.name]={size:original.length,sha:digest(original)}
      fs.mkdirSync(path.dirname(old),{recursive:true})
-     fs.writeFileSync(old,original,{flag:'wx'})
+     fs.writeFileSync(old,original,{flag:'wx',flush:true})
      check(matches(old,saved[f.name]))
    }else saved[f.name]=null
    changes.push({src,dest,f})
  }
- fs.writeFileSync(path.join(backup,'saved.json'),JSON.stringify(saved),{flush:true})
+ const index=Buffer.from(JSON.stringify(saved)),savedSha=digest(index)
+ fs.writeFileSync(path.join(backup,'saved.json'),index,{flush:true})
  fs.writeFileSync(path.join(backup,'manifest.json'),raw,{flush:true})
- const journal=path.join(work,'pending')
- const prepared=journal+'.'+crypto.randomUUID()
- fs.writeFileSync(prepared,JSON.stringify({id:path.basename(backup),root:path.resolve(root),savedSha:digest(fs.readFileSync(path.join(backup,'saved.json')))}),{flag:'wx',flush:true})
+ check(digest(fs.readFileSync(path.join(backup,'saved.json')))===savedSha)
+ check(digest(fs.readFileSync(path.join(backup,'manifest.json')))===digest(raw))
+ const tempToken=crypto.randomUUID()
+ const prepared=journal+'.'+tempToken
+ fs.writeFileSync(prepared,JSON.stringify({id:path.basename(backup),root:path.resolve(root),savedSha,tempToken,manifestSha:digest(raw)}),{flag:'wx',flush:true})
  check(!fs.existsSync(journal))
  fs.renameSync(prepared,journal)
  try{
    for(const {src,dest,f} of changes){
-     await replace(src,dest)
+     await replace(src,dest,tempToken)
      check(matches(dest,f))
    }
    await probe(m.version)
  }catch(error){
-   await restore(root,backup,m)
+   await restore(root,backup,m,savedSha,tempToken)
    fs.unlinkSync(journal)
    throw error
  }
@@ -191,10 +207,17 @@ async function recover(root,work,publicKey=key){
  check(record.root===path.resolve(root))
  const id=record.id
  check(/^backup-[a-f0-9-]{36}$/.test(id))
- const backup=path.join(work,id)
- if(record.savedSha!==undefined)check(record.savedSha===digest(fs.readFileSync(path.join(backup,'saved.json'))))
- await restore(root,backup,manifest(fs.readFileSync(path.join(backup,'manifest.json')),publicKey))
+ const backup=safeTarget(work,id)
+ const raw=fs.readFileSync(safeTarget(backup,'manifest.json'))
+ if(record.manifestSha!==undefined){
+   check(record.manifestSha===digest(raw)&&typeof record.savedSha==='string')
+ }
+ const m=manifest(raw,publicKey)
+ if(record.tempToken!==undefined)check(/^[a-f0-9-]{36}$/.test(record.tempToken))
+ await restore(root,backup,m,record.savedSha,record.tempToken)
+ fs.rmSync(path.join(work,'recovery-failed'),{force:true})
  fs.unlinkSync(journal)
+ return m.version
 }
 function alive(pid){
  try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}
@@ -254,14 +277,14 @@ async function main(){
  check(Number.isSafeInteger(pid)&&pid>0)
  const lock=path.join(work,'updating')
  fs.writeFileSync(lock,String(process.pid),{flag:'wx'})
- let stage,exited=false,restart=false
+ let stage,exited=false,restart=false,failedVersion=target
  try{
    console.log('WAIT')
    for(let i=0;i<300&&alive(pid);i++)await wait(100)
    check(!alive(pid))
    exited=true
    if(recovery){
-     await recover(root,work)
+     failedVersion=await recover(root,work)
      restart=true
    }else{
      stage=fs.mkdtempSync(path.join(work,'stage-'))
@@ -271,14 +294,19 @@ async function main(){
      try{fs.rmSync(file,{force:true})}catch{}
    }
  }catch(e){
-   if(recovery&&exited)fs.writeFileSync(path.join(work,'recovery-failed'),'1')
-   restart=exited&&!fs.existsSync(path.join(work,'pending'))
+   if(recovery&&exited&&fs.existsSync(path.join(work,'pending'))){
+     // Reopen the recovery prompt once. The marker prevents silent retry loops.
+     fs.writeFileSync(path.join(work,'recovery-failed'),'1',{flush:true})
+     restart='prompt'
+   }else restart=exited&&!fs.existsSync(path.join(work,'pending'))
    throw e
  }finally{
    fs.rmSync(lock,{force:true})
    if(restart){
-     fs.writeFileSync(path.join(work,'rollback'),target||'recovered')
-     if(target)try{fs.writeFileSync(path.join(work,'ignored'),target)}catch{}
+     if(restart!=='prompt')try{
+       fs.writeFileSync(path.join(work,'rollback'),failedVersion||'recovered')
+       if(failedVersion)fs.writeFileSync(path.join(work,'ignored'),failedVersion)
+     }catch{} // A full disk must not prevent relaunch after successful restoration.
      const app=spawn(path.join(root,'WatchDesk.exe'),[],{cwd:root,detached:true,stdio:'ignore'})
      app.unref()
    }

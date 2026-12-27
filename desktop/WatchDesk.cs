@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.5.44.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.45.0")]
 
 sealed partial class Desk : Form {
     [DllImport("dwmapi.dll")]
@@ -40,11 +40,24 @@ sealed partial class Desk : Form {
         using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,
               smoke?null:@"Local\WatchDesk.Desktop.Activate",out owner)){
             if(!owner){signal.Set();return;}
+            // The activation event is session-local. Serialize access to the same
+            // Windows profile even when a second session starts another copy.
+            FileStream lease=null;
             if(!smoke){
-                try{if(Interrupted())return;}
-                catch(Exception){MessageBox.Show("无法恢复更新，请检查安装目录及备份。\r\nUpdate recovery failed. Check the application directory and backup.","WatchDesk");return;}
+                try{
+                    var home=Path.GetDirectoryName(updates);
+                    Directory.CreateDirectory(home);
+                    lease=new FileStream(Path.Combine(home,"desktop.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose);
+                }catch(IOException){return;}
+                catch(UnauthorizedAccessException){MessageBox.Show("无法访问个人目录。\r\nCannot access the profile directory.","WatchDesk");return;}
             }
-            using(var desk=new Desk(signal,smoke))Application.Run(desk);
+            using(lease){
+                if(!smoke){
+                    try{if(Interrupted())return;}
+                    catch(Exception){MessageBox.Show("无法恢复更新，请检查安装目录及备份。\r\nUpdate recovery failed. Check the application directory and backup.","WatchDesk");return;}
+                }
+                using(var desk=new Desk(signal,smoke))Application.Run(desk);
+            }
         }
     }
     Desk(EventWaitHandle signal,bool test) {

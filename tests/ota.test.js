@@ -173,3 +173,58 @@ test('OTA checks every backup before rollback and refuses modified recovery meta
  await assert.rejects(require('../desktop/update').recover(root,dir,publicKey))
  assert.ok(fs.existsSync(journal))
 })
+
+test('OTA interrupted between two actual replacements recovers from disk after backup repair',async t=>{
+ const {m,file,root,stage,dir,raw}=fixture(t)
+ unpack(m,'full',file+'full',stage,root)
+ const exec=require('node:child_process').spawnSync
+ const task=exec(process.execPath,['-e',String.raw`
+   const fs=require('node:fs'),path=require('node:path')
+   const [moduleFile,root,dir,stage]=process.argv.slice(1)
+   const {raw,pem}=JSON.parse(fs.readFileSync(0,'utf8'))
+   const original=fs.renameSync
+   fs.renameSync=(src,dest)=>{
+     original(src,dest)
+     if(dest===path.join(root,'WatchDesk.exe'))process.exit(83)
+   }
+   require(moduleFile).transaction(root,dir,Buffer.from(raw,'base64'),stage,async()=>{},pem)
+ `,require.resolve('../desktop/update'),root,dir,stage],{
+   input:JSON.stringify({raw:raw.toString('base64'),pem:publicKey.export({type:'spki',format:'pem'})}),
+   timeout:15000,windowsHide:true
+ })
+ assert.equal(task.status,83,String(task.stderr))
+ const app=path.join(root,'WatchDesk.exe'),journal=path.join(dir,'pending')
+ const backup=path.join(dir,JSON.parse(fs.readFileSync(journal)).id)
+ const oldNode=path.join(backup,'runtime/node.exe')
+ assert.equal(fs.readFileSync(app,'utf8'),'new-WatchDesk.exe')
+ assert.equal(fs.readFileSync(path.join(root,'runtime/node.exe'),'utf8'),'old-runtime/node.exe')
+ const {recover}=require('../desktop/update')
+ const {tempToken}=JSON.parse(fs.readFileSync(journal))
+ const tmp=path.join(root,'runtime/node.exe.'+tempToken+'.tmp')
+ const unrelated=app+'.'+tempToken+'.tmp'
+ fs.writeFileSync(tmp,'new-runtime/node.exe')
+ fs.writeFileSync(unrelated,'unrelated')
+ const bytes=fs.readFileSync(oldNode)
+ fs.writeFileSync(oldNode,'broken')
+ await assert.rejects(recover(root,dir,publicKey))
+ assert.equal(fs.readFileSync(app,'utf8'),'new-WatchDesk.exe')
+ fs.writeFileSync(oldNode,bytes)
+ fs.writeFileSync(path.join(dir,'recovery-failed'),'1')
+ assert.equal(await recover(root,dir,publicKey),m.version)
+ assert.equal(fs.readFileSync(app,'utf8'),'old-WatchDesk.exe')
+ assert.ok(!fs.existsSync(tmp))
+ assert.equal(fs.readFileSync(unrelated,'utf8'),'unrelated')
+ for(const name of ['pending','recovery-failed'])assert.equal(fs.existsSync(path.join(dir,name)),false)
+})
+test('OTA validates original index before immediate rollback, even when replacement metadata is valid JSON',async t=>{
+ const {m,file,root,stage,dir,raw}=fixture(t)
+ unpack(m,'full',file+'full',stage,root)
+ const journal=path.join(dir,'pending')
+ await assert.rejects(transaction(root,dir,raw,stage,async()=>{
+   const record=JSON.parse(fs.readFileSync(journal))
+   fs.writeFileSync(path.join(dir,record.id,'saved.json'),'{}')
+   throw Error('failed probe')
+ },publicKey))
+ assert.ok(fs.existsSync(journal))
+ assert.equal(fs.readFileSync(path.join(root,'WatchDesk.exe'),'utf8'),'new-WatchDesk.exe')
+})
