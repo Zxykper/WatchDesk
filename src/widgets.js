@@ -192,12 +192,18 @@ for(const [i,button] of mini.querySelectorAll('button').entries()){
    items[pos<0?(i?0:items.length-1):(pos+(i?1:-1)+items.length)%items.length].click()
  }
 }
-function renderMiniK(){
+let miniFrame=null
+function renderMiniK(defer=false){
  if(!mini.isConnected)return
+ if(defer===true){
+   if(miniFrame===null)miniFrame=requestAnimationFrame(()=>{miniFrame=null;renderMiniK()})
+   return
+ }
+ if(miniFrame!==null){cancelAnimationFrame(miniFrame);miniFrame=null}
  const width=miniCanvas.clientWidth,height=miniCanvas.clientHeight
  const scale=window.devicePixelRatio||1
- miniCanvas.width=Math.round(width*scale)
- miniCanvas.height=Math.round(height*scale)
+ const ctx=miniCanvas.getContext('2d')
+ resetChartSurface(miniCanvas,ctx,width,height,scale)
  const waiting=stock===demoStock&&location.protocol.startsWith('http')
  miniName.textContent=miniName.title=waiting?'':(stock.title&&stock.title!==stock.name?stock.title+' · ':'')+stock.name
  for(const button of mini.querySelectorAll('button'))button.disabled=!!replay
@@ -211,8 +217,7 @@ function renderMiniK(){
  const label=adjusted?'复权日线收盘':'日线收盘'
  miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
  if(width<60||height<24)return
- const ctx=miniCanvas.getContext('2d')
- ctx.scale(scale,scale)
+
  ctx.font='11px system-ui'
  const high=Math.max(...bars.map(b=>b.h)),low=Math.min(...bars.map(b=>b.l))
  const plot=width-Math.ceil(ctx.measureText(fmt(high)).width)-10

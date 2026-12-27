@@ -9,7 +9,9 @@ try{
 server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
 const base='http://127.0.0.1:'+server.address().port,problems=[]
 const cases=['zh','en'].flatMap(lang=>[[951,537,lang],[951,620,lang]])
-await Promise.all([...cases,[1194,674,'zh'],[1366,600,'zh']].map(async([width,height,lang])=>{
+// Bound browser startup contention without relaxing the per-page timeout.
+cases.push([1194,674,'zh'],[1366,600,'zh'])
+for(let i=0;i<cases.length;i+=2)await Promise.all(cases.slice(i,i+2).map(async([width,height,lang])=>{
  const page=await browser.newPage({viewport:{width,height}}),tag=width+'x'+height+' '+lang+' '
  const turns=width<=1000
  page.setDefaultTimeout(5000)

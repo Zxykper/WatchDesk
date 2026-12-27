@@ -1908,32 +1908,46 @@ function listItems(){
  })
  new ResizeObserver(()=>requestAnimationFrame(()=>{if(panel.open&&!Object.keys(widths).length)layoutColumns();paint()})).observe(scroll)
 })()
-let draggingName=''
 function makeDraggable(button,item){
- if(item.fromScan)return
- if(!item.remote)return
- button.draggable=true
- button.ondragstart=e=>{
-   draggingName=item.name
-   e.dataTransfer.setData('text/plain',item.name)
-   e.dataTransfer.effectAllowed='move'
-   button.classList.add('dragging')
- }
- button.ondragend=()=>{draggingName='';button.classList.remove('dragging');document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))}
- button.ondragover=e=>{
-   if(!draggingName||draggingName===item.name)return
-   e.preventDefault();button.classList.add('drop')
- }
- button.ondragleave=()=>button.classList.remove('drop')
- button.ondrop=e=>{
+ if(item.remote&&!item.fromScan)button.draggable=true
+}
+// The list travels with its widget. Bind once, including after sort and restore.
+const watchListNode=$('#list')
+let draggingName=''
+function finishWatchDrag(){
+ watchListNode.querySelector('.row.dragging')?.classList.remove('dragging')
+ draggingName=''
+ watchListNode.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))
+}
+watchListNode.addEventListener('click',e=>{
+ const item=e.target.closest('.row')?.item
+ if(item)item.fromScan?load(item.name):choose(item)
+})
+for(const type of ['dragstart','dragend','dragover','dragleave','drop']){
+ watchListNode.addEventListener(type,e=>{
+   if(type==='dragend')return finishWatchDrag()
+   const button=e.target.closest('.row[draggable=true]')
+   if(!button?.item)return
+   if(type==='dragstart'){
+     draggingName=button.item.name
+     e.dataTransfer.setData('text/plain',button.item.name)
+     e.dataTransfer.effectAllowed='move'
+     button.classList.add('dragging')
+     return
+   }
+   if(type==='dragleave')return button.classList.remove('drop')
+   if(!draggingName||draggingName===button.item.name)return
    e.preventDefault()
+   if(type==='dragover')return button.classList.add('drop')
    const group=currentGroup(),items=listItems().filter(x=>x.remote).map(s=>s.name)
-   const moved=reorder(items,draggingName,item.name)
-   if(group)group.names=moved.concat(group.names.filter(n=>!items.includes(n)))
-   else lists.order=moved.concat(lists.order.filter(n=>!items.includes(n)))
-   draggingName=''
+   if(watchListNode.querySelector('.row.dragging')?.item.name!==draggingName)return finishWatchDrag()
+   const moved=reorder(items,draggingName,button.item.name)
+   const selected=new Set(items)
+   if(group)group.names=moved.concat(group.names.filter(n=>!selected.has(n)))
+   else lists.order=moved.concat(lists.order.filter(n=>!selected.has(n)))
+   finishWatchDrag()
    store('lists',lists);renderList()
- }
+ })
 }
 groupSelect.onchange=()=>{
  lists.selected=groupSelect.value;if(dynamic&&lists.selected===dynamicName)populateDynamic();store('lists',lists);renderList()

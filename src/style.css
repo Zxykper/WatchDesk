@@ -11574,3 +11574,8 @@ body dialog#healthCenter[open]{
 #healthCenter :is(#runtimeStats,#faultLog,#minuteSummary){font-size:13px;line-height:1.65;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #healthCenter #faultLog{max-height:24vh;overflow:auto;overscroll-behavior:contain}
 #healthCenter #faultLog div{padding:6px 0;border-top:1px solid var(--edge-ui)}
+
+/* Preserve focus, drag targets and live quote references while skipping off-screen row contents. */
+#watchGrid #list.largeWatch:not(.filtering) .watchBlock{content-visibility:auto;contain-intrinsic-block-size:auto 1000px}
+#watchGrid #list .row[hidden]{display:none}
+.wdBottomPane #watchModule.wdInBottom #list .watchBlock{display:contents}

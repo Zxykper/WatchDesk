@@ -340,17 +340,27 @@ function scheduleSort(cell){
    })
  }
 }
+// Skip off-screen groups as a unit. Row identity and focus survive quote updates.
+const watchBlockSize=20,watchBlockThreshold=150
+function watchChildren(list){
+ return list.classList.contains('largeWatch')?list.querySelectorAll('.row'):list.children
+}
 function resort(){
  const k=prefs.sort
  if(!k)return
- const list=$('#list'),items=Array.from(list.children)
+ const list=$('#list'),items=Array.from(watchChildren(list))
  for(const row of items)row.sortValue=score(row.item,k)
  items.sort((a,b)=>{
    const x=a.sortValue,y=b.sortValue
    if(x==null||y==null)return x==null?Number(y!=null):-1
    return prefs.dir*(k==='symbol'?x.localeCompare(y):x-y)
  })
- items.forEach((el,i)=>{if(list.children[i]!==el)list.insertBefore(el,list.children[i])})
+ const grouped=list.classList.contains('largeWatch')
+ items.forEach((el,i)=>{
+   const parent=grouped?list.children[Math.floor(i/watchBlockSize)]:list
+   const next=parent.children[grouped?i%watchBlockSize:i]
+   if(next!==el)parent.insertBefore(el,next||null)
+ })
 }
 // Simplify only the tiny SVG. Keep the actual timestamps of extremes and turns.
 function thumbnail(points){
@@ -420,7 +430,8 @@ function spark(s){
 }
 const watchTerm=$('#watchTerm')
 function filterWatch(){
- const rows=$('#list').children,term=watchTerm.value.trim().toLowerCase()
+ const list=$('#list'),rows=watchChildren(list),term=watchTerm.value.trim().toLowerCase()
+ list.classList.toggle('filtering',!!term)
  let matches=0
  for(const row of rows){
    const s=row.item
@@ -475,6 +486,7 @@ function watch(){
  for(const row of watchRows.values())if(row.trendSlot)observeDayTrend.release?.(row.trendSlot)
  watchRows.clear();activeRow=null
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
+ list.classList.toggle('largeWatch',items.length>=watchBlockThreshold)
  const columns=Object.keys(fields)
  $('#watchGrid').classList.add('shortQuotes','pairedQuotes','withTrend')
  header.replaceChildren()
@@ -525,7 +537,7 @@ function watch(){
    const row=node('button',null,'row'+(s===stock?' active':''))
    watchRows.set(s,row);if(s===stock)activeRow=row
    row.item=s;row.title=(s.title||s.name)+' · 日线截至 '+s.data.at(-1).date
-   row.onclick=()=>s.fromScan?load(s.name):choose(s)
+
    if(!prefs.sort)deskTools.makeDraggable(row,s)
    const label=node('span',null,'watchName')
    const cn=globalThis.chinaMarket&&s.remote
@@ -546,7 +558,15 @@ function watch(){
      const tick=ticks.get(s.name)
      if(tick)paintTick(price,s,tick)
    }
-   fragment.append(row)
+   if(items.length>=watchBlockThreshold){
+     if((watchRows.size-1)%watchBlockSize===0){
+       const block=node('div',null,'watchBlock')
+       const remaining=items.length-watchRows.size+1
+       if(remaining<watchBlockSize)block.style.containIntrinsicBlockSize='auto '+remaining*50+'px'
+       fragment.append(block)
+     }
+     fragment.lastChild.append(row)
+   }else fragment.append(row)
  }
  list.replaceChildren(fragment)
  resort();filterWatch()

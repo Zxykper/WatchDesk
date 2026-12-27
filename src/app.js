@@ -791,10 +791,13 @@ function refresh(deferDraw=false,selectionOnly=false){
    $('#source').textContent=navigator.onLine?'等待数据':'网络离线'
    $('#company').textContent=$('#name').title=$('#company').title=$('#note').textContent=''
  }
- globalThis.deskWidgets?.renderMiniK?.()
+ globalThis.deskWidgets?.renderMiniK?.(selectionOnly===true)
  if(selectionOnly&&globalThis.dashboard?.selectRow?.(stock))globalThis.deskTools?.syncTiles()
  else renderList()
- if(deferDraw!==true)draw()
+ if(deferDraw!==true){
+   if(selectionOnly===true)scheduleDraw()
+   else draw()
+ }
 }
 const tickCells=new Map()
 function renderList(){
