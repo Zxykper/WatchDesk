@@ -11543,3 +11543,28 @@ body #marketPanel #marketRisk{
 #marketPanel #marketRisk{margin:0 0 5px;flex:none}
 #ticket #paperRisk{text-align:center;grid-column:1/-1}
 #qualityPanel #quoteRisk,#aiReviewData #researchRisk{margin-bottom:4px}
+
+/* Health center keeps actions and evidence in one scroll area. */
+body dialog#healthCenter[open]{
+ display:flex;flex-direction:column;width:min(850px,96vw);max-height:90dvh;
+ overflow:hidden;padding:14px 18px;color:inherit;background:var(--panel-ui);
+}
+#healthCenter .rvHead{flex:none;display:flex;align-items:center;justify-content:space-between}
+#healthCenter .healthBody{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;font-size:13px;line-height:1.55;padding:0 4px 12px}
+#healthCenter .healthBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--edge-ui);margin:14px 0 6px;padding-top:12px}
+#healthCenter .healthBar h4{margin:0 auto 0 0;font-size:15px}
+#healthCenter .healthBar:last-child{justify-content:center}
+#healthCenter :is(small,span){color:var(--subtle-ui);font-size:12px}
+#healthCenter :is(#healthItems,#healthChannels){display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));margin-top:9px}
+#healthCenter :is(#healthItems,#healthChannels)>div{display:grid;align-content:start;gap:4px;min-width:0;border:1px solid var(--edge-ui);border-radius:9px;background:var(--surface-card);padding:10px;font-variant-numeric:tabular-nums}
+#healthCenter [data-warn=true] b,#healthCenter #healthBlocked p{color:var(--warn-ui)}
+#healthCenter summary,#healthCenter #healthProgress{color:var(--accent-ui);margin-top:6px}
+#healthCenter summary{cursor:pointer}
+#healthCenter button{white-space:normal;min-height:34px}
+#healthCenter #healthRepair:enabled,#qualityPanel #healthOpen{color:var(--accent-ui);border-color:var(--edge-ui)}
+#healthCenter #healthStop[hidden]{display:none}
+@media(max-width:720px){
+ body dialog#healthCenter[open]{padding:10px 10px max(10px,env(safe-area-inset-bottom))}
+ #healthCenter button{min-height:38px}
+ #healthCenter .healthBar h4{font-size:14px}
+}

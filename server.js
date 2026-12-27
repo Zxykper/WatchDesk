@@ -46,6 +46,17 @@ async function request(url,avoid) {
   }
 }
 
+// Two gateways of the same vendor. Do not advertise these as independent feeds.
+const verifyRead=singleFlight()
+async function checkUS(name,fetcher=request){
+ const path='/v8/finance/chart/'+name+'?range=1mo&interval=1d&events=div%2Csplits'
+ return Promise.all(['us-yahoo2','us-yahoo1'].map(async avoid=>{
+   try{
+     const item=normalize(await fetcher(path,avoid),name)
+     return {name,gateway:item.gateway,data:item.data.slice(-10)}
+   }catch{return null}
+ }))
+}
 const statementRead=singleFlight()
 async function statements(symbol,fetcher=request){
  const keys={revenue:'annualOperatingRevenue',profit:'annualNetIncome',eps:'annualDilutedEPS',cash:'annualOperatingCashFlow',gross:'annualGrossProfit'}
@@ -279,7 +290,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.39'}catch{return '1.5.39'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.40'}catch{return '1.5.40'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -331,6 +342,7 @@ const server=http.createServer(async(req,res)=>{
     }
     const q=(url.searchParams.get('q')||'').trim()
     if(route==='/api/version')return send(200,{version:pkgVersion})
+    if(route==='/api/verify'&&ticker.test(q))return send(200,await verifyRead(q,()=>checkUS(q)))
     if(route==='/api/quote-health')return send(200,monitor.report(true))
     if(route==='/api/overview'){
       if(!/^(us|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})
@@ -353,7 +365,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'})
       return res.end(data)
     }
-    if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./src/china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair'),false,url.searchParams.get('prefer')))
+    if(route.startsWith('/api/cn/')&&q&&q.length<=320)return send(200,await require('./src/china').api(route.slice(8),q,url.searchParams.has('refresh'),Number(url.searchParams.get('scale')??1),url.searchParams.has('more'),url.searchParams.has('repair'),false,url.searchParams.get('prefer'),false,url.searchParams.has('batch')))
     if(route==='/api/minutes'&&ticker.test(q))return send(200,await minutes(q,request,url.searchParams.has('refresh')))
     if(route==='/api/live'){
       const names=[...new Set(q.split(','))]
@@ -380,4 +392,4 @@ if(require.main===module){
   })
   server.listen(Number(process.env.PORT||process.env.WATCHDESK_PORT||8765),publicMode?'0.0.0.0':'127.0.0.1')
 }
-module.exports={mergeRecent,statements,normalize,history,server}
+module.exports={checkUS,mergeRecent,statements,normalize,history,server}

@@ -117,20 +117,38 @@ function createMonitor(now=Date.now){
    const start=now()
    const state=channels.get(id)||{samples:[],failures:0,until:0}
    channels.set(id,state)
+   const epoch=state.epoch||0
+   const probing=!!state.until&&start>=state.until
+   if(probing)state.probeUntil=start+15000
    let ok=false,transient=false
    try{
      const value=await read()
      ok=true
-     state.failures=state.until=0
+     if(epoch===(state.epoch||0)&&!cooling(id)){
+       if(probing){
+         state.epoch=epoch+1
+         state.recovered=now()
+         state.observed=undefined
+       }
+       state.failures=state.until=state.probeUntil=state.badGateway=state.round=0
+     }
      return value
    }catch(error){
+     if(epoch!==(state.epoch||0)||cooling(id))throw error
+     state.probeUntil=0
+     state.badGateway=error.status===502?(now()-(state.lastFailure??0)>60000?1:(state.badGateway||0)+1):0
      // A missing ticker or a permission error isn't evidence of an outage.
      if(error.name==='TimeoutError'||error instanceof TypeError||error.status>=500||error.transient){
        transient=true
        if(now()-(state.lastFailure??0)>60000)state.failures=0
        state.lastFailure=now()
-       if(++state.failures>=2&&/^(cn-(east-minute|sina-minute|east-day|tencent-day|sina-tick|tencent-tick)|us-yahoo[12](-minute)?)$/.test(id))
-         state.until=now()+30000
+       state.failures++
+       if((probing||state.failures>=2)&&/^(cn-(east-minute|sina-minute|east-day|tencent-day|sina-tick|tencent-tick)|us-yahoo[12](-minute)?)$/.test(id))
+       {
+         state.round=Math.min(4,(state.round||0)+1)
+         state.until=now()+30000*2**(state.round-1)
+         state.epoch=epoch+1
+       }
      }else state.failures=0
      throw error
    }finally{
@@ -147,8 +165,19 @@ function createMonitor(now=Date.now){
  function preferBackup(a,b){
    if(cooling(b))return false
    if(cooling(a))return true
+   const state=channels.get(a)
+   if(state?.until){
+     // Reserve the next ordinary read as a single recovery probe, not a polling timer.
+     if(state.probeUntil>now())return true
+     state.probeUntil=now()+15000
+     return false
+   }
    const recent=report(true),x=recent.find(r=>r.id===a),y=recent.find(r=>r.id===b)
-   return !!(x&&x.total>=3&&x.score<80&&y?.ok&&y.score>=x.score+15)
+   const degraded=!!(x&&x.total>=3&&x.score<80&&y?.ok&&y.score>=x.score+15)
+   if(!degraded){if(state)state.tryAt=0;return false}
+   if(state.tryAt&&now()>=state.tryAt){state.tryAt=now()+30000;return false}
+   state.tryAt||=now()+30000
+   return true
  }
  function report(detailed=false){
    const rows=[]
@@ -164,7 +193,16 @@ function createMonitor(now=Date.now){
      const state=channels.get(row.id)
      row.lag=now()-state.observed<90000?state.lag:null
      const failed=state.samples.filter(s=>now()-s.end<300000&&s.transient).length
+     row.badGateway=state.badGateway||0
+     row.phase=row.cooldown?'cooling':state.until?(state.probeUntil>now()?'probing':'ready'):
+       state.recovered!=null&&now()-state.recovered<60000?'recovered':'normal'
+     const fresh=state.samples.filter(s=>s.end>=state.recovered&&now()-s.end<300000)
      row.score=healthScore({...row,failed})
+     if(state.recovered!=null&&!state.until&&fresh.length){
+       const recent=fresh.filter(s=>s.ok)
+       row.score=healthScore({...row,total:fresh.length,failed:fresh.filter(s=>s.transient).length,
+         avg:recent.length?recent.reduce((n,s)=>n+s.ms,0)/recent.length:null})
+     }
    }
    return rows
  }

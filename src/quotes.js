@@ -160,17 +160,61 @@ function rememberQuoteState(map,name,value){
  if(!map.has(name)&&map.size>=2048)map.delete(map.keys().next().value)
  map.set(name,value)
 }
-function acceptQuote(next){
- const reason=market.rejectQuote(next,{time:acceptedTimes.get(next?.name)})
- if(!reason){
-   rememberQuoteState(acceptedTimes,next.name,next.time)
-   return true
- }
- if(next?.name){
-   const count=(quoteRejects.get(next.name)?.count||0)+1
-   rememberQuoteState(quoteRejects,next.name,{reason,count,time:Date.now()})
- }
+const quoteHolds=new Map(),quoteBases=new Map()
+let nextAutoCheck=0
+function holdQuote(next,reason){
+ const name=next.name
+ const count=(quoteRejects.get(name)?.count||0)+1
+ rememberQuoteState(quoteRejects,name,{reason,count,time:Date.now()})
+ // Late packets cannot invalidate a newer, validated price.
+ if(next.time<acceptedTimes.get(name))return false
+ const time=Number.isFinite(next.time)&&next.time<=Date.now()+300000?next.time:(acceptedTimes.get(name)||0)
+ const prev=quoteHolds.get(name)
+ if(prev&&time<prev.time)return false
+ rememberQuoteState(quoteHolds,name,{reason,time,price:next.price})
+ ticks.delete(name)
+ const cell=tickCells.get(name)
+ if(cell)globalThis.dashboard?.resetTick(cell.cell,cell.item)
+ if(name===stock.name)quoteStatus()
  return false
+}
+function inspectPair(name,pair){
+ const [a,b]=pair?.ticks||[]
+ if(!a||!b||a.noTrades||b.noTrades||a.time!==b.time||!Number.isFinite(a.time)||a.time>Date.now()+300000||
+    ![a.price,b.price].every(v=>Number.isFinite(v)&&v>0))return
+ if(a.price!==b.price){
+   holdQuote({...a,name},'同秒价格有差异')
+ }else{
+   const held=quoteHolds.get(name)
+   if(held&&a.time>=held.time&&a.time>=(acceptedTimes.get(name)||0)){
+     // A comparison is evidence only. Wait for a regular snapshot before publishing.
+     held.confirmed={price:a.price,time:a.time}
+   }
+ }
+}
+function acceptQuote(next){
+ if(!next?.name)return false
+ const name=next.name
+ const invalid=market.rejectQuote(next,{time:acceptedTimes.get(name)})
+ if(invalid)return holdQuote(next,invalid)
+ const held=quoteHolds.get(name)
+ if(held&&next.time<held.time)return false
+ const reason=market.tickAnomaly(next,quoteBases.get(name))
+ const confirmed=held?.confirmed
+ const samePrice=confirmed&&next.time>=confirmed.time&&next.time-confirmed.time<30000&&next.price===confirmed.price
+ if(held&&next.time===held.time&&!samePrice)return false
+ if(reason&&!(reason==='短时价格跳变'&&samePrice)){
+   holdQuote(next,reason)
+   if(chinaMarket&&Date.now()>=nextAutoCheck&&!replay&&navigator.onLine){
+     nextAutoCheck=Date.now()+12000
+     api('verify?q='+encodeURIComponent(name)).then(pair=>inspectPair(name,pair)).catch(()=>{})
+   }
+   return false
+ }
+ quoteHolds.delete(name)
+ rememberQuoteState(acceptedTimes,name,next.time)
+ rememberQuoteState(quoteBases,name,{time:next.time,price:next.price})
+ return true
 }
 let snapshotTimer,snapshotId=0,snapshotBusy=false,retrySnapshotAt=0,snapshotFailures=0
 const visibleWatch=new Set()
@@ -512,10 +556,11 @@ function updateQuality(){
  const sparse=coverage?.filled>0||usGap
  const paused=snapshotFailed&&snapshotFailures>=4&&!cnTradingWindow()&&navigator.onLine
  const cached=!minuteMode()&&(stock.localDaily||stock.status==='缓存'||stock.status?.includes('旧缓存'))
- const label=cached?(navigator.onLine?'本地缓存':'离线缓存'):paused?'快照失败':issue||(sparse?'记录稀疏':regular?'常规时段':'非常规时段')
- qualityBtn.dataset.warn=String(!!issue||sparse||!!cached)
- qualityBtn.textContent=cached?'缓存 · '+stock.data.at(-1).date+(navigator.onLine?'':' · 离线'):issue||sparse?'行情质量 · '+label:'行情质量'
- qualityBtn.title='行情可能延迟 · 查看报价时间与连接状态'
+ const held=quoteHolds.has(stock.name)
+ const label=held?'报价已隔离':cached?(navigator.onLine?'本地缓存':'离线缓存'):paused?'快照失败':issue||(sparse?'记录稀疏':regular?'常规时段':'非常规时段')
+ qualityBtn.dataset.warn=String(held||!!issue||sparse||!!cached)
+ qualityBtn.textContent=held?label:cached?'缓存 · '+stock.data.at(-1).date+(navigator.onLine?'':' · 离线'):issue||sparse?'行情质量 · '+label:'行情质量'
+ qualityBtn.title=held?'异常报价已隔离，等待有效行情':'行情可能延迟 · 查看报价时间与连接状态'
  if(!qualityPanel.open)return
  if(auditData!==(minuteMode()?stock.minutes:stock.data)||auditMode!==mode||auditExtended!==withExtended)resetHistoryAudit()
  showHealth()
@@ -576,7 +621,11 @@ async function showHealth(){
  if(!qualityPanel.open||!healthBox.open||healthBusy||document.hidden||Date.now()-lastHealth<4500)return
  healthBusy=true
  lastHealth=Date.now()
- try{
+ try{await readChannels(healthRows)}
+ catch{healthRows.textContent=i18n.t('监控暂不可用')}
+ finally{healthBusy=false}
+}
+async function readChannels(healthRows){
    const response=await fetch('/api/quote-health',{cache:'no-store',signal:AbortSignal.timeout(4000)})
    if(!response.ok)throw Error()
    const list=await response.json()
@@ -590,13 +639,14 @@ async function showHealth(){
        (item.cooldown?' · '+i18n.t('暂缓首选')+' '+item.cooldown+' s':'')
      if(Number.isFinite(item.score))line.textContent+=' · '+i18n.t('健康评分')+' '+item.score+'/100'
      if(Number.isFinite(item.lag))line.textContent+=' · '+i18n.t('行情时间差')+' '+item.lag+' s'
+     if(item.badGateway)line.textContent+=' · '+i18n.t('连续 502')+' × '+item.badGateway
+     const phase={cooling:'冷却中',probing:'试探中',ready:'等待试探',recovered:'已恢复'}[item.phase]
+     if(phase)line.textContent+=' · '+i18n.t(phase)
      row.append(title,line)
      nodes.push(row)
    }
    healthRows.replaceChildren(...nodes)
    if(!nodes.length)healthRows.textContent=i18n.t('暂无近期请求样本')
- }catch{healthRows.textContent=i18n.t('监控暂不可用')}
- finally{healthBusy=false}
 }
 healthBox.ontoggle=()=>{if(healthBox.open)showHealth()}
 
@@ -644,14 +694,166 @@ auditButton.onclick=async()=>{
  }catch{if(valid())auditResult.textContent=i18n.t('缺少可用对照记录，暂无法核查')}
  finally{if(id===auditId)auditButton.disabled=false}
 }
+// Health checks share the normal request queue. No polling timer or new subscriptions.
+;(()=>{
+ const panel=$('#healthCenter'),refresh=$('#healthRefresh'),verify=$('#healthVerify')
+ const progress=$('#healthProgress'),repair=$('#healthRepair'),stop=$('#healthStop'),comparison=$('#healthComparison')
+ const t=s=>i18n.t(s),el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
+ const primary=chinaMarket?'000001.SH':'SPY',alternate=chinaMarket?'399001.SZ':'QQQ'
+ const reference=name=>name===primary?alternate:primary
+ let serial=0,comparisonId=0,page=0,items=[],busy=false,bench=new Map()
+ const valid=id=>panel.open&&id===serial&&!replay
+ function controls(running){
+   busy=running
+   refresh.disabled=running
+   repair.disabled=running||!items.some(r=>r.audit?.missing.length)
+   stop.hidden=!running
+ }
+ function rejected(){
+   const out=$('#healthBlocked')
+   out.replaceChildren()
+   for(const [name,r] of [...quoteRejects].sort((a,b)=>b[1].time-a[1].time).slice(0,20)){
+     out.append(el('p',name+' · '+t(quoteHolds.has(name)?'隔离中':'曾拦截')+' × '+r.count+' · '+t(r.reason)+' · '+etStamp(r.time)))
+   }
+ }
+ function render(){
+   const per=12,pages=Math.max(1,Math.ceil(items.length/per))
+   page=Math.min(pages-1,Math.max(0,page))
+   $('#healthPrev').disabled=page===0
+   $('#healthNext').disabled=page===pages-1
+   $('#healthPage').textContent=(page+1)+' / '+pages
+   const list=$('#healthItems')
+   list.replaceChildren()
+   for(const row of items.slice(page*per,page*per+per)){
+     const {name,audit}=row
+     const card=el('div','')
+     card.dataset.warn=String(!!audit?.missing.length||!!quoteHolds.get(name))
+     const title=el('b',name+' · '+(audit?audit.score+'%':t('无法评分')))
+     card.append(title)
+     if(audit){
+       card.append(el('span',reference(name)+' · '+audit.start+' – '+audit.end+' · '+t('日线待核实')+' '+audit.missing.length+'/'+audit.total))
+       if(audit.missing.length){
+         const details=el('details','')
+         details.append(el('summary',t('查看缺失日期')),el('small',audit.missing.join(' · ')))
+         card.append(details)
+       }
+     }
+     if(row.status)card.append(el('small',t(row.status)))
+     list.append(card)
+   }
+ }
+ function evaluate(item){
+   return item?.remote&&!item.stale&&!item.localDaily?market.coverageScore(item.data,bench.get(reference(item.name))):null
+ }
+ async function scan(){
+   const id=++serial
+   controls(true)
+   page=0;items=[];bench=new Map()
+   render();rejected()
+   progress.textContent=t('正在核查历史记录')
+   const names=[...new Set(savedNames)]
+   const requests=[...new Set(names.map(reference))]
+   const results=await Promise.all(requests.map(async name=>{
+     const loaded=stocks.find(s=>s.name===name&&s.remote&&!s.stale&&!s.localDaily&&Date.now()-s.fetched<300000)
+     const item=loaded||await api('history?q='+encodeURIComponent(name)).catch(()=>null)
+     return item?.name===name&&!item.stale&&item.data?.length?[name,item.data.slice(-120)]:null
+   }))
+   if(!valid(id))return
+   bench=new Map(results.filter(Boolean))
+   const loaded=new Map(stocks.map(s=>[s.name,s]))
+   items=names.map(name=>{
+     const item=loaded.get(name),audit=evaluate(item)
+     return {name,audit,data:item?.data,status:!audit?'缺少可用对照记录，暂无法核查':''}
+   }).sort((a,b)=>(a.audit?.score??101)-(b.audit?.score??101))
+   const scored=items.filter(r=>r.audit)
+   progress.textContent=t('已评分')+' '+scored.length+'/'+names.length+' · '+t('待核实标的')+' '+scored.filter(r=>r.audit.missing.length).length
+   controls(false);render()
+ }
+ async function sources(){
+   const node=$('#healthChannels')
+   node.textContent=t('正在加载…')
+   try{await readChannels(node)}catch{node.textContent=t('监控暂不可用')}
+ }
+ function resetCompare(){
+   comparisonId++
+   verify.disabled=!stock.remote
+   $('#healthSymbol').textContent=stock.remote?stock.name:'—'
+   comparison.textContent=t(chinaMarket?'腾讯 / 新浪 · 仅核对同秒成交价':useFutu?
+     (feedPrefs.backup?'OpenD / Yahoo · 对照同日历史收盘价':'未启用 Yahoo 备用，跳过外部核验'):'Yahoo 双网关 · 同源历史收盘价，非独立行情源')
+   if(!chinaMarket&&useFutu&&!feedPrefs.backup)verify.disabled=true
+ }
+ verify.onclick=async()=>{
+   const id=++comparisonId,target=stock,name=target.name
+   const active=()=>id===comparisonId&&panel.open&&stock===target&&!replay
+   verify.disabled=true;comparison.textContent=t('正在读取两个来源…')
+   try{
+     const result=await api('verify?q='+encodeURIComponent(name))
+     if(!active())return
+     if(chinaMarket){
+       inspectPair(name,result)
+       comparison.textContent=t(result.status)+' · '+result.ticks.map((v,j)=>(j?t('新浪'):t('腾讯'))+' '+(v?fmt(v.price)+' '+etStamp(v.time):'—')).join(' / ')
+       rejected()
+     }else{
+       const a=useFutu?(target.provider==='futu'&&!target.fallback?target:null):result[0],b=useFutu?(result[0]||result[1]):result[1]
+       const match=market.compareClose(a,b,etStamp(Date.now()).slice(0,10))
+       comparison.textContent=match?(useFutu?'OpenD / Yahoo':t('Yahoo 双网关 · 同源历史收盘价，非独立行情源'))+' · '+match.date+' · '+fmt(match.first)+' / '+fmt(match.second)+' · '+t('价差')+' '+match.diff.toFixed(3)+'% · '+t('仅核对，不替换行情'):t('来源不足')
+     }
+   }catch{if(active())comparison.textContent=t('核验失败，请稍后重试')}
+   finally{if(id===comparisonId){verify.disabled=false;if(stock!==target)resetCompare()}}
+ }
+ repair.onclick=async()=>{
+   if(busy||replay)return
+   const queue=items.filter(r=>r.audit?.missing.length)
+   const id=++serial,total=queue.length
+   controls(true)
+   let done=0,gain=0,failed=0
+   const update=()=>{progress.textContent=t('批量修复')+' '+done+'/'+total+' · '+t('补回日线')+' '+gain+' · '+t('未修复')+' '+failed}
+   update()
+   async function worker(){
+     while(valid(id)&&queue.length){
+       const row=queue.shift(),{name}=row
+       const target=stocks.find(s=>s.name===name)
+       try{
+         if(!target||target.data!==row.data||!savedNames.includes(name))throw Error()
+         const fresh=await api(historyRoute(name,true,false,true)+(chinaMarket?'&batch=1':''),undefined,0)
+         if(!valid(id))return
+         const n=market.repairGain(target,fresh,row.audit.missing)
+         if(!n||target.data!==row.data||!stocks.includes(target)||!savedNames.includes(name))throw Error()
+         await load(name,true,true,Promise.resolve(fresh),true,true)
+         if(!valid(id))return
+         if(target.data!==fresh.data)throw Error()
+         row.data=target.data;row.audit=evaluate(target)
+         row.status=row.audit?.missing.length?'部分补回':'已补回'
+         gain+=n
+       }catch{row.status='未取得更完整的日线，保留原数据';failed++}
+       done++;update();render()
+     }
+   }
+   await Promise.all([worker(),worker()])
+   if(valid(id)){controls(false);sources()}
+ }
+ $('#healthPrev').onclick=()=>{page--;render()}
+ $('#healthNext').onclick=()=>{page++;render()}
+ stop.onclick=()=>{serial++;controls(false);progress.textContent=t('已停止')+' · '+progress.textContent}
+ refresh.onclick=()=>{resetCompare();scan();sources()}
+ $('#healthOpen').onclick=()=>{
+   if(replay)return notice(t('回放期间暂停行情核查'))
+   panel.showModal();refresh.click()
+ }
+ $('#healthClose').onclick=()=>panel.close()
+ panel.addEventListener('close',()=>{serial++;comparisonId++;items=[];bench.clear();controls(false)})
+})()
+
 let verifyId=0
 $('#verifyTick').onclick=async()=>{
  const id=++verifyId,name=stock.name,output=$('#verifyStatus')
  output.textContent='正在读取两个来源…'
  $('#verifyTick').disabled=true
  try{
-   const {ticks,status}=await api('verify?q='+encodeURIComponent(name))
+   const pair=await api('verify?q='+encodeURIComponent(name))
+   const {ticks,status}=pair
    if(id!==verifyId||name!==stock.name)return
+   inspectPair(name,pair)
    output.textContent=status+' · '+ticks.map((t,i)=>(i?'新浪 ':'腾讯 ')+(t?fmt(t.price)+'（'+etStamp(t.time)+'）':'不可用')).join(' / ')+' · 仅核对，不替换行情'
  }catch{if(id===verifyId)output.textContent='核验失败，请稍后重试'}
  finally{if(id===verifyId)$('#verifyTick').disabled=false}
@@ -1417,7 +1619,7 @@ async function dailyRequest(name,force,background){
    throw error
  }
 }
-async function load(name,force=false,background=false,prepared,revalidate=false){
+async function load(name,force=false,background=false,prepared,revalidate=false,repairOnly=false){
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
  try{
@@ -1449,7 +1651,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false)
        chartSync(true)
        if(chinaMarket&&preferForward)applyForward(existing)
      }else watchFlush??=setTimeout(flushWatch,180)
-     globalThis.deskTools?.checkAlerts(existing)
+     if(!repairOnly)globalThis.deskTools?.checkAlerts(existing)
      return
    }
    if(existing)Object.assign(existing,item)

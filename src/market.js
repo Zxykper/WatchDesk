@@ -243,6 +243,52 @@ function watchMove(samples,tick,threshold,ratio=3){
  }
  return events
 }
+// Score only dates observable in both series. A missing session may be a suspension.
+function coverageScore(data,calendar){
+ if(!data?.length||!calendar?.length)return null
+ const audit=historyAudit(data,calendar.slice(-120))
+ if(!audit)return null
+ const missing=audit.missing.length
+ return {...audit,score:Math.floor(100*(audit.total-missing)/audit.total)}
+}
+function repairGain(old,item,missing){
+ if(!old?.data?.length||!missing?.length||item?.name!==old.name||item.stale||item.localDaily||!item.data?.length)return 0
+ const dates=new Set()
+ let last=''
+ for(const {date,o,h,l,c,v,estimated,synthetic,placeholder} of item.data){
+   if(estimated||synthetic||placeholder)return 0
+   if(!/^\d{4}-\d\d-\d\d$/.test(date)||date<=last||![o,h,l,c,v].every(Number.isFinite)||
+     l<=0||l>Math.min(o,c)||h<Math.max(o,c)||v<0)return 0
+   last=date
+   dates.add(date)
+ }
+ if(old.data.some(b=>!dates.has(b.date)))return 0
+ const wanted=new Set(missing)
+ let gain=0
+ for(const bar of item.data)if(wanted.has(bar.date)){
+   if(bar.v<=0||bar.estimated||bar.synthetic)return 0
+   gain++
+ }
+ return gain
+}
+// Compare the same completed session only, without using either price to fill the other.
+function compareClose(a,b,before){
+ if(!a?.name||a.name!==b?.name||a.stale||b.stale||!a.data?.length||!b.data?.length)return null
+ const match=new Map(b.data.map(bar=>[bar.date,bar]))
+ for(let j=a.data.length-1;j>=0;j--){
+   const x=a.data[j],y=match.get(x.date)
+   if(x.date>=before||!y||x.split||y.split||!(x.v>0&&y.v>0)||![x.c,y.c].every(n=>Number.isFinite(n)&&n>0))continue
+   return {date:x.date,first:x.c,second:y.c,diff:Math.abs(x.c-y.c)/Math.min(x.c,y.c)*100}
+ }
+ return null
+}
+function tickAnomaly(next,previous){
+ if((next.high>0&&next.price>next.high+1e-6)||(next.low>0&&next.price<next.low-1e-6)||
+    (next.upper>0&&next.price>next.upper)||(next.lower>0&&next.price<next.lower))return '报价超出有效区间'
+ if(previous?.price>0&&next.time>=previous.time&&next.time-previous.time<=30000&&
+    Math.abs(next.price/previous.price-1)>.15)return '短时价格跳变'
+ return ''
+}
 function rejectQuote(next,previous,now=Date.now()){
  if(!next?.name||!Number.isFinite(next.price)||next.price<=0)return '价格无效'
  if(!Number.isFinite(next.time)||next.time<=0)return '时间无效'
@@ -298,5 +344,5 @@ function sessionGaps(snapshot,extended){
  }
  return gaps
 }
-root.market={historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 })(globalThis)

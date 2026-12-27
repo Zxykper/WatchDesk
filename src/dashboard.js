@@ -825,6 +825,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['downloadsOpen','行情缓存下载','下载管理 · 板块日线 · 后台进度与续传'],
+    ['healthOpen','行情健康中心','行情源评分、异常隔离、日线缺口修复'],
     ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','左右停靠、分屏、悬浮组件、快捷键与本地备份 · Alt+L'],
     ['widgetMenuBtn','悬浮窗管理','迷你 K 线、悬浮组件管理与停靠'],

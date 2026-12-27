@@ -647,7 +647,7 @@ async function repairDaily(item,calendar,fetchRange,backup){
  result.gapDates=missing.map(b=>b.date).filter(date=>date>result.data[0].date&&!present.has(date))
  return result
 }
-async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer='',short=false){
+async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer='',short=false,batch=false){
  short=short&&route==='sync'
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='darkflow')return require('./darkflow').api(q)
@@ -758,7 +758,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
      const backup=()=>chartRead((short?'tencent60/':'tencent/')+q,()=>monitor.measure('cn-tencent-day',()=>alternateDay(q,'',short?60:640))).then(item=>({...item}))
      const preferId=tencentFirst?'cn-tencent-day':'cn-east-day'
      const otherId=tencentFirst?'cn-east-day':'cn-tencent-day'
-     const bypass=dual&&!force&&monitor.preferBackup(preferId,otherId)
+     const bypass=dual&&(!force||batch)&&monitor.preferBackup(preferId,otherId)
      const firstTencent=bypass?!tencentFirst:tencentFirst
      async function readDay(tencent){
        const next=await (tencent?backup:primary)()
