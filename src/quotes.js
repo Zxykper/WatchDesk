@@ -173,20 +173,62 @@ function acceptQuote(next){
  return false
 }
 let snapshotTimer,snapshotId=0,snapshotBusy=false,retrySnapshotAt=0,snapshotFailures=0
+const visibleWatch=new Set()
+function pruneTicks(allowed){
+ for(const name of ticks.keys()){
+   if(allowed.has(name))continue
+   ticks.delete(name)
+   const target=tickCells.get(name)
+   if(target)globalThis.dashboard?.resetTick(target.cell,target.item)
+ }
+}
 function quoteCoverage(){
  const visible=Array.from(document.querySelectorAll('#watchCenter[open] #wcItems [data-symbol]'),el=>el.dataset.symbol)
- const base=[...new Set([...(stock.remote?[stock.name]:[]),...visible,...stocks.filter(s=>s.remote).map(s=>s.name)])].slice(0,30)
+ const primary=new Set(stock.remote?[stock.name]:[])
  const risk=[...new Set([...(globalThis.positionRisk?.names()||[]),...(globalThis.planAlerts?.active()||[]),...(globalThis.paperDesk?.names()||[])])]
- const extra=[...new Set([...(chinaMarket?globalThis.deskTools?.livePrices()||[]:[]),...risk])].filter(n=>!base.includes(n)).slice(0,chinaMarket?30:30-base.length)
+ const alerts=globalThis.deskTools?.livePrices()||[]
+ // US live streams have one 30-symbol budget. Scrolling must not evict protected quotes.
+ if(!chinaMarket)for(const name of [...risk,...alerts]){
+   if(primary.size>=30)break
+   primary.add(name)
+ }
+ for(const name of visible)if(primary.size<30)primary.add(name)
+ for(const slot of visibleWatch){
+   if(primary.size>=30)break
+   if(slot.isConnected)primary.add(slot.dayTrend.name)
+ }
+ for(const item of stocks){
+   if(primary.size>=30)break
+   if(item.remote)primary.add(item.name)
+ }
+ const base=[...primary]
+ const extra=chinaMarket?[...new Set([...alerts,...risk])].filter(n=>!primary.has(n)).slice(0,30):[]
  return {base,extra,missing:risk.filter(n=>!base.includes(n)&&!extra.includes(n))}
 }
+let coverageTimer
+function watchScrolled(){
+ if(stocks.length<=30||document.hidden)return
+ clearTimeout(coverageTimer)
+ coverageTimer=setTimeout(()=>{
+   if(document.hidden||replay||!navigator.onLine)return
+   if(!chinaMarket)subscribe()
+   else if(Date.now()>=retrySnapshotAt&&quoteCoverage().base.some(name=>!ticks.has(name)))queueSnapshot()
+ },450)
+}
+for(const id of ['#watchSidebar','#watchGrid','#list','#wcScroll'])$(id)?.addEventListener('scroll',watchScrolled,{passive:true})
+let activeSnapshot
 function queueSnapshot(){
+ if(activeSnapshot?.id===snapshotId){
+   const {base,extra}=quoteCoverage()
+   if(activeSnapshot.key===base.join(',')+'|'+extra.join(','))return
+ }
  snapshotBusy=true
  const id=++snapshotId
  clearTimeout(snapshotTimer)
  snapshotTimer=setTimeout(async()=>{
    const {base:names,extra}=quoteCoverage()
-   if(!names.length&&!extra.length){snapshotBusy=false;return}
+   if(!names.length&&!extra.length){pruneTicks(new Set());snapshotBusy=false;return}
+   activeSnapshot={id,key:names.join(',')+'|'+extra.join(',')}
    try{
      const batches=await Promise.all([names,extra].map(group=>group.length?api('snapshot?q='+group.join(',')).catch(()=>[]):[]))
      if(id!==snapshotId)return
@@ -195,19 +237,21 @@ function queueSnapshot(){
      if(!list.length)throw Error('未返回快照')
      snapshotFailures=0;retrySnapshotAt=0
      snapshotFailed=false
-     for(const name of ticks.keys())if(!allowed.has(name))ticks.delete(name)
+     pruneTicks(allowed)
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
      globalThis.cnView?.scan(list)
-     renderList()
+     for(const tick of list)updateTickCell(tick.name)
    }catch{
      if(id!==snapshotId)return
      retrySnapshotAt=Date.now()+Math.min(60000,5000*2**Math.min(snapshotFailures++,4))
      snapshotFailed=true
      // Keep the last validated snapshot with its original timestamp during retries.
-     for(const name of ticks.keys())if(!names.includes(name)&&!extra.includes(name))ticks.delete(name)
-     renderList()
-   }finally{if(id===snapshotId)snapshotBusy=false}
+     pruneTicks(new Set([...names,...extra]))
+   }finally{
+     if(activeSnapshot?.id===id)activeSnapshot=null
+     if(id===snapshotId)snapshotBusy=false
+   }
    quoteStatus()
  },250)
 }
@@ -262,7 +306,10 @@ function normalizeEx(item){
  if(!exLookups.has(name)){
    exLookups.set(name,api('search?q='+encodeURIComponent(name)).then(list=>{
      const title=stripEx(list.find(s=>s.name===name&&!s.index)?.title)
-     if(title&&title!=='按代码打开'&&title.length>=short.length)exTitles.set(name,title)
+     if(title&&title!=='按代码打开'&&title.length>=short.length){
+       if(exTitles.size>=512)exTitles.delete(exTitles.keys().next().value)
+       exTitles.set(name,title)
+     }
    }).catch(()=>{}).finally(()=>exLookups.delete(name)))
  }
  exLookups.get(name).then(()=>{
@@ -662,11 +709,11 @@ function quoteStatus(){
  tickTimeEl.classList.toggle('warning',!!stale)
  $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
 }
-function chartSync(keep){
+function chartSync(keep,minuteUpdate=false){
  if(replay)return
  const anchor=keep&&end<rows.length?rows[end-1].date:null
  const pointer=hover
- refresh(keep)
+ refresh(keep,minuteUpdate)
  if(anchor){
    const pos=rows.findIndex(r=>r.date>=anchor)
    if(pos>=0)end=Math.max(Math.min(rows.length,count),pos+1)
@@ -677,7 +724,7 @@ function queuePaint(){
  if(paint)return
  paint=setTimeout(()=>{
    paint=null
-   if(minuteMode()&&!drag)chartSync(true)
+   if(minuteMode()&&!drag)chartSync(true,true)
  },800)
 }
 let subscribeTimer
@@ -698,7 +745,7 @@ function subscribe(){
 function connectQuotes(names){
  feed?.close()
  const allowed=new Set(names.split(','))
- for(const n of ticks.keys())if(!allowed.has(n))ticks.delete(n)
+ pruneTicks(allowed)
  if(!names){feed=null;return}
  state='正在连接'
  const current=feed=new EventSource((useFutu?'/api/opend/live?q=':'/api/live?q=')+encodeURIComponent(names))
@@ -728,8 +775,24 @@ function connectQuotes(names){
      if(minuteMode()&&market.addTick(stock.minutes,msg)&&(withExtended||sessionName(msg.time)==='常规'))queuePaint()
    }
    globalThis.deskTools?.ticked(msg)
-   updateTickCell(msg.name)
+   scheduleTickCell(msg.name)
  }
+}
+// Process every alert and order above. Paint the latest value per symbol once per frame.
+const dirtyTicks=new Set()
+let tickFrame=null
+function scheduleTickCell(name){
+ if(!tickCells.has(name)||document.hidden)return
+ dirtyTicks.add(name)
+ if(tickFrame===null)tickFrame=requestAnimationFrame(()=>{
+   tickFrame=null
+   for(const symbol of dirtyTicks)updateTickCell(symbol)
+   dirtyTicks.clear()
+ })
+}
+function refreshTickCells(){
+ if(document.hidden)return
+ for(const name of ticks.keys())updateTickCell(name)
 }
 function updateTickCell(name){
  const target=tickCells.get(name),tick=ticks.get(name)
@@ -802,7 +865,7 @@ async function requestMinutes(interval,keep=false,more=false,target=stock){
    mode=interval
    $('#loadingBars').textContent=''
    if(switching)commitStock(target)
-   else chartSync(keep)
+   else chartSync(keep,true)
    if(more&&drag)drag.end+=rows.length-oldLength
    return !snap.stale
  }catch(e){
@@ -833,7 +896,8 @@ if(online){
  setInterval(()=>{
    const today=etStamp(Date.now()).slice(0,10)
    if(chinaMarket&&today!==badgeDay){badgeDay=today;renderList()}
-   if(!wanted)quoteStatus();for(const name of tickCells.keys())updateTickCell(name)},15000)
+   if(!wanted&&!document.hidden)quoteStatus();refreshTickCells()},15000)
+ document.addEventListener('visibilitychange',refreshTickCells)
  window.addEventListener('offline',updateQuality)
  window.addEventListener('online',()=>{
    if(chinaMarket&&stock.remote&&!replay)queueSnapshot()
@@ -1324,11 +1388,17 @@ async function loadBatch(names,progress,prepared){
    return request
  }
  const queue=names.slice(0,3).map(prefetch)
- let next=queue.length
+ let next=queue.length,lastYield=performance.now()
  for(const name of names){
    await load(name,false,true,queue.shift())
    if(next<names.length)queue.push(prefetch(names[next++]))
    progress?.(++done)
+   // Cached history can settle in a single microtask chain.
+   if(performance.now()-lastYield>=12){
+     if(globalThis.scheduler?.yield)await globalThis.scheduler.yield()
+     else await new Promise(resolve=>setTimeout(resolve,0))
+     lastYield=performance.now()
+   }
  }
  if(watchFlush)flushWatch()
 }
@@ -1634,11 +1704,24 @@ details()
 const observeDayTrend=(()=>{
  if(typeof IntersectionObserver==='undefined')return ()=>{}
  const visible=new Set(),cache=new Map(),pending=new Set()
+ let version=0
+ function release(slot){
+   observer.unobserve(slot)
+   visible.delete(slot)
+   visibleWatch.delete(slot)
+   slot.dayTrend=null
+ }
  const observer=new IntersectionObserver(entries=>{
    for(const {target,isIntersecting} of entries){
-     if(!target.isConnected)observer.unobserve(target)
-     if(isIntersecting&&target.isConnected)visible.add(target)
-     else visible.delete(target)
+     if(!target.dayTrend)continue
+     if(!target.isConnected){release(target);continue}
+     if(isIntersecting){
+       visible.add(target)
+       if(target.closest('#list'))visibleWatch.add(target)
+     }else{
+       visible.delete(target)
+       visibleWatch.delete(target)
+     }
    }
    update()
  })
@@ -1664,11 +1747,11 @@ const observeDayTrend=(()=>{
    if(document.hidden||!visible.size)return
    const day=etStamp(Date.now()).slice(0,10)
    for(const slot of visible){
-     if(!slot.isConnected){visible.delete(slot);observer.unobserve(slot);continue}
+     if(!slot.isConnected){release(slot);continue}
      const {name,paint}=slot.dayTrend
      const hit=cache.get(name)
-     if(slot.drawn!==hit||slot.day!==day){
-       slot.drawn=hit;slot.day=day
+     if(slot.drawn!==hit?.version||slot.day!==day){
+       slot.drawn=hit?.version;slot.day=day
        const rows=hit?.day===day?hit.rows:[]
        slot.setAttribute('title',rows.length>1?(chinaMarket?'当日分时 · ':'常规分时 · 美东时间 ')+rows.at(-1).date:'暂无分时')
        paint(rows)
@@ -1677,7 +1760,7 @@ const observeDayTrend=(()=>{
      pending.add(name)
      read(name,day).catch(()=>hit?.day===day?hit.rows:[]).then(rows=>{
        cache.delete(name)
-       cache.set(name,{day,time:Date.now(),rows})
+       cache.set(name,{day,time:Date.now(),rows,version:++version})
        if(cache.size>256)cache.delete(cache.keys().next().value)
        pending.delete(name)
        update()
@@ -1686,13 +1769,12 @@ const observeDayTrend=(()=>{
  }
  setInterval(update,15000)
  document.addEventListener('visibilitychange',update)
- return (slot,name,paint)=>{
-   if(slot.dayTrend){
-     observer.unobserve(slot)
-     visible.delete(slot)
-     slot.day=null
-   }
+ function observe(slot,name,paint){
+   if(slot.dayTrend)release(slot)
+   slot.day=null
    slot.dayTrend={name,paint}
    observer.observe(slot)
  }
+ observe.release=release
+ return observe
 })()

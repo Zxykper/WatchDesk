@@ -73,6 +73,12 @@ async function check(browser,market,width){
  assert.equal(await page.evaluate(()=>document.querySelector('#qualityPanel .qualityGrid').scrollWidth<=document.querySelector('#qualityPanel .qualityGrid').clientWidth+1),true)
  await page.click('#qualityClose')
  const queue=await page.evaluate(async()=>{
+   // Measure this burst only after the initial chart and thumbnails have settled.
+   const deadline=performance.now()+5000
+   while(activeQuotes||quoteQueue.length||snapshotBusy){
+     if(performance.now()>deadline)throw Error('Quote queue did not drain')
+     await new Promise(requestAnimationFrame)
+   }
    const jobs=Array.from({length:9},(_,i)=>api('reports?q=QUEUE'+i))
    const before=activeQuotes
    jobs.push(api('reports?q=QUEUE8',undefined,2))
@@ -81,6 +87,57 @@ async function check(browser,market,width){
    return {before,during,waiting}
  })
  assert.deepEqual(queue,{before:4,during:5,waiting:4})
+ const burst=await page.evaluate(async()=>{
+   const name=stock.name,target=tickCells.get(name),cell=target.cell
+   let paints=0
+   const old=dashboard.paintTick
+   dashboard.paintTick=(...args)=>{if(args[0]===cell)paints++;old(...args)}
+   try{
+     for(let i=0;i<2000;i++){
+       ticks.set(name,{name,price:12+i,prev:11,time:Date.now()})
+       scheduleTickCell(name)
+     }
+     await new Promise(requestAnimationFrame)
+     const result=[paints,cell.textContent,dirtyTicks.size]
+     pruneTicks(new Set())
+     result.push(cell.textContent===fmt(stock.data.at(-1).c),cell.classList.contains('dailyRef'))
+     return result
+   }finally{dashboard.paintTick=old}
+ })
+ assert.deepEqual(burst,[1,'2011.00',0,true,true])
+ const coverage=await page.evaluate(()=>{
+   const length=stocks.length,original=positionRisk.names
+   const slot=document.createElement('div')
+   const name=i=>chinaMarket?(601000+i)+'.SH':'TEST'+i
+   try{
+     for(let i=0;i<80;i++)stocks.push({name:name(i),remote:true})
+     positionRisk.names=()=>[name(79)]
+     slot.dayTrend={name:name(70)}
+     document.body.append(slot);visibleWatch.add(slot)
+     const {base,extra,missing}=quoteCoverage()
+     return [base.length,base[0]===stock.name,base.includes(name(70)),[...base,...extra].includes(name(79)),missing.length]
+   }finally{
+     positionRisk.names=original;visibleWatch.delete(slot);slot.remove();stocks.length=length
+   }
+ })
+ assert.deepEqual(coverage,[30,true,true,true,0])
+ if(cn){
+   const waiting=Promise.withResolvers()
+   await page.route('**/snapshot?*',async r=>{
+     await waiting.promise
+     await r.fulfill({json:[]})
+   })
+   try{
+     await page.evaluate(()=>queueSnapshot())
+     await page.waitForFunction(()=>!!activeSnapshot)
+     assert.ok(await page.evaluate(()=>{
+       const id=snapshotId
+       for(let i=0;i<50;i++)queueSnapshot()
+       return snapshotId===id
+     }))
+   }finally{waiting.resolve()}
+ }
+ await page.waitForFunction(()=>!snapshotBusy&&!quoteRequests.size&&!activeQuotes&&!quoteQueue.length)
  assert.deepEqual(errors,[])
  await page.close()
  console.log(market,width,'passed')

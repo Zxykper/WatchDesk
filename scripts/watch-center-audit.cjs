@@ -91,6 +91,17 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    await page.locator('#wcHead [data-key="price"]').click({modifiers:['Shift']})
    await page.locator('#wcScroll').evaluate(el=>el.scrollTop=el.scrollHeight)
    await page.waitForFunction(()=>document.querySelector('#wcItems').lastElementChild?.style.top===((stocks.length-1)*42)+'px')
+   const retained=await page.evaluate(async()=>{
+     const scroll=document.querySelector('#wcScroll'),body=document.querySelector('#wcItems')
+     const last=body.lastElementChild,first=body.firstElementChild
+     scroll.scrollTop-=42
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+     const kept=last.isConnected&&first.isConnected&&body.firstElementChild!==first
+     scroll.scrollTop=scroll.scrollHeight
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+     return kept&&body.lastElementChild===last
+   })
+   assert.ok(retained)
    const n=await page.locator('#wcItems .wcLine').count()
    assert.ok(n<30)
    console.log(market,count,n)

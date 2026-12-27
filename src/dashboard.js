@@ -289,6 +289,30 @@ function score(s,k){
  if(k==='live')return ticks.get(s.name)?.price??s.data.at(-1).c
  return moveOf(s,ticks.get(s.name))
 }
+function refreshDailyCell(item){
+ const target=tickCells.get(item.name)
+ if(!target||target.item!==item)return
+ const {cell}=target,row=cell.closest('.row')
+ row.title=(item.title||item.name)+' · 日线截至 '+item.data.at(-1).date
+ const title=row.querySelector('.watchName small')
+ if(title&&!globalThis.chinaMarket)title.textContent=item.title||''
+ cell.parentElement.title=closeHint(item)
+ if(ticks.has(item.name))updateTickCell(item.name)
+ else resetTick(cell,item)
+}
+function resetTick(cell,item){
+ const row=cell.closest('.row'),bar=item.data.at(-1),move=moveOf(item)
+ cell.textContent=fmt(bar.c)
+ cell.classList.add('dailyRef')
+ cell.classList.remove('delayed')
+ cell.style.color=''
+ cell.title=closeHint(item)
+ delete cell.livePrice
+ delete cell.prevPrice
+ paintMove(cell.changeCell,move)
+ tintRow(row,move,bar.date)
+ scheduleSort(cell)
+}
 let sortFrame=null
 function paintTick(cell,item,tick){
  if(!item||!tick)return
@@ -305,8 +329,11 @@ function paintTick(cell,item,tick){
  const changed=cell.livePrice!==tick.price||cell.prevPrice!==tick.prev
  cell.prevPrice=tick.prev
  cell.livePrice=tick.price
+ if(changed)scheduleSort(cell)
+}
+function scheduleSort(cell){
  const liveSort=()=>prefs.sort==='live'||prefs.sort==='change'
- if(changed&&liveSort()&&cell.isConnected&&sortFrame===null){
+ if(liveSort()&&cell.isConnected&&sortFrame===null){
    sortFrame=requestAnimationFrame(()=>{
      sortFrame=null
      if(liveSort())resort()
@@ -427,6 +454,7 @@ let activeRow
 function selectRow(item){
  const next=watchRows.get(item)
  if(!next?.isConnected)return false
+ if(activeRow===next)return true
  activeRow?.classList.remove('active')
  next.classList.add('active')
  activeRow=next
@@ -434,6 +462,7 @@ function selectRow(item){
 }
 function watch(){
  if(sortFrame!==null){cancelAnimationFrame(sortFrame);sortFrame=null}
+ for(const row of watchRows.values())if(row.trendSlot)observeDayTrend.release?.(row.trendSlot)
  watchRows.clear();activeRow=null
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields)
@@ -494,7 +523,8 @@ function watch(){
    const sub=node('small',cn?(s.index?s.name:s.name.slice(0,6)):s.title||'')
    if(cn)actionBadge(sub,s)
    label.append(sub);row.append(label)
-   row.append(spark(s))
+   row.trendSlot=spark(s)
+   row.append(row.trendSlot)
    const quote=node('span',null,'watchQuote'),price=node('b',fmt(score(s,'live'))),delta=node('small')
    price.changeCell=delta;price.className='dailyRef'
    quote.title=price.title=closeHint(s)
@@ -687,7 +717,7 @@ globalThis.dashboard={
    prefs.dir=s.dir===1?1:-1
    prefs.sideOff=s.sideOff;side();save()
  },
- capturePanes:()=>structuredClone(state),withPanes:panes=>({...prefs,panes}),restorePanes,watch,paintTick,events,highlight,arrange,reopen,matchTime}
+ capturePanes:()=>structuredClone(state),withPanes:panes=>({...prefs,panes}),restorePanes,watch,paintTick,resetTick,refreshDailyCell,events,highlight,arrange,reopen,matchTime}
 renderList();events();draw()
 })()
 
