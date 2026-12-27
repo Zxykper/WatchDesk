@@ -16,6 +16,7 @@ await Promise.all(['cn','us'].flatMap(market=>[1366,400].map(async width=>{
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
  await page.route('**/history?*',r=>r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:cn?'贵州茅台':'Sample',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:102+i%8,l:99+i%8,c:101+i%8,v:1e6}))}}))
  await page.addInitScript(()=>window.localStorage.setItem('watchdesk.lang','en'))
+ await require('./acknowledge.cjs')(page)
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
  await page.click('#tourSkip')
  await page.waitForFunction(()=>stock.remote)

@@ -14,6 +14,7 @@ await Promise.all([[970,548],[970,500],[1194,674],[1366,768]].map(async([width,h
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
  await page.route('**/history?*',r=>r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:'Sample',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:320},(_,i)=>{const c=100+12*Math.sin(i/9);return {date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:c-1,h:c+2,l:c-2,c,v:1e6}})}}))
  await page.addInitScript(()=>window.localStorage.setItem('watchdesk.featureGuide.1.paperDock','seen'))
+ await require('./acknowledge.cjs')(page)
  await page.goto(base+'/?market=us')
  await page.click('#tourSkip')
  await page.waitForFunction(()=>stock.remote)

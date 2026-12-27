@@ -17,6 +17,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const key=(cn?'cn:':'')+'wd7.appearance'
  await page.addInitScript(l=>{localStorage.setItem('watchdesk.lang',l);localStorage.setItem('watchdesk.guide.1','seen')},lang)
  await page.emulateMedia({colorScheme:'light'})
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  await page.waitForFunction(()=>stock.remote)
  await page.evaluate(()=>document.querySelector('#downloadLater')?.click())

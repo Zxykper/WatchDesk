@@ -25,6 +25,7 @@ const {server}=require(require('node:path').resolve(process.argv[2]||__dirname+'
      await route.fulfill({json:{name,title:name,data,fetched:Date.now(),status:'fixture'}})
    })
    const start=Date.now()
+   await require('./acknowledge.cjs')(page)
    await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
    await page.waitForFunction(()=>stock.name==='TEST0')
    const first=Date.now()-start

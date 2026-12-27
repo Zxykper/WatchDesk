@@ -28,6 +28,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    const t=Date.parse(day+'T14:30:00Z')/1000-(prior?3*86400:0)
    return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start:t-86400,end:t-86100,session:'regular'},{start:t,end:t+23400,session:'regular'},{start:t+23400,end:t+26000,session:'post'}],data:[-86400,0,60,prior?23340:11640,24000].map((dt,i)=>({t:t+dt,c:100+i}))}})
  })
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  const checkSpotlight=async()=>{
    const colors=await page.locator('#tour[open]').evaluate(t=>{

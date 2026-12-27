@@ -18,6 +18,7 @@ async function run(){
      await page.waitForSelector('[data-market="'+market+'"][aria-pressed=true]',{timeout:5000})
      assert.equal(await page.evaluate(()=>window.localStorage.getItem('watchdesk.lastMarket')),market)
    }
+   await require('./acknowledge.cjs')(page)
    await page.goto(root)
    assert.equal(requests.length,0)
    await page.evaluate(()=>{
@@ -38,6 +39,7 @@ async function run(){
      assert.deepEqual(navigations,[root+'?market='+market])
      await page.close()
      page=await context.newPage()
+     await require('./acknowledge.cjs')(page)
      await page.goto(root,{waitUntil:'commit'})
      await active(market)
    }

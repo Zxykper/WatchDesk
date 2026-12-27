@@ -19,6 +19,7 @@ for(const market of ['cn','us']){
  await page.addInitScript(({key,name,other})=>window.localStorage.setItem(key,JSON.stringify([name,other])),{key,name,other})
  const click=s=>page.click('#'+s),press=k=>page.keyboard.press(k)
  await page.addInitScript(ids=>{for(const id of ids)window.localStorage.setItem('watchdesk.featureGuide.1.'+id,'seen')},["paperDock","lab"])
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  await click('tourSkip')
  await page.waitForSelector('#list .row:nth-child(2)')

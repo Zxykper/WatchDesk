@@ -1,0 +1,38 @@
+html.privacyPending body>*:not(#privacyNotice){display:none!important}
+html.privacyPending body{overflow:hidden;background:transparent}
+html body dialog#privacyNotice[open]{
+ --pp-bg:var(--panel-ui,#121b29);--pp-ink:#edf4ff;--pp-sub:#b7c7db;--pp-accent:#60e2ca;
+ position:fixed;inset:0;margin:auto;padding:0;box-sizing:border-box;
+ width:min(670px,95vw);max-width:95vw;height:min(760px,90vh);
+ height:min(760px,calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+ max-height:96dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+ overflow:hidden;border:1px solid #879bbb55;border-radius:14px;
+ background:var(--pp-bg);color:var(--pp-ink);text-align:left;
+ font:14px/1.65 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:normal;
+}
+html[data-theme=light] body dialog#privacyNotice[open]{
+ --pp-bg:#f7f9fc;--pp-ink:#172d44;--pp-sub:#405774;--pp-accent:#006959
+}
+#privacyNotice::backdrop{background:#040b16b8}
+#privacyNotice>div:first-child,#privacyNotice #privacyActions{padding:14px 20px;background:var(--pp-bg)}
+#privacyNotice>div:first-child{color:var(--pp-sub);font-size:12px;border-bottom:1px solid #8095b43d}
+#privacyNotice #privacyTitle{margin:0;color:var(--pp-ink);font-size:20px}
+#privacyNotice #privacyText{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px 22px;overflow-wrap:anywhere}
+#privacyNotice #privacyText strong{display:block;color:var(--pp-accent);font-weight:600}
+#privacyNotice #privacyText h3{font-size:15px;color:inherit;margin:18px 0 5px}
+#privacyNotice #privacyText p{margin:0;color:var(--pp-sub);font-size:14px;line-height:1.75}
+#privacyNotice #privacyStatus{padding:4px 18px;color:var(--pp-accent);font-size:13px}
+#privacyNotice #privacyStatus:empty{display:none}
+#privacyNotice #privacyActions{grid-row:4;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid #8095b43d}
+#privacyNotice #privacyActions button{
+ margin:0;min-width:0;min-height:42px;height:auto;white-space:normal;padding:7px 12px;
+ border:1px solid #829aba80;border-radius:var(--control-radius,8px);color:inherit;
+ background:transparent;font:600 13px/1.4 system-ui;cursor:pointer
+}
+#privacyNotice #privacyActions #privacyPrimary{background:var(--pp-accent);color:var(--pp-bg);border-color:transparent}
+#privacyNotice :focus-visible{outline:2px solid var(--pp-accent);outline-offset:-3px}
+@media(max-width:480px),(max-height:480px){
+ #privacyNotice>div:first-child,#privacyNotice #privacyActions,#privacyNotice #privacyText{padding:10px 12px}
+ #privacyNotice #privacyActions button{padding:6px 8px;flex:1 1 45%}
+ #privacyNotice #privacyTitle{font-size:17px}
+}

@@ -33,6 +33,7 @@ async function check(browser,width){
    return r.fulfill({json:[]})
  })
  const url='http://127.0.0.1:'+server.address().port+'/?market=cn'
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  await page.click('#tourSkip')
  await page.click('#downloadChoose')
@@ -76,6 +77,7 @@ async function check(browser,width){
    // A second tab must show progress without sending its own downloads.
    const other=await page.context().newPage()
    await other.route('**/api/**',r=>r.fulfill({json:[]}))
+   await require('./acknowledge.cjs')(other)
    await other.goto(url)
    await page.evaluate(()=>document.querySelector('#downloadsOpen').click())
    await page.selectOption('#downloadSpeed','slow')
@@ -97,6 +99,7 @@ async function check(browser,width){
    assert.deepEqual(calls.slice(4),[names[1],names[2],names[3]])
    await page.click('#downloadClose')
  }
+ await require('./acknowledge.cjs')(page)
  await page.goto(url.replace('=cn','=us'))
  assert.equal(await page.isVisible('#downloadOffer'),false)
  assert.equal(await page.locator('#downloadsOpen').count(),0)

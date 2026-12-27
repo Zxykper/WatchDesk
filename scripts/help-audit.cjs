@@ -16,6 +16,7 @@ for(const market of ['cn','us']){
 let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:cn?'贵州茅台':'Apple Incorporated',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:102+i%8,l:99+i%8,c:101+i%8,v:Math.round(1e6*(2+Math.sin(i*.3)))}))}})})
  const other=cn?'000001.SZ':'MSFT'
  const key=(cn?'cn:':'')+'watchdesk.v2'
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  const click=id=>page.click('#'+id)
  await click('tourSkip')

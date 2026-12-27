@@ -23,6 +23,7 @@ async function run(browser,width){
    }
    return r.fulfill({json:[]})
  })
+ await require('./acknowledge.cjs')(page)
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market=cn')
  await page.waitForFunction(()=>stock.remote&&!snapshotBusy)
  if(width<=720)await page.click('[data-mobtab="watch"]')

@@ -30,7 +30,7 @@ try{
  const raw=window.localStorage.getItem(key)
  saved=JSON.parse(raw)
  if(!raw&&window.localStorage.getItem((market==='cn'?'cn:':'')+'watchdesk.v2')!==null)saved={theme:'night'}
- if(!raw&&market&&!saved){
+ if(!raw&&market&&!saved&&window.deskPrivacy?.accepted){
    const options=normalize()
    const cn=market==='cn'
    window.localStorage.setItem(key,JSON.stringify({...options,theme:resolve(options,media?.matches??true),

@@ -22,6 +22,7 @@ async function run(){
    const d=catalog.find(d=>d.id===id)
    return {id,p:d.params.map(x=>x[1]),panel:d.main?'main':['sub','sub2','sub3'][i%3],color:'#ffbf62',style:0,width:1.5}
  }))
+ await require('./acknowledge.cjs')(page)
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
  const result=await page.evaluate(async stress=>{
    const data=Array.from({length:50000},(_,i)=>{

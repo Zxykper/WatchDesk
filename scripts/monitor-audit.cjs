@@ -23,6 +23,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    window.localStorage.setItem(prefix+'watchdesk.journal.v1',JSON.stringify([{name,time:'2025-05-02T11:00',side:'buy',qty:100,price:100,fee:0,tag:'',note:''}]))
    window.localStorage.setItem(prefix+'watchdesk.risk.v1',JSON.stringify({[name]:{stop:95,enabled:true,flags:{stop:true}}}))
  },{cn,name})
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  await click('tourSkip')
  await page.waitForSelector('#list .row:nth-child(2)')

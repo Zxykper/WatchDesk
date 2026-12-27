@@ -25,6 +25,7 @@ async function run(){
      localStorage.setItem('watchdesk.guide.1','seen')
      localStorage.setItem('watchdesk.formulas.v3',JSON.stringify(f))
    },fixture)
+   await require('./acknowledge.cjs')(page)
    await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
    const speed=await page.evaluate(f=>{
      const make=(n,offset)=>Array.from({length:n},(_,i)=>{

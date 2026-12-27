@@ -31,6 +31,7 @@ async function run(){
          }
        }}
      })
+     await require('./acknowledge.cjs')(page)
      await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
      const report=await page.evaluate(async cn=>{
        const data=Array.from({length:3000},(_,i)=>{

@@ -33,6 +33,7 @@ async function check(browser,market,width){
    const series=names.includes(name)?data.filter(row=>row.date!=='2025-01-14'):data
    return r.fulfill({json:{name,title:name,data:series,status:'fixture',fetched:Date.now()}})
  })
+ await require('./acknowledge.cjs')(page)
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
  await page.waitForFunction(n=>stock.name===n&&stocks.length===2,names[0])
  assert.equal(calls.filter(n=>n===names[0]).length,2)

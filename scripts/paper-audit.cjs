@@ -25,6 +25,7 @@ for(const market of ['cn','us']){
  },{key,cn,name})
  const click=id=>page.click('#'+id)
  await page.addInitScript(ids=>{for(const id of ids)window.localStorage.setItem('watchdesk.featureGuide.1.'+id,'seen')},["paperDock"])
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  await page.waitForSelector('#list .row')
  await click('paperOpen')

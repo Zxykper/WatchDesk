@@ -32,6 +32,7 @@ async function check(browser,market){
    return route.fulfill({json:{name:url.searchParams.get('q'),title:cn&&url.searchParams.get('q')===list[0]?'XD贵州茅':'测试',data,status:'fixture',fetched:Date.now()}})
  })
  const names=()=>requests.map(u=>u.searchParams.get('q'))
+ await require('./acknowledge.cjs')(page)
  await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market,{waitUntil:'commit'})
  try{
    await page.waitForFunction(()=>typeof startupWatch!=='undefined'&&startupWatch.pending.size===3&&!quoteRequests.size,null,{timeout:5000})

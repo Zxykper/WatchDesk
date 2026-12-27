@@ -22,6 +22,7 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
 
  await page.addInitScript(()=>{for(const id of ['alarmDialog','indicatorDialog','paperDock'])localStorage.setItem('watchdesk.featureGuide.1.'+id,'seen')})
  await page.addInitScript(()=>localStorage.setItem('cn:wd85',JSON.stringify({quoteLayout:1,cols:{live:true,close:true,change:false,spark:true}})))
+ await require('./acknowledge.cjs')(page)
  await page.goto(url)
  await click('tourSkip')
  await page.waitForFunction(()=>stocks.filter(x=>x.remote).length===14)

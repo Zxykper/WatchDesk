@@ -22,6 +22,7 @@ await Promise.all(['cn','us'].map(async market=>{
    data:Array.from({length:320},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:103+i%8,l:98+i%8,c:101+(i*3)%8,v:1e6+i*1e4,adj:101+(i*3)%8}))}})})
  // Language is one shared preference. Watchlists stay separate for each market.
  await page.addInitScript(({key,names})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(names))},{key:(cn?'cn:':'')+'watchdesk.v2',names})
+ await require('./acknowledge.cjs')(page)
  await page.goto(base+'/?market='+market)
  assert.equal(await page.evaluate(()=>document.documentElement.lang),'zh-CN')
  await page.click('#tourSkip')
@@ -100,6 +101,7 @@ await Promise.all(['cn','us'].map(async market=>{
  await context.close()
 }))
 const page=await browser.newPage()
+await require('./acknowledge.cjs')(page)
 await page.goto(base)
 await Promise.all([page.waitForEvent('load'),page.click('#language')])
 assert.equal(await page.textContent('h1'),'Choose a market')

@@ -26,6 +26,7 @@ const {once}=require('node:events')
        if(name==='000001.SH')return r.fulfill({json:[{name,price:10,prev:9,time:Date.now()}]})
        return r.fulfill({json:[]})
      })
+     await require('./acknowledge.cjs')(page)
      await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
      await page.waitForFunction(()=>stocks.length===2)
      const launch=async type=>{
