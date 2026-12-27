@@ -11475,3 +11475,37 @@ body dialog#appearance[open]{max-height:min(94dvh,760px);overflow:auto;scroll-pa
  #editor .edStatus{max-height:none}
  #editor .edTop button{min-height:32px;padding:4px}
 }
+
+/* Mobile: the group provides spacing; only individual choices have a fill. */
+@media(max-width:720px){
+ #editor #shelf #samples button,
+ body #indicatorDialog>.hubBar #hubViews button{
+  display:flex;align-items:center;justify-content:center;min-width:0;min-height:38px;
+  padding:7px 10px;border-radius:999px;white-space:normal;overflow-wrap:anywhere;
+  text-align:center;line-height:1.35;font-size:13px;font-weight:500;
+  color:inherit;border:1px solid var(--edge-ui);background:color-mix(in srgb,var(--subtle-ui) 7%,var(--panel-ui))
+ }
+ #editor #shelf #samples{gap:10px 8px}
+ #editor #shelf #samples button{min-height:44px}
+ #editor #shelf #samples button::before{color:var(--accent-ui);margin-right:7px;flex:none}
+ #editor #shelf #samples button:active,
+ body #indicatorDialog>.hubBar #hubViews button[aria-pressed=true]{
+  color:var(--accent-ui);background:var(--wash-ui);
+  border-color:color-mix(in srgb,var(--accent-ui) 45%,transparent)
+ }
+ #editor #shelf #moreSamples{margin-top:4px;min-height:42px;padding-inline:12px;border-radius:12px}
+ body #indicatorDialog>.hubBar #hubViews{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;
+  padding:0;border:0;background:transparent;flex:1 0 168px!important
+ }
+ body #indicatorDialog>.hubBar #hubClassic{height:auto!important;min-height:38px}
+ body #indicatorDialog #combos .hubBar{position:static!important;margin:0!important;padding:12px 0!important}
+}
+@media(max-width:360px){
+ #editor #shelf #samples button{font-size:12px;padding-inline:6px}
+ #editor #shelf #samples button::before{margin-right:4px}
+ body #indicatorDialog>.hubBar #hubClassic{flex:1 0 100%;min-height:34px}
+}
+@media(max-width:480px){
+ html[lang=en] body #indicatorDialog>.hubBar #hubClassic{flex:1 0 100%}
+}
