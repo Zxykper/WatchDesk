@@ -31,11 +31,13 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  for(const width of [320,360,720,721,1366]){
    await page.setViewportSize({width,height:620})
    for(const [key,label] of Object.entries({sarPrice:'PSAR',sarFlip:'TURNING',periodBreak:'上周高',moneyIndex:'MFI',...(cn?{balanceTest:'DEBT',boardTest:'MAINBOARD',costWindow:'近期',cashQuality:'现金营收比',orderFlow:'MAIN'}:{})})){
+     if(width<=720)await page.click('#edTabs [data-section=samples]')
+     const box=await page.locator('#moreSamples').boundingBox()
      await page.selectOption('#moreSamples',key)
      try{
        await page.waitForFunction(label=>document.querySelector('#validation').textContent.includes('✓')&&document.querySelector('#edLegend').textContent.includes(label),label)
      }catch(e){console.error(width,key,await page.innerText('dialog[open]'));throw e}
-     const box=await page.locator('#moreSamples').boundingBox()
+
      assert.ok(box&&box.x>=0&&box.x+box.width<=width,JSON.stringify(box))
    }
    console.log(lang,market,width,'OK')

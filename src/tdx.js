@@ -1019,6 +1019,29 @@ globalThis.tdx=function(src,rows,notes){
   }
   let statementStart=0
   const warnings=new Set()
+  // Editor only. Store scalar summaries, never the price arrays.
+  const traceTriggers=notes?.trace&&new Map(),conditionSeries=notes?.trace&&new WeakSet()
+  const trace=notes?.trace,seenTrace=trace&&new Map()
+  if(trace)Object.assign(trace,{steps:[],hidden:[],risks:[...risks],bars:rows.length,date:rows.at(-1)?.date})
+  function record(start,end,series,condition=false,pair){
+    if(condition)conditionSeries.add(series)
+    if(trace.steps.length>=80){trace.truncated=true;return}
+    const first=tokens[start],last=tokens[end-1],length=last.pos+last.word.length-first.pos
+    const code=src.slice(first.pos,first.pos+length)
+    const prior=seenTrace.get(code)
+    if(prior&&(!condition||prior.condition))return
+    // Reuse a named value when it is later used as a drawing condition.
+    const step={code,start:first.pos,length,line:first.line,value:series.at(-1)??null,condition,pair}
+    if(condition){
+      step.hits=step.known=0
+      for(let j=0;j<series.length;j++){
+        if(Number.isFinite(series[j]))step.known++
+        if(series[j]){step.hits++;step.last=rows[j].date}
+      }
+    }
+    if(prior)Object.assign(prior,step)
+    else{seenTrace.set(code,step);trace.steps.push(step)}
+  }
   const instrument=!notes?.analytical&&(notes?.instrument||globalThis.formulaStock?.(rows))
   const security=rows.at(-1)?.tdxSecurity||instrument
   const cnDaily=security&&/^\d{6}\.(SH|SZ|BJ)$/.test(security.name)&&/^\d{4}-\d{2}-\d{2}$/.test(rows.at(-1)?.date)
@@ -1111,6 +1134,7 @@ globalThis.tdx=function(src,rows,notes){
   }
   let dif,dea,histogram
   function atom(){
+    const fnIndex=i
     let s=next()
     const fnToken=at
     if(peek()==='#'&&/^(O|OPEN|H|HIGH|L|LOW|C|CLOSE|V|VOL|VOLUME|AMO|AMOUNT)$/.test(s)){
@@ -1388,15 +1412,18 @@ globalThis.tdx=function(src,rows,notes){
       return series
     }
     const series=calc(s,args)
+    if(trace&&['CROSS','LONGCROSS','BARSLAST','COUNT','EVERY','EXIST'].includes(s))record(fnIndex,i,series,['CROSS','LONGCROSS','EVERY','EXIST'].includes(s))
     if(s==='NULLIF'||(['IF','IFF','IFN'].includes(s)&&args.slice(1).some(x=>optional.has(x))))optional.add(series)
     return series
   }
   function expr(p=1){
+    const begin=i
     let a=atom()
     while(rank.get(peek())>=p){
       const op=next()
       const left=a,right=expr(rank.get(op)+1)
       a=combine(op,left,right)
+      if(trace&&rank.get(op)<=3)record(begin,i,a,true,rank.get(op)===3?[left.at(-1),right.at(-1)]:undefined)
       if(optional.has(left)||optional.has(right))optional.add(a)
     }
     return a
@@ -1459,10 +1486,12 @@ globalThis.tdx=function(src,rows,notes){
   function drawing(name,binding){
     take('(')
     const start=i,when=expr(),trigger=expressionText(start),conditionEnd=i;take(',')
+    if(trace)record(start,conditionEnd,when,true)
     const values=expr().map((v,j)=>when[j]?v:null)
     const priceEnd=i
     take(',')
     let obj={values,kind:'signal',label:name}
+    if(trace)traceTriggers.set(obj,when.some(Boolean))
     if(Number.isFinite(Number(tokens.slice(conditionEnd+1,priceEnd).map(t=>t.word).join(''))))obj.fixedHeight=true
     if(name==='DRAWTEXT'){
       const txt=next()
@@ -1536,6 +1565,7 @@ globalThis.tdx=function(src,rows,notes){
         take(show?':':':=')
         if(drawings.has(peek())&&tokens[i+1]?.word==='('){
           const draw=drawing(next(),name)
+          if(trace&&!show)trace.hidden.push({name,kind:tokens[statementStart+2].word,line:tokens[statementStart].line})
           if(show)obj=draw
           else style(draw)
         }else{
@@ -1544,14 +1574,22 @@ globalThis.tdx=function(src,rows,notes){
           const mean=/^(E?MA)\((?:C|CLOSE),(\d+)\)$/.exec(expressionText(start))
           if(mean)aliases.set(name,mean[1]+mean[2])
           vars.set(name,values)
+          if(trace&&!show){
+            if(tokens.slice(start,i).some(t=>t.word==='DRAWLINE'))trace.hidden.push({name,kind:'DRAWLINE',line:tokens[statementStart].line})
+            record(statementStart,statementStart+1,values)
+          }
           if(show)obj={label:name,values,kind:'line'}
           else style({})
         }
       }
-      if(obj){style(obj);out.push(obj)}
+      if(obj){
+        style(obj);out.push(obj)
+        if(trace&&obj.kind==='hidden')trace.hidden.push({name,kind:'NODRAW',line:tokens[statementStart].line})
+      }
       if(out.length>80||vars.size>180)throw Error('输出或变量过多')
       if(peek())take(';')
     }
+    if(!out.length&&trace?.hidden.length)throw Error('没有可见输出，请检查隐藏绘图')
     if(!out.length)throw Error('请用冒号输出数值，或添加绘图指令')
     for(const [index,item] of out.entries()){
       const nextItem=out[index+1]
@@ -1560,6 +1598,21 @@ globalThis.tdx=function(src,rows,notes){
         const v=item.values[j]
         if(v!=null&&!Number.isFinite(v))throw Error('数值输出不能使用文字或颜色')
       }
+    }
+    if(trace){
+      const visible=out.filter(x=>x.kind!=='hidden')
+      trace.draws=visible.filter(x=>['stick','signal'].includes(x.kind)).map(x=>{
+        let hits=0,last
+        x.values.forEach((v,j)=>{
+          if(Number.isFinite(v)&&(x.kind!=='stick'||Number.isFinite(x.base[j])&&x.base[j]!==v)){hits++;last=rows[j].date}
+        })
+        return {name:x.label,hits,last,latest:Number.isFinite(x.values.at(-1))&&(x.kind!=='stick'||Number.isFinite(x.base.at(-1))&&x.base.at(-1)!==x.values.at(-1)),triggered:traceTriggers.get(x)}
+      })
+      if(visible.length===1&&visible[0].kind==='line'&&conditionSeries.has(visible[0].values)){
+        const values=visible[0].values
+        trace.conditionOnly={known:values.some(Number.isFinite),hits:values.filter(Boolean).length,latest:values.at(-1)}
+      }
+      trace.empty=!visible.some(x=>!['stick','signal'].includes(x.kind)&&x.values.some(Number.isFinite))&&!trace.draws.some(x=>x.hits)
     }
     if(notes)notes.warnings=[...warnings]
     return out
@@ -1577,6 +1630,11 @@ globalThis.tdx=function(src,rows,notes){
     err.length=token.word.length
     throw err
   }
+}
+globalThis.tdx.cleanSource=(src,start=0,end=src.length)=>{
+  if(src.length>12000)return src
+  const skip=new Set(tokenize(src).escapes.filter(p=>p>=start&&p<end))
+  return skip.size?src.split('').filter((_,i)=>!skip.has(i)).join(''):src
 }
 globalThis.tdx.financeTable=financeTable
 globalThis.tdx.referenceTables=referenceTables

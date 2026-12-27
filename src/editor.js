@@ -389,6 +389,19 @@ function samplePoints(lines,bars){
  }
  return points
 }
+function traceWarnings(trace){
+ const warnings=[]
+ if(trace.conditionOnly?.known){
+   if(!trace.conditionOnly.hits)warnings.push('输出条件在样本内从未成立')
+   else if(trace.conditionOnly.latest===0)warnings.push('输出条件在最新一根未成立')
+ }
+ if(trace.hidden.length)warnings.push('存在隐藏绘图')
+ if(trace.empty)warnings.push('当前样本没有可见绘图')
+ if(trace.draws?.length&&!trace.draws.some(d=>d.hits))warnings.push('样本内没有绘图信号')
+ else if(trace.draws?.length&&!trace.draws.some(d=>d.latest))warnings.push('最新一根没有绘图信号')
+ if(trace.steps.some(s=>s.condition&&!s.known))warnings.push('条件没有有效样本，请检查周期或缺失数据')
+ return warnings
+}
 function diagnose(source,bars,item,symbol,period){
  const references=source.length>12000?[]:inspectCompatibility(source)
  const problems=[]
@@ -397,14 +410,14 @@ function diagnose(source,bars,item,symbol,period){
    if(hint)ref.hint=hint
    if(ref.status!=='已接入'||hint)problems.push(ref.name+' · '+ref.status+' · '+(hint||ref.desc))
  }
- const detail={references,problems,passed:false}
+ const detail={references,problems,passed:false,trace:{cleaned:item?.cleaned||0}}
  try{
-   const notes={},out=compile(source,bars,notes)
+   const notes={trace:detail.trace},out=compile(source,bars,notes)
    if(item&&!item.family)item.points=samplePoints(out,bars)
    if(item?.expected)detail.comparison=comparePoints(out,bars,item,symbol,period)
    detail.pane=suggestPane(out,bars)
    detail.passed=true
-   detail.warnings=notes.warnings||[]
+   detail.warnings=[...traceWarnings(detail.trace),...notes.warnings||[]]
    problems.push(...detail.warnings)
    if(out.length===1&&out[0].kind==='line'){
      try{compile(source,bars,{analytical:true});detail.condition=true}
@@ -491,6 +504,63 @@ function flag(n){
  marker.style.top=(10+24*(n-1)-draft.scrollTop)+'px'
 }
 let issue,escapes=[]
+let activeTrace,cleanedDraft
+const tabs=$('#edTabs')
+function section(name){
+ modal.dataset.section=name
+ for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.section===name))
+}
+tabs.onclick=e=>{if(e.target.dataset.section)section(e.target.dataset.section)}
+for(const event of ['click','change'])$('#shelf').addEventListener(event,e=>{
+ if(e.target.closest('#samples button,#savedItems button')||event==='change'&&e.target.id==='moreSamples')section('code')
+})
+function showTrace(trace,target){
+ if(!trace?.steps?.length&&!trace?.hidden?.length&&!trace?.risks?.length&&!trace?.draws?.length)return
+ const box=el('details',null,'conditionTrace')
+ box.open=true
+ box.append(el('summary',i18n.t('条件诊断')+' · '+i18n.t('最新一根')+' '+(trace.date||'—')))
+ const note=text=>box.append(el('p',text))
+ if(trace.cleaned)note(i18n.t('已自动清理转义')+' × '+trace.cleaned)
+ for(const h of trace.hidden){
+   const tip=h.kind==='DRAWLINE'?'显示此线可将 := 改为 :':h.kind==='NODRAW'?'移除隐藏样式可显示输出':'隐藏绘图赋值'
+   note('L'+h.line+' · '+h.name+' · '+h.kind+' · '+i18n.t(tip))
+ }
+ if(trace.risks.length)note(trace.risks.join(', ')+' · '+i18n.t('历史标记可能随新数据改变，不能据此还原当时信号。'))
+ const stats=s=>i18n.t('样本命中')+' '+s.hits+'/'+trace.bars+(s.last?' · '+i18n.t('最近命中')+' '+s.last:'')
+ for(const d of trace.draws||[])note(d.name+' · '+stats(d)+(!d.hits&&d.triggered?' · '+i18n.t('命中但没有可绘制的价格或柱高'):''))
+ const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(8)):'—'
+ for(const s of trace.steps){
+   const b=el('button'),v=s.value
+   b.type='button'
+   const status=v==null?i18n.t('缺少有效值'):s.condition?i18n.t(v?'条件成立':'条件不成立'):fmt(v)
+   b.append(i18n.own(el('code','L'+s.line+' · '+s.code)),el('strong',status+(s.pair?' · '+s.pair.map(fmt).join(' / '):'')))
+   if(s.condition)b.append(el('small',stats(s)))
+   b.onclick=()=>{if(target===draft){$('#compat').close();section('code')}lineAt(target,s)}
+   box.append(b)
+ }
+ if(trace.truncated)note(i18n.t('仅列出前 80 项'))
+ return box
+}
+$('#traceOpen').onclick=()=>{
+ report()
+ const trace=$('#compatItems .conditionTrace')
+ if(trace)trace.open=true
+ $('#compatItems').scrollTop=0
+}
+draft.addEventListener('paste',e=>{
+ const text=e.clipboardData?.getData('text/plain').replace(/\r\n?/g,'\n')
+ if(!text)return
+ const start=draft.selectionStart,end=draft.selectionEnd
+ const next=draft.value.slice(0,start)+text+draft.value.slice(end)
+ let cleaned
+ try{cleaned=tdx.cleanSource(next,start,start+text.length)}catch{return}
+ if(cleaned===next)return
+ e.preventDefault()
+ const pos=start+text.length-(next.length-cleaned.length)
+ draft.setRangeText(cleaned.slice(start,pos),start,end,'end')
+ cleanedDraft=draft.value
+ input(false)
+})
 const clean=$('#cleanEscapes')
 clean.onclick=()=>{
  const skip=new Set(escapes)
@@ -507,7 +577,9 @@ function validate(){
  error.textContent=''
  flag(0)
  try{
-   const notes={bindings:[],escapes:[]}
+   activeTrace={cleaned:cleanedDraft===draft.value?1:0}
+   $('#traceOpen').hidden=true
+   const notes={bindings:[],escapes:[],trace:activeTrace}
    issue=null;clean.hidden=true
    const current=snapshot,source=draft.value
    if(mode==='D'&&typeof prepareReferences==='function'){
@@ -535,6 +607,8 @@ function validate(){
    escapes=notes.escapes
    clean.hidden=!escapes.length
    const hints=['✓ 校验通过',output.length+' 项输出']
+   hints.push(...traceWarnings(activeTrace))
+   if(activeTrace.cleaned)hints.push('已自动清理转义')
    if(escapes.length)hints.push('已忽略 '+escapes.length+' 处转义')
    if(notes.bindings.length)hints.push('绘图赋值按 1/0 判断')
    $('#validation').textContent=hints.concat(notes.warnings||[]).join(' · ')
@@ -544,6 +618,7 @@ function validate(){
    error.textContent=e.message
    flag(Number(e.message.match(/第 (\d+) 行/)?.[1]||0))
  }
+ $('#traceOpen').hidden=!(activeTrace.steps?.length||activeTrace.hidden?.length||activeTrace.risks?.length||activeTrace.draws?.length)
  preview()
  if($('#compat').open)paintReport()
 }
@@ -651,6 +726,7 @@ function input(auto){
  debounce=setTimeout(validate,200)
 }
 function sync(){
+ section('code')
  hideOptions();clearTimeout(debounce)
  draft.scrollTop=draft.scrollLeft=0
  $('#clear').disabled=!formulas[editing]
@@ -660,7 +736,8 @@ function open(){
  snapshot=rows.slice();chartSymbol=stock.name;chartPeriod=mode
  $('#edSymbol').textContent=stock.name+' · '+({D:'日线',W:'周线',M:'月线'}[mode]||mode+' 分钟')
  $('#libSearch').value='';shelf();sync()
- draft.focus({preventScroll:true});draft.setSelectionRange(0,0);caret()
+ if(!matchMedia('(max-width:720px)').matches)draft.focus({preventScroll:true})
+ draft.setSelectionRange(0,0);caret()
 }
 const marker=el('div','')
 marker.id='badLine';marker.hidden=true;$('#sourceBox').prepend(marker)
@@ -743,6 +820,8 @@ function diagnosticPanel(item,source,single){
      }
    }
    box.append(preview,el('small','点击定位，重复点击查看下一处'),readings)
+   const trace=showTrace(detail.trace,preview)
+   if(trace)box.append(trace)
    for(const warning of detail.warnings||[])box.append(el('small',warning))
    if(detail.error){
      preview.setSelectionRange(detail.error.start,detail.error.start+detail.error.length)
@@ -773,6 +852,8 @@ function paintReport(){
    b.onclick=()=>{$('#compat').close();lineAt(draft,locations[0])}
    list.append(b)
  }
+ const trace=showTrace(activeTrace,draft)
+ if(trace){trace.open=!!(activeTrace.hidden.length||activeTrace.draws?.length||activeTrace.steps.some(s=>s.condition));list.prepend(trace)}
  const reasons=items.filter(x=>x.status!=='已接入'||dataHint(x.name,snapshot))
  const detail=issue?issue.message:$('#validation').textContent
  $('#compatSummary').textContent='引用 '+items.length+' 项 · 需核对 '+reasons.length+' 项 · '+[...new Set(items.map(i=>i.status))].map(s=>s+' '+items.filter(i=>i.status===s).length).join(' / ')+' · '+detail
@@ -971,6 +1052,11 @@ $('#txt').onchange=async event=>{
    }
    if(source){
      source=source.replace(/\r\n?/g,'\n')
+     try{
+       const cleaned=tdx.cleanSource(source)
+       item.cleaned=source.length-cleaned.length
+       source=cleaned
+     }catch{}
      if(!item.family)item.source=source
      item.previewSource=source
      const diagnostic=item.diagnostic=diagnose(source,snapshot,item,chartSymbol,chartPeriod)
@@ -1015,9 +1101,14 @@ $('#txt').onchange=async event=>{
          $('#useSource').hidden=false
          $('#useSource').onclick=()=>{
            if(!area.value.trim())return
-           const text=area.value
+           let text=area.value
+           try{
+             const cleaned=tdx.cleanSource(text)
+             item.cleaned=text.length-cleaned.length
+             text=cleaned
+           }catch{}
            item.previewSource=text
-           item.diagnostic=diagnose(text,snapshot)
+           item.diagnostic=diagnose(text,snapshot,item,chartSymbol,chartPeriod)
            item.issues=item.diagnostic.problems
            line.querySelector('.importDetail')?.remove()
            line.append(diagnosticPanel(item,text,true))

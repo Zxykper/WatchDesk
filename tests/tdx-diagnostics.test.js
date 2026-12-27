@@ -1,0 +1,51 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+require('../src/tdx')
+const {diagnose}=require('../src/editor')
+const source=require('node:fs').readFileSync(require.resolve('./fixtures/tdx-wuguai.txt'),'utf8').replace(/\r/g,'').trim()
+const rows=(...tail)=>[1,2,3,4,5,6,7,8,9,10,11,12,...tail].map((c,i)=>({c,o:c-.3,h:c+1,l:c-1,v:1,date:'2026-01-'+String(i+1).padStart(2,'0')}))
+test('五拐 · hidden line, price comparison, no signal and repaint',()=>{
+ const bars=rows(6,7),report=diagnose(source,bars),t=report.trace
+ assert.ok(report.passed)
+ assert.equal(t.hidden[0].name,'五拐')
+ assert.ok(t.empty)
+ assert.ok(t.risks.includes('DRAWLINE'))
+ assert.throws(()=>tdx(source,bars,{analytical:true}),/末根/)
+ const step=t.steps.find(s=>s.code==='C>五拐')
+ assert.deepEqual(step.pair,[7,12])
+ assert.equal(source.slice(step.start,step.start+step.length),step.code)
+ const shown=source.replace('五拐:=','五拐:')
+ assert.deepEqual(tdx(shown,bars)[0].values.slice(-3),[12,12,12])
+ assert.equal(diagnose(shown,bars).trace.empty,false)
+})
+test('五拐 · first break only, two segments and no changes to engine output',()=>{
+ const bars=rows(6,13,14),trace={}
+ const result=tdx(source,bars,{trace})
+ assert.deepEqual(result,tdx(source,bars))
+ assert.equal(result[0].base.at(-2),12.7+.382*(13-12.7))
+ assert.equal(result[1].base.at(-2),13)
+ assert.deepEqual(trace.draws.map(d=>[d.hits,d.last,d.latest]),[[1,'2026-01-14',false],[1,'2026-01-14',false]])
+ assert.ok(!trace.empty)
+ assert.ok(diagnose(source,rows(6,13)).trace.draws.every(d=>d.latest))
+ assert.ok(diagnose(source,rows(6,13,14,1,2)).trace.empty)
+})
+test('escaped source preserves comments, quoted text and existing draft',()=>{
+ const pasted=source.replace('<','\\<').replaceAll('*','\\*').replaceAll(';\n',';\\\n')
+ assert.equal(tdx.cleanSource(pasted),source)
+ const note="{\\*}DRAWTEXT(1,C,'a\\<b');"
+ assert.equal(tdx.cleanSource(note),note)
+ assert.equal(tdx.cleanSource('A:C\\*2;B:C\\*3;',7),'A:C\\*2;B:C*3;')
+})
+test('named conditions, missing data, hidden plots and zero height',()=>{
+ const bars=rows()
+ const t=diagnose('A:=C>MA(C,50);STICKLINE(A,O,C,1,0);',bars).trace
+ assert.equal(t.steps.find(s=>s.code==='A').known,0)
+ assert.ok(t.empty)
+ assert.ok(diagnose('STICKLINE(1,C,C,1,0);',bars).trace.empty)
+ assert.equal(diagnose('X:C,NODRAW;',bars).trace.hidden.length,1)
+ assert.equal(diagnose('X:=DRAWTEXT(1,C,\'hit\');',bars).trace.hidden[0].kind,'DRAWTEXT')
+})
+test('boolean output distinguishes no match from expired and zero-valued lines',()=>{
+ assert.ok(diagnose('XG:C>100;',rows()).warnings.includes('输出条件在样本内从未成立'))
+ assert.ok(diagnose('XG:C<5;',rows()).warnings.includes('输出条件在最新一根未成立'))
+ assert.equal(diagnose('X:0;',rows()).trace.conditionOnly,undefined)
+})
