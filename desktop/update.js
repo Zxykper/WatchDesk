@@ -60,23 +60,33 @@ async function latest(){
  const raw=Buffer.concat(chunks)
  return {raw,m:manifest(raw)}
 }
-async function download(m,type,file,get=fetch){
+async function download(m,type,file,get=fetch,restart=false){
  const f=m[type]
  if(matches(file,f))return
  let offset=fs.existsSync(file)?fs.statSync(file).size:0
- if(offset>=f.size)offset=0
+ if(restart||offset>=f.size)offset=0
  const r=await request(base+'download/v'+m.version+'/WatchDesk-'+m.version+'-'+type+'.wdz',offset?{Range:'bytes='+offset+'-'}:{},get)
  if(r.status===200)offset=0
- else check(r.status===206&&r.headers.get('content-range')==='bytes '+offset+'-'+(f.size-1)+'/'+f.size)
+ else if(r.status!==206||r.headers.get('content-range')!=='bytes '+offset+'-'+(f.size-1)+'/'+f.size){
+   await r.body?.cancel()
+   if(offset&&(r.status===416||r.status===206))return download(m,type,file,get,true)
+   throw Error('Download failed')
+ }
+ const resumed=offset>0
  const fd=fs.openSync(file,offset?'a':'w')
  try{
    for await(const b of r.body){
      offset+=b.length;check(offset<=f.size)
      fs.writeFileSync(fd,b)
    }
-   fs.fsyncSync(fd)
- }finally{fs.closeSync(fd)}
- check(matches(file,f))
+ }finally{
+   try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+ }
+ check(offset===f.size)
+ if(!matches(file,f)){
+   if(resumed)return download(m,type,file,get,true)
+   throw Error('Corrupt update')
+ }
 }
 function unpack(m,type,file,stage,root){
  const data=fs.readFileSync(file)
@@ -118,14 +128,20 @@ async function replace(src,dest){
 }
 async function restore(root,backup,m){
  const saved=JSON.parse(fs.readFileSync(path.join(backup,'saved.json')))
+ // Verify the entire rollback set before changing the first file.
+ for(const f of m.files){
+   if(!Object.hasOwn(saved,f.name))continue
+   safeTarget(root,f.name)
+   if(saved[f.name]!==null)check(matches(safeTarget(backup,f.name),saved[f.name]))
+ }
  for(const f of m.files){
    if(!Object.hasOwn(saved,f.name))continue
    const dest=safeTarget(root,f.name),old=path.join(backup,f.name)
    if(saved[f.name]===null){
      if(matches(dest,f))fs.unlinkSync(dest)
    }else{
-     check(matches(old,saved[f.name]))
      if(!matches(dest,saved[f.name]))await replace(old,dest)
+     check(matches(dest,saved[f.name]))
    }
  }
 }
@@ -153,7 +169,7 @@ async function transaction(root,work,raw,stage,probe,publicKey=key){
  fs.writeFileSync(path.join(backup,'manifest.json'),raw,{flush:true})
  const journal=path.join(work,'pending')
  const prepared=journal+'.'+crypto.randomUUID()
- fs.writeFileSync(prepared,JSON.stringify({id:path.basename(backup),root:path.resolve(root)}),{flag:'wx',flush:true})
+ fs.writeFileSync(prepared,JSON.stringify({id:path.basename(backup),root:path.resolve(root),savedSha:digest(fs.readFileSync(path.join(backup,'saved.json')))}),{flag:'wx',flush:true})
  check(!fs.existsSync(journal))
  fs.renameSync(prepared,journal)
  try{
@@ -176,6 +192,7 @@ async function recover(root,work,publicKey=key){
  const id=record.id
  check(/^backup-[a-f0-9-]{36}$/.test(id))
  const backup=path.join(work,id)
+ if(record.savedSha!==undefined)check(record.savedSha===digest(fs.readFileSync(path.join(backup,'saved.json'))))
  await restore(root,backup,manifest(fs.readFileSync(path.join(backup,'manifest.json')),publicKey))
  fs.unlinkSync(journal)
 }
@@ -250,7 +267,8 @@ async function main(){
      stage=fs.mkdtempSync(path.join(work,'stage-'))
      unpack(m,type,file,stage,root)
      await transaction(root,work,raw,stage,v=>launch(root,work,v))
-     fs.rmSync(file,{force:true})
+     // A locked download is not an installation failure after a successful restart.
+     try{fs.rmSync(file,{force:true})}catch{}
    }
  }catch(e){
    if(recovery&&exited)fs.writeFileSync(path.join(work,'recovery-failed'),'1')
@@ -260,6 +278,7 @@ async function main(){
    fs.rmSync(lock,{force:true})
    if(restart){
      fs.writeFileSync(path.join(work,'rollback'),target||'recovered')
+     if(target)try{fs.writeFileSync(path.join(work,'ignored'),target)}catch{}
      const app=spawn(path.join(root,'WatchDesk.exe'),[],{cwd:root,detached:true,stdio:'ignore'})
      app.unref()
    }

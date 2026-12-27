@@ -133,3 +133,43 @@ test('OTA desktop copy, installer and removal include the worker; only native ap
  assert.match(read('desktop/Setup.nsi'),/Delete .*desktop\\update\.js/)
  assert.doesNotMatch(read('server.js'),/desktop\/update|watchdesk-ota/)
 })
+
+test('OTA resumes after an interrupted stream and restarts once for bad prefixes or rejected ranges',async t=>{
+ const {m,file}=fixture(t),bytes=fs.readFileSync(file+'full')
+ async function broken(){
+   return {status:200,body:(async function*(){yield bytes.subarray(0,8);throw Error('disconnect')})()}
+ }
+ await assert.rejects(download(m,'full',file,broken),/disconnect/)
+ assert.deepEqual(fs.readFileSync(file),bytes.subarray(0,8))
+ for(const failure of ['prefix','416','range']){
+   fs.writeFileSync(file,Buffer.alloc(8))
+   let calls=0
+   await download(m,'full',file,async(u,o)=>{
+     if(++calls===1){
+       assert.equal(o.headers.Range,'bytes=8-')
+       if(failure==='416')return new Response(null,{status:416})
+       const start=failure==='prefix'?8:12
+       return new Response(bytes.subarray(start),{status:206,headers:{'content-range':'bytes '+start+'-'+(bytes.length-1)+'/'+bytes.length}})
+     }
+     assert.equal(o.headers.Range,undefined)
+     return new Response(bytes)
+   })
+   assert.equal(calls,2)
+   assert.deepEqual(fs.readFileSync(file),bytes)
+ }
+})
+test('OTA checks every backup before rollback and refuses modified recovery metadata',async t=>{
+ const {m,file,root,stage,dir,raw}=fixture(t)
+ unpack(m,'full',file+'full',stage,root)
+ const journal=path.join(dir,'pending')
+ await assert.rejects(transaction(root,dir,raw,stage,async()=>{
+   const record=JSON.parse(fs.readFileSync(journal))
+   fs.writeFileSync(path.join(dir,record.id,'runtime/server.js'),'corrupt')
+   throw Error('forced failure')
+ },publicKey))
+ assert.equal(fs.readFileSync(path.join(root,'WatchDesk.exe'),'utf8'),'new-WatchDesk.exe')
+ const record=JSON.parse(fs.readFileSync(journal))
+ fs.writeFileSync(path.join(dir,record.id,'saved.json'),'{}')
+ await assert.rejects(require('../desktop/update').recover(root,dir,publicKey))
+ assert.ok(fs.existsSync(journal))
+})

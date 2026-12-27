@@ -83,7 +83,7 @@ sealed partial class Desk {
                 scheduled=true;
                 updateTimer.Tick+=(s,e)=>CheckUpdate(false);
                 updateTimer.Start();
-                if(String.IsNullOrEmpty(probe))CheckUpdate(false);
+                if(String.IsNullOrEmpty(probe)&&!File.Exists(Ota("rollback")))CheckUpdate(false);
             }else if(msg=="watchdesk-ota:check")CheckUpdate(true);
             else if(msg=="watchdesk-ota:on")File.Delete(Ota("off"));
             else if(msg=="watchdesk-ota:off"){Directory.CreateDirectory(updates);File.WriteAllText(Ota("off"),"1");}
