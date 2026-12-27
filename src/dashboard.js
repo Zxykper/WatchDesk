@@ -267,9 +267,12 @@ function moveOf(item,tick){
 function watchColor(move){
  return move?contrast(move>0?up:down):'var(--subtle-ui)'
 }
+let marketSecond,marketDay
 function tintRow(row,move,date,tick){
+ const now=Date.now(),second=Math.floor(now/1000)
+ if(marketSecond!==second){marketSecond=second;marketDay=etStamp(now).slice(0,10)}
  row.style.setProperty('--row-tone',watchColor(move))
- const tint=move&&date===etStamp(Date.now()).slice(0,10)?(move>0?up:down):'transparent'
+ const tint=move&&date===marketDay?(move>0?up:down):'transparent'
  row.style.setProperty('--watch-tint',tint)
  const magnitude=Math.round(Math.abs(move)*100)
  const intensity=magnitude>=500?15:magnitude>=300?11:magnitude>=100?7:4
@@ -435,7 +438,8 @@ function watch(){
  const header=$('#watchHead'),list=$('#list'),items=deskTools.listItems()
  const columns=Object.keys(fields)
  $('#watchGrid').classList.add('shortQuotes','pairedQuotes','withTrend')
- header.replaceChildren();list.replaceChildren()
+ header.replaceChildren()
+ const fragment=document.createDocumentFragment()
  $('#watchGrid').style.setProperty('--listMin','0px')
  function sortBy(k,dir){
    if(dir){prefs.sort=k;prefs.dir=dir}
@@ -455,8 +459,10 @@ function watch(){
    b.dataset.field=k
    header.append(b)
    if(!short)continue
-   const menu=node('div',null,'watchSortMenu')
-   menu.popover='auto'
+   const nativePopover=typeof b.showPopover==='function'
+   const menu=node(nativePopover?'div':'dialog',null,'watchSortMenu')
+   if(nativePopover)menu.popover='auto'
+   else menu.onclick=e=>{if(e.target===menu)menu.close()}
    menu.setAttribute('aria-label','自选排序')
    for(const [field,title] of [['live','最新价'],['change','涨幅']]){
      for(const dir of [-1,1]){
@@ -469,7 +475,8 @@ function watch(){
    b.oncontextmenu=e=>{
      e.preventDefault()
      const rect=b.getBoundingClientRect()
-     menu.showPopover()
+     if(nativePopover)menu.showPopover()
+     else if(!menu.open)menu.showModal()
      menu.style.left=Math.max(4,rect.right-menu.offsetWidth)+'px'
      menu.style.top=Math.max(4,Math.min(rect.bottom+4,innerHeight-menu.offsetHeight-4))+'px'
      menu.firstChild.focus()
@@ -499,8 +506,9 @@ function watch(){
      const tick=ticks.get(s.name)
      if(tick)paintTick(price,s,tick)
    }
-   list.append(row)
+   fragment.append(row)
  }
+ list.replaceChildren(fragment)
  resort();filterWatch()
 }
 function side(){
@@ -534,7 +542,7 @@ shortWide.addEventListener('change',()=>{
  side()
 })
 side()
-document.addEventListener('click',e=>{const m=$('#moreTools');if(m&&!e.target.closest('#moreTools summary'))m.open=false})
+
 let selectedFilter='',signalSignature='',signalTimer
 const tabs=Array.from($('#eventFilter').querySelectorAll('button'))
 for(const tab of tabs)tab.onclick=()=>{
@@ -685,15 +693,6 @@ renderList();events();draw()
 
 if(typeof document!=='undefined'){
 $('#dataImport').onclick=()=>$('#upload').click()
-$('#moreTools')?.addEventListener('toggle',e=>{
- const menu=e.currentTarget
- if(!menu.open)return
- const box=menu.querySelector('div')
- box.style.transform=''
- const rect=box.getBoundingClientRect()
- const move=Math.max(6-rect.left,Math.min(0,innerWidth-6-rect.right))
- box.style.transform='translateX('+move+'px)'
-})
 // Shared entry points for the header and searchable feature directory.
 ;(()=>{
  const icons={

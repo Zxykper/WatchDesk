@@ -5,7 +5,7 @@ const {server}=require('../server')
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
 try{
 server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
-for(const market of ['cn','us']){
+for(const lang of ['zh','en'])for(const market of ['cn','us']){
  const page=await browser.newPage({viewport:{width:1366,height:768}})
  page.setDefaultTimeout(6000)
  const errors=[]
@@ -18,25 +18,27 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  const key=(cn?'cn:':'')+'watchdesk.v2'
  await page.addInitScript(({key,name,other})=>window.localStorage.setItem(key,JSON.stringify([name,other])),{key,name,other})
  const click=s=>page.click('#'+s),press=k=>page.keyboard.press(k)
+ await page.addInitScript(l=>localStorage.setItem('watchdesk.lang',l),lang)
  await page.goto(url)
+ assert.equal(await page.getAttribute('html','lang'),lang==='zh'?'zh-CN':'en')
  await click('tourSkip')
  await page.waitForSelector('#list .row:nth-child(2)')
  await click('formula')
  await click('tourSkip')
- for(const [route,row] of Object.entries({reports:{revenue:100},cash:{operatingCash:10},flow:{net:10000,large:0,huge:10000}})){
+ for(const [route,row] of Object.entries({reports:{revenue:100,industry:'银行',board:'BK0475'},balance:{debtRatio:30,currentAssets:200,currentDebt:100},cash:{operatingCash:10},flow:{net:10000,large:0,huge:10000}})){
    await page.route('**/'+route+'?*',r=>r.fulfill({json:{name,rows:[{date:route==='flow'?'2025-12-17':'2024-12-31',notice:'2025-01-02',...row}]}}))
  }
- for(const width of [360,720,721,1366]){
+ for(const width of [320,360,720,721,1366]){
    await page.setViewportSize({width,height:620})
-   for(const [key,label] of Object.entries({periodBreak:'上周高',moneyIndex:'MFI',...(cn?{costWindow:'近期',cashQuality:'现金营收比',orderFlow:'MAIN'}:{})})){
+   for(const [key,label] of Object.entries({sarPrice:'PSAR',sarFlip:'TURNING',periodBreak:'上周高',moneyIndex:'MFI',...(cn?{balanceTest:'DEBT',boardTest:'MAINBOARD',costWindow:'近期',cashQuality:'现金营收比',orderFlow:'MAIN'}:{})})){
      await page.selectOption('#moreSamples',key)
      try{
-       await page.waitForFunction(label=>document.querySelector('#validation').textContent.includes('通过')&&document.querySelector('#edLegend').textContent.includes(label),label)
+       await page.waitForFunction(label=>document.querySelector('#validation').textContent.includes('✓')&&document.querySelector('#edLegend').textContent.includes(label),label)
      }catch(e){console.error(width,key,await page.innerText('dialog[open]'));throw e}
      const box=await page.locator('#moreSamples').boundingBox()
      assert.ok(box&&box.x>=0&&box.x+box.width<=width,JSON.stringify(box))
    }
-   console.log(market,width,'OK')
+   console.log(lang,market,width,'OK')
  }
  assert.deepEqual(errors,[])
  await page.close()

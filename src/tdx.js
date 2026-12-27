@@ -50,9 +50,12 @@ function rolling(fn,a,n){
   }
   return out
 }
+// Only arrays created by literal() can skip the variable-period scan.
+const fixedLiterals=new WeakSet()
 function constant(a,low=0,high=10000){
   const n=a[0]
   if(Number.isInteger(n)&&n>=low&&n<=high){
+    if(fixedLiterals.has(a))return n
     let i=1
     while(i<a.length&&a[i]===n)i++
     if(i===a.length)return n
@@ -338,27 +341,48 @@ const coreArity={
  MAX:2,MIN:2,CROSS:2,FILTERX:2,REFX:2,FILTER:2,BACKSET:2,REF:2,SUMBARS:2,COUNT:2,
  STRCAT:2,CON2STR:2,EMA:2,MA:2,SUM:2,HHV:2,LLV:2
 }
-function parabolic(rows,n,step,limit,turns){
+function parabolic(rows,n,step,limit){
  if(step<=0||step>limit||limit>1)throw Error('SAR 步长和上限应满足 0 < S ≤ M ≤ 100')
- const out=rows.map(()=>null)
- if(rows.length<n)return out
- const highs=rolling('HHV',rows.map(r=>r.h),n),lows=rolling('LLV',rows.map(r=>r.l),n)
- let rising=rows[n-1].c>=rows[0].c,acc=step
- let extreme=rising?highs[n-1]:lows[n-1],sar=rising?lows[n-1]:highs[n-1]
- out[n-1]=turns?0:sar
- for(let i=n;i<rows.length;i++){
-   const r=rows[i]
-   let next=sar+acc*(extreme-sar),turn=0
-   next=rising?Math.min(next,rows[i-1].l,rows[i-2].l):Math.max(next,rows[i-1].h,rows[i-2].h)
-   if(rising?r.l<next:r.h>next){
-     rising=!rising;turn=rising?1:-1
-     next=extreme;extreme=rising?r.h:r.l;acc=step
-   }else if(rising?r.h>extreme:r.l<extreme){
-     extreme=rising?r.h:r.l;acc=Math.min(limit,acc+step)
+ const values=Array(rows.length).fill(null),turns=Array(rows.length).fill(null)
+ let count=0,high,low,rising,acc,extreme,sar
+ for(let i=0;i<rows.length;i++){
+   const {h,l,c}=rows[i]
+   if(!Number.isFinite(h)||!Number.isFinite(l)||!Number.isFinite(c)||h<l||rows[i].placeholder){
+     count=0
+     continue
    }
-   sar=next;out[i]=turns?turn:sar
+   if(count<n){
+     high=count?Math.max(high,h):h
+     low=count?Math.min(low,l):l
+     if(++count<n)continue
+     rising=c>=rows[i-n+1].c
+     extreme=rising?high:low
+     sar=rising?low:high
+     acc=step
+     values[i]=sar;turns[i]=0
+     continue
+   }
+   const candidate=sar+acc*(extreme-sar)
+   sar=rising?Math.min(candidate,rows[i-1].l,rows[i-2].l):Math.max(candidate,rows[i-1].h,rows[i-2].h)
+   turns[i]=0
+   if(rising?l<sar:h>sar){
+     rising=!rising
+     turns[i]=rising?1:-1
+     sar=rising?Math.min(extreme,l):Math.max(extreme,h)
+     extreme=rising?h:l
+     acc=step
+   }else if(rising?h>extreme:l<extreme){
+     extreme=rising?h:l
+     acc=Math.min(limit,acc+step)
+   }
+   values[i]=sar
  }
- return out
+ return {values,turns}
+}
+function sarPercent(series){
+ const v=series[0]
+ if(!Number.isFinite(v)||v<=0||v>100||series.some(x=>x!==v))throw Error('SAR 步长和上限须为固定正百分数')
+ return v/100
 }
 function swings(fn,args,rows){
  const zig=fn==='ZIG'||fn==='ZIGA',count=zig?2:3
@@ -397,7 +421,7 @@ function swings(fn,args,rows){
 }
 function calc(fn,args){
   const [a,b,c]=args
-  if(args.length===2&&['MA','SUM','EVERY','HHV','LLV','HHVBARS','LLVBARS'].includes(fn)&&b.some(n=>n==null||n!==b[0]))return variableWindow(fn,a,b)
+  if(args.length===2&&['MA','SUM','EVERY','HHV','LLV','HHVBARS','LLVBARS'].includes(fn)&&!fixedLiterals.has(b)&&b.some(n=>n==null||n!==b[0]))return variableWindow(fn,a,b)
   if(fn==='NZ'&&args.length===1)return a.map(v=>v??0)
   if(fn==='COALESCE'){
     if(args.length<2)throw Error('COALESCE 至少需要两个参数')
@@ -799,15 +823,30 @@ function periodSeries(rows,{period,family,field,n}){
  })
 }
 const financeKeys={
+ 9:'debtRatio',11:'currentAssets',13:'intangible',15:'currentDebt',16:'minority',17:'reserve',18:'reservePerShare',
+ 31:'retained',32:'retainedPerShare',
  10:'assets',12:'fixed',19:'equity',20:'revenue',21:'cost',22:'receivable',23:'operatingProfit',24:'investment',
  25:'operatingCash',26:'cashChange',27:'inventory',28:'totalProfit',29:'netProfit',30:'profit',33:'eps',
  34:'bps',37:'quarter',38:'eps',43:'profitGrowth',44:'salesGrowth'
 }
-const financeSources={tdxBalance:[10,12,19,22,27],tdxIncome:[21,23,24,28,29],tdxCash:[25,26]}
+const financeSources={tdxBalance:[9,10,11,12,13,15,16,17,18,19,22,27,31,32],tdxIncome:[21,23,24,28,29],tdxCash:[25,26]}
 function financeTable(id){
  return Object.keys(financeSources).find(k=>financeSources[k].includes(id))||'tdxReport'
 }
 const flowKeys={WD_MAINNET:'net',WD_XLNET:'huge',WD_LNET:'large',WD_MNET:'medium',WD_SNET:'small'}
+function exchangeBlock(name,block){
+ const sh=/^60[01539]\d{3}\.SH$/.test(name),sz=/^00[0123]\d{3}\.SZ$/.test(name)
+ switch(block){
+   case '创业板':return /^30[01]\d{3}\.SZ$/.test(name)
+   case '科创板':return /^68[89]\d{3}\.SH$/.test(name)
+   case '北证A股':case '北交所':return name.endsWith('.BJ')
+   case '沪市主板':case '上证主板':return sh
+   case '深市主板':case '深证主板':return sz
+   case '主板':case '沪深主板':return sh||sz
+   case '沪市A股':return name.endsWith('.SH')&&!name.startsWith('900')
+   case '深市A股':return name.endsWith('.SZ')&&!name.startsWith('200')
+ }
+}
 function referenceTables(source){
  const fields=new Set()
  const text=source.replace(/\{[^}]*\}|'[^'\n]*'/g,' ')
@@ -815,7 +854,7 @@ function referenceTables(source){
    const id=Number(m[1])
    if(Object.hasOwn(financeKeys,id))fields.add(financeTable(id))
  }
- if(/\bHYBLOCK\b/i.test(text))fields.add('tdxReport')
+ if(/\bHYBLOCK\b/i.test(text)||/\bINBLOCK\s*\(\s*'\s*(?:行业[:：]|BK\d{4,6}\s*')/i.test(source.replace(/\{[^}]*\}/g,'')))fields.add('tdxReport')
  if(/\bWD_(MAIN|XL|L|M|S)NET\b/i.test(text))fields.add('tdxNet')
  return fields
 }
@@ -1024,10 +1063,11 @@ globalThis.tdx=function(src,rows,notes){
     if(peek()!==s){at=tokens[i]??at;throw Error('需要 '+s+'，遇到 '+(peek()||'结尾'))}
     next()
   }
-  const literals=new Map()
+  const literals=new Map(),repeatedWindows=new WeakMap()
   function literal(n){
     if(literals.has(n))return literals.get(n)
     const values=new Array(rows.length).fill(n)
+    if(typeof n==='number')fixedLiterals.add(values)
     if(literals.size<12)literals.set(n,values)
     return values
   }
@@ -1043,7 +1083,7 @@ globalThis.tdx=function(src,rows,notes){
     return series
   }
   const chipCache=new Map()
-  const periods=new Map(),rawPeriods=new WeakMap(),optional=new WeakSet()
+  const sarCache=new Map(),periods=new Map(),rawPeriods=new WeakMap(),optional=new WeakSet()
   if(words.has('DRAWNULL'))optional.add(vars.get('DRAWNULL'))
   if(words.has('TR'))vars.set('TR',rows.map((r,i)=>{
     const prev=rows[i-1]?.c
@@ -1224,23 +1264,41 @@ globalThis.tdx=function(src,rows,notes){
     }
     if(s==='INBLOCK'){
       if(args.length!==1||typeof args[0][0]!=='string')throw Error('INBLOCK 需要一个板块名称')
-      if(!instrument||!/^\d{6}\.(SH|SZ|BJ)$/.test(instrument.name))throw Error('INBLOCK 需要 A 股个股图表')
-      const {name,title}=instrument
-      return args[0].map(block=>{
-        if(block==='创业板')return +/^30[01]\d{3}\.SZ$/.test(name)
-        if(block==='科创板')return +/^68[89]\d{3}\.SH$/.test(name)
-        if(block==='ST板块'){
-          warnings.add('ST 板块按当前证券名称判断，历史状态可能不同')
-          return title&&title!==name?+(/^(?:XD|XR|DR)?S?\*?ST/i.test(title)):null
-        }
-        throw Error('INBLOCK 目前支持创业板、科创板和 ST板块')
-      })
+      if(!security||!/^\d{6}\.(SH|SZ|BJ)$/.test(security.name))throw Error('INBLOCK 需要 A 股个股图表')
+      const {name,title}=security,block=args[0][0].trim()
+      if(args[0].some(v=>v!==args[0][0]))throw Error('INBLOCK 需要固定板块名称')
+      const member=exchangeBlock(name,block)
+      if(member!==undefined)return literal(+member)
+      if(block==='ST板块'){
+        if(notes?.analytical||notes?.collectSignals)throw Error('ST 板块仅供图表查看，缺少历史状态')
+        warnings.add('ST 板块按当前证券名称判断，历史状态可能不同')
+        return literal(title&&title!==name?+(/^(?:XD|XR|DR)?S?\*?ST/i.test(title)):null)
+      }
+      const code=/^BK\d{4,6}$/i.test(block)
+      if(code||/^行业[:：].+/.test(block)){
+        if(notes?.analytical||notes?.collectSignals)throw Error('行业分类仅供图表展示，未验证历史分类')
+        warnings.add('行业按财报来源匹配，分类与通达信可能不同')
+        const target=code?block.toUpperCase():block.slice(3).trim()
+        return fieldValues('INBLOCK',r=>{
+          const value=r.tdxReport?.[code?'board':'industry']
+          return value?+(value===target):null
+        })
+      }
+      throw Error('INBLOCK 请使用交易板块、行业加冒号和名称或行业 BK 代码')
     }
     if(['PEAK','TROUGH','PEAKBARS','TROUGHBARS','ZIG','ZIGA'].includes(s))return swings(s,args,rows)
     if(s==='SAR'||s==='SARTURN'){
       if(args.length!==3)throw Error(s+' 需要 3 个参数')
       warnings.add('SAR 按窗口极值初始化，转向点可能与通达信不同')
-      return parabolic(rows,constant(args[0],2),constant(args[1],1,100)/100,constant(args[2],1,100)/100,s==='SARTURN')
+      const n=constant(args[0],2),step=sarPercent(args[1]),limit=sarPercent(args[2])
+      const key=n+','+step+','+limit
+      let pair=sarCache.get(key)
+      if(!pair){
+        pair=parabolic(rows,n,step,limit)
+        if(sarCache.size<8)sarCache.set(key,pair)
+      }
+      if(pair.values.at(-1)==null)warnings.add('SAR 需要连续有效的高低收盘价，请检查周期与缺失数据')
+      return s==='SARTURN'?pair.turns:pair.values
     }
     if(s==='TFILT'){
       if(args.length!==5)throw Error('TFILT 需要 5 个参数')
@@ -1276,6 +1334,7 @@ globalThis.tdx=function(src,rows,notes){
       }
       if(!key)throw Error('未接入 FINANCE('+id+')，支持 '+Object.keys(financeKeys).join('、'))
       const table=financeTable(id)
+      if(id===18||id===32)warnings.add('每股数据按报告期股本估算，非一元面值可能有偏差')
       if(id===26)warnings.add('总现金流量按现金及现金等价物净增加额近似')
       if(id===29)warnings.add('税后利润按利润总额减所得税费用估算')
       warnings.add('财报按公告日之后的日线生效，可能含后续修订')
@@ -1318,6 +1377,16 @@ globalThis.tdx=function(src,rows,notes){
     // Only explicit missing values may select an IF fallback. Unwarmed
     // moving averages and missing ordinary price data remain unknown.
     if(['IF','IFF','IFN'].includes(s)&&optional.has(args[0]))args[0]=args[0].map(v=>v??0)
+    // Reuse identical windows only within this evaluation and by input identity.
+    if(args.length===2&&fixedLiterals.has(args[1])&&['MA','EMA','HHV','LLV','SUM'].includes(s)){
+      let windows=repeatedWindows.get(args[0])
+      if(!windows)repeatedWindows.set(args[0],windows=new Map())
+      const key=s+':'+args[1][0]
+      if(windows.has(key))return windows.get(key)
+      const series=calc(s,args)
+      if(windows.size<12)windows.set(key,series)
+      return series
+    }
     const series=calc(s,args)
     if(s==='NULLIF'||(['IF','IFF','IFN'].includes(s)&&args.slice(1).some(x=>optional.has(x))))optional.add(series)
     return series

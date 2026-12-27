@@ -75,7 +75,7 @@ function referenceData(route){
  return promise
 }
 function prepareAuction(item,bars,src){
- if(!bars.length||item.index||!/\b(?:STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
+ if(!bars.length||item.index||!/\b(?:INBLOCK|STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
  const last=bars.at(-1),name=item.name
  last.tdxSecurity={name,title:item.title}
  const equity=/FINANCE\s*\(\s*46\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxFree')

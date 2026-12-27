@@ -449,11 +449,16 @@ function parseProfile(name,route,raw){
      free:r.FREELIQCI_SHARES})).filter(r=>profileDate(r.date)&&profileDate(r.notice)&&Number.isFinite(r.free)&&r.free>0)
  }
  if(route==='balance'||route==='cash'){
+   const ratio=(value,base)=>Number.isFinite(value)&&Number.isFinite(base)&&base>0?value/base:null
    const list=raw?.result?.data
    if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的财报')
    return list.map(r=>({
      date:r.REPORT_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
-     ...(route==='balance'?{assets:r.TOTAL_ASSETS,fixed:r.FIXED_ASSET,equity:r.TOTAL_EQUITY,
+     ...(route==='balance'?{assets:r.TOTAL_ASSETS,fixed:r.FIXED_ASSET,equity:r.TOTAL_PARENT_EQUITY??r.TOTAL_EQUITY,
+       currentAssets:r.TOTAL_CURRENT_ASSETS,intangible:r.INTANGIBLE_ASSET,currentDebt:r.TOTAL_CURRENT_LIAB,
+       minority:r.MINORITY_EQUITY,reserve:r.CAPITAL_RESERVE,retained:r.UNASSIGN_RPOFIT,
+       debtRatio:ratio(r.TOTAL_LIABILITIES,r.TOTAL_ASSETS)==null?null:100*r.TOTAL_LIABILITIES/r.TOTAL_ASSETS,
+       reservePerShare:ratio(r.CAPITAL_RESERVE,r.SHARE_CAPITAL),retainedPerShare:ratio(r.UNASSIGN_RPOFIT,r.SHARE_CAPITAL),
        receivable:r.ACCOUNTS_RECE,inventory:r.INVENTORY}:{operatingCash:r.NETCASH_OPERATE,cashChange:r.CCE_ADD})
    })).filter(r=>profileDate(r.date)&&profileDate(r.notice))
  }
@@ -508,8 +513,18 @@ async function profile(name,route,force){
  route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
- const task=request(url,'utf8',['income','balance','cash','reports'].includes(route)?5500:10000).then(async text=>{
-   const rows=parseProfile(name,route,JSON.parse(text))
+ async function loadRows(){
+   if(route==='balance'){
+     const detail='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_GBALANCE&columns=ALL&pageSize=12&sortColumns=REPORT_DATE&sortTypes=-1&filter=(SECUCODE%3D%22'+name+'%22)'
+     try{
+       const rows=parseProfile(name,route,JSON.parse(await request(detail,'utf8',3500)))
+       if(rows.length)return rows
+     }catch{} // The summary endpoint still supplies basic fields for some issuers.
+   }
+   const text=await request(url,'utf8',['income','balance','cash','reports'].includes(route)?5500:10000)
+   return parseProfile(name,route,JSON.parse(text))
+ }
+ const task=loadRows().then(async rows=>{
    if(!rows.length)throw Error('暂无有效记录')
    const item={name,rows,fetched:Date.now()}
    if(route==='reports'&&rows.some(r=>r.notice&&(r.revenue==null||r.profit==null))){

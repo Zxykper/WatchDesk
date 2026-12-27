@@ -114,7 +114,7 @@ const functions={
  WINNER:['价格','估算获利比例，需日线换手率'],COST:['百分位','估算持仓成本，0 至 100'],
  INDEXC:['','大盘收盘价'],INDEXO:['','大盘开盘价'],INDEXH:['','大盘最高价'],INDEXL:['','大盘最低价'],INDEXV:['','大盘成交量，股'],INDEXA:['','大盘成交额，元'],
  AMOUNT:['','成交额，元'],AMO:['','成交额，元'],CAPITAL:['','估算流通股本，手，仅末根'],TOTALCAPITAL:['','估算总股本，手，仅末根'],
- INBLOCK:['板块名称','A 股图表支持创业板、科创板和 ST板块'],FINANCE:['编号','财报编号与数据依赖详见函数兼容库'],HYBLOCK:['','行业名称，限图表'],
+ INBLOCK:['板块名称','交易板块按证券代码识别，ST 和行业限图表'],FINANCE:['编号','财报编号与数据依赖详见函数兼容库'],HYBLOCK:['','行业名称，限图表'],
  STRCAT:['A,B','拼接文字'],STRCAT6:['A,B,C,D,E,F','拼接六段文字'],VARCAT:['A,B','拼接文字序列'],VARCAT6:['A,B,C,D,E,F','拼接六段文字序列'],
  CON2STR:['X,N','转为保留 N 位小数的文字'],VAR2STR:['X,N','数值序列转文字'],STR2CON:['文字','文字转数字'],STRLEN:['文字','字符数'],SUBSTR:['文字,位置,长度','截取文字，从 1 开始'],STRCMP:['A,B','文字相等'],FINDSTR:['文字,子串','是否包含子串'],
 
@@ -195,6 +195,8 @@ const basic=new Set('OPEN HIGH LOW CLOSE VOL O H L C V DRAWNULL COLORSTICK VOLST
 // Keep syntax separate from callable functions and local extensions.
 const syntax=new Set('# + - * / < > <= >= = == != <> && | $ ( ) , : := " . ; {'.split(' '))
 const financeHints={
+ 9:'资产负债率%',11:'流动资产',13:'无形资产',15:'流动负债',16:'少数股东权益',17:'资本公积金',18:'每股公积金估算',
+ 31:'未分配利润',32:'每股未分配利润估算',
  10:'总资产',12:'固定资产',19:'股东权益',22:'应收账款',24:'投资收益',25:'经营现金流量净额',26:'现金及现金等价物净增加额',
  27:'存货',28:'利润总额',29:'税后利润估算',37:'报告季度',
  3:'A 股板块类型',7:'流通股本估算，仅末根有效',20:'营业收入',21:'营业成本',23:'营业利润',
@@ -225,7 +227,7 @@ function catalog(){
    else if(restricted.has(name))status='重绘风险'
    else if(/^(FINANCE|DYNAINFO)\(/.test(name)){
      const ok=name.startsWith('FINANCE(')?Object.hasOwn(financeHints,name.slice(8,-1)):/^DYNAINFO\((8|15)\)$/.test(name)
-     status=!ok?'缺少数据':/^FINANCE\((7|26|29|33)\)$/.test(name)?'近似支持':'依赖数据'
+     status=!ok?'缺少数据':/^FINANCE\((7|18|26|29|32|33)\)$/.test(name)?'近似支持':'依赖数据'
      desc=ok?(financeHints[name.slice(8,-1)]||functions.DYNAINFO[1]):'尚未接入该字段'
    }else if(def||basic.has(name)){
      if(!def)desc='行情字段、运算符或绘图样式'

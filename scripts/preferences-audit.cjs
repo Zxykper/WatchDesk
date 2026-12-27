@@ -47,7 +47,13 @@ for(const market of ['cn','us']){
  assert.equal(await page.inputValue('#dailyMB'),'333')
  assert.equal(await page.evaluate(()=>dailyCache.limit()),333)
  await click('prefClose')
- const tab=i=>page.locator('#prefNav button').nth(i).click()
+ const tab=async i=>{
+   const button=page.locator('#prefNav button').nth(i)
+   if(page.viewportSize().width>720)return button.click()
+   if(await page.isVisible('#prefBack'))await click('prefBack')
+   const label=await button.textContent()
+   await page.locator('#prefMobMenu .prefMobRow').getByText(label,{exact:true}).first().click()
+ }
  const launch=id=>page.click('#prefContent [data-open="'+id+'"]')
  if(cn){
    await click('preferencesOpen')

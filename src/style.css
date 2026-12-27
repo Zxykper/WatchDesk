@@ -11314,6 +11314,7 @@ body #watchModule>h3 button[data-float="miniK"][hidden]{display:none}
 }
 
 /* A-share daily downloads. Keep the action row outside the scrolling body. */
+body.ptActive #downloadOffer:not([hidden]){display:none}
 #downloadOffer:not([hidden]){
  position:fixed;z-index:80;left:14px;bottom:calc(44px + env(safe-area-inset-bottom));width:min(345px,calc(100vw - 28px));
  padding:15px;background:var(--panel-ui);color:inherit;border:1px solid var(--edge-ui);border-radius:14px;
@@ -11395,3 +11396,22 @@ body dialog#downloadPanel[open]{
 #editor #moreSamples{width:100%;max-width:100%;min-width:0;min-height:34px}
 #editor #shelf{overflow:auto}
 @media(max-width:720px){#editor #moreSamples{flex:1 1 148px}}
+
+/* Keep controls reachable in short windows, touch layouts and keyboard navigation. */
+body :is(button,summary,select,a[href],input,textarea):focus-visible{
+ outline:2px solid var(--accent-ui,#36b6a5);outline-offset:-2px
+}
+body dialog[open]{overscroll-behavior:contain;scroll-padding-block:12px}
+#watchGrid #watchHead .watchSortMenu{width:max-content;max-width:calc(100vw - 8px);max-height:calc(100dvh - 8px);overflow:auto}
+#formulaFiles .labRow:first-child{position:sticky;top:0;z-index:2;background:var(--panel-ui);padding-block:6px}
+#formulaFiles{scroll-padding-top:64px}
+#formulaFiles .fileLine>div{overflow-wrap:anywhere}
+#formulaFiles .importDetail pre{background:var(--panel-ui);padding:8px;border:1px solid var(--edge-ui);border-radius:6px}
+@media(max-width:720px),(pointer:coarse){
+ #formulaFiles :is(button,summary),#fnBrowser :is(button,select),#editor #moreSamples{min-height:36px}
+ #formulaFiles #batchTools button{flex:1 1 40%;white-space:normal}
+ #formulaFiles .importDetail summary{display:flex;align-items:center;cursor:pointer}
+ #formulaFiles .importDetail summary::before{content:"▸";margin-inline-end:6px}
+ #formulaFiles .importDetail[open] summary::before{content:"▾"}
+ #formulaFiles,#fnBrowser{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+}

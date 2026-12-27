@@ -96,8 +96,7 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
  assert.equal(await page.getAttribute('#chartZoom','aria-pressed'),'true')
  await click('chartZoom')
  await click('resetSplit')
- assert.deepEqual(await page.locator('#moreTools button').evaluateAll(nodes=>nodes.map(n=>n.id)),['windowsOpen','sizeOpen','dataImport'])
- await page.locator('#moreTools summary').click()
+ assert.deepEqual(await page.locator('#deskDockBar button:visible').evaluateAll(nodes=>nodes.map(n=>n.id).slice(-3)),['windowsOpen','sizeOpen','dataImport'])
  await click('windowsOpen')
  assert.equal(await page.locator('#windowMenu[open] [data-pop]').count(),4)
  await click('windowClose')
@@ -175,6 +174,29 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
    return [document.querySelector('#list .row').item.name===first,cell.textContent===fmt(names.length),cell.title.includes('北京时间')]
  })
  assert.deepEqual(sorted,[true,true,true])
+ // Simulate a browser without the Popover API in this isolated page.
+ const fallback=await page.evaluate(()=>{
+   const original=HTMLElement.prototype.showPopover
+   try{
+     HTMLElement.prototype.showPopover=undefined
+     renderList()
+     const change=document.querySelector('#watchHead [data-field="change"]')
+     change.dispatchEvent(new MouseEvent('contextmenu',{cancelable:true}))
+     const menu=document.querySelector('dialog.watchSortMenu[open]')
+     if(!menu)return false
+     menu.querySelector('button').click()
+     return !menu.isConnected
+   }finally{HTMLElement.prototype.showPopover=original;renderList()}
+ })
+ assert.ok(fallback)
+ const stable=await page.evaluate(()=>{
+   const cell=document.querySelector('#ohlc strong')
+   showReadings(rows[0],0)
+   const kept=cell===document.querySelector('#ohlc strong')&&cell.textContent===fmt(rows[0].o)
+   showReadings(rows.at(-1),rows.length-1)
+   return kept&&cell.textContent===fmt(rows.at(-1).o)
+ })
+ assert.ok(stable)
  assert.deepEqual(errors,[])
  console.log('Chart rail, indicator presets and 40 alert configurations passed')
  await page.close()

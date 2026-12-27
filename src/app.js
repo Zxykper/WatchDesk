@@ -335,7 +335,7 @@ function recalculate(){
      }
      const cacheKey='tdx:'+(code.includes('"')?libraryRevision+':':'')+code
      // Index, financial and turnover inputs can arrive after the OHLCV snapshot.
-     const external=/"|INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|GPJYVALUE|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|FINANCE|HYBLOCK|CAPITAL|AMO|TURN|WINNER|COST/i.test(code)
+     const external=/"|INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|GPJYVALUE|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|WD_\w+NET|FINANCE|HYBLOCK|INBLOCK|CAPITAL|AMO|\bTURN|WINNER|COST/i.test(code)
      let compiled=studyCache.get(cacheKey)??(studyCache.unchanged&&!external?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
        const report={}
@@ -830,17 +830,32 @@ mainValues.onclick=event=>{
  chartLayer=null
  draw()
 }
+let quoteView
+const volumeFormat=new Intl.NumberFormat('en-US')
 function showReadings(r,index){
  if(r.placeholder){
+   quoteView=null
    setReadings($('#ohlc'),r.estimated?'<time>'+readingText(r.date)+'</time> 虚线推算 · 起点 '+fmt(r.o)+' → 终点 '+fmt(r.c)+' · 非真实成交':'<time>'+readingText(r.date)+' 北京时间</time> 自动补位 · 沿用前收 '+fmt(r.c)+' · 无原始记录')
    updateLegend(-1)
    return
  }
  const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
- const volume=r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')
- const fields=[['开',fmt(r.o)],['高',fmt(r.h)],['低',fmt(r.l)],['收',fmt(r.c)],['量',volume]]
- setReadings($('#ohlc'),'<time>'+readingText(stamp)+'</time>'+fields.map(([key,value])=>
-   '<span>'+key+'<strong>'+value+'</strong></span>').join(''))
+ const volume=r.session&&!r.v?'—':volumeFormat.format(Math.round(r.v))
+ const values=[fmt(r.o),fmt(r.h),fmt(r.l),fmt(r.c),volume]
+ const box=$('#ohlc')
+ if(!quoteView||quoteView.time.parentNode!==box){
+   setReadings(box,'<time>'+readingText(stamp)+'</time>'+['开','高','低','收','量'].map((key,i)=>
+     '<span>'+key+'<strong>'+values[i]+'</strong></span>').join(''))
+   const cells=box.querySelectorAll?.('strong')
+   if(cells?.length===5)quoteView={time:box.firstElementChild,cells,stamp}
+ }else{
+   if(quoteView.stamp!==stamp){quoteView.time.textContent=stamp;quoteView.stamp=stamp}
+   for(let i=0;i<5;i++){
+     const cell=quoteView.cells[i]
+     if(cell.textContent!==values[i])cell.textContent=values[i]
+   }
+   readingCache.delete(box)
+ }
  updateLegend(index)
 }
 // Place day boundaries between bars, with dates taking priority over time ticks.
@@ -1026,7 +1041,7 @@ function draw(){
    legend.style.top=(top+1)+'px'
    const group=panel==='rsi'?[osc]:lines.filter(l=>l.panel===panel)
    const title=panel==='vol'?'VOL · '+volumeUnit(maxV)[1]:panel==='rsi'?'强弱':paneName(panel)
-   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':Math.round(r.v).toLocaleString('en-US')+' 股'):indicatorReadings(group,start+idx)
+   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':volumeFormat.format(Math.round(r.v))+' 股'):indicatorReadings(group,start+idx)
    setReadings(legend,'<span class="paneTitle">'+title+'</span>'+readings)
  })
  const ticksY=A<150?3:5
@@ -1197,7 +1212,7 @@ function draw(){
    if(tracking){
      const value=Math.max(0,(vol.base-2-hover.y)*scaleV.unit)
      ctx.fillStyle='#314962'
-     const text=i18n.t(Math.round(value).toLocaleString('en-US')+' 股')
+     const text=i18n.t(volumeFormat.format(Math.round(value))+' 股')
      const tagWidth=Math.max(axis,ctx.measureText(text).width+14)
      ctx.fillRect(width+axis-tagWidth,tagY-9,tagWidth,18)
      ctx.fillStyle='#fff'
@@ -1339,6 +1354,10 @@ $('#formula').onclick=()=>{
 }
 $('#pane').onchange=()=>{drafts[editing]=draft.value;showPane(activePane())}
 const extraExamples={
+ "sarPrice":["main","PSAR:SAR(4,2,20);"],
+ "sarFlip":["sub","TURNING:SARTURN(4,2,20);"],
+ "boardTest":["sub","MAINBOARD:INBLOCK('主板');\nGROWTH:INBLOCK('创业板');\nSTAR:INBLOCK('科创板');\nBEIJING:INBLOCK('北交所');"],
+ "balanceTest":["sub","DEBT:FINANCE(9);\nLIQUID:FINANCE(11)/FINANCE(15);"],
  "periodBreak": [
   "main",
   "上周高:REF(HIGH#WEEK,1);\nMO:OPEN#MONTH;"

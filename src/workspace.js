@@ -1309,11 +1309,13 @@ quick.onclick=dismiss
 if(typeof ResizeObserver!=='undefined'){
  const studio=$('#studio'),rail=$('#pens')
  const fitRail=()=>{
-   const height=studio.clientHeight||rail.clientHeight
+   const height=Math.min(studio.clientHeight||Infinity,rail.clientHeight||Infinity)
    rail.style.setProperty('--pen-height',Math.min(32,Math.max(18,Math.floor((height-64)/13)))+'px')
    rail.classList.toggle('shortRail',height<350)
  }
- new ResizeObserver(fitRail).observe(studio)
+ const railObserver=new ResizeObserver(fitRail)
+ railObserver.observe(studio)
+ railObserver.observe(rail)
  fitRail()
 }
 $('#chartEvents').onclick=async e=>{
@@ -2437,7 +2439,7 @@ async function monitorCN(force=false){
          if(!valid(r,s))continue
          try{
            const bars=alertBars(snap,r.period)
-           if(r.kind==='formula'&&tdx.referenceTables(r.source).size){
+           if(r.kind==='formula'&&(tdx.referenceTables(r.source).size||/\bINBLOCK\b/i.test(r.source))){
              await prepareReferences({...snap,remote:true},bars,r.source)
              if(!valid(r,s))continue
            }
@@ -2843,11 +2845,12 @@ function fitMatrix(){
  const rows=[...mxBody.rows].filter(row=>!row.hidden)
  for(const row of rows)row.style.display=''
  mxNav.hidden=true
- const budget=panel.clientHeight-panel.scrollHeight+mxBody.offsetHeight-2
- const heights=rows.map(row=>row.offsetHeight)
- if(!rows.length||panel.scrollHeight<=panel.clientHeight){mxOffset=0;return}
+ // The desktop grid can overflow inside a fixed-height, non-scrolling dialog.
+ const overflow=()=>panel.scrollHeight-panel.clientHeight+mxGrid.scrollHeight-mxGrid.clientHeight
+ if(!rows.length||matchMedia('(max-width:720px)').matches||overflow()<=1){mxOffset=0;return}
  mxNav.hidden=false
- const limit=budget-mxNav.offsetHeight
+ const limit=mxBody.offsetHeight-overflow()-2
+ const heights=rows.map(row=>row.offsetHeight)
  const starts=[0]
  let height=0
  heights.forEach((h,i)=>{
@@ -3129,7 +3132,7 @@ $('#addAlarm').onclick=async()=>{
          await globalThis.prepareFlow(item.name,item.data,r.source)
          if(stock!==item||!panel.open)return
        }
-       if(tdx.referenceTables(r.source).size){
+       if(tdx.referenceTables(r.source).size||/\bINBLOCK\b/i.test(r.source)){
          if(periods.some(p=>p!=='D'))throw Error('财报与资金条件仅支持日线')
          const item=stock
          await prepareReferences(item,item.data,r.source)

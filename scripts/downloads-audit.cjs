@@ -6,6 +6,8 @@ const {once}=require('node:events')
 async function check(browser,width){
  const context=await browser.newContext({viewport:{width,height:width===1366?720:640}}),page=await context.newPage()
  const calls=[],errors=[]
+ // Keep the simulated request in flight while checking the background badge.
+ const pending=Promise.withResolvers()
  page.setDefaultTimeout(5000)
  page.on('pageerror',e=>errors.push(e.message))
  await page.addInitScript(width=>{
@@ -22,7 +24,10 @@ async function check(browser,width){
      assert.equal(r.request().method(),'POST')
      assert.equal(r.request().headers()['x-watchdesk-action'],'download-daily')
      calls.push(name)
-     if(name===names[2]&&calls.length===2)return r.fulfill({status:502,json:{}})
+     if(name===names[2]&&calls.length===2){
+       await pending.promise
+       return r.fulfill({status:502,json:{}})
+     }
      return r.fulfill({json:{name,count:60,last:'2025-06-10'}})
    }
    return r.fulfill({json:[]})
@@ -53,7 +58,7 @@ async function check(browser,width){
  await page.click('#downloadRun')
  await page.click('#downloadClose')
  await page.click('#prefClose')
- await page.waitForSelector('#downloadBadge:visible')
+ try{await page.waitForSelector('#downloadBadge:visible')}finally{pending.resolve()}
  await page.waitForFunction(()=>document.querySelector('#downloadMeter').value===2)
  await page.reload()
  await page.waitForFunction(()=>document.querySelector('#downloadMeter').value===3)
