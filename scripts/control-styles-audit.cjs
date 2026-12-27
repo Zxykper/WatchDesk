@@ -23,18 +23,24 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.equal(await page.getAttribute('html','lang'),lang==='zh'?'zh-CN':'en')
  await click('tourSkip')
  await page.waitForSelector('#list .row:nth-child(2)')
+ const check=async selector=>{
+   const bad=await page.locator(selector).evaluateAll(nodes=>nodes.filter(n=>getComputedStyle(n).borderRadius!==(innerWidth<=720?'8px':'6px')).map(n=>[n.id||n.className,getComputedStyle(n).borderRadius]))
+   assert.deepEqual(bad,[],selector)
+ }
+ await page.emulateMedia({colorScheme:cn?'dark':'light'})
  await click('formula')
  await click('tourSkip')
  const shot=async id=>{
    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))))
-   if(cn&&process.env.WD_PILL_SHOTS)await page.screenshot({path:process.env.WD_PILL_SHOTS+'/'+id+'-'+lang+'.png'})
+   if(cn&&process.env.WD_CONTROL_SHOTS)await page.screenshot({path:process.env.WD_CONTROL_SHOTS+'/'+id+'-'+lang+'.png'})
  }
  await page.setViewportSize({width:390,height:844})
  await page.click('#edTabs [data-section=samples]')
+ await check('#samples button,#edTabs button,#moreSamples,#apply,#closeEditor,#pane,#aiLab .aiPresets button')
  await shot('examples')
  for(const width of [320,360,375,390,430,720]){
    await page.setViewportSize({width,height:780})
-   const ok=await page.locator('#samples button').evaluateAll(bs=>bs.length>=4&&bs.every(b=>parseFloat(getComputedStyle(b).borderRadius)>50&&b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+1))
+   const ok=await page.locator('#samples button').evaluateAll(bs=>bs.length>=4&&bs.every(b=>parseFloat(getComputedStyle(b).borderRadius)===8&&b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+1))
    assert.ok(ok,[lang,width,'samples'].join(' '))
  }
  await click('cross')
@@ -43,7 +49,12 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await click('tourSkip')
  await click('hubCombos')
  await page.setViewportSize({width:390,height:844})
+ await check('#hubViews button,#hubClassic,#hubClose,#hubQuery')
  await shot('indicators')
+ await page.locator('#hubCombos').focus()
+ await page.keyboard.press('Shift+Tab')
+ assert.ok(await page.locator('#hubBrowse').evaluate(b=>b.matches(':focus-visible')&&getComputedStyle(b).outlineStyle!=='none'))
+ await page.keyboard.press('Tab')
  for(const width of [320,360,375,390,430,720]){
    await page.setViewportSize({width,height:780})
    const ok=await page.evaluate(()=>{
@@ -57,7 +68,15 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  }
  await click('hubBrowse')
  assert.equal(await page.getAttribute('#hubBrowse','aria-pressed'),'true')
- console.log(lang,market,'pills OK')
+ await page.setViewportSize({width:1366,height:768})
+ await check('#hubViews button,#hubClassic,#hubClose,#samples button,#pane,#periods button,#aiLab .aiPresets button,#appearanceMode')
+ await page.evaluate(()=>window.localStorage.removeItem('watchdesk.lastMarket'))
+ await page.goto(new URL('/',url).href)
+ await check('#language')
+ await page.setViewportSize({width:390,height:844})
+ await page.waitForSelector('#language')
+ await check('#language')
+ console.log(lang,market,'control styles OK')
  assert.deepEqual(errors,[])
  await page.close()
 }

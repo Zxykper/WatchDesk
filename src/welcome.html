@@ -24,7 +24,9 @@ try{
 body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#18262d,transparent 65%),#0e1014;color:#eff3f8;font:15px "Segoe UI","Microsoft YaHei",sans-serif}
 main{width:min(680px,90vw);padding:42px 0}
 header{display:flex;gap:10px;align-items:center;font-weight:650;font-size:18px}
-header button{margin-left:auto;font:600 13px inherit;color:#cbd7e4;background:#141b23;border:1px solid #415060;border-radius:8px;padding:6px 12px;cursor:pointer}
+:root{--control-radius:6px}
+@media(max-width:720px){:root{--control-radius:8px}}
+header button{margin-left:auto;font:600 13px inherit;color:#cbd7e4;background:#141b23;border:1px solid #415060;border-radius:var(--control-radius);padding:6px 12px;cursor:pointer}
 header button:is(:hover,:focus-visible){border-color:#59dbc7;outline:none}
 html[lang=en] .brandZh{display:none}
 header span{color:#97a7b5;font-size:14px;font-weight:500}
@@ -46,6 +48,7 @@ html[data-theme=light] :is(header button,kbd,a){background:white;color:#182b41;b
 html[data-theme=light] a{--accent:#006959}
 html[data-theme=light] a+a{--accent:#af342b}
 html[data-theme=light] a:is(:hover,:focus-visible){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+html body :is(header button,a):focus-visible{outline:2px solid currentColor;outline-offset:3px}
 </style>
 <main>
 <header><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" fill="none" stroke="#58dacf" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="brandZh">观澜</b> <span>WatchDesk</span><button type="button" id="language" translate="no" hidden></button></header>
