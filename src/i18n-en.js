@@ -1,6 +1,12 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "行情可能延迟，请核对报价时间。": "Quotes may be delayed. Check the quote time.",
+  "行情可能延迟 · 查看报价时间与连接状态": "Quotes may be delayed · Check quote time and connection",
+  "AI 可能出错，不构成投资建议。": "AI can be wrong. Not investment advice.",
+  "AI 可能出错，不构成投资建议。未接入新闻或实时逐笔行情，请核实原始数据。": "AI can be wrong. Not investment advice. No news or live tick feed. Verify the source data.",
+  "仅模拟，不会发送实盘订单。": "Practice only. No real orders.",
+  "模拟收益不代表实盘表现。": "Simulated returns do not predict actual results.",
   "用户协议": "User Agreement",
   "免责声明": "Disclaimer",
   "协议与风险提示": "Terms and risks",

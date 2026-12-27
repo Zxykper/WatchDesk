@@ -11533,3 +11533,13 @@ body :is(button,summary,select,a[href],input,textarea):focus-visible{outline:2px
  body :is(button,summary,select,a[href],input,textarea):focus-visible{outline-color:Highlight}
  body button[aria-pressed=true]{border-color:Highlight;text-decoration:underline}
 }
+
+/* Keep contextual notices in the scrolling content, clear of prices and actions. */
+body :is(#qualityPanel,#aiReviewData,#ticket,#paperAccount) small.riskHint,
+body #marketPanel #marketRisk{
+ display:block;min-width:0;color:var(--subtle-ui);font-size:12px;line-height:1.45;
+ white-space:normal;overflow-wrap:anywhere
+}
+#marketPanel #marketRisk{margin:0 0 5px;flex:none}
+#ticket #paperRisk{text-align:center;grid-column:1/-1}
+#qualityPanel #quoteRisk,#aiReviewData #researchRisk{margin-bottom:4px}

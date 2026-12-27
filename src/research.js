@@ -1528,7 +1528,7 @@ function mountAI(){
      sections.push(grid)
    }
    if(cards.has('limits'))sections.push(cards.get('limits'))
-   const noteText='AI 生成，仅供复盘。请对照原始数据核实，未接入新闻或实时逐笔行情。'
+   const noteText='AI 可能出错，不构成投资建议。未接入新闻或实时逐笔行情，请核实原始数据。'
    const nowStr=new Date().toLocaleString()
    const svcLabel=provider.value==='custom'?'自定义接口':provider.value
    const titleEl=$('#aiReportTitle'),metaEl=$('#aiReportMeta'),noteEl=$('#aiReportNote')

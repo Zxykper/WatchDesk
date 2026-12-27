@@ -515,7 +515,7 @@ function updateQuality(){
  const label=cached?(navigator.onLine?'本地缓存':'离线缓存'):paused?'快照失败':issue||(sparse?'记录稀疏':regular?'常规时段':'非常规时段')
  qualityBtn.dataset.warn=String(!!issue||sparse||!!cached)
  qualityBtn.textContent=cached?'缓存 · '+stock.data.at(-1).date+(navigator.onLine?'':' · 离线'):issue||sparse?'行情质量 · '+label:'行情质量'
- qualityBtn.title='查看报价时间、图表数据与连接状态'
+ qualityBtn.title='行情可能延迟 · 查看报价时间与连接状态'
  if(!qualityPanel.open)return
  if(auditData!==(minuteMode()?stock.minutes:stock.data)||auditMode!==mode||auditExtended!==withExtended)resetHistoryAudit()
  showHealth()
