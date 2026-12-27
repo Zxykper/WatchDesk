@@ -10,9 +10,9 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.5.42.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.43.0")]
 
-sealed class Desk : Form {
+sealed partial class Desk : Form {
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int val,int len);
     readonly WebView2 view = new WebView2();
@@ -40,6 +40,10 @@ sealed class Desk : Form {
         using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,
               smoke?null:@"Local\WatchDesk.Desktop.Activate",out owner)){
             if(!owner){signal.Set();return;}
+            if(!smoke){
+                try{if(Interrupted())return;}
+                catch(Exception){MessageBox.Show("无法恢复更新，请检查安装目录及备份。\r\nUpdate recovery failed. Check the application directory and backup.","WatchDesk");return;}
+            }
             using(var desk=new Desk(signal,smoke))Application.Run(desk);
         }
     }
@@ -70,6 +74,7 @@ sealed class Desk : Form {
         menu.Items.Add(T("打开观澜","Open WatchDesk"),null,(s,e)=>RestoreDesk());
         menu.Items.Add(T("隐藏到托盘","Hide to tray"),null,(s,e)=>Hide());
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(T("检查更新","Check for updates"),null,(s,e)=>CheckUpdate(true));
         menu.Items.Add(T("退出观澜","Exit WatchDesk"),null,(s,e)=>Close());
         tray.ContextMenuStrip=menu;
         Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)restored=WindowState;};
@@ -161,6 +166,9 @@ sealed class Desk : Form {
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
+                if(a.WebMessageAsJson.StartsWith("\"watchdesk-ota:",StringComparison.Ordinal)){
+                    UpdateMessage(a.TryGetWebMessageAsString());return;
+                }
                 if(a.WebMessageAsJson=="\"watchdesk-theme:light\""||a.WebMessageAsJson=="\"watchdesk-theme:dark\""){
                     int tone=a.WebMessageAsJson.Contains(":dark")?1:0;
                     if(DwmSetWindowAttribute(Handle,20,ref tone,4)!=0)DwmSetWindowAttribute(Handle,19,ref tone,4);
@@ -181,6 +189,7 @@ sealed class Desk : Form {
                 }
                 if(started||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
                 started=true;status.Visible=false;view.Focus();
+                if(!smoke)UpdateReady();
                 if(smoke){
                     Fullscreen(true);
                     bool entered=FormBorderStyle==FormBorderStyle.None;
@@ -209,6 +218,7 @@ sealed class Desk : Form {
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
         closing=true;
+        updateTimer.Dispose();
         if(listener!=null)listener.Unregister(null);
         tray.Visible=false;tray.Dispose();view.Dispose();
         if(host!=null){

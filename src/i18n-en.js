@@ -1,6 +1,13 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "Windows 版本检查": "Windows update checks",
+  "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。": "After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device.",
+  "检查 Windows 更新": "Check for Windows updates",
+  "通过 GitHub 检查版本，下载和安装前分别确认": "Check GitHub releases. Download and installation require separate confirmation.",
+  "自动检查更新": "Automatically check for updates",
+  "已开启 · 启动时及每 6 小时检查": "On · At startup and every 6 hours",
+  "已关闭 · 仅手动检查": "Off · Manual checks only",
   "窗口内变化": "Change over sample window",
   "运行稳定性": "Runtime stability",
   "前台每 15 秒采样，保留最近一小时。内存为浏览器估算，后台暂停采样。": "Samples every 15 seconds while visible. Keeps one hour. Memory is a browser estimate.",

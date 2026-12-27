@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Force -Path "$runtime\src" | Out-Null
 foreach ($name in @('app.js','appearance.js','privacy.js','privacy.css','apple-touch-icon.png','china.js','cnstore.js','cnview.js','insights.js','overview.js','dashboard.js','downloads.js','editor.js','funds.js','i18n.js','i18n-en.js','icon-192.png','icon-512.png','flowboard.js','darkflow.js','index.html','indicators.js','intraday.js','journal.js','manifest.webmanifest','market.js','opend.js','paper.js','pinyin-pro.js','plans.js','quote-engine.js','quotes.js','research.js','signals.js','sizing.js','strategy.js','style.css','sw.js','tdx.js','welcome.html','widgets.js','workspace.js')) {
     Copy-Item -LiteralPath (Join-Path "$project\src" $name) -Destination "$runtime\src"
 }
-Copy-Item "$PSScriptRoot\host.js" "$runtime\desktop"
+Copy-Item "$PSScriptRoot\host.js","$PSScriptRoot\update.js" "$runtime\desktop"
 Copy-Item "$project\README.md","$project\examples\example.csv","$project\examples\example.txt" $Output
 Add-Type -AssemblyName System.Drawing
 $icon = Join-Path $SdkCache 'WatchDesk.ico'
@@ -49,6 +49,6 @@ $stream = [IO.File]::Create($icon)
 try { [Drawing.Icon]::FromHandle($img.GetHicon()).Save($stream) }
 finally { $stream.Dispose();$g.Dispose();$img.Dispose();$pen.Dispose();$bg.Dispose() }
 $compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\WatchDesk.cs"
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\WatchDesk.cs" "$PSScriptRoot\Updates.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Desktop compilation failed' }
 Write-Output "$Output\WatchDesk.exe"

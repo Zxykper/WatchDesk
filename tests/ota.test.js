@@ -1,0 +1,135 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto')
+const {gzipSync}=require('node:zlib')
+const {digest,manifest,version,download,unpack,transaction,request,kind}=require('../desktop/update')
+const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519')
+function envelope(m){
+ const body=JSON.stringify(m)
+ return Buffer.from(JSON.stringify({body,signature:crypto.sign(null,Buffer.from(body),privateKey).toString('base64')}))
+}
+function fixture(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wd-ota-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const root=path.join(dir,'app'),stage=path.join(dir,'stage'),file=path.join(dir,'payload')
+ const names=['WatchDesk.exe','runtime/node.exe','runtime/desktop/host.js','runtime/desktop/update.js','runtime/server.js','runtime/src/index.html']
+ const chunks=names.map(name=>Buffer.from('new-'+name))
+ const m={product:'WatchDesk-win-x64-1',notes:'Test',version:'2.0.0',files:[]}
+ for(const [i,name] of names.entries()){
+   m.files.push({name,size:chunks[i].length,sha:digest(chunks[i])})
+   fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true})
+   if(i!==5)fs.writeFileSync(path.join(root,name),'old-'+name)
+ }
+ for(const type of ['lite','full']){
+   const payload=gzipSync(Buffer.concat(chunks.filter((_,i)=>type==='full'||i!==1)))
+   m[type]={size:payload.length,sha:digest(payload)}
+   fs.writeFileSync(file+type,payload)
+ }
+ const raw=envelope(m)
+ return {root,stage,file,dir,m,raw}
+}
+test('OTA authenticates exact release, checks platform, paths, key and numeric versions',t=>{
+ const {raw,m}=fixture(t)
+ assert.equal(manifest(raw,publicKey).version,'2.0.0')
+ assert.throws(()=>manifest(raw))
+ assert.throws(()=>manifest(Buffer.from(raw.toString().replace('2.0.0','3.0.0')),publicKey))
+ for(const name of ['../app.exe','runtime/../runtime/server.js','C:/app.exe','runtime/src/foo.js:ads','runtime/desktop/host.js']){
+   m.files[0].name=name
+   assert.throws(()=>manifest(envelope(m),publicKey))
+ }
+ assert.ok(version('1.10.0')>version('1.9.99'))
+ for(const s of ['1.0','01.2.3','1.2.3-beta','1.2.3\n'])assert.throws(()=>version(s))
+})
+test('OTA restricts redirects to HTTPS GitHub asset hosts',async()=>{
+ for(const to of ['http://github.com/','https://127.0.0.1/','https://github.com.invalid/','https://example.org/']){
+   let calls=0
+   await assert.rejects(request('https://github.com/',{},async()=>{calls++;return Response.redirect(to)}))
+   assert.equal(calls,1)
+ }
+})
+test('OTA resumes a partial download, accepts clean restart and rejects altered payloads',async t=>{
+ const {m,file}=fixture(t),bytes=fs.readFileSync(file+'full')
+ fs.writeFileSync(file,bytes.subarray(0,8))
+ await download(m,'full',file,async(u,o)=>{
+   assert.equal(o.headers.Range,'bytes=8-')
+   return new Response(bytes.subarray(8),{status:206,headers:{'content-range':'bytes 8-'+(bytes.length-1)+'/'+bytes.length}})
+ })
+ assert.deepEqual(fs.readFileSync(file),bytes)
+ fs.writeFileSync(file,'bad')
+ await assert.rejects(download(m,'full',file,async()=>new Response(Buffer.alloc(bytes.length))))
+ await download(m,'full',file,async()=>new Response(bytes))
+ assert.deepEqual(fs.readFileSync(file),bytes)
+})
+test('OTA rechecks runtime before lite install, including same-length tampering',t=>{
+ const {m,file,root,stage}=fixture(t)
+ assert.equal(kind(m,root),'full')
+ const node=path.join(root,'runtime/node.exe')
+ fs.writeFileSync(node,'new-runtime/node.exe')
+ assert.equal(kind(m,root),'lite')
+ fs.writeFileSync(node,'bad-runtime/node.exe')
+ assert.throws(()=>unpack(m,'lite',file+'lite',stage,root))
+})
+for(const failed of [false,true])test('OTA replaces program only, restart failure='+failed,async t=>{
+ const {m,file,root,stage,dir,raw}=fixture(t)
+ const app=path.join(root,'WatchDesk.exe'),index=path.join(root,'runtime/src/index.html')
+ const local=path.join(root,'local-unrelated.txt')
+ fs.writeFileSync(local,'untouched')
+ unpack(m,'full',file+'full',stage,root)
+ let called=false
+ const result=transaction(root,dir,raw,stage,async()=>{
+   assert.equal(fs.readFileSync(app,'utf8'),'new-WatchDesk.exe')
+   assert.ok(fs.existsSync(path.join(dir,'pending')))
+   called=true
+   if(failed)throw Error('simulated startup failure')
+ },publicKey)
+ if(failed)await assert.rejects(result,/simulated startup failure/)
+ else assert.equal(fs.readFileSync(path.join(await result,'WatchDesk.exe'),'utf8'),'old-WatchDesk.exe')
+ assert.ok(called)
+ assert.equal(fs.existsSync(index),!failed)
+ assert.equal(fs.readFileSync(app,'utf8'),(failed?'old':'new')+'-WatchDesk.exe')
+ assert.equal(fs.readFileSync(local,'utf8'),'untouched')
+ assert.equal(fs.existsSync(path.join(dir,'pending')),false)
+})
+test('OTA rejects a changed staging file before writing to the installed app',async t=>{
+ const {m,file,root,stage,dir,raw}=fixture(t)
+ unpack(m,'full',file+'full',stage,root)
+ fs.writeFileSync(path.join(stage,'runtime/server.js'),'tampered')
+ await assert.rejects(transaction(root,dir,raw,stage,async()=>{},publicKey))
+ assert.equal(fs.readFileSync(path.join(root,'WatchDesk.exe'),'utf8'),'old-WatchDesk.exe')
+})
+
+test('OTA recovers an interrupted install only in the original directory and with a verified manifest',async t=>{
+ const {root,dir,m,raw}=fixture(t)
+ const backup=path.join(dir,'backup-'+crypto.randomUUID())
+ fs.mkdirSync(backup)
+ fs.writeFileSync(path.join(backup,'manifest.json'),raw)
+ const old=fs.readFileSync(path.join(root,'WatchDesk.exe'))
+ fs.writeFileSync(path.join(backup,'WatchDesk.exe'),old)
+ fs.writeFileSync(path.join(backup,'saved.json'),JSON.stringify({'WatchDesk.exe':{size:old.length,sha:digest(old)}}))
+ fs.writeFileSync(path.join(dir,'pending'),JSON.stringify({id:path.basename(backup),root}))
+ fs.writeFileSync(path.join(root,'WatchDesk.exe'),'interrupted')
+ const {recover}=require('../desktop/update')
+ await assert.rejects(recover(dir,dir,publicKey))
+ await assert.rejects(recover(root,dir))
+ await recover(root,dir,publicKey)
+ assert.deepEqual(fs.readFileSync(path.join(root,'WatchDesk.exe')),old)
+ assert.equal(fs.existsSync(path.join(dir,'pending')),false)
+})
+test('OTA supports matching runtime without rewriting node and preserves pending transaction lock',async t=>{
+ const {m,file,root,stage,dir,raw}=fixture(t)
+ const node=path.join(root,'runtime/node.exe')
+ fs.writeFileSync(node,'new-runtime/node.exe')
+ unpack(m,'lite',file+'lite',stage,root)
+ assert.equal(fs.existsSync(path.join(stage,'runtime/node.exe')),false)
+ fs.writeFileSync(path.join(dir,'pending'),'existing')
+ await assert.rejects(transaction(root,dir,raw,stage,async()=>{},publicKey))
+ assert.equal(fs.readFileSync(path.join(dir,'pending'),'utf8'),'existing')
+ assert.equal(fs.readFileSync(path.join(root,'WatchDesk.exe'),'utf8'),'old-WatchDesk.exe')
+})
+test('OTA desktop copy, installer and removal include the worker; only native app starts it',()=>{
+ const read=f=>fs.readFileSync(path.resolve(__dirname,'..',f),'utf8')
+ assert.match(read('desktop/build.ps1'),/Updates\.cs/)
+ assert.match(read('desktop/build.ps1'),/update\.js/)
+ assert.match(read('desktop/Setup.nsi'),/File .*desktop\\update\.js/)
+ assert.match(read('desktop/Setup.nsi'),/Delete .*desktop\\update\.js/)
+ assert.doesNotMatch(read('server.js'),/desktop\/update|watchdesk-ota/)
+})

@@ -101,6 +101,10 @@
  [
   "你的权利、未成年人及更新",
   "你可以在相应模块查阅、更正、导出或删除可管理的记录，停止使用可选服务，或联系实际运营者申请访问、复制、更正、删除、撤回同意或提出异议。请说明站点、时间范围和诉求，勿发送密码或密钥。未成年人请在监护人指导下使用，未满十四周岁请勿提交个人信息。政策有实质变化时将更新版本并重新提示。"
+ ],
+ [
+  "Windows 版本检查",
+  "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。"
  ]
 ]
  function read(store){
@@ -229,6 +233,33 @@
      show(true)
      window.chrome?.webview?.postMessage?.('watchdesk-ready')
    }else{
+     const bridge=window.chrome?.webview
+     if(bridge&&window.watchDeskNativeNotifications){
+       const about=document.getElementById('aboutDesk')
+       if(about){
+         const check=document.createElement('button'),auto=document.createElement('button')
+         check.id='otaCheck';auto.id='otaAuto'
+         check.dataset.search=auto.dataset.search='OTA Windows update GitHub'
+         const label=(button,title,detail)=>{
+           const name=document.createElement('strong'),hint=document.createElement('small')
+           name.textContent=i18n.t(title);hint.textContent=i18n.t(detail)
+           button.replaceChildren(name,hint)
+         }
+         label(check,'检查 Windows 更新','通过 GitHub 检查版本，下载和安装前分别确认')
+         const show=enabled=>{
+           auto.setAttribute('aria-pressed',String(enabled))
+           label(auto,'自动检查更新',enabled?'已开启 · 启动时及每 6 小时检查':'已关闭 · 仅手动检查')
+         }
+         show(true)
+         auto.onclick=()=>bridge.postMessage(auto.getAttribute('aria-pressed')==='true'?'watchdesk-ota:off':'watchdesk-ota:on')
+         check.onclick=()=>bridge.postMessage('watchdesk-ota:check')
+         bridge.addEventListener('message',e=>{
+           if(e.data==='ota:on'||e.data==='ota:off')show(e.data==='ota:on')
+         })
+         about.before(check,auto)
+       }
+       bridge.postMessage('watchdesk-ota:ready')
+     }
      for(const [id] of documents){
        const open=document.getElementById(id+'Open')
        if(open)open.onclick=()=>show(false,id)

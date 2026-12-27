@@ -41,3 +41,7 @@ Device records generally remain until deleted, overwritten or cleared with site 
 ## 10. Your rights, minors and updates
 
 Use the relevant tools to view, correct, export or delete available records. You can stop using optional services or contact the site operator to request access, a copy, correction, deletion, withdrawal of consent or to object. Include the site, approximate dates and your request, never passwords or keys. Minors should use the app with a guardian. Children under 14 should not submit personal information. Material policy changes will prompt a new acknowledgment.
+
+## 11. Windows update checks
+
+After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device.
