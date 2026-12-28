@@ -41,15 +41,21 @@ function detectSnapZone(pointer,bounds){
  const sidebarRight=Number(bounds.sidebarRight)||chartRight
  // Short screens pass the full panel areas, so a finger can go all the way to the edge.
  const inV=y>=(Number(bounds.rightTop)||chartTop)&&y<=(Number(bounds.rightBottom)||footerTop-18)
+ // Anywhere over the sidebar counts, from its top to its bottom and on either side of the chart.
+ const side=bounds.hasSidebar&&bounds.sideRect
+ if(side&&x>=side.left&&x<=side.right+10&&y>=side.top&&y<=side.bottom)return 'right'
  if(inV){
-   if(bounds.hasSidebar&&x>=chartRight-28&&x<=sidebarRight+10)return 'right'
-   if(!bounds.hasSidebar&&x>=chartRight-(bounds.edgeWide&&y<chartBottom-20?bounds.edgeWide:edgeW)&&x<=chartRight+16)return 'right'
+   if(bounds.hasSidebar&&x>=(side&&side.left>chartLeft?side.left:chartRight)-28&&x<=sidebarRight+10)return 'right'
+   if(!bounds.hasSidebar&&bounds.dockLeft&&x>=chartLeft-16&&x<=chartLeft+edgeW)return 'right'
+   if(!bounds.hasSidebar&&!bounds.dockLeft&&x>=chartRight-(bounds.edgeWide&&y<chartBottom-20?bounds.edgeWide:edgeW)&&x<=chartRight+16)return 'right'
  }
  const inH=x>=chartLeft&&x<=chartRight
  if(inH){
    const bottomY=Number(bounds.bottomTop)||(bounds.hasBottom?chartBottom-20:chartBottom-edgeH)
    if(y>=bottomY&&y<=(Number(bounds.bottomLimit)||footerTop+12))return 'bottom'
  }
+ // A window pressed against the sidebar's screen edge docks wherever its title was grabbed.
+ if(inV&&bounds.pushed)return 'right'
  return ''
 }
 function defaultWidgetRect(id,vp={width:1440,height:900}){
@@ -351,7 +357,8 @@ function measureSnapBounds(){
  const fr=footerEl?.offsetHeight?footerEl.getBoundingClientRect():{top:sr.bottom,bottom:innerHeight}
  const mr=mainEl?.getBoundingClientRect()||sr
  const sideVisible=!document.body.classList.contains('sideOff')&&!document.body.classList.contains('widgetsSidebarEmpty')&&sidebar.offsetWidth>40
- const sideRect=sideVisible?sidebar.getBoundingClientRect():null
+ // Panels pulled out of a dock can use the sidebar's whole place, even while it is hidden.
+ const sideRect=sideVisible?sidebar.getBoundingClientRect():draggingState?.home||null
  const hasBottom=(bottomDock&&!bottomDock.hidden)||(document.body.classList.contains('ptActive')&&!state.paper?.floating&&state.paper?.dockZone!=='right')
  return {
    chartLeft:st.left,
@@ -360,15 +367,42 @@ function measureSnapBounds(){
    chartBottom:st.bottom,
    footerTop:fr.top,
    sidebarRight:sideRect?sideRect.right:(mainEl?.getBoundingClientRect().right||innerWidth),
-   hasSidebar:sideVisible,
+   hasSidebar:!!sideRect,
+   dockLeft:sidebarOnLeft(),
+   pushed:!!draggingState?.pushed,
    hasBottom,
    sideRect,
    sectionRect:sr,
    studioRect:st,
-   ...shortWide.matches?{mainRect:mr,rightTop:mr.top,rightBottom:mr.bottom,bottomLimit:mr.bottom,edgeWide:160,
+   rightTop:mr.top,
+   rightBottom:mr.bottom,
+   ...shortWide.matches?{mainRect:mr,bottomLimit:mr.bottom,edgeWide:160,
      // The whole previewed area accepts the panel.
      bottomTop:mr.bottom-shortBottomHeight(mr)}:{}
  }
+}
+// The sidebar can sit on either side of wide windows.
+function sidebarOnLeft(){
+ return document.body.classList.contains('dockLeft')&&innerWidth>850
+}
+// How far the pointer asks a window to go past the edge, before it is held inside the page.
+function pushedToSide(x,w){
+ return sidebarOnLeft()?x<EDGE_GAP-24:x+w>innerWidth-EDGE_GAP+24
+}
+// Where the sidebar opens when it is hidden or has nothing to show.
+function hiddenSidebarSpot(){
+ const main=document.querySelector('main')?.getBoundingClientRect()||{left:0,right:innerWidth,top:HEADER_SAFE_TOP,bottom:innerHeight}
+ const saved=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side'))||310
+ const w=innerWidth<=1180?Math.min(saved,SHORT_SIDE_W):saved
+ const left=sidebarOnLeft()?main.left:main.right-w
+ return {left,right:left+w,top:main.top,bottom:main.bottom}
+}
+// A visible preview is a promise: releasing anywhere inside it docks there, unless another area is hit.
+function pickSnapZone(pointer,bounds){
+ const zone=detectSnapZone(pointer,bounds)
+ if(zone||!activeSnapZone||pointer.altKey||!snapPreview||snapPreview.hidden)return zone
+ const r=snapPreview.getBoundingClientRect()
+ return pointer.x>=r.left&&pointer.x<=r.right&&pointer.y>=r.top&&pointer.y<=r.bottom?activeSnapZone:''
 }
 function hideSnapPreview(){
  activeSnapZone=''
@@ -385,10 +419,8 @@ function showSnapPreview(zone,id,bounds){
  const sr=b.sectionRect,st=b.studioRect
  const badge=snapPreview.querySelector('.wdSnapBadge')
  if(activeSnapZone==='right'){
-   const w=b.hasSidebar&&b.sideRect?Math.max(250,Math.round(b.sideRect.width)):b.mainRect?SHORT_SIDE_W:Math.min(312,Math.max(240,Math.round(innerWidth*0.24)))
-   const left=b.hasSidebar&&b.sideRect?b.sideRect.left:Math.max(8,b.sidebarRight-w)
-   const top=b.hasSidebar&&b.sideRect?b.sideRect.top:(b.mainRect?.top??b.chartTop)
-   const height=Math.max(180,(b.hasSidebar&&b.sideRect?b.sideRect.bottom:(b.mainRect?.bottom??b.footerTop))-top)
+   const spot=b.sideRect||hiddenSidebarSpot()
+   const {left,top}=spot,w=spot.right-left,height=spot.bottom-top
    snapPreview.style.left=Math.round(left)+'px'
    snapPreview.style.top=Math.round(top)+'px'
    snapPreview.style.width=Math.round(w)+'px'
@@ -412,14 +444,14 @@ function showSnapPreview(zone,id,bounds){
 document.addEventListener('keydown',e=>{
  if(e.key==='Alt'&&draggingState){
    const b=measureSnapBounds()
-   const z=detectSnapZone({x:draggingState.x,y:draggingState.y,altKey:true},b)
+   const z=pickSnapZone({x:draggingState.x,y:draggingState.y,altKey:true},b)
    showSnapPreview(z,draggingState.id,b)
  }
 })
 document.addEventListener('keyup',e=>{
  if(e.key==='Alt'&&draggingState){
    const b=measureSnapBounds()
-   const z=detectSnapZone({x:draggingState.x,y:draggingState.y,altKey:false},b)
+   const z=pickSnapZone({x:draggingState.x,y:draggingState.y,altKey:false},b)
    showSnapPreview(z,draggingState.id,b)
  }
 })
@@ -647,10 +679,10 @@ function buildShell(id){
      entry.x=clamped.x;entry.y=clamped.y
      shell.style.left=entry.x+'px'
      shell.style.top=entry.y+'px'
-     draggingState={id,x:ev.clientX,y:ev.clientY}
+     draggingState={id,x:ev.clientX,y:ev.clientY,pushed:pushedToSide(start.x+ev.clientX-start.px,entry.w)}
      if(moved){
        const bounds=measureSnapBounds()
-       const zone=detectSnapZone({x:ev.clientX,y:ev.clientY,altKey:ev.altKey},bounds)
+       const zone=pickSnapZone({x:ev.clientX,y:ev.clientY,altKey:ev.altKey},bounds)
        showSnapPreview(zone,id,bounds)
      }
    }
@@ -740,13 +772,15 @@ function syncRightDock(){
  }
 }
 
-// Shared drag-to-tear-off helper for bottom dock tabs and right-docked card headers.
-function bindTearOff(el,id,{ignoreZone='',onClick}={}){
+// Shared drag-to-tear-off helper for bottom dock tabs and sidebar panel headers.
+function bindTearOff(el,id,{ignoreZone='',onClick,when}={}){
  el.addEventListener('pointerdown',e=>{
-   if(e.button!==0||e.target.closest('button:not(.wdBottomTab)'))return
+   if(e.button!==0||e.target.closest('button:not(.wdBottomTab)')||when&&!when())return
    const startX=e.clientX,startY=e.clientY
    let tornOff=false
    let activeShell=null
+   let leftHome=false
+   const home=sidebar.offsetWidth>40?sidebar.getBoundingClientRect():hiddenSidebarSpot()
    const onMove=ev=>{
      const dist=Math.hypot(ev.clientX-startX,ev.clientY-startY)
      if(!tornOff){
@@ -764,7 +798,7 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
        if(!el.isConnected){el.hidden=true;el.dataset.dragSource='';document.body.append(el)}
        activeShell=shells.get(id)
        activeShell?.classList.add('isDragging')
-       draggingState={id,x:ev.clientX,y:ev.clientY}
+       draggingState={id,home,x:ev.clientX,y:ev.clientY}
        return
      }
      const meta=widgetMeta[id]
@@ -775,10 +809,12 @@ function bindTearOff(el,id,{ignoreZone='',onClick}={}){
        activeShell.style.left=entry.x+'px'
        activeShell.style.top=entry.y+'px'
      }
-     draggingState={id,x:ev.clientX,y:ev.clientY}
+     draggingState={id,home,x:ev.clientX,y:ev.clientY,pushed:pushedToSide(ev.clientX-entry.w/2,entry.w)}
      const bounds=measureSnapBounds()
-     let zone=detectSnapZone({x:ev.clientX,y:ev.clientY,altKey:ev.altKey},bounds)
-     if(zone===ignoreZone&&Math.hypot(ev.clientX-startX,ev.clientY-startY)<48)zone=''
+     let zone=pickSnapZone({x:ev.clientX,y:ev.clientY,altKey:ev.altKey},bounds)
+     // A short pull on a bottom tab detaches it. Once it has moved away, its old place counts again.
+     if(Math.hypot(ev.clientX-startX,ev.clientY-startY)>=48)leftHome=true
+     if(ignoreZone==='bottom'&&zone==='bottom'&&!leftHome)zone=''
      showSnapPreview(zone,id,bounds)
    }
    const finish=ev=>{
@@ -976,7 +1012,17 @@ function updateSidebarState(){
  })
 }
 
+// Signals hide themselves while empty, unless the user placed the panel there.
+function keepSignals(){
+ const box=anchors.get('eventBox')?.el
+ if(!box)return
+ const kept=isDockedInZone('eventBox','right')
+ if(box.classList.contains('wdKept')===kept)return
+ box.classList.toggle('wdKept',kept)
+ globalThis.dashboard?.events?.()
+}
 function syncDocks(){
+ keepSignals()
  syncRightDock()
  syncBottomDock()
  settleTicket()
@@ -1440,6 +1486,13 @@ globalThis.keyDesk?.onChange(ev=>{
  }
  if(keyMode)renderKeyWidget()
 })
+
+// Panels that live in the sidebar keep their own header, so dragging is bound once here.
+// The same header travels with the panel and must stay inert in a window, a bottom tab or on phones.
+for(const [id,head] of [['watch','#watchModule>h3'],['cnBook','#cnBook>summary'],['eventBox','#eventBox>h3'],['ticket','#ticket>.ptTicketTop']]){
+ const el=anchors.has(id)&&document.querySelector(head)
+ if(el)bindTearOff(el,id,{ignoreZone:'right',when:()=>!phoneLayout.matches&&sidebar.contains(el)})
+}
 
 // Bind detach buttons inside modules & alert dialog toggle.
 for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){

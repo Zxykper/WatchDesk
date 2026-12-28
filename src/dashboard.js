@@ -674,7 +674,7 @@ function events(){
    const meaning=savedLook(l,marks.styles)?.caption||l.meaning||l.text
    return {...l,info:{meaning,trigger:l.trigger,layer:l.layer,glyph:l.icon||look.text!==l.text?look.text||l.text:'',color:look.color}}
  })
- $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length&&!$('#eventBox').classList.contains('wdInFloat')
+ $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length&&!$('#eventBox').matches('.wdInFloat,.wdInBottom,.wdKept')
  const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
  $('#signalPeriod').textContent=period
  $('#eventHint').textContent=(Number.isInteger(mode)?'时间为 K 线起点':'仅有交易日期，暂无盘中触发时刻')+' · 点击定位 · 末根可能变化'
