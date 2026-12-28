@@ -2569,7 +2569,7 @@ i18n.start({
  "联系邮箱":"Contact email",
  "问题反馈":"Feedback",
  "更新记录":"Changelog",
- "查看更新日志 ↗":"View changelog ↗",
+ "查看更新日志":"View changelog",
  "行情可能延迟或缺失。仅供学习研究，模拟结果不代表实际收益。":"Quotes may be delayed or missing. For study and research only. Simulated results do not represent real returns.",
  "公式兼容性报告":"Formula compatibility report",
  "关闭兼容性报告":"Close compatibility report",

@@ -258,7 +258,7 @@
          })
          label(center,'更新管理中心','下载进度、更新历史、程序备份与版本回退')
          center.onclick=()=>bridge.postMessage('watchdesk-ota:center')
-         about.before(center,check,auto)
+         about.after(center,check,auto)
        }
        bridge.postMessage('watchdesk-ota:ready')
      }

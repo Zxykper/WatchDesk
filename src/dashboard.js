@@ -1599,7 +1599,8 @@ $('#dataImport').onclick=()=>$('#upload').click()
    for(const a of el('aboutDesk').querySelectorAll('a')){
      const value=a.getAttribute('href').replace(/^mailto:/,'')
      a.title='点击复制 '+value
-     a.textContent=a.textContent.replace(' ↗','')+' · 复制'
+     a.classList.remove('extLink')
+     a.textContent+=' · 复制'
      a.onclick=async e=>{
        e.preventDefault()
        try{await navigator.clipboard.writeText(value);const label=a.textContent;a.textContent='已复制';setTimeout(()=>a.textContent=label,1200)}

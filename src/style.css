@@ -5929,6 +5929,25 @@ body dialog#preferences[open] .prefBody{height:min(515px,calc(94dvh - 68px));min
 #aboutDesk>div{border-top:1px solid var(--edge-ui);padding:12px 0;flex-wrap:wrap}
 #aboutDesk a{color:var(--accent-ui);overflow-wrap:anywhere}
 #aboutDesk>strong{font-size:19px}
+#aboutDesk>strong+p{margin:4px 0 12px}
+#aboutDesk a{text-decoration:none}
+#aboutDesk a:hover{text-decoration:underline}
+/* Drawn arrow: iOS replaces the ↗ character with an emoji. */
+#aboutDesk .extLink::after{
+ content:'';display:inline-block;width:9px;height:9px;margin-left:6px;background:currentColor;
+ clip-path:polygon(15% 0,100% 0,100% 85%,82% 85%,82% 31%,13% 100%,0 87%,69% 18%,15% 18%)
+}
+/* Documents and Windows update entries share the look of the other settings entries. */
+#preferences #prefContent [data-pref-key=about]>button{
+ display:block;position:relative;width:100%;height:auto;margin:0 0 8px;padding:10px 36px 10px 14px;
+ text-align:left;white-space:normal;color:inherit;background:transparent;border:1px solid var(--edge-ui)
+}
+#preferences #prefContent [data-pref-key=about]>button:is(:hover,:active){background:var(--wash-ui)}
+#preferences #prefContent [data-pref-key=about]>button:not([aria-pressed])::after{
+ content:'›';position:absolute;right:16px;top:50%;transform:translateY(-50%);color:var(--subtle-ui);font-size:20px
+}
+#preferences #prefContent [data-pref-key=about]>button small{margin-top:4px}
+@media(max-width:720px){#preferences [data-pref-key=about]{padding:4px 12px}}
 button.learnHelp{width:24px;height:24px;flex:none;padding:0;border-radius:var(--control-radius);font-weight:600;color:var(--subtle-ui)}
 button.learnHint{color:var(--accent-ui);border-color:currentColor;box-shadow:0 0 0 4px var(--wash-ui)}
 @media(max-width:650px){
