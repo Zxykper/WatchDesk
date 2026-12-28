@@ -1,5 +1,5 @@
 html.privacyPending body>*:not(#privacyNotice){display:none!important}
-html.privacyPending body{overflow:hidden;background:transparent}
+html.privacyPending body{overflow:hidden;background:transparent!important}
 html body dialog#privacyNotice[open]{
  --pp-bg:var(--panel-ui,#121b29);--pp-ink:#edf4ff;--pp-sub:#b7c7db;--pp-accent:#60e2ca;
  position:fixed;inset:0;margin:auto;padding:0;box-sizing:border-box;
@@ -14,6 +14,8 @@ html[data-theme=light] body dialog#privacyNotice[open]{
  --pp-bg:#f7f9fc;--pp-ink:#172d44;--pp-sub:#405774;--pp-accent:#006959
 }
 #privacyNotice::backdrop{background:#040b16b8}
+/* On first launch the page is hidden. Paint the whole canvas, including iOS safe areas. */
+html.privacyPending #privacyNotice::backdrop{background:transparent}
 #privacyNotice>div:first-child,#privacyNotice #privacyActions{padding:14px 20px;background:var(--pp-bg)}
 #privacyNotice>div:first-child{color:var(--pp-sub);font-size:12px;border-bottom:1px solid #8095b43d}
 #privacyNotice #privacyTitle{margin:0;color:var(--pp-ink);font-size:20px}

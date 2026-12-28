@@ -30,6 +30,12 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
      }))
    }
    await check()
+   assert.ok(await page.evaluate(()=>{
+     const d=document.querySelector('#privacyNotice'),probe=document.createElement('div')
+     probe.style.backgroundColor=document.querySelector('meta[name="theme-color"]').content
+     return getComputedStyle(d,'::backdrop').backgroundColor==='rgba(0, 0, 0, 0)'&&
+       getComputedStyle(document.documentElement).backgroundColor===probe.style.backgroundColor&&getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)'
+   }))
    if(process.env.WD_POLICY_SHOTS&&entry==='/?market=cn')await page.screenshot({path:process.env.WD_POLICY_SHOTS+'/'+lang+'.png'})
    assert.ok(await page.isDisabled('#privacyPrimary'))
    assert.ok(await page.isDisabled('#legalConsent'))

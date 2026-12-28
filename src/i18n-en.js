@@ -2414,7 +2414,7 @@ i18n.start({
 "同步服务暂不可用，本机数据已保留":"Sync unavailable. Local data retained.",
 "同步请求过多，请稍后重试":"Too many sync requests. Try again later.",
 "账号与云同步":"Account and cloud sync",
-"账号 云同步 跨设备":"account cloud sync devices",
+"账号 登录 云同步 跨设备":"account login sign in cloud sync devices",
 "可选登录，按市场手动同步自选、布局和模拟账户":"Optional sign-in. Manually sync watchlists, layouts and paper accounts by market.",
 "本地优先。关闭窗口即退出账号，不影响本机数据。":"Local by default. Closing signs you out and keeps local data.",
 "同步服务地址":"Sync service URL",

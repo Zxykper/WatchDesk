@@ -31,6 +31,12 @@ await page.route('**/history?*',r=>r.fulfill({json:{name,title:cn?'贵州茅台'
  assert.equal(await page.getAttribute('html','lang'),lang==='zh'?'zh-CN':'en')
  for(const width of [2560,1920,1600,1491,1490,1440,1366,1280,1200,1181,1180,1140,1120,1100,1080,1024,1000,980,960,920,900,860,851,850,800,768,721,720,430,390,360,320]){
    await page.setViewportSize({width,height:width<=720?844:width<=1000?600:768})
+   const overflow=await page.evaluate(()=>{
+     const h=document.querySelector('body>header'),a=document.querySelector('#cloudOpen'),s=document.querySelector('#preferencesOpen')
+     const b=a.getBoundingClientRect(),c=s.getBoundingClientRect()
+     return [h.scrollWidth-h.clientWidth,b.width,b.right>c.left,Math.abs(b.top-c.top),c.right-innerWidth]
+   })
+   if(overflow[0]>1||!overflow[1]||overflow[2]||overflow[3]>1||overflow[4]>0)issues.push([lang,market,width,'header',...overflow].join(' '))
    if(width===720){
      await page.click('[data-mobtab="paper"]')
      await page.click('[data-mobpaper="positions"]')

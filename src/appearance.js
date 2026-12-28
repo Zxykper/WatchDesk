@@ -39,8 +39,10 @@ try{
 }catch{}
 const current=p=>resolve(p,media?.matches??true)
 function shell(theme){
- const light=theme==='light',bg=light?'#f3f6fa':theme==='carbon'?'#19191c':'#121b29'
- const root=document.documentElement
+ const light=theme==='light',root=document.documentElement
+ const bg=root.classList.contains('privacyPending')
+   ?(light?'#dbe3ed':theme==='carbon'?'#0b0f16':'#080f1b')
+   :light?'#f3f6fa':theme==='carbon'?'#19191c':'#121b29'
  root.dataset.theme=theme
  root.style.colorScheme=light?'light':'dark'
  root.style.backgroundColor=bg

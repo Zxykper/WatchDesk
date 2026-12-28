@@ -42,6 +42,11 @@ async function listen(s){
        const tab=p.locator('#prefNav button').nth(2)
        if(p.viewportSize().width>720)await tab.click()
        else await p.locator('#prefMobMenu .prefMobRow').getByText(await tab.textContent(),{exact:true}).first().click()
+       const aligned=await p.evaluate(()=>{
+         const a=document.querySelector('#prefCloud'),b=document.querySelector('#prefBackup')
+         return a.offsetWidth===b.offsetWidth&&a.offsetLeft===b.offsetLeft&&getComputedStyle(a).textAlign==='left'&&getComputedStyle(a,'::after').content===getComputedStyle(b,'::after').content
+       })
+       assert.ok(aligned)
        await p.click('#prefCloud')
        await p.fill('#cloudUrl',endpoint)
      }
@@ -51,6 +56,11 @@ async function listen(s){
        localStorage.setItem('watchdesk.journal.v1','private-test')
      },{name,seed})
      const desk=await start(1366,'zh'),phone=await start(390,'en')
+     for(const p of [desk,phone]){
+       await p.click('#cloudOpen')
+       await p.waitForSelector('#cloudPanel[open]')
+       await p.click('#cloudClose')
+     }
      await setup(desk,stock,456789);await setup(phone,other,10000)
      const n=traffic.length
      await open(desk);await desk.click('#cloudNew')

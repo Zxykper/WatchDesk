@@ -208,7 +208,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  el('Close').onclick=()=>panel.close()
  panel.addEventListener('close',clear)
  window.addEventListener('pagehide',clear)
- document.getElementById('prefCloud').onclick=()=>{
+ el('Open').onclick=()=>{
    clear();if(!url.value&&location.protocol==='https:')url.value=location.origin
    panel.showModal()
    if(!crypto.subtle){status('账号同步需要安全连接');busy(true)}

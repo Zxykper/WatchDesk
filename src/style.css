@@ -3507,9 +3507,9 @@ body #appearance[open]{width:min(456px,95vw);max-height:94dvh;overflow:auto}
 #compatItems strong{font-family:Consolas,monospace}
 @media(max-width:520px){#compatItems button{grid-template-columns:1fr 90px}#compatItems small{grid-column:1/-1}}
 
-body header #preferencesOpen{display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;background:transparent;color:var(--subtle-ui);border:1px solid transparent}
-body header #preferencesOpen:hover,#prefNav button[aria-pressed=true]{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--edge-ui)}
-body.replaying header #preferencesOpen{display:none}
+body header :is(#preferencesOpen,#cloudOpen){display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;background:transparent;color:var(--subtle-ui);border:1px solid transparent}
+body header :is(#preferencesOpen,#cloudOpen):hover,#prefNav button[aria-pressed=true]{color:var(--accent-ui);background:var(--wash-ui);border-color:var(--edge-ui)}
+body.replaying header :is(#preferencesOpen,#cloudOpen){display:none}
 body dialog#preferences[open]{display:flex;flex-direction:column;width:min(760px,96vw);max-height:95dvh;padding:0!important;overflow:hidden}
 #prefContent strong{font-size:14px;margin-right:0}
 #preferences .prefBody{min-height:0}
@@ -3577,7 +3577,7 @@ body dialog#preferences[open]{display:flex;flex-direction:column;width:min(760px
 /* === UI Craft, Adaptive Semantics & Zero-Scroll Widescreen Dialogs v0.68.1 === */
 
 /* 1. Header Pixel-Level 32px Alignment & Single-Line Data-Source Pill */
-body header #preferencesOpen,
+body header :is(#preferencesOpen,#cloudOpen),
 body header #guideOpen,
 body header #featuresBtn,
 body header #appActions>button,
@@ -3585,7 +3585,7 @@ body header #finder #query{
  height:32px;
  box-sizing:border-box;
 }
-body header #preferencesOpen{
+body header :is(#preferencesOpen,#cloudOpen){
  width:32px;
 }
 body header #guideOpen{
@@ -9546,7 +9546,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   border-color:var(--accent-ui);
   background:var(--wash-ui);
  }
- body>header #preferencesOpen{
+ body>header :is(#preferencesOpen,#cloudOpen){
   width:32px;
   height:32px;
   padding:0;
@@ -11671,3 +11671,28 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
 #cloudStatus{border-top:1px solid var(--edge-ui);font-size:13px;color:var(--accent-ui)}
 #cloudStatus:empty{display:none}
 #cloudPreview{padding:10px;background:var(--wash-ui);border-radius:var(--control-radius)}
+
+@media(max-width:390px){
+ body>header{gap:3px!important;padding-inline:6px!important}
+ body>header #switchMarket button{padding-inline:5px}
+}
+
+/* Preserve the account and settings controls beside longer English labels. */
+@media(max-width:365px){
+ html[lang=en] body>header #brandLockup small{display:none!important}
+}
+@media(min-width:851px) and (max-width:1740px){
+ html[lang=en] body>header :is(#featuresBtn kbd,#feedSummary #source){display:none}
+ html[lang=en] body>header{gap:5px;padding-inline:8px}
+}
+@media(min-width:851px) and (max-width:1440px){
+ html[lang=en] body>header #appActions button svg,
+ html[lang=en] body>header #featuresBtn svg{display:none}
+ html[lang=en] body>header #switchMarket button{padding-inline:5px;font-size:12px}
+ html[lang=en] body>header #appActions button,
+ html[lang=en] body>header #featuresBtn{padding-inline:4px}
+}
+@media(min-width:851px) and (max-width:1024px){
+ html[lang=en] body>header{gap:3px;padding-inline:5px}
+ html[lang=en] body>header #brandLockup{padding-right:4px}
+}
