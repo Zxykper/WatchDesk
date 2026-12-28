@@ -21,6 +21,7 @@ function code(input){
  const venue=/^(60|68)/.test(s)?'SH':/^(00|30)/.test(s)?'SZ':/^92/.test(s)?'BJ':''
  return venue&&(!m[2]||m[2]===venue)?m[1]+'.'+venue:''
 }
+const {tickAnomaly,rejectQuote}=require('./market')
 const fs=require('node:fs/promises')
 const path=require('node:path')
 const directoryUrl='https://www.cninfo.com.cn/new/data/szse_stock.json'
@@ -149,6 +150,7 @@ function minutes(name,rows,scale=1){
    if(!Number.isFinite(t)||t<=last)throw Error('分钟线时间异常')
    const offset=t-start
    if(!(offset>=0&&offset<7200||offset>=12600&&offset<19800))continue
+   if((offset>=12600?offset-12600:offset)%(scale*60)!==0)throw Error('分钟线时间异常')
    if(last<start)for(const delta of [0,12600])periods.push({start:start+delta,end:start+delta+7200,session:'regular'})
    last=t
    data.push({t,...bar(r.open,r.high,r.low,r.close,r.volume)})
@@ -169,7 +171,7 @@ function eastMinutes(name,raw,scale){
    b.t>=p.start&&b.t+scale*60<=p.end&&(b.t-p.start)%(scale*60)===0)))throw Error('分钟周期不匹配')
  return {...item,provider:'东方财富',fallback:true}
 }
-async function readMinutes(name,scale,more,url,secid,old,force){
+async function readMinutes(name,scale,more,url,secid,old){
  const first='cn-sina-minute',second='cn-east-minute'
  const eligible=!indexNames.has(name)&&!name.endsWith('.BJ')
  const read=async (east,check=false)=>{
@@ -186,7 +188,8 @@ async function readMinutes(name,scale,more,url,secid,old,force){
      return result
    },{retry:!east&&!check,timeout:check?2200:3000})))
  }
- let east=eligible&&!force&&monitor.preferBackup(first,second),item,failed=false
+ // Refresh bypasses the data cache, not an active provider cooldown.
+ let east=eligible&&monitor.preferBackup(first,second),item,failed=false
  try{item=await read(east)}
  catch(error){
    if(!eligible)throw error
@@ -194,7 +197,7 @@ async function readMinutes(name,scale,more,url,secid,old,force){
    east=!east
    item=await read(east)
  }
- if(!failed&&eligible&&minuteLag(item)>90){
+ if(!failed&&eligible&&!monitor.cooling(east?first:second)&&minuteLag(item)>90){
    try{
      const other=await read(!east,true)
      if(other.data.at(-1).t>item.data.at(-1).t){item=other;east=!east}
@@ -319,7 +322,8 @@ function delayedSnapshot(tick,now){
  if(!tick||tick.noTrades||now-tick.time<=90000)return false
  const local=new Date(now+8*3600000)
  const minute=local.getUTCHours()*60+local.getUTCMinutes()
- return local.getUTCDay()%6!==0&&Math.floor((tick.time+8*3600000)/86400000)===Math.floor((now+8*3600000)/86400000)&&
+ // A previous-session timestamp also warrants a second read, never a fabricated tick.
+ return local.getUTCDay()%6!==0&&
    ((minute>=570&&minute<691)||(minute>=780&&minute<901))
 }
 async function snapshots(names,sinaFirst=false,verify=false){
@@ -333,8 +337,8 @@ async function snapshots(names,sinaFirst=false,verify=false){
  ].map((read,i)=>{
    const id=i?'cn-sina-tick':'cn-tencent-tick'
    const get=list=>monitor.measure(id,async()=>{
-     const rows=await read(list)
-     if(!rows.length)throw Error('未返回快照')
+     const rows=(await read(list)).filter(t=>!rejectQuote(t)&&!tickAnomaly(t))
+     if(!rows.length)throw Object.assign(Error('未返回快照'),{transient:true})
      const now=Date.now(),local=new Date(now+28800000),m=local.getUTCHours()*60+local.getUTCMinutes()
      const ages=rows.filter(t=>!t.noTrades&&t.time<=now&&Math.floor((t.time+28800000)/86400000)===Math.floor((now+28800000)/86400000))
        .map(t=>Math.floor((now-t.time)/1000)).sort((a,b)=>a-b)
@@ -710,7 +714,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  const dual=['history','sync'].includes(route)&&(!indexNames.has(q)||q==='000001.SH')
  const tencentFirst=dual&&prefer==='tencent'
  const key=(short?'60/':'')+(tencentFirst?'tencent/':'')+route+q+(inspect?'/repair':'')+(isDay?'':'/'+scale+'/'+more),old=cache.get(key)
- if(!short&&!force&&old&&Date.now()-old.fetched<(old.fallback?30000:isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
+ if(!short&&!force&&old&&!old.stale&&Date.now()-old.fetched<(old.fallback?30000:isDay?300000:route==='trend'||route==='five'?9000:14000))return {...old,status:'缓存'}
  if(pending.has(key))return pending.get(key)
  const task=(async()=>{
    const started=Date.now()
@@ -731,7 +735,7 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
      'https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+ticker(q)+'&scale='+scale+'&ma=no&datalen='+(more?1970:1023)
    try{
      if(route==='minutes'){
-       const result=await readMinutes(q,scale,more,url,secid,old,force)
+       const result=await readMinutes(q,scale,more,url,secid,old)
        if(cache.size>=120)cache.delete(cache.keys().next().value)
        cache.set(key,result)
        return result
@@ -813,7 +817,11 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
    }catch(e){
      if(route==='history'&&stored&&(!old||stored.fetched>old.fetched))return {...stored,status:'联网失败 · 本地日线',stale:true}
      if(route==='sync')throw e
-     if(old)return {...old,status:'更新失败 · 旧缓存',stale:true}
+     if(old){
+       const stale={...old,status:'更新失败 · 旧缓存',stale:true}
+       if(cache.get(key)===old)cache.set(key,stale)
+       return stale
+     }
      throw e
    }
  })()

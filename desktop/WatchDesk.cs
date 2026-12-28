@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.5.48.0")]
+[assembly:System.Reflection.AssemblyVersion("1.5.49.0")]
 
 sealed partial class Desk : Form {
     [DllImport("dwmapi.dll")]

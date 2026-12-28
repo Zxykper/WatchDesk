@@ -11,6 +11,8 @@ const calendar = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'})
 const day = seconds => calendar.format(seconds * 1000)
 const {readQuote,singleFlight,monitor}=require('./src/quote-engine')
 const pendingHistory=singleFlight()
+// Keep validation in the measured gateway attempt. Do not parse a five-year series twice.
+const validatedDays=new WeakMap()
 const cache = path.join(process.env.WATCHDESK_DATA||path.join(__dirname,'private'),'history-v2')
 
 async function request(url,avoid) {
@@ -35,9 +37,14 @@ async function request(url,avoid) {
     const raw=await monitor.measure(id,async()=>{
       const payload=await readQuote(host+url,decode,{headers,retry:false,timeout:3500})
       if(payload?.chart?.result?.[0]?.meta?.symbol!==url.split('?')[0].split('/').at(-1))throw Object.assign(Error('行情源连接失败，请检查网络后重试'),{transient:true})
-      return payload
+      const raw={...payload,gateway:id}
+      if(!suffix){
+        try{validatedDays.set(raw,normalize(raw,payload.chart.result[0].meta.symbol))}
+        catch(error){throw Object.assign(error,{transient:true})}
+      }
+      return raw
     })
-    return {...raw,gateway:id}
+    return raw
   }
   try{return await get(order[0])}
   catch(error){
@@ -93,6 +100,8 @@ async function search(q) {
 }
 
 function normalize(raw,name) {
+  const checked=validatedDays.get(raw)
+  if(checked?.name===name)return checked
   const r = raw.chart.result?.[0], m = r?.meta
   if (!m || m.symbol!==name || m.currency!=='USD' || !valid(m.instrumentType,m.exchangeName))
     throw Error('仅支持美国主要交易所的美元股票和 ETF')
@@ -103,13 +112,13 @@ function normalize(raw,name) {
   let skipped=0
   for (const [i,time] of r.timestamp.entries()) {
     const [o,h,l,c,v]=['open','high','low','close','volume'].map(k=>quotes[k][i])
-    if (![time,o,h,l,c,v].every(Number.isFinite)||l<=0||l>Math.min(o,c)||h<Math.max(o,c)||v<0) {
+    if (![time,o,h,l,c,v].every(Number.isFinite)||time<=0||time>Date.now()/1000+86400||l<=0||l>Math.min(o,c)||h<Math.max(o,c)||v<0) {
       skipped++
       continue
     }
     const date=day(time)
     if(data.length && date<=data.at(-1).date) throw Error('行情日期重复或乱序')
-    data.push({date,o,h,l,c,v,adj:adj?.[i]??null,...(splits.has(date)?{split:true}:{}),...(dividends.has(date)?{dividend:dividends.get(date)}:{})})
+    data.push({date,o,h,l,c,v,adj:Number.isFinite(adj?.[i])&&adj[i]>0?adj[i]:null,...(splits.has(date)?{split:true}:{}),...(dividends.has(date)?{dividend:dividends.get(date)}:{})})
   }
   if(data.length<2) throw Error('可用日线不足两根')
   return {name,title:m.longName||m.shortName||name,venue:m.fullExchangeName,
@@ -290,7 +299,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.48'}catch{return '1.5.48'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.5.49'}catch{return '1.5.49'}})()
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')

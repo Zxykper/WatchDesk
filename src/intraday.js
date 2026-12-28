@@ -34,13 +34,20 @@ function decode(message){
 function stream(res,names){
  res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive','X-Accel-Buffering':'no'})
  res.write('retry: 4000\n\n')
- const send=obj=>res.write('data: '+JSON.stringify(obj)+'\n\n')
+ // Bound queued SSE bytes for a suspended tab or a stalled mobile connection.
+ const write=chunk=>{
+   if(res.destroyed||res.writableEnded)return
+   if(res.writableNeedDrain){res.destroy();return}
+   res.write(chunk)
+ }
+ const send=obj=>write('data: '+JSON.stringify(obj)+'\n\n')
  const ws=new WebSocket('wss://streamer.finance.yahoo.com/?version=2')
  const timeout=setTimeout(()=>res.end(),15000)
- const heartbeat=setInterval(()=>res.write(': ping\n\n'),20000)
+ const heartbeat=setInterval(()=>write(': ping\n\n'),20000)
  res.on('close',()=>{
    clearTimeout(timeout)
    clearInterval(heartbeat)
+   ws.onopen=ws.onmessage=ws.onclose=ws.onerror=null
    ws.close()
  })
  ws.onopen=()=>{
@@ -85,8 +92,13 @@ function parseMinutes(raw,name){
 const snapshots=new Map(),pending=new Map()
 async function minutes(name,request,force=false){
  const old=snapshots.get(name)
- if(old&&!force&&Date.now()-old.fetched<20000)return old
+ if(old&&!old.stale&&!force&&Date.now()-old.fetched<20000)return old
  if(pending.has(name))return pending.get(name)
+ const stale=()=>{
+   const item={...old,stale:true}
+   if(snapshots.get(name)===old)snapshots.set(name,item)
+   return item
+ }
  const task=(async()=>{
    try{
      const path='/v8/finance/chart/'+name+'?range=5d&interval=1m&includePrePost=true'
@@ -112,13 +124,13 @@ async function minutes(name,request,force=false){
        }catch{}
      }
      const item=await recheckMinutes(restoreMinutes(old,first),check)
-     if(old&&item.data.at(-1).t<old.data.at(-1).t)return {...old,stale:true}
+     if(old&&item.data.at(-1).t<old.data.at(-1).t)return stale()
      snapshots.delete(name)
      if(snapshots.size>=20)snapshots.delete(snapshots.keys().next().value)
      snapshots.set(name,item)
      return item
    }catch(e){
-     if(old)return {...old,stale:true}
+     if(old)return stale()
      throw e
    }
  })()

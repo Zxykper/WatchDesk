@@ -487,6 +487,7 @@ test('preferred daily source retries the other provider, then recovers on refres
  assert.equal((await cn.api('history',name)).provider,'东方财富')
 })
 test('Sina priority only retries symbols missing from the first snapshot',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse('2026-01-05T09:35:03+08:00'))
  const row=Array(33).fill('0'),urls=[]
  Object.assign(row,{1:'10',2:'11',3:'12',30:'2026-01-05',31:'09:35:00'})
  t.mock.method(global,'fetch',async url=>{

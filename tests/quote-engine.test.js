@@ -329,3 +329,74 @@ test('US minutes verify a missing bar with the other gateway and preserve the so
  assert.equal(snap.data.length,4)
  assert.equal(snap.gateway,'us-yahoo1-minute')
 })
+
+test('prior session needs verification during trading, but not at lunch or for a halt',()=>{
+ const now=Date.parse('2026-01-05T09:35:03+08:00'),tick={time:Date.parse('2025-12-31T15:00:00+08:00')}
+ assert.ok(cn.delayedSnapshot(tick,now))
+ assert.equal(cn.delayedSnapshot({...tick,noTrades:true},now),false)
+ assert.equal(cn.delayedSnapshot(tick,now+3*3600000),false)
+ const item={periods:[{start:20000,end:27000,session:'regular'}],data:[{t:1000}]}
+ assert.equal(require('../src/quote-engine').minuteLag(item,20200000),140)
+ assert.throws(()=>cn.minutes('600036.SH',[{day:'2026-01-05 13:07:00',open:1,high:1,low:1,close:1,volume:1}],5))
+})
+
+test('US minutes recover immediately after a failed forced read within cache TTL',async()=>{
+ const {minutes}=require('../src/intraday')
+ const raw=sample(['10','11'],-1,'TTL'),r=raw.chart.result[0],start=r.timestamp[0]
+ r.timestamp=[start,start+60]
+ Object.assign(r.meta,{dataGranularity:'1m',exchangeTimezoneName:'America/New_York',tradingPeriods:{regular:[[{start,end:start+300}]]}})
+ const a=await minutes('TTL',async()=>raw)
+ const b=await minutes('TTL',async()=>{throw Error('offline')},true)
+ assert.ok(b.stale)
+ assert.equal(b.fetched,a.fetched)
+ let count=0
+ const c=await minutes('TTL',async()=>{count++;return raw})
+ assert.equal(count,1)
+ assert.ok(!c.stale)
+})
+
+test('US invalid OHLC payload with HTTP 200 switches gateway and invalid adjustment stays missing',async t=>{
+ const dir=await temp(t)
+ t.mock.method(global,'fetch',async url=>{
+   const raw=sample(['10','11'],-1,'CHECK'),r=raw.chart.result[0]
+   if(url.includes('query1.'))r.indicators.quote[0].high=[2,2]
+   r.indicators.adjclose=[{adjclose:[-1,10]}]
+   return Response.json(raw)
+ })
+ const result=await history('CHECK',true,undefined,dir)
+ assert.equal(result.gateway,'us-yahoo2')
+ assert.equal(result.data[0].adj,null)
+})
+
+test('US SSE closes upstream and releases listeners for a stalled client',t=>{
+ let socket,closed=0
+ const original=global.WebSocket
+ t.after(()=>{global.WebSocket=original})
+ global.WebSocket=class{
+   constructor(){socket=this}
+   send(){}
+   close(){closed++}
+ }
+ const res=new (require('node:events').EventEmitter)()
+ Object.assign(res,{writeHead(){},write(){this.writableNeedDrain=true},destroy(){this.destroyed=true;this.emit('close')}})
+ require('../src/intraday').stream(res,['AAPL'])
+ socket.onopen()
+ assert.equal(closed,1)
+ assert.equal(socket.onmessage,null)
+})
+
+
+test('forced CN minute polling respects source cooldown',async t=>{
+ const {monitor}=require('../src/quote-engine')
+ const source='cn-sina-minute'
+ for(let i=0;i<2;i++)await assert.rejects(monitor.measure(source,async()=>{throw Object.assign(Error(),{status:502})}))
+ assert.ok(monitor.cooling(source))
+ const hits=[]
+ t.mock.method(global,'fetch',async url=>{
+   hits.push(new URL(url).hostname)
+   return Response.json({data:{code:'600989',market:1,klines:['2025-03-10 09:45,10,11,12,9,20']}})
+ })
+ const result=await cn.api('minutes','600989.SH',true,15)
+ assert.equal(result.provider,'东方财富')
+ assert.deepEqual(hits,['push2his.eastmoney.com'])
+})

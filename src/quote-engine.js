@@ -76,8 +76,9 @@ async function recheckMinutes(item,read,now=Date.now()){
 function minuteLag(item,now=Date.now()){
  const last=item.data.at(-1)
  const session=item.periods.find(p=>p.session==='regular'&&p.start<=now/1000&&now/1000<p.end)
- if(!session||!last||last.t<session.start||last.t>now/1000)return null
- return Math.max(0,Math.floor(now/1000-last.t-(item.scale||1)*60))
+ if(!session||!last||last.t>now/1000)return null
+ // No current session bars yet: count only trading time, not the overnight gap.
+ return Math.max(0,Math.floor(now/1000-Math.max(last.t,session.start)-(item.scale||1)*60))
 }
 function healthScore(row){
  const errors=50*row.failed/row.total
@@ -123,7 +124,7 @@ function createMonitor(now=Date.now){
      state.probeUntil=0
      state.badGateway=error.status===502?(now()-(state.lastFailure??0)>60000?1:(state.badGateway||0)+1):0
      // A missing ticker or a permission error isn't evidence of an outage.
-     if(error.name==='TimeoutError'||error instanceof TypeError||error.status>=500||error.transient){
+     if(error.name==='TimeoutError'||error instanceof SyntaxError||error instanceof TypeError||error.status>=500||error.transient){
        transient=true
        if(now()-(state.lastFailure??0)>60000)state.failures=0
        state.lastFailure=now()
@@ -147,6 +148,7 @@ function createMonitor(now=Date.now){
  function observe(id,lag){
    const state=channels.get(id)
    if(!state||!Number.isFinite(lag)||lag<0)return
+   if(cooling(id))return
    state.lag=lag;state.observed=now()
  }
  function preferBackup(a,b){

@@ -61,6 +61,15 @@ async function check(browser,market,width){
  })
  await page.waitForFunction(()=>stock.fetched>1)
  assert.deepEqual(calls,[names[1]])
+ // A network transition must refresh the active chart without reloading healthy peers.
+ calls.length=0
+ await page.context().setOffline(true)
+ await page.waitForFunction(()=>!navigator.onLine)
+ await page.evaluate(()=>{stock.fetched=1})
+ await page.context().setOffline(false)
+ await page.waitForFunction(()=>navigator.onLine&&stock.fetched>1)
+ assert.deepEqual(calls,[names[1]])
+ assert.equal(await page.evaluate(()=>stock.name),names[1])
  await page.click('#qualityBtn')
  await page.click('#sourceHealth summary')
  await page.waitForSelector('#sourceRows [data-warn=true]')

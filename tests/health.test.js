@@ -131,3 +131,31 @@ test('foreground sampler stays bounded over eight hours and ignores background s
  assert.equal(context.history[0].delay,0)
  assert.equal(context.history[0].streak,0)
 })
+
+test('24 virtual hours of concurrent reads, recurring outages and bounded monitoring',async()=>{
+ const {singleFlight}=require('../src/quote-engine')
+ let clock=0,reads=0,backups=0
+ const m=createMonitor(()=>clock),run=singleFlight()
+ for(let i=0;i<5760;i++){
+   clock=i*15000
+   const get=()=>run('chart',async()=>{
+     reads++
+     const backup=m.preferBackup(a,b)
+     if(backup)backups++
+     return m.measure(backup?b:a,()=>{
+       if(!backup&&i%48<2)throw Object.assign(Error('gateway'),{status:502})
+       return i
+     })
+   })
+   const results=await Promise.allSettled([get(),get(),get()])
+   assert.ok(results.every(r=>r.status===results[0].status&&r.value===results[0].value))
+   if(i%48===47)assert.equal(m.preferBackup(a,b),false)
+ }
+ assert.equal(reads,5760)
+ assert.ok(backups>=120)
+ assert.equal(m.history().length,200)
+ assert.ok(m.report(true).every(r=>r.total<=20))
+ clock+=86400000
+ assert.deepEqual(m.history(),[])
+ assert.deepEqual(m.report(true),[])
+})
