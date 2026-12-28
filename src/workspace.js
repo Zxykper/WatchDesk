@@ -530,11 +530,13 @@ if(Array.isArray(prefs.indicators))defs.forEach((d,i)=>{
  if(opt&&opt[0]>=2&&opt[0]<=250){d[1]=opt[0];d[2]=!!opt[1]}
 })
 const tag=p=>({D:'日线',W:'周线',M:'月线'})[p]||p+' 分钟'
+function currentLayout(){
+ return {size:+layout.value,periods:independent,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
+   anchor:stock.remote&&!wanted&&end<rows.length?rows[end-1]?.date:null,name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
+}
 function saveLayout(){
  if(!ready||replay)return
- const data={size:+layout.value,periods:independent,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
-   anchor:stock.remote&&!wanted&&end<rows.length?rows[end-1]?.date:null,name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
- const raw=JSON.stringify(data)
+ const data=currentLayout(),raw=JSON.stringify(data)
  if(lastLayout!==raw){store('layout',data);lastLayout=raw}
 }
 let lastPrimary
@@ -3496,6 +3498,7 @@ globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAle
     for(const item of stocks)checkAlerts(item)
   }
 }
+let applyingCloudLayout=false
 function mountDeskBackup(){
  const area=$('#backupItems'),status=$('#backupStatus'),file=$('#backupFile')
  const marketId=chinaMarket?'cn':'us'
@@ -3622,6 +3625,14 @@ function mountDeskBackup(){
    if(e.key===(chinaMarket?'cn:':'')+autoKey){daily.checked=e.newValue==='1';scheduleCopy()}
  })
  if(daily.checked)window.addEventListener('load',scheduleCopy,{once:true})
+ mountCloudSync({fields,marketId,snapshot,
+   capture(scope){
+     if(scope==='watch')return {'watchdesk.v2':JSON.stringify(savedNames),'wd5.lists':JSON.stringify(lists)}
+     if(scope==='layout'&&ready&&!replay)return {'wd5.layout':JSON.stringify(currentLayout()),'wd5.paperView':JSON.stringify(paperDesk.layout())}
+     return {}
+   },
+   restoring(){applyingCloudLayout=true}
+ })
  transfer.onchange=()=>preview(null)
  $('#deskBackup').ontoggle=e=>{
    if(e.target.open){preview(null);$('#deskPanel').scrollTop=0}
@@ -3857,7 +3868,7 @@ mountDeskBackup()
  document.addEventListener('keydown',e=>{
    if(!e.isComposing&&!e.target.closest('input,textarea,select,[contenteditable]')&&e.altKey&&e.code==='KeyL'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){e.preventDefault();open()}
  })
- window.addEventListener('pagehide',()=>{if(ready&&!replay){saveLayout();store('paperView',paperDesk.layout())}})
+ window.addEventListener('pagehide',()=>{if(!applyingCloudLayout&&ready&&!replay){saveLayout();store('paperView',paperDesk.layout())}})
  window.addEventListener('DOMContentLoaded',()=>{
    const p=read('paperView',null)
    if(!p||typeof p.enabled!=='boolean')return

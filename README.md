@@ -4,7 +4,7 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.5.55](https://img.shields.io/badge/version-1.5.55-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.6.0](https://img.shields.io/badge/version-1.6.0-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 
@@ -15,6 +15,8 @@ Windows x64 用户可前往 [GitHub Releases](https://github.com/Zxykper/WatchDe
 ![WatchDesk A 股工作台，显示日线、均线、成交量和自选列表](docs/workspace.png)
 
 _截图使用模拟数据，仅用于展示界面。_
+
+可选的[账号与云同步](docs/SYNC.md)采用独立服务。默认不连接云端，普通用户无需注册。部署者需自行配置 HTTPS、持久化存储和注册邀请码。
 
 ## 行情中心
 

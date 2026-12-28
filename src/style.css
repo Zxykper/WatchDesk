@@ -11651,3 +11651,23 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  #deskBackup .deskSaveRow{position:sticky;bottom:0;background:var(--panel-ui);padding-block:6px;z-index:1}
  #deskBackup #backupItems label{gap:6px;padding:6px 8px}
 }
+
+#cloudPanel{width:min(460px,96vw);max-height:90dvh;max-height:min(90dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));padding:0;background:var(--panel-ui);color:var(--text-ui);border-color:var(--edge-ui)}
+#cloudPanel[open]{display:flex;flex-direction:column}
+#cloudPanel [hidden]{display:none!important}
+#cloudPanel .rvHead,#cloudStatus{flex:none;margin:0;padding:12px 16px;background:var(--panel-ui)}
+#cloudPanel .rvHead{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--edge-ui)}
+#cloudPanel .cloudBody{padding:6px 16px 14px;overflow:auto;overscroll-behavior:contain}
+#cloudPanel p,#cloudItems{font-size:13px;color:var(--subtle-ui);line-height:1.55;margin:8px 0}
+#cloudPanel label{font-size:14px;gap:8px}
+#cloudPanel label:has(select,input:not([type=checkbox])){display:grid;grid-template-columns:minmax(0,1fr)}
+#cloudPanel :is(input:not([type=checkbox]),select,button:not(.dlgClose)){min-width:0;min-height:40px;border-radius:var(--control-radius);font-size:14px;white-space:normal}
+#cloudPanel :is(input:not([type=checkbox]),select){width:100%;padding:6px 10px;font-size:16px;background:var(--surface-well);border:1px solid var(--edge-ui);color:inherit;cursor:auto}
+#cloudPanel .cloudRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:10px 0}
+#cloudPanel .cloudRow button{flex:1 1 110px}
+#cloudPanel :is(#cloudLogin,#cloudRegister,#cloudRestore){width:100%}
+#cloudIdentity,#cloudItems{overflow-wrap:anywhere;font-size:14px}
+#cloudPanel #cloudDelete{color:var(--warn-ui,#ca8332)}
+#cloudStatus{border-top:1px solid var(--edge-ui);font-size:13px;color:var(--accent-ui)}
+#cloudStatus:empty{display:none}
+#cloudPreview{padding:10px;background:var(--wash-ui);border-radius:var(--control-radius)}

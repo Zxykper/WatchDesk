@@ -1,6 +1,6 @@
 # WatchDesk Privacy Policy
 
-Version 1.0 · 2026-12-27
+Version 1.1 · 2026-12-28
 
 ## 1. Scope and contact
 
@@ -45,3 +45,7 @@ Use the relevant tools to view, correct, export or delete available records. You
 ## 11. Windows update checks
 
 After acceptance, the desktop app checks GitHub at startup and every six hours by default. You can turn this off in Settings. GitHub receives your network address and necessary request headers. No watchlists, trading records or keys are sent. Download and installation require separate confirmation. Application backups remain on this device. When you confirm an upgrade or rollback in a version with Update Center, it encrypts local records for both markets under the current Windows account, including watchlists, layouts, formulas, strategies, journals and paper accounts. Snapshots stay on this device until manually deleted and are separate from program backup cleanup.
+
+## 12. Optional accounts and sync
+
+The app connects to your chosen sync service only when you register or sign in. Safeguard the locally generated account key. Lost keys cannot be recovered. The service receives a login credential, a registration invite when creating an account, and network connection information. Sign-in does not enable sync. Once enabled, you can manually transfer the current market’s watchlist and groups, workspace layouts or a selected paper account including orders and fills. Content is encrypted on the device. The service keeps authentication records, ciphertext, market, category, revision and time. Closing the dialog signs you out and retains local data. Deleting an account removes its live records for both markets on that service. Ask the operator about log and backup retention. Use only trusted apps and services.
