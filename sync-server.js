@@ -51,7 +51,7 @@ function postgres(connectionString){
    close:()=>pool.end(),ready:async()=>{await ready();await pool.query('SELECT 1 FROM wd_sync_users LIMIT 1')}
  }
 }
-function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WATCHDESK_ACCOUNT_SECRET,mailer=require('./email-auth').resend(process.env),now}){
+function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WATCHDESK_ACCOUNT_SECRET,mailer=require('./email-auth').mailTransport(process.env),now}){
  if((!file&&!databaseUrl)||!origins?.length)throw Error('Missing sync configuration')
  const allowed=new Set(origins.map(s=>{
    const u=new URL(s)

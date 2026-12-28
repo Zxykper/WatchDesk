@@ -96,7 +96,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(body.action==='register')warn('请尝试登录或找回密码')
      throw e
    }
-   if(res.status===503)warn((await res.json()).error==='mail_off'?'邮件服务暂不可用，请稍后重试':'同步服务暂不可用，本机数据已保留')
+   if(res.status===503){
+     const {error}=await res.json()
+     if(error==='mail_quota')warn('今日邮件额度已用完，请稍后重试或使用密码登录')
+     warn(error==='mail_off'?'邮件服务暂不可用，请稍后重试':'同步服务暂不可用，本机数据已保留')
+   }
    if(res.status===400&&!session)warn('请填写有效邮箱')
    if(res.status===404)warn('该邮箱尚未注册')
    if(res.status===429)warn('同步请求过多，请稍后重试')
@@ -271,7 +275,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    clearTimeout(timer)
    const seconds=Math.ceil((cooldown-Date.now())/1000)
    el('Send').disabled=!!request||seconds>0
-   el('Send').textContent=seconds>0?seconds+' s':i18n.t('发送验证码')
+   el('Send').textContent=seconds>0?i18n.t('重新发送')+' · '+seconds+' s':i18n.t('发送验证码')
    if(seconds>0&&panel.open&&!session)timer=setTimeout(tick,1000)
  }
  function switchMode(){

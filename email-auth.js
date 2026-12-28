@@ -16,6 +16,29 @@ function resend({RESEND_API_KEY:key,WATCHDESK_MAIL_FROM:from},post=fetch){
  }
 }
 
+// Select one transport. A timeout may mean delivery already happened, so never retry through another provider.
+function mailTransport(env,post=fetch){
+ const url=env.WATCHDESK_GAS_URL,secret=env.WATCHDESK_GAS_SECRET
+ if(!url)return resend(env,post)
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url)||!secret||secret.length<32)return null
+ return async({email,code,purpose,english})=>{
+   const payload=JSON.stringify({timestamp:Date.now(),nonce:randomBytes(16).toString('hex'),email,code,purpose,english})
+   const signature=createHmac('sha256',secret).update(payload).digest('hex')
+   const options={redirect:'manual',signal:AbortSignal.timeout(20000)}
+   let response=await post(url,{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,signature})})
+   if([302,303].includes(response.status)){
+     await response.body?.cancel()
+     const target=new URL(response.headers.get('location'))
+     if(target.origin!=='https://script.googleusercontent.com'||target.username||target.password)throw Error('Unexpected mail redirect')
+     response=await post(target.href,{...options,method:'GET'})
+   }
+   if(!response.ok||!response.headers.get('content-type')?.startsWith('application/json'))throw Error('Mail unavailable')
+   const {status}=await response.json()
+   if(status==='quota')throw Error('mail_quota')
+   if(status!=='sent')throw Error('Mail unavailable')
+ }
+}
+
 function accounts(db,{accountSecret,mailer,now=Date.now}){
  if(!accountSecret||accountSecret.length<32)throw Error('Missing WATCHDESK_ACCOUNT_SECRET')
  const mac=value=>createHmac('sha256',accountSecret).update(value).digest('hex')
@@ -54,7 +77,10 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
      const item={purpose,hash:mac(id+purpose+value),until:now()+300000,tries:5,version:account?.password}
      codes.set(id,item)
      try{await mailer({email,code:value,purpose,english:body.lang==='en'})}
-     catch{if(codes.get(id)===item)codes.delete(id);return send(503,{error:'mail_off'})}
+     catch(err){
+       if(codes.get(id)===item)codes.delete(id)
+       return send(503,{error:err.message==='mail_quota'?'mail_quota':'mail_off'})
+     }
      return send(200,{ok:true})
    }
    if(!['register','otp','password','reset'].includes(action))return send(401)
@@ -108,4 +134,4 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
  }
  return {authenticate,authorize}
 }
-module.exports={accounts,resend}
+module.exports={accounts,resend,mailTransport}
