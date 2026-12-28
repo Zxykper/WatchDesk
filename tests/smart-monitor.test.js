@@ -94,3 +94,34 @@ test('linked lines match by scope and ID, deletion pauses and undo does not reac
  assert.ok(!r.missing&&!r.active)
  assert.equal(syncLine({smart:{line:shape}},{}),false)
 })
+
+test('high breakout excludes current bar, honors confirmation, lookback and equality',()=>{
+ const data=Array.from({length:62},(_,i)=>({date:String(i),h:i===0?130:i===2?120:100,c:99}))
+ data[61]={date:'61',c:120,h:125}
+ const c={tests:['high']}
+ assert.equal(smartBar(data,c).hit,true)
+ assert.equal(smartBar(data,{...c,highWindow:60}).hit,false)
+ assert.equal(smartBar(data,{...c,highWindow:'all'}).peak,130)
+ assert.equal(smartBar(data,{...c,confirm:true}).hit,false)
+ assert.throws(()=>smartBar(data,{...c,highWindow:250}))
+ assert.throws(()=>smartBar(data,{...c,highWindow:0}))
+ const state={}
+ const check=date=>smartTransition(state,[{period:'D',date,peak:110,hit:true}])
+ assert.equal(check('2026-01-05'),false)
+ assert.equal(check('2026-01-06'),true)
+ assert.equal(check('2026-01-06'),false)
+})
+test('cooldown survives serialization, weekly and monthly keys follow chart buckets',()=>{
+ const {barKey,alertAllowed}=require('../src/workspace')
+ for(const period of ['W','M']){
+   const key=date=>barKey({period,date})
+   const r=JSON.parse(JSON.stringify({active:true,cooldown:5,nextAlert:300000,lastTrigger:key('2026-01-05')}))
+   assert.equal(alertAllowed(r,key('2026-01-09'),301000),false)
+   assert.equal(alertAllowed(r,key('2026-02-02'),299000),false)
+   assert.equal(alertAllowed(r,key('2026-02-02'),300000),true)
+ }
+ const book={}
+ for(const time of ['09:31:00','14:59:01'])recordMonitorDay(book,'2026-01-05',{entry:'2026-01-05 '+time,name:'TEST',kind:'high'})
+ assert.equal(book['2026-01-05'].first,'09:31:00')
+ assert.equal(book['2026-01-05'].last,'14:59:01')
+})

@@ -1098,7 +1098,7 @@ function extendMinutes(){
  snap.moreAttempt=Date.now()
  requestMinutes(mode,true,true)
 }
-async function requestMinutes(interval,keep=false,more=false,target=stock){
+async function requestMinutes(interval,keep=false,more=false,target=stock,acceptBars=null){
  if(replay)return
  const previous=stock,switching=target!==previous,ticket=selection
  if(!target.remote)return
@@ -1116,6 +1116,7 @@ async function requestMinutes(interval,keep=false,more=false,target=stock){
    const tick=ticks.get(target.name)
    const prior=chinaMarket?target.cnBars?.[interval]||target.minutes:target.minutes
    if(prior&&(!chinaMarket||prior.scale===interval)&&prior.data.at(-1)?.t>snap.data.at(-1)?.t){
+     if(acceptBars&&!acceptBars(market.intraday(prior,interval,withExtended))){$('#loadingBars').textContent='';return}
      if(!market.intraday(prior,interval,withExtended).length)throw Error('暂无所选时段的数据')
      prior.stale=true
      target.minutes=prior
@@ -1126,7 +1127,9 @@ async function requestMinutes(interval,keep=false,more=false,target=stock){
      return false
    }
    if(!chinaMarket&&tick&&tick.time>=Math.max(snap.fetched-1000,snap.data.at(-1).t*1000))market.addTick(snap,tick)
-   if(!market.intraday(snap,interval,withExtended).length)throw Error('暂无所选时段的数据')
+   const visibleBars=market.intraday(snap,interval,withExtended)
+   if(acceptBars&&!acceptBars(visibleBars)){$('#loadingBars').textContent='';return}
+   if(!visibleBars.length)throw Error('暂无所选时段的数据')
    if(!switching&&snap.stale&&target.minutes&&(!chinaMarket||target.minutes.scale===interval)&&target.minutes.fetched>=snap.fetched){target.minutes.stale=true;quoteStatus();$('#loadingBars').textContent='更新失败，保留原图';return}
    if(more&&snap.data[0].t>=target.minutes.data[0].t){
      target.minutes.expanded=true

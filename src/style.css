@@ -11601,3 +11601,21 @@ body dialog#healthCenter[open]{
 
 #preferencesOpen.otaAvailable,#aboutDesk.otaAvailable,#otaCenter.otaAvailable{position:relative}
 .otaAvailable::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#ed762c;box-shadow:0 0 0 1px var(--bg);pointer-events:none}
+
+#alarmDialog #smartOptions [hidden],#alarmDialog #historyList article[hidden]{display:none}
+#alarmCreate #smartOptions #highOptions:not([hidden]){display:flex;flex-wrap:wrap;margin:6px 0}
+#highOptions select{width:auto;flex:1}
+#highOptions small{flex-basis:100%;color:var(--subtle-ui);line-height:1.5}
+#alarmDialog #historyList:not([hidden]){grid-template-columns:minmax(0,1fr);padding-left:16px}
+body #historyList article{position:relative;min-width:0;grid-template-columns:minmax(0,1fr)}
+#historyList article::before{content:"";position:absolute;top:17px;left:-16px;width:8px;height:8px;background:var(--accent-ui);border-radius:50%}
+#historyList article[data-day]{margin-top:28px}
+#historyList article[data-day]::after{content:attr(data-day);position:absolute;top:-26px;left:0;font-size:13px;font-weight:600;color:var(--accent-ui)}
+#alarmDialog .alertReplay{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;align-items:center}
+#alarmDialog .alertReplay button{font-size:12px;min-height:34px;padding:5px 10px}
+#alarmDialog .alertReplay small:empty{display:none}
+#reportBody article{padding:10px 0;border-top:1px solid var(--edge-ui)}
+@media(max-width:720px){#alarmDialog .alertReplay button{min-height:40px}}
+
+
+#alarmDialog .alertReplay small:not(:empty),#highOptions small,#reportBody>small{display:block;white-space:normal}

@@ -747,7 +747,7 @@ globalThis.dashboard={
    prefs.dir=s.dir===1?1:-1
    prefs.sideOff=s.sideOff;side();save()
  },
- capturePanes:()=>structuredClone(state),withPanes:panes=>({...prefs,panes}),restorePanes,watch,paintTick,resetTick,refreshDailyCell,events,highlight,arrange,reopen,matchTime}
+ capturePanes:()=>structuredClone(state),withPanes:panes=>({...prefs,panes}),restorePanes,watch,paintTick,resetTick,refreshDailyCell,events,highlight,locateSignal,arrange,reopen,matchTime}
 renderList();events();draw()
 })()
 
@@ -1032,7 +1032,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  $('#hideShortcuts').onclick=()=>{display.checked=false;saveBar('');$('#featuresBtn').focus()}
  $('#editShortcuts').onclick=()=>{open();editBar(true)}
  drawBar()
- const alias={alarmBtn:'条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警',formula:'公式管理 导入指标 函数兼容库 导入前诊断',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
+ const alias={alarmBtn:'条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警 突破新高 预警历史 盯盘报告',formula:'公式管理 导入指标 函数兼容库 导入前诊断',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
  const index=new Map()
  for(const [category,entries] of groups){
    for(const [id,title,desc] of entries){
@@ -1198,7 +1198,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
    ]],
    alarmDialog:['预警中心','alarmTitle','closeAlarm',[
      ['alarmScope','选择监测范围','可监测当前股票、分组、全部自选或手动多选。先确认选中的股票数量。'],
-     ['kind','设置触发条件','选择智能盯盘可组合指标、设置多周期共振、放量、急涨急跌或画线提醒。'],
+     ['kind','设置触发条件','智能盯盘可组合指标、监测新高和画线。在最近触发或盯盘报告中回看触发 K 线。'],
      ["cnAlarmPeriods","多周期与收盘确认","每个品种、周期分别计数。开启收盘确认后在出现下一根时判断上一根。"],
      ['desktopToggle','选择提醒方式','需要系统通知时，在这里开启并授权。可先点击下方的「测试提醒」确认效果，测试不会创建规则。'],
      ['addAlarm','添加并检查预警','确认条件后点击「添加预警」。保持软件运行并确保行情可用，才能持续监测。'],
