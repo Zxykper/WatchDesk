@@ -314,30 +314,7 @@ const paneName=k=>k==='main'?'主图':'副图 '+paneKeys.indexOf(k)
 const panelColors=['#5ce1ef','#ff89b0','#bdd779','#e99b68','#ac93fc','#fff']
 const activePane=()=>paneKeys.includes($('#pane').value)?$('#pane').value:'main'
 // A zero-based histogram and its annotations must share a non-price scale.
-function paneDrawings(output,bars=rows){
- const plots=output.filter(x=>!['fixed','hidden','signal'].includes(x.kind))
- if(plots.length&&plots.every(x=>['volume','hist','bar'].includes(x.kind)||/^(DIF[F]?|DEA|MACD|RSI\d*)$/i.test(x.label)))return output
- if(output.length===1&&output[0].kind==='line'&&/^(XG|选股)$/i.test(output[0].label)&&output[0].values.every(v=>v==null||v===0||v===1))return output
- const sticks=output.filter(l=>l.kind==='stick')
- if(!sticks.length)return []
- if(output.some(l=>l.zeroBased)){
-   if(output.every(l=>['signal','fixed','hidden'].includes(l.kind)||l.kind==='stick'&&(l.zeroBased||l.fixedRange)))return output
-   return output.filter(l=>l.kind==='stick'&&l.fixedRange||l.kind==='signal'&&l.fixedHeight)
- }
- // Synthetic volume candles and their average share a scale far above prices.
- const visible=output.filter(l=>['line','stick'].includes(l.kind))
- let samples=0
- for(const l of visible){
-   let count=0
-   for(let j=bars.length-1;j>=0&&count<12;j--){
-     const v=l.values[j]
-     if(!Number.isFinite(v)||!(bars[j].c>0))continue
-     if(v<=100*bars[j].c)return []
-     count++;samples++
-   }
- }
- return samples>=3?output:[]
-}
+function paneDrawings(output,bars=rows){return tdx.paneDrawings(output,bars)}
 function needsVolumePane(output){
  return output.length>0&&paneDrawings(output)===output
 }

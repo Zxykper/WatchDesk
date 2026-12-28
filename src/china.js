@@ -450,7 +450,8 @@ function parseProfile(name,route,raw){
    const list=raw?.result?.data
    if(!Array.isArray(list)||list.some(r=>r.SECUCODE!==name))throw Error('暂无匹配的股本数据')
    return list.map(r=>({date:r.END_DATE?.slice(0,10),notice:r.NOTICE_DATE?.slice(0,10),
-     free:r.FREELIQCI_SHARES})).filter(r=>profileDate(r.date)&&profileDate(r.notice)&&Number.isFinite(r.free)&&r.free>0)
+     free:r.FREELIQCI_SHARES,total:r.TOTAL_SHARES,listed:r.LISTED_A_SHARES}))
+     .filter(r=>profileDate(r.date)&&profileDate(r.notice)&&[r.free,r.total,r.listed].some(v=>Number.isFinite(v)&&v>0))
  }
  if(route==='balance'||route==='cash'){
    const ratio=(value,base)=>Number.isFinite(value)&&Number.isFinite(base)&&base>0?value/base:null

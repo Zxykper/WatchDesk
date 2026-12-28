@@ -56,7 +56,7 @@ function rollup(mode){
    if(mode==='D'){bars.push(r);return}
    const t=mode==='W'?Math.floor((Date.parse(r.date)/86400000+3)/7):r.date.slice(0,7)
    if(key!==t){
-     const {turn,tdxIndex,tdxReport,tdxCash,tdxIncome,tdxBalance,tdxNet,tdxFlow,tdxOpen,tdxFree,amount,...first}=r
+     const {turn,tdxIndex,tdxReport,tdxCash,tdxIncome,tdxBalance,tdxNet,tdxFlow,tdxOpen,tdxFree,tdxEquity,amount,...first}=r
      bars.push(first);key=t
    }
    else{const b=bars.at(-1);b.date=r.date;b.c=r.c;b.h=Math.max(b.h,r.h);b.l=Math.min(b.l,r.l);b.v+=r.v}

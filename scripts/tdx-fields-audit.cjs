@@ -26,7 +26,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.waitForSelector('#list .row:nth-child(2)')
  await click('formula')
  await click('tourSkip')
- for(const [route,row] of Object.entries({reports:{revenue:100,industry:'银行',board:'BK0475'},balance:{debtRatio:30,currentAssets:200,currentDebt:100},cash:{operatingCash:10},flow:{net:10000,large:0,huge:10000}})){
+ for(const [route,row] of Object.entries({equity:{total:1000,listed:700,free:450},reports:{revenue:100,industry:'银行',board:'BK0475'},balance:{debtRatio:30,currentAssets:200,currentDebt:100},cash:{operatingCash:10},flow:{net:10000,large:0,huge:10000}})){
    await page.route('**/'+route+'?*',r=>r.fulfill({json:{name,rows:[{date:route==='flow'?'2025-12-17':'2024-12-31',notice:'2025-01-02',...row}]}}))
  }
  for(const width of [320,360,720,721,1366]){
@@ -41,6 +41,15 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
 
      assert.ok(box&&box.x>=0&&box.x+box.width<=width,JSON.stringify(box))
    }
+   const input=page.locator('#sourceBox textarea')
+   if(cn){
+     await input.fill('TOTALX:FINANCE(1);LISTEDX:FINANCE(7);FREEX:FINANCE(46);')
+     await page.waitForFunction(()=>document.querySelector('#edLegend').textContent.includes('FREEX')&&document.querySelector('#validation').textContent.includes('✓'))
+   }
+   await page.selectOption('#pane','main')
+   await input.fill('AVGX:MA(C,5);QTYX:VOL;HISTX:MACD.MACD,COLORSTICK;')
+   await page.waitForFunction(()=>document.querySelector('#edLegend').textContent.includes('AVGX')&&/非价格|non-price/i.test(document.querySelector('#previewInfo').textContent))
+   assert.ok(await page.evaluate(()=>document.querySelector('#editor').scrollWidth<=document.querySelector('#editor').clientWidth+1))
    console.log(lang,market,width,'OK')
  }
  assert.deepEqual(errors,[])

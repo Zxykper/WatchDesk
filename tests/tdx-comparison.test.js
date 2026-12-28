@@ -23,5 +23,5 @@ test('invalid or ambiguous tables and packs fail before import',()=>{
 })
 test('versioned fixture library can load as a single pack',()=>{
  const cases=readCases(require('node:fs').readFileSync('tests/fixtures/tdx-cases.json'))
- assert.equal(cases.length,12)
+ assert.equal(cases.length,18)
 })

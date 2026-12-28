@@ -199,7 +199,7 @@ const financeHints={
  31:'未分配利润',32:'每股未分配利润估算',
  10:'总资产',12:'固定资产',19:'股东权益',22:'应收账款',24:'投资收益',25:'经营现金流量净额',26:'现金及现金等价物净增加额',
  27:'存货',28:'利润总额',29:'税后利润估算',37:'报告季度',
- 3:'A 股板块类型',7:'流通股本估算，仅末根有效',20:'营业收入',21:'营业成本',23:'营业利润',
+ 1:'总股本（股）',3:'A 股板块类型',7:'流通 A 股（股）',20:'营业收入',21:'营业成本',23:'营业利润',
  30:'归母净利润',33:'年化每股收益估算',34:'每股净资产',38:'基本每股收益',43:'利润同比',44:'营收同比',46:'自由流通股本'
 }
 function groupOf(name){
@@ -261,11 +261,7 @@ function localRepair(text){
  if(/[\w)\u4e00-\u9fff】]\s*$/.test(s))s=s.trimEnd()+';'+s.slice(s.trimEnd().length)
  return s.replace(/\u0001(\d+)\u0002/g,(_,i)=>protectedParts[i]??_)
 }
-function suggestPane(out,bars){
- const lines=out.filter(x=>!['fixed','hidden','signal'].includes(x.kind))
- if(lines.length&&lines.every(x=>/^(DIF[F]?|DEA|MACD|RSI\d*|K|D|J|VOL|XG|选股)$/i.test(x.label)))return 'sub'
- return globalThis.paneDrawings?.(out,bars)===out?'sub':'main'
-}
+function suggestPane(out,bars){return tdx.paneDrawings(out,bars)===out?'sub':'main'}
 const supportByName=new Map(catalog().map(x=>[x.name,x]))
 function inspectCompatibility(source){
  const tokens=lex(source).filter(t=>t.type!=='comment'&&t.word.trim())
@@ -300,7 +296,7 @@ function inspectCompatibility(source){
    if(items.has(field)){items.get(field).locations.push(location);continue}
    let status=entry?.status||'未支持'
    if(name==='CURRBARSCOUNT'&&/GPJYVALUE|DYNAINFO/i.test(source))status='有限支持'
-   else if(status==='重绘风险'||['CAPITAL','TOTALCAPITAL','HYBLOCK','FINANCE(7)'].includes(field))status='仅图表'
+   else if(status==='重绘风险'||['CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(field))status='仅图表'
    else if(status==='依赖数据'||status==='近似支持')status='有限支持'
    items.set(field,{name:field,status,desc:entry?.desc||'暂未接入此函数',...location,locations:[location]})
  }
@@ -314,6 +310,7 @@ function dataHint(name,bars){
    if(id===37&&bars.some(b=>b.tdxReport?.date))return ''
    if(!bars.some(b=>Number.isFinite(b[table]?.[key])))return '样本缺少对应财报字段，请加载 A 股日线并核对公告日期'
  }
+ if((id===1||id===7)&&!bars.some(b=>b.tdxEquity?.[id===1?'total':'listed']>0))return '样本缺少已公告的股本变动记录'
  if(id===46&&!bars.some(b=>b.tdxFree>0))return '样本缺少已公告的自由流通股本'
  if(['GPJYVALUE','DYNAINFO(15)'].includes(name)&&!bars.some(b=>b.tdxOpen))return '样本缺少对应交易日的开盘竞价记录'
  if(['COST','WINNER','COSTEX','LWINNER','PWINNER'].includes(name)&&!bars.some(b=>Number.isFinite(b.turn)))return '筹码估算需要含换手率的不复权日线'
@@ -418,6 +415,8 @@ function diagnose(source,bars,item,symbol,period){
    detail.pane=suggestPane(out,bars)
    detail.passed=true
    detail.warnings=[...traceWarnings(detail.trace),...notes.warnings||[]]
+   const split=tdx.paneDrawings(out,bars)
+   if(split.length&&split!==out)detail.warnings.push('价格轴冲突，非价格输出将另绘于副图')
    problems.push(...detail.warnings)
    if(out.length===1&&out[0].kind==='line'){
      try{compile(source,bars,{analytical:true});detail.condition=true}
@@ -585,7 +584,7 @@ function validate(){
    if(mode==='D'&&typeof prepareReferences==='function'){
      const pending=prepareReferences(stock,snapshot,source)
      const active=()=>id===validationId&&modal.open&&current===snapshot&&source===draft.value
-     if(pending&&/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*46/i.test(source)){
+     if(pending&&/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(1|7|46)\s*\)/i.test(source)){
        output=[]
        $('#apply').disabled=true
        $('#validation').textContent='正在加载公式所需的股本与竞价数据…'
@@ -635,7 +634,7 @@ function renderPreview(output){
  if(!output.length)return
  const split=editing==='main'?paneDrawings(output,snapshot):[]
  const separate=split.length===output.length
- if(split.length&&!separate){output=output.filter(l=>!split.includes(l));$('#previewInfo').textContent+=' · 柱状信号另绘于副图'}
+ if(split.length&&!separate){output=output.filter(l=>!split.includes(l));$('#previewInfo').textContent+=' · 非价格输出另绘于副图'}
  if(separate)$('#previewInfo').textContent+=' · 自动分配独立副图'
  const main=editing==='main'&&!separate,vals=main?bars.flatMap(r=>[r.l,r.h]):[]
  for(const l of output){

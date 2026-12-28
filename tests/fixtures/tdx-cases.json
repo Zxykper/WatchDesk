@@ -58,5 +58,35 @@
     "name": "moneyIndex",
     "origin": "WatchDesk 专项样例",
     "source": "TYP:=(H+L+C)/3;\nMF:=TYP*V;\nPOS:=SUM(IF(TYP>REF(TYP,1),MF,0),14);\nNEG:=SUM(IF(TYP<REF(TYP,1),MF,0),14);\nMFI:100*POS/(POS+NEG);"
+  },
+  {
+    "name": "BOLL20",
+    "origin": "经典指标公式 · 独立计算对照",
+    "source": "MID:MA(C,20);UPPER:MID+2*STD(C,20);LOWER:MID-2*STD(C,20);"
+  },
+  {
+    "name": "RSI6",
+    "origin": "经典指标公式 · 独立计算对照",
+    "source": "LC:=REF(C,1);RSI6:SMA(MAX(C-LC,0),6,1)/SMA(ABS(C-LC),6,1)*100;"
+  },
+  {
+    "name": "WR10",
+    "origin": "经典指标公式 · 独立计算对照",
+    "source": "WR10:100*(HHV(H,10)-C)/(HHV(H,10)-LLV(L,10));"
+  },
+  {
+    "name": "BIAS12",
+    "origin": "经典指标公式 · 独立计算对照",
+    "source": "BIAS12:(C-MA(C,12))/MA(C,12)*100;"
+  },
+  {
+    "name": "ROC12",
+    "origin": "经典指标公式 · 独立计算对照",
+    "source": "ROC:100*(C-REF(C,12))/REF(C,12);"
+  },
+  {
+    "name": "VOLMA",
+    "origin": "经典指标公式 · 独立计算对照",
+    "source": "成交量:VOL,VOLSTICK;MAVOL5:MA(VOL,5);MAVOL10:MA(VOL,10);"
   }
 ]

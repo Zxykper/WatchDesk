@@ -75,10 +75,11 @@ function referenceData(route){
  return promise
 }
 function prepareAuction(item,bars,src){
- if(!bars.length||item.index||!/\b(?:INBLOCK|STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(3|46)\s*\)/i.test(src))return
+ if(!src.startsWith('{"'))src=src.replace(/\{[^{}]*\}|'[^'\n]*'/g,' ')
+ if(!bars.length||item.index||!/\b(?:INBLOCK|STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(1|3|7|46)\s*\)/i.test(src))return
  const last=bars.at(-1),name=item.name
  last.tdxSecurity={name,title:item.title}
- const equity=/FINANCE\s*\(\s*46\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxFree')
+ const equity=/FINANCE\s*\(\s*(1|7|46)\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxEquity')
  if(last.tdxRetryAt&&Date.now()>=last.tdxRetryAt){delete last.tdxOpen;delete last.tdxRetryAt}
  const auction=/GPJYVALUE|DYNAINFO\s*\(\s*15/i.test(src)&&!Object.hasOwn(last,'tdxOpen')
  if(!equity&&!auction)return
@@ -91,10 +92,10 @@ function prepareAuction(item,bars,src){
    if(!allowFallback)throw e
    return {name,points:[]}
  }):null
- return Promise.all([equity?loadField('equity','自由流通股本'):null,five])
+ return Promise.all([equity?loadField('equity','股本变动'):null,five])
    .then(([capital,minutes])=>{
      if((equity&&capital?.name!==name)||(auction&&minutes?.name!==name))throw Error('股本或竞价数据不匹配')
-     if(equity&&!capital?.rows?.length)throw Error('没有自由流通股本记录')
+     if(equity&&(capital?.stale||!capital?.rows?.length))throw Error('没有有效股本变动记录')
      if(auction&&!allowFallback&&!minutes?.points?.length)throw Error('没有竞价分时记录')
      tdx.joinAuction(bars,item,capital?.rows,minutes?.points)
      if(allowFallback&&!minutes?.points?.length)last.tdxRetryAt=Date.now()+60000

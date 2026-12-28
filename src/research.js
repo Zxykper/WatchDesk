@@ -1082,7 +1082,7 @@ $('#scanSave').onclick=()=>{
    const hv=!pick.value&&templates.screen==='highVolume'?hvSettings():null
    const src=hv?null:imported[pick.value]??screenSource()
    const days=+$('#lookback').value
-   if(/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*46/i.test(JSON.stringify(src)))throw Error('定时选股仅使用本地日线，竞价和股本条件请在联网选股中运行')
+   if(/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(1|7|46)\s*\)/i.test(JSON.stringify(src)))throw Error('定时选股仅使用本地日线，竞价和股本条件请在联网选股中运行')
    screenHit(target,src,days,hv)
    const label=i18n.source(range.selectedOptions[0])+' · '+(src?.filename||src?.name||i18n.source($('#strategy').selectedOptions[0]))
    localStorage.setItem(scheduleKey,JSON.stringify({id:Date.now(),src,hv,days,filters,time,label,weights:scoreWeights(),follow:$('#followScan').checked}))
@@ -1136,7 +1136,7 @@ async function runMarket(){
  const days=Number($('#lookback').value)
  const example=target.data
  const auctionCode=JSON.stringify(src)
- const useAuction=!hv&&/INBLOCK|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(3|46)\s*\)/i.test(auctionCode)
+ const useAuction=!hv&&/INBLOCK|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(1|3|7|46)\s*\)/i.test(auctionCode)
  if(useAuction)await prepareAuction(target,example,auctionCode)
  const tables=!hv&&tdx.referenceTables(auctionCode)
  const needTables=!!tables?.size

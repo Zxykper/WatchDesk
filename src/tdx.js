@@ -22,36 +22,47 @@ function combine(op,a,b){
 }
 // One pass per series. Extremes use a monotone queue of source indices.
 function rolling(fn,a,n){
-  const extreme=fn==='HHV'||fn==='LLV'
-  // Store at most one window of candidate indices. No queue for sums.
-  const capacity=Math.min(n||a.length,a.length)
-  const queue=extreme?new Uint32Array(capacity):null
-  let head=0,tail=0,sum=0,missing=0
-  const weight=x=>fn==='COUNT'?Number(!!x):x??0
-  const out=new Array(a.length)
-  for(let i=0;i<a.length;i++){
-    const v=a[i]
-    if(v==null)missing++
-    sum+=weight(v)
-    if(n&&i>=n){
-      if(a[i-n]==null)missing--
-      sum-=weight(a[i-n])
-      if(extreme&&head<tail&&queue[head%capacity]===i-n)head++
-    }
-    if(extreme&&v!=null){
-      while(tail>head){
-        const prev=a[queue[(tail-1)%capacity]]
-        if(fn==='HHV'?v<prev:v>prev)break
-        tail--
-      }
-      queue[tail++%capacity]=i
-    }
-    out[i]=i+1<n||missing||!Number.isFinite(sum)?null:extreme?a[queue[head%capacity]]:fn==='MA'?sum/n:sum
-  }
-  return out
+ const high=fn.startsWith('HHV'),extreme=high||fn.startsWith('LLV')
+ const out=new Array(a.length)
+ let missing=-1
+ if(extreme){
+   // Keep the nearest tied extreme. Read its age directly, without a price-to-index map.
+   const age=fn.endsWith('BARS'),capacity=Math.min(n||a.length,a.length)
+   const queue=new Uint32Array(capacity)
+   let head=0,tail=0
+   for(let i=0;i<a.length;i++){
+     const start=n?i+1-n:0,v=a[i]
+     if(head<tail&&queue[head%capacity]<start)head++
+     if(v==null)missing=i
+     else{
+       while(tail>head){
+         const prev=a[queue[(tail-1)%capacity]]
+         if(high?v<prev:v>prev)break
+         tail--
+       }
+       queue[tail++%capacity]=i
+     }
+     const j=queue[head%capacity]
+     out[i]=start<=missing?null:age?i-j:a[j]
+   }
+   return out
+ }
+ const count=fn==='COUNT',mean=fn==='MA'
+ let sum=0
+ for(let i=0;i<a.length;i++){
+   const v=a[i]
+   if(v==null)missing=i
+   else sum+=count?Number(!!v):v
+   if(n&&i>=n){
+     const prev=a[i-n]
+     if(prev!=null)sum-=count?Number(!!prev):prev
+   }
+   out[i]=(n?i+1-n:0)<=missing||!Number.isFinite(sum)?null:mean?sum/n:sum
+ }
+ return out
 }
 // Only arrays created by literal() can skip the variable-period scan.
-const fixedLiterals=new WeakSet()
+const fixedLiterals=new WeakSet(),nonPriceSeries=new WeakSet(),priceSeries=new WeakSet()
 function constant(a,low=0,high=10000){
   const n=a[0]
   if(Number.isInteger(n)&&n>=low&&n<=high){
@@ -492,13 +503,7 @@ function calc(fn,args){
       })
     }
     const n=constant(b)
-    if(fn==='HHVBARS'||fn==='LLVBARS'){
-      const latest=new Map()
-      return rolling(fn.slice(0,3),a,n).map((v,i)=>{
-        latest.set(a[i],i)
-        return v==null?null:i-latest.get(v)
-      })
-    }
+    if(fn==='HHVBARS'||fn==='LLVBARS')return rolling(fn,a,n)
     return rolling('COUNT',a,n).map((x,i)=>x==null?null:Number(fn==='EVERY'?x===(n||i+1):x>0))
   }
   if(['STRCAT6','VARCAT6','VARCAT','CON2STR','VAR2STR','STRLEN','STR2CON','SUBSTR','STRCMP','FINDSTR'].includes(fn)){
@@ -852,6 +857,7 @@ function referenceTables(source){
  const text=source.replace(/\{[^}]*\}|'[^'\n]*'/g,' ')
  for(const m of text.matchAll(/\bFINANCE\s*\(\s*(\d+)\s*\)/ig)){
    const id=Number(m[1])
+   if([1,7,46].includes(id))fields.add('tdxEquity')
    if(Object.hasOwn(financeKeys,id))fields.add(financeTable(id))
  }
  if(/\bHYBLOCK\b/i.test(text)||/\bINBLOCK\s*\(\s*'\s*(?:行业[:：]|BK\d{4,6}\s*')/i.test(source.replace(/\{[^}]*\}/g,'')))fields.add('tdxReport')
@@ -1045,9 +1051,9 @@ globalThis.tdx=function(src,rows,notes){
   const instrument=!notes?.analytical&&(notes?.instrument||globalThis.formulaStock?.(rows))
   const security=rows.at(-1)?.tdxSecurity||instrument
   const cnDaily=security&&/^\d{6}\.(SH|SZ|BJ)$/.test(security.name)&&/^\d{4}-\d{2}-\d{2}$/.test(rows.at(-1)?.date)
-  const lots=cnDaily&&(words.has('GPJYVALUE')||words.has('DYNAINFO')||/FINANCE\s*\(\s*46\s*\)/i.test(src))
+  const lots=cnDaily&&(words.has('GPJYVALUE')||words.has('DYNAINFO')||words.has('FINANCE')&&tokens.some((t,j)=>t.word==='FINANCE'&&tokens[j+1]?.word==='('&&['1','7','46'].includes(tokens[j+2]?.word)&&tokens[j+3]?.word===')'))
   if(words.has('GPJYVALUE')&&tdx.hasAuctionFallback(src))warnings.add('竞价缺失时按公式回退，代理量不代表真实竞价')
-  if(lots)warnings.add('竞价及自由换手公式中 VOL / V 使用手，股本使用股')
+  if(lots)warnings.add('竞价及股本公式中 VOL / V 使用手，股本使用股')
   const chartOnly=instrument&&words.has('DRAWTEXT_FIX')
   const hasMacd=words.has('MACD')&&words.has('.')
   if(hasMacd)warnings.add('MACD 跨指标引用采用 12、26、9')
@@ -1196,7 +1202,7 @@ globalThis.tdx=function(src,rows,notes){
       if(field==='DIF'||field==='DIFF')return dif
       dea??=ema(dif,9)
       if(field==='DEA')return dea
-      if(field==='MACD')return histogram??=dif.map((v,j)=>2*(v-dea[j]))
+      if(field==='MACD')return histogram??=dif.map((v,j)=>v==null||dea[j]==null?null:2*(v-dea[j]))
       throw Error('未知 MACD 输出 '+field)
     }
     if(s==='('){const a=expr();take(')');return a}
@@ -1345,14 +1351,20 @@ globalThis.tdx=function(src,rows,notes){
         if(!rows.some(r=>r.tdxFree>0))warnings.add('暂无自由流通股本，相关值留空')
         return rows.map(r=>r.tdxFree??null)
       }
-      if(id===7&&!notes?.analytical&&!notes?.collectSignals){
+      if((id===1||id===7)&&cnDaily&&Object.hasOwn(rows.at(-1),'tdxEquity')){
+        const field=id===1?'total':'listed'
+        warnings.add('股本按变动日与公告日匹配，公告当日不提前使用')
+        return fieldValues('FINANCE('+id+')',r=>r.tdxEquity?.[field])
+      }
+      if(id===7&&!notes?.analytical&&!notes?.screen&&!notes?.collectSignals){
         const lots=(notes?.shares||globalThis.formulaShares?.(rows))?.CAPITAL
-        if(Number.isFinite(lots)){
+        if(Number.isFinite(lots)&&lots>0){
           warnings.add('FINANCE(7) 由流通市值与现价估算，仅末根有效')
           return rows.map((_,j)=>j===rows.length-1?Math.round(lots*100):null)
         }
       }
-      if(!key&&chartOnly&&[7,42].includes(id)){
+      if((id===1||id===7)&&!chartOnly)throw Error('FINANCE('+id+') 缺少对应的逐周期行情数据，请检查日线和数据源')
+      if(!key&&chartOnly&&[1,7,42].includes(id)){
         warnings.add('FINANCE('+id+') 未接入，相关值留空')
         return literal(null)
       }
@@ -1402,7 +1414,7 @@ globalThis.tdx=function(src,rows,notes){
     // moving averages and missing ordinary price data remain unknown.
     if(['IF','IFF','IFN'].includes(s)&&optional.has(args[0]))args[0]=args[0].map(v=>v??0)
     // Reuse identical windows only within this evaluation and by input identity.
-    if(args.length===2&&fixedLiterals.has(args[1])&&['MA','EMA','HHV','LLV','SUM'].includes(s)){
+    if(args.length===2&&fixedLiterals.has(args[1])&&['MA','EMA','HHV','LLV','HHVBARS','LLVBARS','SUM','STD','STDP','VAR','VARP','WMA'].includes(s)){
       let windows=repeatedWindows.get(args[0])
       if(!windows)repeatedWindows.set(args[0],windows=new Map())
       const key=s+':'+args[1][0]
@@ -1571,13 +1583,16 @@ globalThis.tdx=function(src,rows,notes){
         }else{
           const start=i,values=expr()
           if(notes?.collectSignals)definitions.set(name,tokens.slice(start,i))
-          const mean=/^(E?MA)\((?:C|CLOSE),(\d+)\)$/.exec(expressionText(start))
+          const expression=expressionText(start)
+          const mean=/^(E?MA)\((?:C|CLOSE),(\d+)\)$/.exec(expression)
           if(mean)aliases.set(name,mean[1]+mean[2])
           vars.set(name,values)
           if(trace&&!show){
             if(tokens.slice(start,i).some(t=>t.word==='DRAWLINE'))trace.hidden.push({name,kind:'DRAWLINE',line:tokens[statementStart].line})
             record(statementStart,statementStart+1,values)
           }
+          if(/^(?:V|VOL|VOLUME|AMO|AMOUNT|FINANCE\(\d+\)|MACD\.(?:DIF{1,2}|DEA|MACD)|(?:E?MA|SUM)\((?:V|VOL|VOLUME|AMO|AMOUNT),\d+\))$/.test(expression))nonPriceSeries.add(values)
+          if(/^(?:[OHLC]|OPEN|HIGH|LOW|CLOSE|(?:E?MA|REF|HHV|LLV)\((?:[OHLC]|OPEN|HIGH|LOW|CLOSE),\d+\))$/.test(expression))priceSeries.add(values)
           if(show)obj={label:name,values,kind:'line'}
           else style({})
         }
@@ -1639,6 +1654,34 @@ globalThis.tdx.cleanSource=(src,start=0,end=src.length)=>{
 globalThis.tdx.financeTable=financeTable
 globalThis.tdx.referenceTables=referenceTables
 globalThis.tdx.flowKeys=Object.freeze(flowKeys)
+globalThis.tdx.paneDrawings=function(output,bars){
+ const plots=output.filter(x=>!['fixed','hidden','signal'].includes(x.kind))
+ const kdj=['K','D','J'].every(name=>plots.some(x=>x.label?.toUpperCase()===name))
+ const separate=plots.filter(x=>nonPriceSeries.has(x.values)||['volume','hist','bar'].includes(x.kind)||
+   !priceSeries.has(x.values)&&(/^(?:DIF{1,2}|DEA|MACD|RSI\d*|KDJ|MFI|CCI|OBV|WR\d*|ROC|BIAS\d*|MAVOL\d*|VOL\d*)$/i.test(x.label)||
+   kdj&&/^[KDJ]$/i.test(x.label))||
+   x.kind==='line'&&/^(XG|选股)$/i.test(x.label)&&x.values.every(v=>v==null||v===0||v===1))
+ if(plots.length&&separate.length===plots.length)return output
+ const sticks=output.filter(l=>l.kind==='stick')
+ if(!sticks.length)return separate
+ if(output.some(l=>l.zeroBased)){
+   if(output.every(l=>['signal','fixed','hidden'].includes(l.kind)||l.kind==='stick'&&(l.zeroBased||l.fixedRange)))return output
+   return output.filter(l=>separate.includes(l)||l.kind==='stick'&&(l.fixedRange||l.zeroBased)||l.kind==='signal'&&l.fixedHeight)
+ }
+ // Synthetic volume candles and their average share a scale far above prices.
+ const visible=output.filter(l=>['line','stick'].includes(l.kind))
+ let samples=0
+ for(const l of visible){
+   let count=0
+   for(let j=bars.length-1;j>=0&&count<12;j--){
+     const v=l.values[j]
+     if(!Number.isFinite(v)||!(bars[j].c>0))continue
+     if(v<=100*bars[j].c)return separate
+     count++;samples++
+   }
+ }
+ return samples>=3?output:separate
+}
 globalThis.tdx.financeFields=Object.freeze(financeKeys)
 globalThis.tdx.periodReference=periodReference
 globalThis.tdx.hasAuctionFallback=source=>{
@@ -1651,7 +1694,9 @@ globalThis.tdx.hasAuctionFallback=source=>{
 }
 globalThis.tdx.joinReferences=joinReferences
 globalThis.tdx.joinAuction=(bars,security,equity,points)=>{
- const events=(equity||[]).map(r=>({...r,from:r.date>r.notice?r.date:r.notice})).sort((a,b)=>a.from.localeCompare(b.from))
+ const events=(equity||[]).filter(r=>/^\d{4}-\d\d-\d\d$/.test(r.date)&&/^\d{4}-\d\d-\d\d$/.test(r.notice))
+   .map(r=>({...r,from:r.date>r.notice?r.date:r.notice})).sort((a,b)=>a.from.localeCompare(b.from)||a.notice.localeCompare(b.notice))
+ let k=0,disclosed
  const opening=new Map((points||[]).filter(p=>p.time.endsWith('09:30')&&Number.isFinite(p.volume)&&p.volume>=0&&p.price>0).map(p=>[p.day,p]))
  let j=0,known
  for(const bar of bars){
@@ -1659,7 +1704,18 @@ globalThis.tdx.joinAuction=(bars,security,equity,points)=>{
      const e=events[j++]
      if(!known||known.date<=e.date)known=e
    }
-   if(equity)bar.tdxFree=known?.free??null
+   if(equity){
+     bar.tdxFree=Number.isFinite(known?.free)&&known.free>0?known.free:null
+     while(k<events.length&&events[k].date<=bar.date&&events[k].notice<bar.date){
+       const e=events[k++]
+       if(!disclosed||disclosed.date<=e.date){
+         const total=Number.isFinite(e.total)&&e.total>0?e.total:null
+         const listed=Number.isFinite(e.listed)&&e.listed>0&&(!total||e.listed<=total)?e.listed:null
+         disclosed={date:e.date,total,listed}
+       }
+     }
+     bar.tdxEquity=disclosed??null
+   }
    if(points){
      const p=opening.get(bar.date)
      bar.tdxOpen=p?{lots:p.volume,amount:p.volume*100*p.price}:null
