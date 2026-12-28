@@ -188,8 +188,12 @@ document.addEventListener('DOMContentLoaded',()=>{
  render()
  if(!read()){
    const show=()=>{if(!read()&&!panel.open){offer.hidden=false;save()}}
-   if(el('tour').open)el('tour').addEventListener('close',show,{once:true})
-   else show()
+   function afterIntro(){
+     const busy=[el('cloudPanel'),el('tour')].find(d=>d?.open)
+     if(busy)busy.addEventListener('close',afterIntro,{once:true})
+     else show()
+   }
+   afterIntro()
  }
  if(state.job?.running)checkOwner()
  if(state.auto&&state.job?.running)setTimeout(resume,1500)

@@ -12,7 +12,40 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const schema=new Map(fields.map(f=>[f.key,f]))
  schema.set('wd5.layout',{name:'工作台布局',validate:v=>v&&[1,2,3,4].includes(v.size)&&Array.isArray(v.companions)&&Array.isArray(v.periods)&&Array.isArray(v.indicators)})
  schema.set('wd5.paperView',{name:'模拟盘',validate:v=>typeof v?.enabled==='boolean'})
- let session=null,preview=null,request=null
+ let session=null,preview=null,request=null,first=false
+ const preference='watchdesk.entryMode.v1'
+ const conflicts=new Set()
+ function choice(){
+   try{return window.localStorage.getItem(preference)}catch{return null}
+ }
+ function remember(mode){
+   try{window.localStorage.setItem(preference,mode)}catch{}
+   first=false
+ }
+ function renderAccount(){
+   const button=el('Open')
+   const state=!session?(choice()==='account'?'out':'guest'):conflicts.size?'conflict':opt.checked?'sync':'online'
+   const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',online:'已登录 · 账号中心',sync:'已登录 · 手动同步已开启',conflict:'已登录 · 同步冲突'}[state]
+   button.dataset.account=state
+   button.title=i18n.t(title);button.setAttribute('aria-label',button.title)
+   el('State').textContent=conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
+   el('Later').hidden=opt.checked
+   el('Session').hidden=!session
+   el('Continue').hidden=!!session
+   el('Backup').hidden=first
+   el('Continue').textContent=first?'以游客身份进入':'继续使用游客模式'
+   el('Greeting').textContent=first?'欢迎使用观澜':'游客模式'
+   el('Trial').hidden=session?.origin!=='https://watchdesk-zkt4.onrender.com'
+ }
+ function showAuth(on){
+   el('Auth').hidden=!!session||!on
+   el('Guest').hidden=!!session||on
+   renderAccount()
+   if(on&&!crypto.subtle){status('账号同步需要安全连接');el('Login').disabled=el('New').disabled=true}
+ }
+ function conflict(){
+   conflicts.add(slot());reset();warn('云端版本已变化，请先预览并核对')
+ }
  const slot=()=>marketId+'/'+scope.value
  function reset(){
    preview=null
@@ -20,12 +53,18 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Controls').hidden=!opt.checked
    el('Risk').hidden=!scope.value.startsWith('paper')
    status('')
+   renderAccount()
  }
  function clear(){
-   request?.abort();request=null;session=null
-   opt.checked=false;scope.value='watch';reset()
-   el('Auth').hidden=false;el('Session').hidden=true
+   session=null;conflicts.clear()
+   opt.checked=false;scope.value='watch'
    el('Identity').textContent=''
+   dismiss()
+   showAuth(false)
+ }
+ function dismiss(){
+   request?.abort();request=null
+   reset()
    key.value=el('Invite').value=''
    key.type='password';key.readOnly=el('Saved').checked=el('Show').checked=false
    el('Enroll').hidden=true;el('Login').hidden=false
@@ -57,8 +96,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    }
    if(res.status===503)warn('同步服务暂不可用，本机数据已保留')
    if(res.status===429)warn('同步请求过多，请稍后重试')
-   if(res.status===401)warn('无法验证账号或邀请码')
-   if(res.status===409){reset();warn('云端版本已变化，请先预览并核对')}
+   if(res.status===401){if(session){session=null;opt.checked=false;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}warn('无法验证账号或邀请码')}
+   if(res.status===409){if(session)conflict();warn('注册结果未知，请保留当前密钥并尝试登录')}
    if(!res.ok||Number(res.headers.get('content-length'))>9*1024*1024)throw Error()
    const reply=await res.json()
    signal.throwIfAborted()
@@ -80,8 +119,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    const auth={origin:u.origin,token,cipher}
    const reply=await api(auth,register?{action:'register',code:el('Invite').value}:{action:'login'},signal)
    if(reply.ok!==true)throw Error()
-   session=auth;key.value=el('Invite').value=''
-   el('Auth').hidden=true;el('Session').hidden=false
+   session=auth;remember('account')
+   opt.checked=false
+   key.value=el('Invite').value=''
+   showAuth(false)
+   panel.querySelector('.cloudBody').scrollTop=0
    el('Identity').textContent=u.host+' · '+id+' · '+marketId.toUpperCase()
    status('已登录，尚未开启同步')
  }
@@ -126,6 +168,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(!Number.isSafeInteger(result.rev)||result.rev<1)throw Error()
    const items=await decrypt(result)
    signal.throwIfAborted();check(items);current(before)
+   conflicts.delete(slot());renderAccount()
    preview={...result,items,before}
    let different=false
    for(const [k,v] of Object.entries(items)){
@@ -161,7 +204,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    signal.throwIfAborted();current(items)
    const reply=await api(session,{action:'push',slot:slot(),rev,data},signal)
    if(reply.rev!==rev+1)throw Error()
-   reset();status(i18n.t('上传完成')+' · '+reply.rev)
+   conflicts.delete(slot());reset();status(i18n.t('上传完成')+' · '+reply.rev)
  })
  action('Restore',async signal=>{
    ensure()
@@ -171,7 +214,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(!scope.value.startsWith('paper'))await snapshot(false)
    signal.throwIfAborted()
    const latest=await api(session,{action:'pull',slot:slot()},signal)
-   if(latest.rev!==rev||latest.data!==data){reset();warn('云端版本已变化，请先预览并核对')}
+   if(latest.rev!==rev||latest.data!==data)conflict()
    current(before)
    const original=Object.fromEntries(Object.keys(items).map(k=>[k,localStorage.getItem(k)]))
    const written=[]
@@ -191,7 +234,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  action('Delete',async signal=>{
    if(!confirm(i18n.t('永久删除两个市场的云端数据和账号？本机数据保留。')))return
    if(!(await api(session,{action:'delete'},signal)).ok)throw Error()
-   clear();status('已注销，保留本机数据')
+   remember('guest');clear();status('已注销，保留本机数据')
  })
  el('New').onclick=()=>{
    if(key.value&&!confirm(i18n.t('生成新密钥会清空当前输入，继续吗？')))return
@@ -201,16 +244,34 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    status('新密钥已生成，请显示并安全保存')
  }
  el('Show').onchange=e=>key.type=e.target.checked?'text':'password'
- el('Logout').onclick=()=>{clear();status('已退出账号')}
+ el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
  action('Login',s=>login(false,s))
  action('Register',s=>login(true,s))
  opt.onchange=scope.onchange=reset
  el('Close').onclick=()=>panel.close()
- panel.addEventListener('close',clear)
- window.addEventListener('pagehide',clear)
- el('Open').onclick=()=>{
-   clear();if(!url.value&&location.protocol==='https:')url.value=location.origin
-   panel.showModal()
-   if(!crypto.subtle){status('账号同步需要安全连接');busy(true)}
+ el('Continue').onclick=()=>{remember('guest');panel.close()}
+ el('SignIn').onclick=()=>showAuth(true)
+ el('Later').onclick=()=>{opt.checked=false;panel.close()}
+ el('Backup').onclick=()=>{
+   panel.close()
+   document.getElementById('prefBackup').click()
  }
+ panel.addEventListener('close',()=>{
+   if(first)remember('guest')
+   dismiss()
+ })
+ window.addEventListener('pagehide',clear)
+ window.addEventListener('storage',event=>{if(event.key===preference&&!session)renderAccount()})
+ el('Open').onclick=()=>{
+   if(!url.value&&location.protocol==='https:')url.value=location.origin
+   showAuth(choice()==='account'&&!session)
+   panel.showModal()
+   panel.querySelector('.cloudBody').scrollTop=0
+ }
+ document.addEventListener('DOMContentLoaded',()=>{
+   renderAccount()
+   if(['guest','account'].includes(choice()))return
+   first=true
+   el('Open').click()
+ },{once:true})
 }

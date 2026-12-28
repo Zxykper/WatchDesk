@@ -30,10 +30,11 @@ async function listen(s){
        await p.addInitScript(lang=>window.localStorage.setItem('watchdesk.lang',lang),lang)
        const site=live&&width<=720?live:app
        if(site===live)await p.addInitScript(origin=>{
-         if(location.origin===origin)window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.1|disclaimer:1.0')
+         if(location.origin===origin)window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.2|disclaimer:1.0')
        },site)
        await p.route(site+'/api/**',r=>r.request().url()===endpoint+'/api/watchdesk-sync'?r.continue():r.fulfill({json:[]}))
        await p.goto(site===app?url:site+'/?market='+market)
+       if(site===live)await p.click('#cloudContinue')
        await p.click('#tourSkip')
        return p
      }
@@ -48,6 +49,7 @@ async function listen(s){
        })
        assert.ok(aligned)
        await p.click('#prefCloud')
+       if(await p.isVisible('#cloudSignIn'))await p.click('#cloudSignIn')
        await p.fill('#cloudUrl',endpoint)
      }
      const setup=async(p,name,seed)=>p.evaluate(({name,seed})=>{
@@ -70,7 +72,13 @@ async function listen(s){
      await desk.click('#cloudRegister');await desk.waitForSelector('#cloudOpt')
      assert.ok(!await desk.isChecked('#cloudOpt'))
      assert.equal(await desk.inputValue('#cloudKey'),'')
+     assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'online')
+     await desk.click('#cloudLater')
+     await desk.click('#prefCloud')
+     assert.ok(await desk.isVisible('#cloudLogout'))
+     assert.equal(await desk.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
      await desk.check('#cloudOpt')
+     assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'sync')
      const push=async(p,scope)=>{
        if(await p.inputValue('#cloudScope')!==scope)await p.selectOption('#cloudScope',scope)
        await p.click('#cloudPush')
@@ -126,6 +134,7 @@ async function listen(s){
      await phone.click('#cloudPush')
      await phone.waitForSelector('#cloudPush:enabled')
      assert.match(await phone.innerText('#cloudStatus'),/changed/)
+     assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'conflict')
      for(const t of ['watch','paper1','layout']){
        if(t==='layout')await desk.evaluate(()=>localStorage.setItem('wd5.geometry','{"side":333}'))
        if(t==='layout'){await pull(desk,t);await push(desk,t)}
@@ -142,7 +151,11 @@ async function listen(s){
      assert.ok(!await phone.evaluate(s=>JSON.stringify(window.localStorage).includes(s),secret))
      await phone.click('#cloudClose')
      assert.equal(await phone.inputValue('#cloudKey'),'')
-     await desk.click('#cloudDelete');await desk.waitForSelector('#cloudLogin')
+     await phone.click('#prefCloud')
+     await phone.click('#cloudLogout')
+     assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'guest')
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
+     await desk.click('#cloudDelete');await desk.waitForSelector('#cloudSignIn')
      await desk.close();await phone.close()
      console.log(market,'cloud transfer, scope isolation, stale write rejection, deletion passed')
    }

@@ -1,6 +1,6 @@
 # WatchDesk Privacy Policy
 
-Version 1.1 · 2026-12-28
+Version 1.2 · 2026-12-28
 
 ## 1. Scope and contact
 
@@ -48,4 +48,4 @@ After acceptance, the desktop app checks GitHub at startup and every six hours b
 
 ## 12. Optional accounts and sync
 
-The app connects to your chosen sync service only when you register or sign in. Safeguard the locally generated account key. Lost keys cannot be recovered. The service receives a login credential, a registration invite when creating an account, and network connection information. Sign-in does not enable sync. Once enabled, you can manually transfer the current market’s watchlist and groups, workspace layouts or a selected paper account including orders and fills. Content is encrypted on the device. The service keeps authentication records, ciphertext, market, category, revision and time. Closing the dialog signs you out and retains local data. Deleting an account removes its live records for both markets on that service. Ask the operator about log and backup retention. Use only trusted apps and services.
+The app connects to your chosen sync service only when you register or sign in. Safeguard the locally generated account key. Lost keys cannot be recovered. The service receives a login credential, a registration invite when creating an account, and network connection information. Sign-in does not enable sync. Once enabled, you can manually transfer the current market’s watchlist and groups, workspace layouts or a selected paper account including orders and fills. Content is encrypted on the device. The service keeps authentication records, ciphertext, market, category, revision and time. Your guest or account choice is saved on this device, but your account key is not. Closing the account center keeps this page signed in. Reloading, switching markets or signing out ends the session and retains local data. Deleting an account removes its live records for both markets on that service. Ask the operator about log and backup retention. Use only trusted apps and services.

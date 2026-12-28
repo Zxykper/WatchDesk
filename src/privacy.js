@@ -1,6 +1,6 @@
 // Shared by the market picker and direct workspace links. Independent of the app release number.
 ;(()=>{
- const key='watchdesk.privacy',version='terms:1.0|privacy:1.1|disclaimer:1.0'
+ const key='watchdesk.privacy',version='terms:1.0|privacy:1.2|disclaimer:1.0'
  const terms=[
  [
   "协议适用范围",
@@ -106,7 +106,7 @@
   "Windows 版本检查",
   "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。确认升级或回退时，支持更新管理中心的版本会用当前 Windows 账户加密保存两市自选、布局、公式、策略、交易日志和模拟账户等本机记录。快照不上传，不随程序备份清理，保留至你手动删除。"
  ],
- ["可选账号与同步","只有主动注册或登录时才连接你指定的同步服务。账号密钥在本机生成，请自行保管，遗失无法找回。服务收到登录凭证、注册邀请码（仅注册时）及网络连接信息。登录不会开启同步。你开启后，可手动传输当前市场的自选及分组、工作台布局或所选模拟账户（含委托和成交）。内容在设备加密，服务保存账号验证信息、密文、市场、类别、版本和时间。关闭窗口退出登录，本机资料保留。注销会删除当前服务中该账号两市的在线记录，服务器日志和备份保留期限请向运营者确认。请仅使用可信应用和服务。"]
+ ["可选账号与同步","只有主动注册或登录时才连接你指定的同步服务。账号密钥在本机生成，请自行保管，遗失无法找回。服务收到登录凭证、注册邀请码（仅注册时）及网络连接信息。登录不会开启同步。你开启后，可手动传输当前市场的自选及分组、工作台布局或所选模拟账户（含委托和成交）。内容在设备加密，服务保存账号验证信息、密文、市场、类别、版本和时间。设备记住游客或账号选择，不保存账号密钥。关闭账号中心仍保持本页登录，刷新、切换市场或退出后需重新登录，本机资料保留。注销会删除当前服务中该账号两市的在线记录，服务器日志和备份保留期限请向运营者确认。请仅使用可信应用和服务。"]
 ]
  function read(store){
    try{return window[store].getItem(key)===version}catch{return false}
@@ -145,7 +145,7 @@
    let current
    function select(id){
      current=id
-     meta.textContent='WatchDesk · '+i18n.t('文件版本')+(id==='privacy'?' 1.1 · 2026-12-28':' 1.0 · 2026-12-27')
+     meta.textContent='WatchDesk · '+i18n.t('文件版本')+(id==='privacy'?' 1.2 · 2026-12-28':' 1.0 · 2026-12-27')
      const [,title,rows]=documents.find(d=>d[0]===id)
      choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(documents[i][0]===id)))
      body.replaceChildren()

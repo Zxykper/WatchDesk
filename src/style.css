@@ -11707,3 +11707,35 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  html[lang=en] body>header{gap:3px;padding-inline:5px}
  html[lang=en] body>header #brandLockup{padding-right:4px}
 }
+
+#cloudPanel .accountIntro{text-align:center;padding:14px 4px 8px}
+#cloudPanel .accountIntro svg{color:var(--accent-ui);display:block;margin:0 auto 12px}
+#cloudPanel .accountIntro strong{font-size:20px}
+#cloudPanel :is(#cloudSignIn,#cloudContinue,#cloudBackup,#cloudLater){width:100%;margin-block:4px}
+#cloudPanel #cloudBackup{color:var(--subtle-ui);border-color:transparent;background:transparent}
+#cloudPanel .cloudHint{padding:12px;border:1px solid var(--edge-ui);border-radius:var(--control-radius);background:var(--wash-ui)}
+#cloudPanel .cloudHint p{margin-bottom:0}
+#cloudPanel #cloudState{color:var(--accent-ui);font-size:14px}
+#cloudPanel #cloudTrial{color:var(--warn-ui,#ce8832)}
+body header #cloudOpen[data-account]{position:relative}
+body header #cloudOpen:is([data-account=online],[data-account=sync],[data-account=conflict]){
+ color:var(--accent-ui);background:var(--wash-ui);border-color:var(--edge-ui)
+}
+#cloudOpen:is([data-account=sync],[data-account=conflict])::after{
+ content:'';position:absolute;right:1px;bottom:1px;width:7px;height:7px;border-radius:50%;
+ background:var(--accent-ui);box-shadow:0 0 0 1px var(--panel-ui)
+}
+#cloudOpen[data-account=conflict]::after{background:#e9ab46}
+@media(max-width:720px){
+ body #tickerHero #heroMain #ticker:not([hidden]),body.china #tickerHero #heroMain #ticker:not([hidden]){
+  flex-wrap:wrap!important;align-items:center!important;gap:3px 6px!important;height:auto!important;
+ }
+ body #tickerHero #heroMain #ticker #tickMove{
+  min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;flex:1 1 calc(100% - 124px)!important
+ }
+ body #tickerHero #heroMain #ticker #tickTime:not(:empty){
+  padding:0!important;flex:1 1 140px!important;max-width:none!important;white-space:normal!important;
+  overflow:visible!important;overflow-wrap:anywhere;line-height:1.35
+ }
+ body #tickerHero #heroMain #ticker #extended{order:1;align-self:center;margin-left:auto}
+}
