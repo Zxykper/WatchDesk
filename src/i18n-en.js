@@ -5185,5 +5185,12 @@ i18n.start({
  "普通行情缓存容量与手动清理":"Quote cache limit and cleanup",
  "功能教程、新手引导与快捷键练习":"Tutorials, guided tour and key drills",
  "版本信息、开源仓库与问题反馈":"Version info, repository and feedback",
- "暂无记录 · 点击上方「模拟下单」提交首笔模拟委托":"No records yet · Tap Order above to submit your first paper trade"
+ "暂无记录 · 点击上方「模拟下单」提交首笔模拟委托":"No records yet · Tap Order above to submit your first paper trade",
+ "本地优先":"Local-first",
+ "不保存凭据":"No saved credentials",
+ "按需加密同步":"Manual encrypted sync",
+ "登录与注册方式":"Sign-in and registration mode",
+ "‹ 返回登录":"‹ Back to sign in",
+ "仅当前会话有效":"Current session only",
+ "登录后本机资料不变，需手动触发上传或恢复":"Local data stays unchanged until you upload or restore"
 })

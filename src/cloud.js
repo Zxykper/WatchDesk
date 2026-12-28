@@ -281,14 +281,23 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function switchMode(){
    code.value=password.value=''
    status('')
+   const isReset=mode.value==='reset'
+   const tabs=el('ModeTabs'),resetBar=el('ResetBar')
+   if(tabs){
+     tabs.hidden=isReset
+     for(const b of tabs.querySelectorAll('[data-auth-tab]'))b.setAttribute('aria-selected',String(b.dataset.authTab===mode.value))
+   }
+   if(resetBar)resetBar.hidden=!isReset
    el('PassRow').hidden=mode.value==='otp'
    password.autocomplete=mode.value==='password'?'current-password':'new-password'
    el('Verify').hidden=mode.value==='password'
    el('Forgot').hidden=mode.value!=='password'
-   el('Login').textContent=mode.value==='reset'?i18n.t('重置密码'):mode.selectedOptions[0].textContent
+   el('Login').textContent=isReset?i18n.t('重置密码'):mode.selectedOptions[0].textContent
    tick()
  }
  mode.onchange=switchMode
+ for(const b of panel.querySelectorAll('[data-auth-tab]'))b.onclick=()=>{if(mode.value!==b.dataset.authTab){mode.value=b.dataset.authTab;switchMode()}}
+ if(el('ResetBack'))el('ResetBack').onclick=()=>{mode.value='password';switchMode()}
  url.oninput=email.oninput=()=>{code.value=password.value=''}
  el('Forgot').onclick=()=>{mode.value='reset';switchMode()}
  el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
