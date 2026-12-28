@@ -271,17 +271,19 @@ let marketSecond,marketDay
 function tintRow(row,move,date,tick){
  const now=Date.now(),second=Math.floor(now/1000)
  if(marketSecond!==second){marketSecond=second;marketDay=etStamp(now).slice(0,10)}
- row.style.setProperty('--row-tone',watchColor(move))
+ const tone=watchColor(move)
+ if(row.tone!==tone){row.tone=tone;row.style.setProperty('--row-tone',tone)}
  const tint=move&&date===marketDay?(move>0?up:down):'transparent'
- row.style.setProperty('--watch-tint',tint)
+ if(row.tint!==tint){row.tint=tint;row.style.setProperty('--watch-tint',tint)}
  const magnitude=Math.round(Math.abs(move)*100)
  const intensity=magnitude>=500?15:magnitude>=300?11:magnitude>=100?7:4
- row.style.setProperty('--wash-strength',intensity+'%')
+ if(row.intensity!==intensity){row.intensity=intensity;row.style.setProperty('--wash-strength',intensity+'%')}
  const limit=tint!=='transparent'&&globalThis.chinaMarket&&tick&&tick.price===(move>0?tick.upper:tick.lower)
  row.classList.toggle('atLimit',!!limit)
 }
 function paintMove(cell,v){
- cell.textContent=v==null?'—':(v>0?'+':'')+fmt(v)+'%'
+ const text=v==null?'—':(v>0?'+':'')+fmt(v)+'%'
+ if(cell.textContent!==text)cell.textContent=text
  cell.style.color=watchColor(v)
 }
 function score(s,k){
@@ -309,20 +311,32 @@ function resetTick(cell,item){
  cell.title=closeHint(item)
  delete cell.livePrice
  delete cell.prevPrice
+ delete cell.lastPaint
  paintMove(cell.changeCell,move)
  tintRow(row,move,bar.date)
  scheduleSort(cell)
 }
-let sortFrame=null
+let sortFrame=null,lastQuoteTime,lastQuoteStamp
 function paintTick(cell,item,tick){
  if(!item||!tick)return
- const stale=Date.now()-tick.time>90000
+ const now=Date.now(),stale=now-tick.time>90000
+ const bar=item.data.at(-1),last=cell.lastPaint,minute=Math.floor(now/60000)
+ // Skip identical refreshes, but repaint on a day boundary, delay or appearance change.
+ if(last&&cell.livePrice===tick.price&&cell.prevPrice===tick.prev&&last.time===tick.time&&
+    last.minute===minute&&last.stale===stale&&last.close===bar.c&&last.date===bar.date&&
+    last.upper===tick.upper&&last.lower===tick.lower&&last.up===up&&last.down===down&&last.theme===themeName)return
+ const state=last||(cell.lastPaint={})
+ state.time=tick.time;state.minute=minute;state.stale=stale;state.close=bar.c;state.date=bar.date
+ state.upper=tick.upper;state.lower=tick.lower;state.up=up;state.down=down;state.theme=themeName
  cell.style.color=stale?'var(--warn-ui,#eabd73)':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
- cell.title=etStamp(tick.time)+(globalThis.chinaMarket?' 北京时间 · 较昨收\n'+closeHint(item):' ET · 较最近日线收盘\n'+closeHint(item))
+ if(lastQuoteTime!==tick.time||!lastQuoteStamp){lastQuoteTime=tick.time;lastQuoteStamp=etStamp(tick.time)}
+ const stamp=lastQuoteStamp
+ const title=stamp+(globalThis.chinaMarket?' 北京时间 · 较昨收\n'+closeHint(item):' ET · 较最近日线收盘\n'+closeHint(item))
+ if(cell.title!==title)cell.title=title
  if(cell.changeCell){
    const move=moveOf(item,tick)
    paintMove(cell.changeCell,move)
-   tintRow(cell.closest('.row'),move,etStamp(tick.time).slice(0,10),tick)
+   tintRow(cell.watchRow,move,stamp.slice(0,10),tick)
    cell.classList.toggle('delayed',stale)
    cell.classList.remove('dailyRef')
  }
@@ -548,7 +562,7 @@ function watch(){
    row.trendSlot=spark(s)
    row.append(row.trendSlot)
    const quote=node('span',null,'watchQuote'),price=node('b',fmt(score(s,'live'))),delta=node('small')
-   price.changeCell=delta;price.className='dailyRef'
+   price.watchRow=row;price.changeCell=delta;price.className='dailyRef'
    quote.title=price.title=closeHint(s)
    paintMove(delta,score(s,'change'))
    tintRow(row,score(s,'change'),s.data.at(-1).date)
@@ -1383,7 +1397,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  add(ai,'AI 投研助手','aiReviewOpen','aiLab',['aiConfigSummary','确认服务商','核对模型和接收数据的服务地址。密钥只在当前页面内存临时保留。'],['studyQuestion','提出问题','选择周期和对比范围，确认发送内容后再生成。用行情和原始数据核实回答。'])
  add(ai,'AI 选股与公式修复','labOpen','lab',['aiOpen','描述选股条件','说明周期、条件和阈值。生成后核对表达式，在少量样本上试算。'],['screenRule','检查公式','公式报错时可到公式编辑器使用兼容检测。AI 修复会将源码发给所选服务，请先移除敏感内容。'])
  add(data,'自定义工作台','deskOpen','deskPanel',['deskPresets','安排图表','选择单图或多图布局，按需联动光标。'],['deskGeometry','停靠与分屏','展开自由布局设置左右停靠和分屏位置。'],['deskName','保存布局','输入名称保存，之后可在我的布局切换。'])
- add(data,'备份与恢复','deskOpen','deskPanel',['backupSave','选择备份内容','在本地数据管理，勾选自选、布局、公式库等项目并导出。'],['backupLoad','恢复前核对','先备份当前市场，再打开备份检查覆盖范围。交易日志与模拟账户需单独备份。'])
+ add(data,'备份与恢复','deskOpen','deskPanel',['backupSave','选择备份内容','在本地数据管理，勾选自选、布局、公式库等项目并导出。'],['backupLoad','恢复前核对','先备份当前市场，再核对覆盖范围。跨设备迁移可单独勾选交易日志和模拟账户。'])
  add(data,'缓存设置','preferencesOpen','preferences',['prefLimit','管理容量','普通日线按市场设置上限，最长保留 7 天。'],['prefClearCache','清空范围','只清空当前市场普通日线，不影响自选及手动选股库。'])
  add(data,'模型与 API 设置','preferencesOpen','preferences',['prefProvider','选择服务商','选股、公式修复和投研共用此服务配置。'],['prefModel','核对模型','记住模型只保存服务商和模型名。生成时密钥会发送给所选服务进行认证。'])
  add(data,'行情数据源','feedSummary','providers',['providerHeading','核对数据源',chinaMarket?'日线与快照可分别选择优先来源，切换后检查最新时间。':'按需选择 Yahoo Finance 或富途 OpenD，检查连接和行情权限。'],['providerClose','确认切换','保存前留意页面中的重载提示，先保留未完成的编辑。'])

@@ -71,6 +71,17 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.equal(await page.getAttribute('#hubBrowse','aria-pressed'),'true')
  await page.setViewportSize({width:1366,height:768})
  await check('#hubViews button,#hubClassic,#hubClose,#samples button,#pane,#periods button,#aiLab .aiPresets button,#appearanceMode')
+ await page.evaluate(()=>document.querySelector('#indicatorDialog').close())
+ await page.evaluate(()=>document.querySelector('#prefBackup').click())
+ await page.check('#transferMode')
+ await page.click('#copyHistory summary')
+ for(const width of [320,390,720,721,1366]){
+   await page.setViewportSize({width,height:760})
+   await check('#deskBackup button,#copyList,#backupItems label')
+   assert.ok(await page.locator('#deskPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&
+     [...el.querySelectorAll('#deskBackup button')].every(b=>!b.offsetWidth||b.scrollWidth<=b.clientWidth+1)),[lang,width,'transfer'].join(' '))
+   if(width===390)await shot('transfer')
+ }
  await page.evaluate(()=>window.localStorage.removeItem('watchdesk.lastMarket'))
  await require('./acknowledge.cjs')(page)
  await page.goto(new URL('/',url).href)

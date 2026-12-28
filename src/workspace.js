@@ -3513,10 +3513,15 @@ function mountDeskBackup(){
    ['公式库','wd7.library',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&typeof x.source==='string'&&['main','sub','sub2','sub3'].includes(x.pane))],
    ['策略库','wd.strategy.19',v=>Array.isArray(v)&&v.every(x=>{globalThis.strategyKit.validate(x);return true})]
  ]
- const fields=config.map(([name,key,validate])=>{
+ const transfer=$('#transferMode'),daily=$('#dailyCopy'),copies=$('#copyList')
+ const privateItems=[
+   ['交易日志','watchdesk.journal.v1',v=>Array.isArray(v)&&!!globalThis.journalAccount(v,chinaMarket)],
+   ...['模拟账户 1','模拟账户 2','模拟账户 3'].map((name,i)=>[name,'watchdesk.paper.v1'+(i?'.'+(i+1):''),v=>globalThis.validatePaperTransfer(v)])
+ ]
+ const fields=config.concat(privateItems).map(([name,key,validate],i)=>{
    const label=document.createElement('label'),check=document.createElement('input'),caption=document.createElement('span')
    check.type='checkbox';label.append(check,caption);area.append(label)
-   return {key,name,check,caption,validate}
+   return {key,name,check,caption,validate,label,sensitive:i>=config.length}
  })
  const read=()=>Object.fromEntries(fields.map(f=>[f.key,localStorage.getItem(f.key)]))
  let incoming=null,before
@@ -3525,18 +3530,99 @@ function mountDeskBackup(){
    incoming=data
    before=read()
    let total=0
-   for(const {key,name,check,caption} of fields){
+   transfer.disabled=!!data
+   $('#transferNote').hidden=!transfer.checked
+   $('#backupSave').textContent=transfer.checked?'导出迁移文件':'导出所选'
+   for(const {key,name,check,caption,label,sensitive} of fields){
+     label.hidden=sensitive&&!transfer.checked
+     if(label.hidden){check.disabled=true;check.checked=false;continue}
      const raw=(data?.items||before)[key]
      const bytes=raw?new Blob([raw]).size:0
      total+=bytes
      caption.textContent=name+' · '+fmtSize(bytes)
-     check.disabled=!bytes;check.checked=!!bytes
+     const same=data&&bytes&&before[key]===raw
+     if(data&&bytes)caption.textContent+=' · '+i18n.t(same?'相同':before[key]==null?'新增项目':'将覆盖')
+     check.disabled=!bytes;check.checked=!!bytes&&!sensitive&&!same
    }
    $('#backupSave').hidden=!!data
    $('#backupApply').hidden=$('#backupCancel').hidden=!data
    const totalLabel=!total?'0 KB':total<1024?'< 1 KB':(total/1024).toFixed(1)+' KB'
    status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(chinaMarket?'A 股':'美股')+' · '+totalLabel
  }
+ // Keep history outside the localStorage quota. Serialize rotation across tabs.
+ const autoKey='watchdesk.dailyCopy',copyError=()=>{status.textContent='快照不可用，请手动导出'}
+ async function historyRows(update){
+   const db=await new Promise((resolve,reject)=>{
+     const req=indexedDB.open('WatchDesk.preferences.history',1)
+     req.onupgradeneeded=()=>req.result.createObjectStore('copies')
+     req.onsuccess=()=>resolve(req.result)
+     req.onerror=()=>reject(req.error)
+   })
+   try{
+     return await new Promise((resolve,reject)=>{
+       const tx=db.transaction('copies',update?'readwrite':'readonly'),store=tx.objectStore('copies')
+       const req=store.get(marketId)
+       let rows
+       req.onsuccess=()=>{
+         rows=req.result||[]
+         if(update){rows=update(rows);store.put(rows,marketId)}
+       }
+       tx.oncomplete=()=>resolve(rows)
+       tx.onabort=()=>reject(tx.error)
+     })
+   }finally{db.close()}
+ }
+ async function snapshot(auto){
+   const items={}
+   for(const f of fields){
+     if(f.sensitive)continue
+     const raw=localStorage.getItem(f.key)
+     if(raw!=null){
+       if(!f.validate(JSON.parse(raw)))throw Error()
+       items[f.key]=raw
+     }
+   }
+   if(!Object.keys(items).length)return
+   const payload={format:'WatchDesk.preferences.1',market:marketId,created:Date.now(),items}
+   const entry={payload,checksum:await checksum(payload)}
+   await historyRows(rows=>{
+     if(auto&&rows.length&&new Date(rows[0].payload.created).toDateString()===new Date().toDateString())return rows
+     return [entry,...rows].slice(0,5)
+   })
+ }
+ async function showCopies(){
+   const rows=await historyRows()
+   copies.replaceChildren(...rows.map(({payload:p})=>new Option(new Date(p.created).toLocaleString(),String(p.created))))
+   copies.disabled=$('#copyPreview').disabled=$('#copyClear').disabled=!rows.length
+ }
+ $('#copyHistory').ontoggle=e=>{if(e.target.open)showCopies().catch(copyError)}
+ $('#copyPreview').onclick=async()=>{
+   try{
+     const id=copies.value
+     await inspect((await historyRows()).find(r=>String(r.payload.created)===id))
+     $('#deskPanel').scrollTop=0
+   }catch{copyError()}
+ }
+ $('#copyClear').onclick=async()=>{
+   if(!confirm('删除当前市场的全部本机快照？'))return
+   try{await historyRows(()=>[]);await showCopies()}catch{copyError()}
+ }
+ let timer
+ async function scheduleCopy(){
+   clearTimeout(timer)
+   if(!daily.checked)return
+   try{await snapshot(true);if($('#copyHistory').open)await showCopies()}catch{copyError()}
+   if(daily.checked)timer=setTimeout(scheduleCopy,Math.max(60000,new Date().setHours(24,0,5,0)-Date.now()))
+ }
+ daily.checked=localStorage.getItem(autoKey)==='1'
+ daily.onchange=()=>{
+   try{localStorage.setItem(autoKey,daily.checked?'1':'0');scheduleCopy()}catch{daily.checked=!daily.checked;copyError()}
+ }
+ window.addEventListener('storage',e=>{
+   if(e.key===(chinaMarket?'cn:':'')+autoKey){daily.checked=e.newValue==='1';scheduleCopy()}
+ })
+ if(daily.checked)window.addEventListener('load',scheduleCopy,{once:true})
+ transfer.onchange=()=>preview(null)
  $('#deskBackup').ontoggle=e=>{
    if(e.target.open){preview(null);$('#deskPanel').scrollTop=0}
    else incoming=null
@@ -3552,7 +3638,8 @@ function mountDeskBackup(){
    try{
      const items=Object.fromEntries(selected().map(f=>[f.key,localStorage.getItem(f.key)]).filter(([,raw])=>raw))
      if(!Object.keys(items).length)throw Error()
-     const payload={format:'WatchDesk.preferences.1',market:marketId,created:Date.now(),items}
+     for(const {key,validate} of selected())if(items[key]&&!validate(JSON.parse(items[key])))throw Error()
+     const payload={format:transfer.checked?'WatchDesk.transfer.1':'WatchDesk.preferences.1',market:marketId,created:Date.now(),items}
      const url=URL.createObjectURL(new Blob([JSON.stringify({payload,checksum:await checksum(payload)})],{type:'application/json'}))
      const a=document.createElement('a')
      a.href=url;a.download='WatchDesk-'+marketId+'-'+payload.created+'.json';a.click()
@@ -3561,26 +3648,37 @@ function mountDeskBackup(){
    }catch{status.textContent='无法生成备份，请检查所选数据与浏览器权限'}
  }
  $('#backupLoad').onclick=()=>file.click()
+ async function inspect(data){
+   try{
+     const p=data.payload,isTransfer=p.format==='WatchDesk.transfer.1'
+     if((!isTransfer&&p.format!=='WatchDesk.preferences.1')||!Number.isFinite(p.created)||await checksum(p)!==data.checksum)throw Error()
+     if(p.market!==marketId){preview(null);status.textContent='市场不匹配，请切换到对应市场后恢复';return}
+     if(!Object.keys(p.items).length)throw Error()
+     for(const [key,raw] of Object.entries(p.items)){
+       const field=fields.find(x=>x.key===key)
+       if(!field||field.sensitive&&!isTransfer||typeof raw!=='string'||!field.validate(JSON.parse(raw)))throw Error()
+     }
+     transfer.checked=isTransfer
+     preview(p)
+   }catch{preview(null);status.textContent='备份格式或校验失败，未修改本机数据'}
+ }
  file.onchange=async()=>{
    const f=file.files[0];file.value=''
    if(!f)return
    try{
      if(f.size>32*1024*1024)throw Error()
-     const data=JSON.parse(await f.text()),p=data.payload
-     if(p.format!=='WatchDesk.preferences.1'||!Number.isFinite(p.created)||await checksum(p)!==data.checksum)throw Error()
-     if(p.market!==marketId){preview(null);status.textContent='市场不匹配，请切换到对应市场后恢复';return}
-     if(!Object.keys(p.items).length)throw Error()
-     for(const [key,raw] of Object.entries(p.items)){
-       const field=fields.find(x=>x.key===key)
-       if(typeof raw!=='string'||!field?.validate(JSON.parse(raw)))throw Error()
-     }
-     preview(p)
+     await inspect(JSON.parse(await f.text()))
    }catch{preview(null);status.textContent='备份格式或校验失败，未修改本机数据'}
  }
- $('#backupApply').onclick=()=>{
+ $('#backupApply').onclick=async()=>{
    const chosen=selected()
    if(!incoming||!chosen.length){status.textContent='请选择要恢复的项目';return}
    if(!confirm('将覆盖 '+chosen.map(f=>f.name).join('、')+' 并刷新页面。未保存的草稿会丢失，请确认文件来源可信并已备份当前数据。'))return
+   const pending=incoming
+   if(chosen.some(f=>!f.sensitive&&before[f.key]!=null)){
+     try{await snapshot(false)}catch{if(!confirm('快照失败，仍要继续恢复吗？'))return}
+   }
+   if(!incoming||pending!==incoming)return
    if(chosen.some(f=>localStorage.getItem(f.key)!==before[f.key])){status.textContent='本机数据已变化，请重新选择文件';return}
    const written=[]
    try{

@@ -11622,3 +11622,32 @@ body #historyList article{position:relative;min-width:0;grid-template-columns:mi
 
 
 #alarmDialog .alertReplay small:not(:empty),#highOptions small,#reportBody>small{display:block;white-space:normal}
+
+/* Shared keyboard focus and compact dialog controls. */
+body :is(button,select,input,summary,textarea,[tabindex]):focus-visible{
+ outline:2px solid var(--accent-ui);outline-offset:2px
+}
+body dialog .rvHead :is(.dlgClose,button.learnHelp){
+ display:inline-grid;place-items:center;flex:none;padding:0;line-height:1;
+ width:32px;height:32px;border-radius:var(--control-radius)
+}
+#deskBackup .transferTools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+#deskBackup .transferTools label{cursor:pointer;gap:6px}
+#deskBackup :is(button,select,#backupItems label){min-height:34px;border-radius:var(--control-radius);overflow-wrap:anywhere}
+#deskBackup :is(#backupItems input,.transferTools input){flex:none;accent-color:var(--accent-ui)}
+#deskBackup #backupItems label[hidden]{display:none}
+#deskBackup #backupItems{gap:6px}
+#deskBackup p{margin:6px 0;line-height:1.5}
+#copyList{flex:1;min-width:0;max-width:100%}
+#copyHistory{border-top:1px solid var(--edge-ui);padding-top:10px}
+#deskBackup #copyHistory summary{display:list-item}
+@media(max-width:720px){
+ body dialog .rvHead :is(.dlgClose,button.learnHelp){width:34px;height:34px}
+ #deskBackup :is(button,select,#backupItems label,.transferTools label){min-height:40px}
+ #deskBackup .deskSaveRow button{flex:1 1 42%;white-space:normal}
+ #deskBackup #copyList{flex-basis:100%}
+ #deskBackup .transferTools{gap:4px 12px}
+ #deskBackup #backupItems{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+ #deskBackup .deskSaveRow{position:sticky;bottom:0;background:var(--panel-ui);padding-block:6px;z-index:1}
+ #deskBackup #backupItems label{gap:6px;padding:6px 8px}
+}
