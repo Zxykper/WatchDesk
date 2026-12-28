@@ -46,9 +46,17 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  function warn(message){const err=new Error();err.publicMessage=message;throw err}
  async function api(auth,body,signal){
-   const res=await fetch(auth.origin+'/api/watchdesk-sync',{method:'POST',redirect:'error',credentials:'omit',
-     referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(20000)]),
-     headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',Authorization:'Bearer '+auth.token},body:JSON.stringify(body)})
+   let res
+   try{res=await fetch(auth.origin+'/api/watchdesk-sync',{method:'POST',redirect:'error',credentials:'omit',
+     referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
+     headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',Authorization:'Bearer '+auth.token},body:JSON.stringify(body)})}
+   catch(e){
+     if(body.action==='push')warn('上传结果未知，请先预览云端版本再决定是否重试')
+     if(body.action==='register')warn('注册结果未知，请保留当前密钥并尝试登录')
+     throw e
+   }
+   if(res.status===503)warn('同步服务暂不可用，本机数据已保留')
+   if(res.status===429)warn('同步请求过多，请稍后重试')
    if(res.status===401)warn('无法验证账号或邀请码')
    if(res.status===409){reset();warn('云端版本已变化，请先预览并核对')}
    if(!res.ok||Number(res.headers.get('content-length'))>9*1024*1024)throw Error()
@@ -189,7 +197,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(key.value&&!confirm(i18n.t('生成新密钥会清空当前输入，继续吗？')))return
    key.value='wd1-'+hex(crypto.getRandomValues(new Uint8Array(32)))
    el('Saved').checked=false;key.readOnly=true
-   el('Enroll').hidden=false;el('Login').hidden=true
+   el('Enroll').hidden=false;el('Login').hidden=false
    status('新密钥已生成，请显示并安全保存')
  }
  el('Show').onchange=e=>key.type=e.target.checked?'text':'password'
@@ -201,7 +209,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  panel.addEventListener('close',clear)
  window.addEventListener('pagehide',clear)
  document.getElementById('prefCloud').onclick=()=>{
-   clear();panel.showModal()
+   clear();if(!url.value&&location.protocol==='https:')url.value=location.origin
+   panel.showModal()
    if(!crypto.subtle){status('账号同步需要安全连接');busy(true)}
  }
 }

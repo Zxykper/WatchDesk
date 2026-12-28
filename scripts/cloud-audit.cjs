@@ -2,9 +2,11 @@
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const {server}=require('../server'),{createSyncServer}=require('../sync-server')
 const {once}=require('node:events')
-const invite='isolated-browser-test-invite'
+const live=process.env.WD_TEST_ENDPOINT
+if(live&&(!process.env.WD_TEST_INVITE||new URL(live).origin!==live||!live.startsWith('https://')))throw Error('Expected test HTTPS origin and invitation')
+const invite=live?process.env.WD_TEST_INVITE:'isolated-browser-test-invite'
 async function listen(s){
- s.listen(0,'127.0.0.1');await once(s,'listening')
+ s.listen(live?8765:0,'127.0.0.1');await once(s,'listening')
  return 'http://127.0.0.1:'+s.address().port
 }
 ;(async()=>{
@@ -12,21 +14,26 @@ async function listen(s){
  let service
  try{
    const app=await listen(server)
-   service=createSyncServer({file:':memory:',origins:[app],invite})
-   const endpoint=await listen(service),errors=[],traffic=[]
-   service.on('request',req=>req.on('data',b=>traffic.push(b.toString())))
+   if(!live)service=createSyncServer({file:':memory:',databaseUrl:process.env.WD_TEST_PG,origins:[app],invite})
+   const endpoint=live||await listen(service),errors=[],traffic=[]
+   service?.on('request',req=>req.on('data',b=>traffic.push(b.toString())))
    for(const market of ['cn','us']){
      const stock=market==='cn'?'600519.SH':'AAPL',other=market==='cn'?'000001.SZ':'MSFT'
      const url=app+'/?market='+market
      const start=async(width,lang)=>{
        const p=await browser.newPage({viewport:{width,height:740}})
-       p.setDefaultTimeout(4500)
+       p.setDefaultTimeout(live?95000:6000)
+       if(live)p.on('request',r=>{if(r.url()===live+'/api/watchdesk-sync')traffic.push(r.postData()||'')})
        p.on('pageerror',e=>errors.push(e.message))
        p.on('dialog',d=>d.accept())
        await require('./acknowledge.cjs')(p)
        await p.addInitScript(lang=>window.localStorage.setItem('watchdesk.lang',lang),lang)
-       await p.route(app+'/api/**',r=>r.fulfill({json:[]}))
-       await p.goto(url)
+       const site=live&&width<=720?live:app
+       if(site===live)await p.addInitScript(origin=>{
+         if(location.origin===origin)window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.1|disclaimer:1.0')
+       },site)
+       await p.route(site+'/api/**',r=>r.request().url()===endpoint+'/api/watchdesk-sync'?r.continue():r.fulfill({json:[]}))
+       await p.goto(site===app?url:site+'/?market='+market)
        await p.click('#tourSkip')
        return p
      }
@@ -89,6 +96,21 @@ async function listen(s){
      assert.match(await phone.innerText('#cloudStatus'),/unverifiable/)
      assert.ok(!await phone.isVisible('#cloudRestore'))
      await phone.unroute(path)
+     // Server commits, but the client loses the acknowledgement. Never replay a blind write.
+     await setup(phone,other,10000)
+     await phone.selectOption('#cloudScope','paper2')
+     await phone.evaluate(()=>localStorage.setItem('watchdesk.paper.v1.2',JSON.stringify({seed:7777,orders:[],fills:[]})))
+     await phone.route(path,async r=>{await r.fetch();await r.abort('failed')},{times:1})
+     await phone.click('#cloudPush');await phone.waitForSelector('#cloudPush:enabled')
+     assert.match(await phone.innerText('#cloudStatus'),/outcome unknown/)
+     await pull(phone,'paper2')
+     assert.match(await phone.innerText('#cloudStatus'),/revision 1/i)
+     await phone.context().setOffline(true)
+     await phone.click('#cloudPull');await phone.waitForSelector('#cloudPull:enabled')
+     assert.ok(!await phone.isVisible('#cloudRestore'))
+     await phone.context().setOffline(false)
+     await pull(phone,'paper2')
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1.2')).seed),7777)
      await pull(phone,'watch');await pull(desk,'watch')
      await push(desk,'watch')
      await phone.click('#cloudPush')

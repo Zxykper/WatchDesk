@@ -68,3 +68,25 @@ test('encrypted records survive restart and deletion persists',async t=>{
  assert.equal((await third('login'))[0],401)
  await third.close()
 })
+
+test('Postgres integration preserves compare-and-set and account deletion',{skip:!process.env.WD_TEST_PG},async t=>{
+ const databaseUrl=process.env.WD_TEST_PG
+ assert.equal(new URL(databaseUrl).hostname,'127.0.0.1')
+ const {randomBytes}=require('node:crypto')
+ const authorization='Bearer '+randomBytes(32).toString('hex')
+ const service=createSyncServer({databaseUrl,invite,origins:[origin]})
+ service.listen(0,'127.0.0.1')
+ await once(service,'listening')
+ t.after(()=>{service.closeAllConnections();service.close()})
+ const url='http://127.0.0.1:'+service.address().port+'/api/watchdesk-sync'
+ const post=(action,extra={})=>fetch(url,{method:'POST',headers:{origin,authorization,'content-type':'application/json','x-watchdesk-action':'sync-v1'},body:JSON.stringify({action,slot:'us/watch',...extra})})
+ assert.equal((await fetch(url+'/health')).status,200)
+ assert.equal((await post('register',{code:invite})).status,201)
+ for(const rev of [0,1]){
+   const writes=await Promise.all(Array.from({length:4},()=>post('push',{rev,data:body})))
+   assert.deepEqual(writes.map(r=>r.status).sort(),[200,409,409,409])
+ }
+ assert.equal((await (await post('pull')).json()).rev,2)
+ assert.equal((await post('delete')).status,200)
+ assert.equal((await post('login')).status,401)
+})

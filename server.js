@@ -299,7 +299,16 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.0'}catch{return '1.6.0'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.1'}catch{return '1.6.1'}})()
+let sync
+function syncRoute(req,res,send){
+ const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_SYNC_INVITE_HASH:inviteHash}=process.env
+ if(!databaseUrl||!list||!inviteHash)return send(503,{error:'sync_off'})
+ try{
+   sync??=require('./sync-server').createSyncServer({databaseUrl,inviteHash,origins:list.split(',').map(s=>s.trim())})
+   sync.emit('request',req,res)
+ }catch{return send(503,{error:'sync_off'})}
+}
 const server=http.createServer(async(req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
   res.setHeader('Cache-Control','no-store')
@@ -308,6 +317,12 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Frame-Options','DENY')
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+  // Only the account endpoint supports cross-origin desktop clients, using its own exact allowlist.
+  if(publicMode&&(req.url==='/api/watchdesk-sync'||req.url==='/api/watchdesk-sync/health')){
+    const host=req.headers.host
+    if(!host||!process.env.WATCHDESK_SYNC_ORIGINS?.split(',').some(s=>s.trim()==='https://'+host))return send(403,{})
+    return syncRoute(req,res,send)
+  }
   const localOrigin='http://127.0.0.1:'+server.address().port
   // Browsers send "null" for sandboxed or local pages, which is not a valid URL.
   const sameOrigin=req.headers.origin===localOrigin||(publicMode&&URL.canParse(req.headers.origin)&&new URL(req.headers.origin).host===req.headers.host)
@@ -393,6 +408,7 @@ const server=http.createServer(async(req,res)=>{
     send(502,{error:/^[\u4e00-\u9fff]/.test(e.message)?e.message:'行情源连接失败，请检查网络后重试'})
   }
 })
+server.once('close',()=>sync?.close())
 if(require.main===module){
   server.on('error',err=>{
     if(err.code==='EADDRINUSE'&&!publicMode) server.listen(0,'127.0.0.1')
