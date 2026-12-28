@@ -11677,7 +11677,7 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  #deskBackup #backupItems label{gap:6px;padding:6px 8px}
 }
 
-/* === v1.6.5 Stitch Account Center & Login System UI === */
+/* === v1.6.6 WatchDesk-Native Split-Pane Account Center & Login UI === */
 #cloudPanel{
  width:min(440px,94vw);
  max-height:90dvh;
@@ -11687,21 +11687,180 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  color:var(--text-ui);
  border:1px solid var(--outline-strong,var(--edge-ui));
  border-radius:14px;
+ box-shadow:0 18px 48px rgba(0,0,0,.38);
  overflow:hidden;
+}
+body[data-theme=light] #cloudPanel{
+ box-shadow:0 18px 46px rgba(15,23,42,.16);
 }
 #cloudPanel[open]{display:flex;flex-direction:column}
 #cloudPanel [hidden]{display:none!important}
+#cloudPanel .cloudShell{
+ display:flex;
+ flex:1 1 auto;
+ min-height:0;
+ width:100%;
+ overflow:hidden;
+}
+#cloudPanel .cloudHero{display:none}
+#cloudPanel .cloudMain{
+ flex:1 1 auto;
+ min-width:0;
+ min-height:0;
+ display:flex;
+ flex-direction:column;
+ background:var(--panel-ui);
+}
+
+/* Desktop Split-Pane Showcase (>= 800px) harmonized with Night / Carbon / Light themes */
+@media(min-width:800px){
+ #cloudPanel{
+  width:min(800px,94vw);
+  max-height:min(640px,90dvh);
+  border-radius:14px;
+ }
+ #cloudPanel .cloudShell{
+  display:grid;
+  grid-template-columns:43% 57%;
+ }
+ #cloudPanel .cloudHero{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  padding:24px 22px 18px;
+  overflow:hidden;
+  background:linear-gradient(155deg,#0d1521 0%,#10202e 52%,#0c131d 100%);
+  color:#e4ebf6;
+  border-right:1px solid var(--edge-ui);
+ }
+ body[data-theme=carbon] #cloudPanel .cloudHero{
+  background:linear-gradient(155deg,#131316 0%,#182122 52%,#111114 100%);
+  color:#e8eaef;
+ }
+ body[data-theme=light] #cloudPanel .cloudHero{
+  background:linear-gradient(155deg,#e8f3f1 0%,#edf3f8 56%,#e4efed 100%);
+  color:#192942;
+ }
+ #cloudPanel .cloudHeroBg{
+  position:absolute;inset:0;pointer-events:none;overflow:hidden;
+ }
+ #cloudPanel .cloudOrb{
+  position:absolute;border-radius:50%;filter:blur(52px);opacity:.28;
+ }
+ #cloudPanel .cloudOrbA{
+  width:210px;height:210px;top:-74px;left:-64px;
+  background:radial-gradient(circle,#58dacf 0%,transparent 72%);
+ }
+ #cloudPanel .cloudOrbB{
+  width:240px;height:240px;bottom:-84px;right:-66px;
+  background:radial-gradient(circle,#2d7d74 0%,transparent 72%);
+ }
+ body[data-theme=light] #cloudPanel .cloudOrb{opacity:.22}
+ body[data-theme=light] #cloudPanel .cloudOrbA{background:radial-gradient(circle,#0b8c7d 0%,transparent 72%)}
+ body[data-theme=light] #cloudPanel .cloudOrbB{background:radial-gradient(circle,#4ea89e 0%,transparent 72%)}
+ #cloudPanel .cloudGridSvg{
+  position:absolute;inset:0;width:100%;height:100%;color:#ffffff;opacity:.045;
+ }
+ body[data-theme=light] #cloudPanel .cloudGridSvg{color:#0b6e63;opacity:.06}
+ #cloudPanel .cloudRing{
+  position:absolute;top:52%;right:-48px;border-radius:50%;transform:translateY(-50%);
+  border:1px solid rgba(88,218,207,.13);
+ }
+ body[data-theme=light] #cloudPanel .cloudRing{border-color:rgba(11,110,99,.12)}
+ #cloudPanel .cloudRingOuter{width:196px;height:196px}
+ #cloudPanel .cloudRingInner{width:142px;height:142px;right:-20px;border-color:rgba(88,218,207,.08)}
+ body[data-theme=light] #cloudPanel .cloudRingInner{border-color:rgba(11,110,99,.07)}
+ #cloudPanel .cloudHeroBrand,
+ #cloudPanel .cloudHeroBody,
+ #cloudPanel .cloudHeroFoot{position:relative;z-index:1}
+ #cloudPanel .cloudHeroBrand{
+  display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;letter-spacing:-.01em;color:inherit;
+ }
+ #cloudPanel .cloudHeroBrand em{font-style:normal;font-weight:500;color:var(--subtle-ui);font-size:13px;margin-left:2px}
+ #cloudPanel .cloudHeroLogo{
+  width:34px;height:34px;border-radius:8px;
+  background:var(--wash-ui);
+  border:1px solid color-mix(in srgb,var(--accent-ui) 36%,var(--edge-ui));
+  color:var(--accent-ui);
+  display:grid;place-items:center;
+ }
+ #cloudPanel .cloudHeroBody{margin:auto 0;padding:14px 0 10px}
+ #cloudPanel .cloudHeroBadge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:3px 9px;border-radius:99px;
+  background:var(--wash-ui);
+  border:1px solid color-mix(in srgb,var(--accent-ui) 30%,var(--edge-ui));
+  color:var(--accent-ui);font-size:11.5px;font-weight:550;margin-bottom:12px;
+ }
+ #cloudPanel .cloudPulseDot{
+  width:6px;height:6px;border-radius:50%;background:var(--accent-ui);
+  box-shadow:0 0 0 2.5px color-mix(in srgb,var(--accent-ui) 24%,transparent);
+ }
+ #cloudPanel .cloudHeroHeadline{
+  margin:0 0 8px;font-size:21px;font-weight:700;line-height:1.3;letter-spacing:-.015em;color:inherit;
+ }
+ #cloudPanel .cloudHeroHeadline span{color:var(--accent-ui)}
+ #cloudPanel .cloudHeroSub{
+  margin:0 0 16px!important;font-size:12px!important;line-height:1.6!important;color:var(--subtle-ui)!important;
+ }
+ #cloudPanel .cloudHeroCards{display:flex;flex-direction:column;gap:8px}
+ #cloudPanel .cloudHeroCard{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:10px 11px;border-radius:10px;
+  background:rgba(255,255,255,.04);
+  border:1px solid var(--edge-ui);
+ }
+ body[data-theme=light] #cloudPanel .cloudHeroCard{
+  background:rgba(255,255,255,.78);
+  border-color:rgba(55,79,113,.15);
+ }
+ #cloudPanel .cloudHeroIcon{
+  width:30px;height:30px;border-radius:7px;flex:none;margin-top:1px;
+  background:var(--wash-ui);color:var(--accent-ui);
+  border:1px solid color-mix(in srgb,var(--accent-ui) 24%,transparent);
+  display:grid;place-items:center;
+ }
+ #cloudPanel .cloudHeroIcon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+ #cloudPanel .cloudHeroCard strong{display:block;font-size:12.5px;font-weight:650;color:inherit;margin:0 0 2px}
+ #cloudPanel .cloudHeroCard p{margin:0!important;font-size:11.5px!important;line-height:1.45!important;color:var(--subtle-ui)!important}
+ #cloudPanel .cloudHeroFoot{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:11px;color:var(--subtle-ui);padding-top:10px;border-top:1px solid var(--edge-ui);
+ }
+ #cloudPanel .cloudMiniLogo,
+ #cloudPanel .cloudEmblem,
+ #cloudPanel .cloudPillars{display:none!important}
+ #cloudPanel .rvHead{
+  padding:12px 18px 8px;
+  border-bottom:1px solid var(--edge-ui);
+ }
+ #cloudPanel .rvHead h3{font-size:13.5px;font-weight:600;color:var(--subtle-ui)}
+ #cloudPanel .cloudBody{padding:16px 26px 20px}
+ #cloudPanel .accountIntro{text-align:left;padding:8px 0 14px}
+ #cloudPanel .accountIntro strong{font-size:20px;letter-spacing:-.015em}
+}
+
+/* Header & Body */
 #cloudPanel .rvHead{
  flex:none;
  margin:0;
- padding:13px 16px;
+ padding:12px 16px;
  display:flex;
  justify-content:space-between;
  align-items:center;
  background:var(--panel-ui);
  border-bottom:1px solid var(--edge-ui);
 }
-#cloudPanel .rvHead h3{margin:0;font-size:16px;font-weight:650}
+#cloudPanel .cloudHeadBrand{display:flex;align-items:center;gap:8px;min-width:0}
+#cloudPanel .cloudMiniLogo{
+ width:26px;height:26px;border-radius:7px;flex:none;
+ background:var(--wash-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 36%,var(--edge-ui));
+ color:var(--accent-ui);
+ display:grid;place-items:center;
+}
+#cloudPanel .rvHead h3{margin:0;font-size:15px;font-weight:650}
 #cloudPanel .cloudBody{
  flex:1 1 auto;
  min-height:0;
@@ -11711,30 +11870,40 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  overscroll-behavior:contain;
  scrollbar-width:thin;
 }
+#cloudPanel .cloudStage{
+ width:100%;
+ max-width:388px;
+ margin:0 auto;
+}
 @media(max-width:720px){
  #cloudPanel .cloudBody{scrollbar-width:none}
  #cloudPanel .cloudBody::-webkit-scrollbar{display:none;width:0;height:0}
 }
 #cloudPanel p,#cloudItems{font-size:12.5px;color:var(--subtle-ui);line-height:1.55;margin:6px 0}
-#cloudPanel .cloudSubNote{text-align:center;font-size:12px;margin:8px 0 4px;text-wrap:balance}
-#cloudPanel label{font-size:13px;font-weight:500;color:var(--subtle-ui);gap:5px;padding:4px 0}
+#cloudPanel .cloudSubNote{text-align:center;font-size:12px;margin:8px 0 2px;text-wrap:balance}
+#cloudPanel label{font-size:12.5px;font-weight:550;color:var(--subtle-ui);gap:5px;padding:0}
 #cloudPanel label:has(select,input:not([type=checkbox])){display:grid;grid-template-columns:minmax(0,1fr)}
-#cloudPanel :is(input:not([type=checkbox]),select,button:not(.dlgClose)){
+#cloudPanel :is(input:not([type=checkbox]),select,button:not(.dlgClose):not(.cloudPassToggle):not(.cloudBackLink):not(#cloudAuthSwitchBtn):not(#cloudForgot)){
  min-width:0;
- min-height:40px;
- border-radius:8px;
- font-size:14px;
+ min-height:38px;
+ border-radius:var(--control-radius,6px);
+ font-size:13.5px;
  white-space:normal;
  overflow-wrap:anywhere;
 }
 #cloudPanel :is(input:not([type=checkbox]),select){
  width:100%;
  padding:7px 11px;
- font-size:15px;
+ font-size:14px;
  background:var(--surface-well);
  border:1px solid var(--outline-strong,var(--edge-ui));
  color:var(--text-ui,inherit);
  cursor:auto;
+ transition:border-color .15s ease,box-shadow .15s ease;
+}
+body[data-theme=light] #cloudPanel :is(input:not([type=checkbox]),select){
+ background:#ffffff;
+ border-color:#cbd5e2;
 }
 #cloudPanel :is(input:not([type=checkbox]),select):focus{
  border-color:var(--accent-ui);
@@ -11746,83 +11915,83 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  color:var(--primary-text);
  border-color:var(--primary-border);
  font-weight:650;
+ transition:filter .14s ease,transform .1s ease;
 }
 #cloudPanel button.on:hover{filter:brightness(1.07)}
+#cloudPanel button.on:active{transform:scale(.99)}
 
 /* Screen 1: Guest / Welcome */
-#cloudPanel .accountIntro{text-align:center;padding:6px 4px 10px}
+#cloudPanel .accountIntro{text-align:center;padding:4px 4px 10px}
 #cloudPanel .cloudEmblem{
- width:52px;height:52px;margin:0 auto 12px;
- border-radius:13px;
+ width:46px;height:46px;margin:0 auto 10px;
+ border-radius:11px;
  background:var(--wash-ui);
- border:1px solid color-mix(in srgb,var(--accent-ui) 42%,var(--edge-ui));
+ border:1px solid color-mix(in srgb,var(--accent-ui) 40%,var(--edge-ui));
  color:var(--accent-ui);
  display:grid;place-items:center;
- box-shadow:0 6px 20px color-mix(in srgb,var(--accent-ui) 14%,transparent);
 }
-#cloudPanel .accountIntro strong{display:block;font-size:19px;font-weight:700;margin:0 0 6px;color:var(--text-ui,inherit)}
-#cloudPanel .accountIntro p{margin:0;text-wrap:balance;font-size:13px}
+#cloudPanel .accountIntro strong{display:block;font-size:19px;font-weight:700;margin:0 0 5px;color:var(--text-ui,inherit)}
+#cloudPanel .accountIntro p{margin:0;text-wrap:balance;font-size:12.5px;color:var(--subtle-ui)}
 #cloudPanel .cloudPillars{
  display:grid;
  grid-template-columns:repeat(3,minmax(0,1fr));
  gap:7px;
- margin:8px 0 14px;
+ margin:10px 0 14px;
 }
 #cloudPanel .cloudPillars>div{
- display:flex;
- flex-direction:column;
- align-items:center;
- justify-content:center;
- gap:5px;
- padding:9px 4px;
- border-radius:9px;
- background:var(--surface-well);
- border:1px solid var(--edge-ui);
- text-align:center;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ gap:5px;padding:9px 4px;border-radius:8px;
+ background:var(--surface-well);border:1px solid var(--edge-ui);text-align:center;
 }
 #cloudPanel .cloudPillars svg{
- width:17px;height:17px;
- fill:none;stroke:var(--accent-ui);stroke-width:1.8;
- stroke-linecap:round;stroke-linejoin:round;
- flex:none;
+ width:16px;height:16px;fill:none;stroke:var(--accent-ui);stroke-width:1.8;
+ stroke-linecap:round;stroke-linejoin:round;flex:none;
 }
-#cloudPanel .cloudPillars span{
- font-size:11.5px;font-weight:550;line-height:1.25;
- color:var(--text-ui,inherit);
- overflow-wrap:anywhere;
-}
+#cloudPanel .cloudPillars span{font-size:11.5px;font-weight:550;line-height:1.25;color:var(--text-ui,inherit);overflow-wrap:anywhere}
 #cloudPanel :is(#cloudSignIn,#cloudContinue,#cloudBackup,#cloudLater){width:100%;margin-block:4px}
-#cloudPanel #cloudSignIn{height:42px;font-size:14.5px}
+#cloudPanel #cloudSignIn{height:40px;font-size:14px}
 #cloudPanel .cloudBottomLinks{
- display:flex;
- flex-direction:column;
- gap:4px;
- margin-top:10px;
- padding-top:10px;
- border-top:1px solid var(--edge-ui);
+ display:flex;flex-direction:column;gap:4px;
+ margin-top:12px;padding-top:10px;border-top:1px solid var(--edge-ui);
 }
 #cloudPanel .cloudBottomLinks:not(:has(button:not([hidden]))){display:none}
 #cloudPanel #cloudContinue{
- background:var(--surface-well);
- border-color:var(--edge-ui);
- color:var(--text-ui,inherit);
+ background:var(--surface-well);border-color:var(--edge-ui);color:var(--text-ui,inherit);
 }
 #cloudPanel #cloudBackup{
- min-height:34px;
- font-size:13px;
- color:var(--subtle-ui);
- border-color:transparent;
- background:transparent;
+ min-height:34px;font-size:12.5px;color:var(--subtle-ui);border-color:transparent;background:transparent;
 }
 #cloudPanel #cloudBackup:hover{color:var(--accent-ui);background:var(--hover-ui)}
 
-/* Screen 2: Email Auth with Segmented Tabs */
-#cloudPanel .cloudModeWrap{position:relative;margin-bottom:10px}
-#cloudPanel .cloudModeNative{
+/* Screen 2: Auth View (Login / Register / Reset) */
+#cloudPanel #cloudAuth{position:relative}
+#cloudPanel .cloudBackLink{
+ display:inline-flex;align-items:center;gap:5px;
+ padding:3px 0;margin:0 0 8px;border:0;background:transparent;
+ color:var(--subtle-ui);font-size:12.5px;font-weight:550;min-height:26px;
+}
+#cloudPanel .cloudBackLink:hover{color:var(--accent-ui);background:transparent}
+#cloudPanel .cloudBackLink svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#cloudPanel .cloudAuthHead{margin-bottom:13px}
+#cloudPanel #cloudAuthTitle{
+ margin:0 0 4px;font-size:19px;font-weight:700;letter-spacing:-.015em;color:var(--text-ui,inherit);line-height:1.25;
+}
+#cloudPanel .cloudAuthSwitch{
+ margin:0;font-size:12.5px;color:var(--subtle-ui);display:flex;align-items:center;flex-wrap:wrap;gap:4px;line-height:1.45;
+}
+#cloudPanel #cloudAuthSwitchBtn{
+ padding:1px 3px;margin:0;border:0;background:transparent;min-height:22px;
+ color:var(--accent-ui);font-size:12.5px;font-weight:650;
+}
+#cloudPanel #cloudAuthSwitchBtn:hover{text-decoration:underline;background:transparent}
+#cloudPanel .cloudModeWrap{position:relative;margin-bottom:13px}
+#cloudPanel .cloudModeNative,
+#cloudPanel .cloudHiddenUrl{
  position:absolute!important;
  left:0;top:0;
- width:100%!important;
+ width:1px!important;
  height:1px!important;
+ min-width:0!important;
  min-height:0!important;
  padding:0!important;
  margin:0!important;
@@ -11831,193 +12000,187 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
  pointer-events:none;
  overflow:hidden;
 }
+#cloudPanel .cloudModeNative{width:100%!important}
 #cloudPanel .cloudModeTabs{
  display:grid;
- grid-template-columns:repeat(3,minmax(0,1fr));
- gap:4px;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:3px;
  padding:3px;
- border-radius:10px;
+ border-radius:8px;
  background:var(--surface-well);
  border:1px solid var(--edge-ui);
 }
 #cloudPanel .cloudModeTabs button{
- min-height:34px!important;
- padding:5px 4px!important;
- border-radius:7px!important;
+ min-height:33px!important;
+ padding:5px 8px!important;
+ border-radius:6px!important;
  border:1px solid transparent!important;
  background:transparent!important;
  color:var(--subtle-ui)!important;
- font-size:12.5px!important;
+ font-size:13px!important;
  font-weight:550!important;
  line-height:1.2!important;
  text-align:center;
+ transition:background-color .15s ease,color .15s ease,border-color .15s ease;
 }
 #cloudPanel .cloudModeTabs button[aria-selected=true]{
  background:var(--wash-ui)!important;
  color:var(--accent-ui)!important;
- border-color:color-mix(in srgb,var(--accent-ui) 45%,var(--edge-ui))!important;
+ border-color:color-mix(in srgb,var(--accent-ui) 42%,var(--edge-ui))!important;
  font-weight:650!important;
 }
 body[data-theme=light] #cloudPanel .cloudModeTabs button[aria-selected=true]{
  background:#ffffff!important;
  color:#0b6e63!important;
- border-color:rgba(11,110,99,.36)!important;
- box-shadow:0 1px 2px rgba(15,23,42,.06);
+ border-color:rgba(11,110,99,.32)!important;
+ box-shadow:0 1px 2px rgba(15,23,42,.08);
 }
-#cloudPanel .cloudResetBar{
- display:flex;
- align-items:center;
- justify-content:space-between;
- gap:8px;
- padding:6px 10px;
- border-radius:9px;
- background:var(--surface-well);
- border:1px solid var(--edge-ui);
+#cloudPanel .cloudField{display:flex;flex-direction:column;gap:5px;margin-bottom:11px}
+#cloudPanel .cloudFieldHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cloudPanel #cloudForgot{
+ padding:1px 2px;margin:0;border:0;background:transparent;min-height:22px;
+ color:var(--accent-ui);font-size:12px;font-weight:550;white-space:nowrap;
 }
-#cloudPanel .cloudResetBar strong{font-size:13.5px;margin:0}
-#cloudPanel #cloudResetBack{
- width:auto!important;
- min-height:28px!important;
- padding:3px 9px!important;
- font-size:12.5px!important;
- background:transparent;
- border-color:var(--edge-ui);
- color:var(--accent-ui);
-}
-#cloudPanel #cloudAuth :is(input,select,button){width:100%;min-width:0;min-height:40px;font-size:15px}
-#cloudPanel #cloudVerify{
+#cloudPanel #cloudForgot:hover{text-decoration:underline;background:transparent}
+#cloudPanel .cloudVerifyRow{
  display:grid;
- grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
- align-items:end;
+ grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);
  gap:8px;
- margin:6px 0 8px;
+ align-items:stretch;
 }
-#cloudPanel #cloudVerify label{margin:0;padding-bottom:0}
 #cloudPanel #cloudCode{
  font-family:Consolas,ui-monospace,monospace;
- font-size:16px;
- font-weight:600;
- letter-spacing:.18em;
- text-align:center;
+ font-size:15px;font-weight:600;letter-spacing:.14em;
+}
+#cloudPanel #cloudCode::placeholder{
+ font-family:inherit;font-size:13.5px;font-weight:400;letter-spacing:normal;
 }
 #cloudPanel #cloudSend{
- font-size:13px!important;
- font-weight:550;
- padding:6px 8px;
- background:var(--surface-card,var(--surface-well));
- border-color:var(--outline-strong,var(--edge-ui));
-}
-#cloudPanel #cloudPassRow{margin:4px 0 6px}
-#cloudPanel #cloudForgot{
- width:auto!important;
- min-height:28px!important;
- margin:2px 0 0 auto;
- display:block;
- padding:2px 4px!important;
- border:0;
- background:transparent;
+ padding:6px 10px;
+ font-size:12.5px!important;font-weight:600;
+ background:var(--wash-ui);
  color:var(--accent-ui);
- font-size:12.5px!important;
+ border-color:color-mix(in srgb,var(--accent-ui) 38%,var(--edge-ui));
 }
-#cloudPanel #cloudLogin{height:42px;margin:10px 0 10px;font-size:14.5px}
-#cloudPanel .cloudServerBox{
- margin-top:4px;
- padding:8px 10px;
- border-radius:9px;
- background:var(--surface-well);
- border:1px solid var(--edge-ui);
+#cloudPanel #cloudSend:hover:not(:disabled){
+ background:color-mix(in srgb,var(--accent-ui) 20%,transparent);
 }
-#cloudPanel .cloudServerBox label{
- gap:4px;
- padding:0;
- font-size:11.5px;
- color:var(--subtle-ui);
+#cloudPanel .cloudPassWrap{position:relative;display:flex;align-items:center}
+#cloudPanel .cloudPassWrap #cloudPassword{padding-right:40px}
+#cloudPanel #cloudPassword::-ms-reveal,#cloudPanel #cloudPassword::-ms-clear{display:none}
+#cloudPanel .cloudPassToggle{
+ position:absolute;right:4px;top:50%;transform:translateY(-50%);
+ width:30px;height:30px;min-height:30px;padding:0;margin:0;
+ border:0;border-radius:6px;background:transparent;
+ color:var(--subtle-ui);display:grid;place-items:center;
 }
-#cloudPanel .cloudServerBox #cloudUrl{
- min-height:34px!important;
- padding:5px 8px!important;
- font-family:Consolas,ui-monospace,monospace;
- font-size:12.5px!important;
- background:var(--panel-ui);
+#cloudPanel .cloudPassToggle:hover{color:var(--text-ui,inherit);background:var(--hover-ui)}
+#cloudPanel .cloudPassToggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* Password Strength Meter */
+#cloudPanel .cloudStrength{
+ margin-top:3px;display:flex;flex-direction:column;gap:5px;
 }
+#cloudPanel .cloudStrengthHead{
+ display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--subtle-ui);
+}
+#cloudPanel #cloudStrengthLabel{font-weight:600}
+#cloudPanel .cloudStrength[data-level="1"] #cloudStrengthLabel{color:var(--danger-ui,#ff8495)}
+#cloudPanel .cloudStrength[data-level="2"] #cloudStrengthLabel{color:var(--warn-ui,#eabd73)}
+#cloudPanel .cloudStrength[data-level="3"] #cloudStrengthLabel{color:var(--accent-ui)}
+#cloudPanel .cloudStrengthBars{
+ display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:5px;
+}
+#cloudPanel .cloudStrengthBars span{
+ border-radius:99px;background:var(--edge-ui);transition:background-color .2s ease;
+}
+#cloudPanel .cloudStrength[data-level="1"] #cloudBar1{background:var(--danger-ui,#ff8495)}
+#cloudPanel .cloudStrength[data-level="2"] #cloudBar1,
+#cloudPanel .cloudStrength[data-level="2"] #cloudBar2{background:var(--warn-ui,#eabd73)}
+#cloudPanel .cloudStrength[data-level="3"] .cloudStrengthBars span{background:var(--accent-ui)}
+#cloudPanel .cloudStrengthRules{
+ display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;color:var(--subtle-ui);
+}
+#cloudPanel .cloudStrengthRules span{display:inline-flex;align-items:center;gap:5px;transition:color .18s ease}
+#cloudPanel .cloudStrengthRules span::before{
+ content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex:none;
+}
+#cloudPanel .cloudStrengthRules span[data-ok="true"]{color:var(--accent-ui);font-weight:550}
+#cloudPanel #cloudLogin{width:100%;height:40px;margin:4px 0 6px;font-size:14px}
 
 /* Screen 3: Logged-In Account & Manual Sync Hub */
-#cloudPanel .cloudProfileCard{
- padding:12px;
- border-radius:11px;
- background:var(--surface-well);
- border:1px solid var(--edge-ui);
- display:flex;
- flex-direction:column;
- gap:10px;
- margin-bottom:10px;
+#cloudPanel .cloudSuccessHead{
+ display:flex;align-items:center;gap:11px;margin-bottom:12px;
 }
-#cloudPanel .cloudProfileTop{display:flex;align-items:center;gap:10px;min-width:0}
-#cloudPanel .cloudAvatar{
- width:38px;height:38px;flex:none;
- border-radius:50%;
+#cloudPanel .cloudSuccessIcon{
+ width:40px;height:40px;border-radius:10px;flex:none;
  background:var(--wash-ui);
- border:1px solid color-mix(in srgb,var(--accent-ui) 45%,var(--edge-ui));
- color:var(--accent-ui);
- display:grid;place-items:center;
+ border:1px solid color-mix(in srgb,var(--accent-ui) 36%,var(--edge-ui));
+ color:var(--accent-ui);display:grid;place-items:center;
 }
-#cloudPanel .cloudAvatar svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#cloudPanel .cloudProfileMeta{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
-#cloudIdentity{
- font-size:13.5px;font-weight:650;margin:0;
- color:var(--text-ui,inherit);
- overflow-wrap:anywhere;line-height:1.3;
-}
-#cloudPanel .cloudSessionMeta{font-size:11.5px;color:var(--subtle-ui)}
-#cloudPanel .cloudHint{
- padding:8px 10px;
- border:1px solid color-mix(in srgb,var(--accent-ui) 28%,var(--edge-ui));
- border-radius:8px;
- background:var(--wash-ui);
-}
+#cloudPanel .cloudSuccessIcon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#cloudPanel .cloudSuccessCopy{min-width:0;flex:1 1 auto}
+#cloudPanel .cloudSuccessCopy h4{margin:0 0 2px;font-size:17px;font-weight:700;color:var(--text-ui,inherit);line-height:1.2}
 #cloudPanel #cloudState{
  display:inline-flex;align-items:center;gap:6px;
- color:var(--accent-ui);font-size:12.5px;font-weight:650;margin:0 0 3px;
+ color:var(--accent-ui);font-size:12px;font-weight:600;margin:0;
 }
-#cloudPanel #cloudState::before{
- content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;
-}
-#cloudPanel .cloudHint p{margin:0;font-size:11.5px;line-height:1.45}
-#cloudPanel #cloudTrial{
- margin:0 0 10px;
- padding:7px 10px;
- border-radius:8px;
- border:1px solid color-mix(in srgb,var(--warn-ui,#eabd73) 38%,var(--edge-ui));
- background:color-mix(in srgb,var(--warn-ui,#eabd73) 10%,transparent);
- color:var(--warn-ui,#eabd73);
- font-size:12px;
-}
-#cloudPanel .cloudSyncCard{
- padding:12px;
- border-radius:11px;
+#cloudPanel #cloudState::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+#cloudPanel .cloudOverviewCard{
+ border-radius:10px;
  background:var(--surface-well);
  border:1px solid var(--edge-ui);
- display:flex;
- flex-direction:column;
- gap:8px;
+ padding:2px 12px;
  margin-bottom:10px;
 }
+body[data-theme=light] #cloudPanel .cloudOverviewCard,
+body[data-theme=light] #cloudPanel .cloudSyncCard{
+ background:#ffffff;
+ border-color:#d2dce7;
+}
+#cloudPanel .cloudOverviewRow{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:8px 0;font-size:12.5px;
+ border-bottom:1px solid var(--edge-ui);
+}
+#cloudPanel .cloudOverviewRow:last-child{border-bottom:0}
+#cloudPanel .cloudOverviewRow>span:first-child{color:var(--subtle-ui);flex:none}
+#cloudIdentity{
+ font-size:12.5px;font-weight:650;margin:0;color:var(--text-ui,inherit);
+ overflow-wrap:anywhere;text-align:right;
+}
+#cloudPanel .cloudPillTag{
+ display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;
+ font-size:11.5px;font-weight:600;
+ background:var(--wash-ui);color:var(--accent-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 30%,var(--edge-ui));
+}
+#cloudPanel .cloudLiveTag{
+ display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:550;color:var(--accent-ui);
+}
+#cloudPanel .cloudLiveTag::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+#cloudPanel #cloudTrial{
+ margin:0 0 10px;padding:7px 10px;border-radius:8px;
+ border:1px solid color-mix(in srgb,var(--warn-ui,#eabd73) 38%,var(--edge-ui));
+ background:color-mix(in srgb,var(--warn-ui,#eabd73) 10%,transparent);
+ color:var(--warn-ui,#eabd73);font-size:12px;
+}
+#cloudPanel .cloudSyncCard{
+ padding:12px;border-radius:10px;
+ background:var(--surface-well);border:1px solid var(--edge-ui);
+ display:flex;flex-direction:column;gap:8px;margin-bottom:10px;
+}
 #cloudPanel .cloudToggleRow{
- display:flex!important;
- align-items:center!important;
- justify-content:space-between!important;
- gap:10px!important;
- padding:2px 0!important;
- cursor:pointer;
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ gap:10px!important;padding:0!important;cursor:pointer;
 }
 #cloudPanel .cloudToggleCopy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
-#cloudPanel .cloudToggleCopy strong{font-size:13.5px;font-weight:600;margin:0;color:var(--text-ui,inherit)}
+#cloudPanel .cloudToggleCopy strong{font-size:13px;font-weight:650;margin:0;color:var(--text-ui,inherit)}
 #cloudPanel .cloudToggleCopy small{display:block!important;font-size:11.5px;color:var(--subtle-ui);line-height:1.35}
 #cloudPanel .cloudSwitch{
  appearance:none;-webkit-appearance:none;
  width:42px!important;height:24px!important;min-height:24px!important;
- flex:none;margin:0;padding:0;
- border-radius:99px!important;
+ flex:none;margin:0;padding:0;border-radius:99px!important;
  background:color-mix(in srgb,var(--subtle-ui) 32%,var(--panel-ui))!important;
  border:1px solid var(--edge-ui)!important;
  position:relative;cursor:pointer;
@@ -12025,49 +12188,39 @@ body[data-theme=light] #cloudPanel .cloudModeTabs button[aria-selected=true]{
 }
 #cloudPanel .cloudSwitch::after{
  content:'';position:absolute;top:2px;left:2px;
- width:18px;height:18px;border-radius:50%;
- background:#ffffff;
- box-shadow:0 1px 3px rgba(0,0,0,.35);
- transition:transform .16s ease;
+ width:18px;height:18px;border-radius:50%;background:#ffffff;
+ box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .16s ease;
 }
 #cloudPanel .cloudSwitch:checked{
- background:var(--primary-bg)!important;
- border-color:var(--primary-border)!important;
+ background:color-mix(in srgb,var(--accent-ui) 82%,var(--primary-bg))!important;
+ border-color:var(--accent-ui)!important;
+}
+body[data-theme=light] #cloudPanel .cloudSwitch:checked{
+ background:var(--primary-bg)!important;border-color:var(--primary-border)!important;
 }
 #cloudPanel .cloudSwitch:checked::after{transform:translateX(18px)}
 #cloudPanel #cloudLater{
- min-height:36px;
- font-size:13px;
- background:var(--panel-ui);
- border-color:var(--edge-ui);
+ min-height:36px;font-size:13px;background:var(--panel-ui);border-color:var(--edge-ui);
 }
 #cloudPanel #cloudControls{
- display:flex;flex-direction:column;gap:8px;
- padding-top:8px;
- border-top:1px solid var(--edge-ui);
+ display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--edge-ui);
 }
-#cloudPanel #cloudControls label{padding:0;font-size:12px}
-#cloudPanel #cloudScope{min-height:38px;font-size:14px;background:var(--panel-ui)}
+#cloudPanel #cloudControls label{padding:0;font-size:12px;color:var(--subtle-ui)}
+#cloudPanel #cloudScope{min-height:36px;font-size:13.5px;background:var(--panel-ui)}
+body[data-theme=light] #cloudPanel #cloudScope{background:#f3f6fa}
 #cloudPanel #cloudRisk{
  margin:0;padding:7px 9px;border-radius:7px;
  background:color-mix(in srgb,var(--warn-ui,#eabd73) 10%,transparent);
  border:1px solid color-mix(in srgb,var(--warn-ui,#eabd73) 34%,var(--edge-ui));
  color:var(--warn-ui,#eabd73);font-size:12px;
 }
-#cloudPanel .cloudRow{
- display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));
- gap:8px;
- margin:2px 0;
-}
-#cloudPanel .cloudRow button{min-height:38px;font-size:13px;padding:6px 8px}
+#cloudPanel .cloudRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:2px 0}
+#cloudPanel .cloudRow button{min-height:36px;font-size:13px;padding:5px 8px}
 #cloudPanel #cloudPreview{
- padding:10px;
- background:var(--panel-ui);
- border:1px solid color-mix(in srgb,var(--accent-ui) 34%,var(--edge-ui));
- border-radius:9px;
+ padding:9px;background:var(--panel-ui);
+ border:1px solid color-mix(in srgb,var(--accent-ui) 34%,var(--edge-ui));border-radius:8px;
 }
-#cloudItems{overflow-wrap:anywhere;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+#cloudItems{overflow-wrap:anywhere;font-size:12px;display:flex;flex-direction:column;gap:4px}
 #cloudItems>div{padding:4px 0;border-bottom:1px dashed var(--edge-ui)}
 #cloudItems>div:last-child{border-bottom:0}
 #cloudPanel #cloudRestore{width:100%;margin-top:6px;min-height:36px;font-size:13px}
@@ -12075,37 +12228,29 @@ body[data-theme=light] #cloudPanel .cloudModeTabs button[aria-selected=true]{
 
 /* Separated Account Session / Danger Footer */
 #cloudPanel .cloudFooterDanger{
- display:flex;
- flex-direction:column;
- gap:8px;
- padding-top:10px;
- border-top:1px solid var(--edge-ui);
+ display:grid;grid-template-columns:1fr 1fr;gap:8px;
+ padding-top:10px;border-top:1px solid var(--edge-ui);
 }
 #cloudPanel #cloudLogout{
- width:100%;
- min-height:38px;
- font-size:13.5px;
- background:var(--surface-well);
- border-color:var(--edge-ui);
+ width:100%;min-height:36px;font-size:13px;font-weight:600;
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ background:var(--surface-well);border-color:var(--edge-ui);
 }
+#cloudPanel #cloudLogout svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #cloudPanel #cloudDelete{
- width:100%;
- min-height:36px;
- font-size:12.5px;
- color:var(--danger-ui,#ff8495);
- background:transparent;
- border-color:color-mix(in srgb,var(--danger-ui,#ff8495) 35%,var(--edge-ui));
+ width:100%;min-height:36px;font-size:12.5px;
+ color:var(--danger-ui,#ff8495);background:transparent;
+ border-color:color-mix(in srgb,var(--danger-ui,#ff8495) 36%,var(--edge-ui));
 }
 #cloudPanel #cloudDelete:hover{
  background:color-mix(in srgb,var(--danger-ui,#ff8495) 12%,transparent);
  border-color:var(--danger-ui,#ff8495);
 }
 #cloudStatus{
- flex:none;margin:0;padding:10px 16px;
- background:var(--panel-ui);
+ flex:none;margin:0;padding:9px 16px;
+ background:var(--surface-well);
  border-top:1px solid var(--edge-ui);
- font-size:12.5px;font-weight:550;
- color:var(--accent-ui);
+ font-size:12.5px;font-weight:550;color:var(--accent-ui);
 }
 #cloudStatus:empty{display:none}
 body header #cloudOpen[data-account]{position:relative}
@@ -12121,13 +12266,13 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
 @media(max-width:390px){
  body>header{gap:3px!important;padding-inline:6px!important}
  body>header #switchMarket button{padding-inline:5px}
- #cloudPanel .cloudBody{padding:12px 12px 14px}
+ #cloudPanel .cloudBody{padding:12px 13px 14px}
  #cloudPanel .cloudPillars{gap:5px}
  #cloudPanel .cloudPillars span{font-size:11px}
- #cloudPanel .cloudModeTabs button{font-size:11.5px!important;padding:5px 2px!important}
+ #cloudPanel .cloudFooterDanger{grid-template-columns:1fr}
 }
 @media(max-width:340px){
- #cloudPanel #cloudVerify{grid-template-columns:1fr}
+ #cloudPanel .cloudVerifyRow{grid-template-columns:1fr}
  #cloudPanel .cloudRow{grid-template-columns:1fr}
 }
 

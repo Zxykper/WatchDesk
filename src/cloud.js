@@ -158,7 +158,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    clearTimeout(timer)
    showAuth(false)
    panel.querySelector('.cloudBody').scrollTop=0
-   el('Identity').textContent=u.host+' · '+address+' · '+marketId.toUpperCase()
+   el('Identity').textContent=address
+   if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId==='cn'?'A 股':'美股')
    status('已登录，尚未开启同步')
  }
  function check(items){
@@ -278,27 +279,68 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Send').textContent=seconds>0?i18n.t('重新发送')+' · '+seconds+' s':i18n.t('发送验证码')
    if(seconds>0&&panel.open&&!session)timer=setTimeout(tick,1000)
  }
+ function setPasswordVisible(show){
+   password.type=show?'text':'password'
+   const toggle=el('PassToggle')
+   if(!toggle)return
+   toggle.setAttribute('aria-pressed',String(show))
+   const open=toggle.querySelector('.eyeOpen'),closed=toggle.querySelector('.eyeClosed')
+   if(open)open.hidden=show
+   if(closed)closed.hidden=!show
+ }
+ function updateStrength(){
+   const box=el('Strength')
+   if(!box)return
+   const v=password.value
+   const hasLen=v.length>=15,hasAlpha=/[A-Za-z]/.test(v),hasSym=/[0-9]|[^A-Za-z0-9]/.test(v)
+   let level=0,label='待输入'
+   if(v.length){
+     if(!hasLen){level=1;label='偏短'}
+     else if(hasAlpha&&hasSym){level=3;label='强'}
+     else{level=2;label='中等'}
+   }
+   box.dataset.level=String(level)
+   if(el('StrengthLabel'))el('StrengthLabel').textContent=i18n.t(label)
+   if(el('RuleLen'))el('RuleLen').dataset.ok=String(hasLen)
+   if(el('RuleAlpha'))el('RuleAlpha').dataset.ok=String(hasAlpha)
+   if(el('RuleSym'))el('RuleSym').dataset.ok=String(hasSym)
+ }
+ let lastLoginMode='otp'
  function switchMode(){
    code.value=password.value=''
+   setPasswordVisible(false)
+   updateStrength()
    status('')
-   const isReset=mode.value==='reset'
-   const tabs=el('ModeTabs'),resetBar=el('ResetBar')
+   const m=mode.value
+   const isReset=m==='reset',isRegister=m==='register',isLogin=m==='otp'||m==='password'
+   if(isLogin)lastLoginMode=m
+   const tabs=el('ModeTabs')
    if(tabs){
-     tabs.hidden=isReset
-     for(const b of tabs.querySelectorAll('[data-auth-tab]'))b.setAttribute('aria-selected',String(b.dataset.authTab===mode.value))
+     tabs.hidden=!isLogin
+     for(const b of tabs.querySelectorAll('[data-auth-tab]'))b.setAttribute('aria-selected',String(b.dataset.authTab===m))
    }
-   if(resetBar)resetBar.hidden=!isReset
-   el('PassRow').hidden=mode.value==='otp'
-   password.autocomplete=mode.value==='password'?'current-password':'new-password'
-   el('Verify').hidden=mode.value==='password'
-   el('Forgot').hidden=mode.value!=='password'
-   el('Login').textContent=isReset?i18n.t('重置密码'):mode.selectedOptions[0].textContent
+   if(el('ResetBack'))el('ResetBack').hidden=!isReset
+   if(el('ResetDesc'))el('ResetDesc').hidden=!isReset
+   if(el('AuthSwitch'))el('AuthSwitch').hidden=isReset
+   if(el('AuthTitle'))el('AuthTitle').textContent=i18n.t(isReset?'重置密码':isRegister?'创建新账号':'欢迎回来')
+   if(el('AuthSwitchText'))el('AuthSwitchText').textContent=i18n.t(isRegister?'已有账号？':'还没有账号？')
+   if(el('AuthSwitchBtn'))el('AuthSwitchBtn').textContent=i18n.t(isRegister?'立即登录':'免费注册')
+   if(el('PassLabel'))el('PassLabel').textContent=i18n.t(isReset?'设置新密码（15 至 128 个字符）':isRegister?'设置密码（15 至 128 个字符）':'密码')
+   if(el('Strength'))el('Strength').hidden=!(isRegister||isReset)
+   el('PassRow').hidden=m==='otp'
+   password.autocomplete=m==='password'?'current-password':'new-password'
+   el('Verify').hidden=m==='password'
+   el('Forgot').hidden=m!=='password'
+   el('Login').textContent=i18n.t(isReset?'确认重置密码':isRegister?'完成注册':'立即登录')
    tick()
  }
  mode.onchange=switchMode
  for(const b of panel.querySelectorAll('[data-auth-tab]'))b.onclick=()=>{if(mode.value!==b.dataset.authTab){mode.value=b.dataset.authTab;switchMode()}}
- if(el('ResetBack'))el('ResetBack').onclick=()=>{mode.value='password';switchMode()}
- url.oninput=email.oninput=()=>{code.value=password.value=''}
+ if(el('AuthSwitchBtn'))el('AuthSwitchBtn').onclick=()=>{mode.value=mode.value==='register'?lastLoginMode:'register';switchMode()}
+ if(el('ResetBack'))el('ResetBack').onclick=()=>{mode.value=lastLoginMode;switchMode()}
+ if(el('PassToggle'))el('PassToggle').onclick=()=>setPasswordVisible(password.type==='password')
+ password.addEventListener('input',updateStrength)
+ url.oninput=email.oninput=()=>{code.value=password.value='';updateStrength()}
  el('Forgot').onclick=()=>{mode.value='reset';switchMode()}
  el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
  action('Login',s=>login(false,s))
