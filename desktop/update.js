@@ -38,6 +38,25 @@ function matches(file,f){
 function kind(m,root){
  return matches(path.join(root,runtime),m.files.find(f=>f.name===runtime))?'lite':'full'
 }
+// Release builds may pin a domestic HTTPS origin for signed package bytes only.
+const packageMirror=''
+async function packageResponse(relative,headers,get,mirror=packageMirror){
+ if(mirror){
+   const u=new URL(mirror)
+   check(u.protocol==='https:'&&u.origin===mirror&& !u.port)
+   try{
+     const r=await get(mirror+'/'+relative,{headers,redirect:'error',signal:AbortSignal.timeout(30000)})
+     if(r.status===200||r.status===206)return r
+     await r.body?.cancel()
+   }catch{} // No redirects. Fall back to the original signed release.
+ }
+ return request(base+relative,headers,get)
+}
+function failureCode(e){
+ if(['ENOSPC','EACCES','EPERM','EBUSY','EROFS','EIO','ENOENT'].includes(e.code))return 'disk'
+ if(['TimeoutError','AbortError'].includes(e.name)||e.cause||['fetch failed','Download failed','Source unavailable','terminated'].includes(e.message))return 'network'
+ return 'verify'
+}
 async function request(url,headers={},get=fetch){
  const signal=AbortSignal.timeout(url.endsWith('.json')?15000:180000)
  for(let hops=0;hops<5;hops++){
@@ -53,7 +72,7 @@ async function request(url,headers={},get=fetch){
 }
 async function latest(){
  const r=await request(base+'latest/download/watchdesk-update.json')
- check(r.status===200)
+ if(r.status!==200)throw Error("Source unavailable")
  const chunks=[]
  let size=0
  for await(const b of r.body){size+=b.length;check(size<=65536);chunks.push(b)}
@@ -65,7 +84,7 @@ async function download(m,type,file,get=fetch,restart=false,progress=()=>{}){
  if(matches(file,f)){progress(f.size,f.size);return}
  let offset=fs.existsSync(file)?fs.statSync(file).size:0
  if(restart||offset>=f.size)offset=0
- const r=await request(base+'download/v'+m.version+'/WatchDesk-'+m.version+'-'+type+'.wdz',offset?{Range:'bytes='+offset+'-'}:{},get)
+ const r=await packageResponse('download/v'+m.version+'/WatchDesk-'+m.version+'-'+type+'.wdz',offset?{Range:'bytes='+offset+'-'}:{},get)
  if(r.status===200)offset=0
  else if(r.status!==206||r.headers.get('content-range')!=='bytes '+offset+'-'+(f.size-1)+'/'+f.size){
    await r.body?.cancel()
@@ -402,8 +421,9 @@ async function main(){
    file=path.join(work,m[type].sha+'.part')
    if(op==='download'){
      try{
+       const cached=matches(file,m[type])
        await download(m,type,file,fetch,false,(n,total)=>console.log('PROGRESS|'+n+'|'+total))
-       logEvent(work,'download',current,target)
+       if(!cached)logEvent(work,'download',current,target)
      }catch(e){logEvent(work,'failed',current,target);throw e}
      return console.log('OK')
    }
@@ -460,5 +480,8 @@ async function main(){
    if(stage)fs.rmSync(stage,{recursive:true,force:true})
  }
 }
-module.exports={catalog,logEvent,prepareRollback,removeBackup,recover,launch,digest,manifest,kind,download,unpack,transaction,restore,version,request}
-if(require.main===module)main().catch(()=>{process.exitCode=1})
+module.exports={packageResponse,failureCode,catalog,logEvent,prepareRollback,removeBackup,recover,launch,digest,manifest,kind,download,unpack,transaction,restore,version,request}
+if(require.main===module)main().catch(e=>{
+ if(['check','download'].includes(process.argv[2]))console.log('ERROR|'+failureCode(e))
+ process.exitCode=1
+})

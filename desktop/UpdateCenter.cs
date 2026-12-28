@@ -36,7 +36,7 @@ sealed partial class Desk {
     ComboBox snapshotChoice;
     string[] snapshotFiles=new string[0];
     Label updateState,capacity;
-    Button revertButton,cleanButton,restoreButton,checkButton;
+    Button deleteSnapshot,revertButton,cleanButton,restoreButton,checkButton;
     bool listing;
     string lastStatus;
     int lastPercent;
@@ -70,16 +70,36 @@ sealed partial class Desk {
         var folder=Ota("snapshots");
         Directory.CreateDirectory(folder);
         string file=Path.Combine(folder,DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")+"-"+current+".dpapi");
-        using(var stream=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-            stream.Write(encrypted,0,encrypted.Length);stream.Flush(true);
-        }
-        if(ReadSnapshot(file)!=raw)throw new IOException();
+        string temp=file+"."+Guid.NewGuid()+".tmp";
+        try{
+            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                stream.Write(encrypted,0,encrypted.Length);stream.Flush(true);
+            }
+            if(ReadSnapshot(temp)!=raw)throw new IOException();
+            File.Move(temp,file);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
     }
     static string ReadSnapshot(string file){
         return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser));
     }
     static string[] Snapshots(){
-        return Directory.Exists(Ota("snapshots"))?Directory.GetFiles(Ota("snapshots"),"*.dpapi").OrderByDescending(x=>x).ToArray():new string[0];
+        return Directory.Exists(Ota("snapshots"))?Directory.GetFiles(Ota("snapshots"),"*.dpapi").Where(x=>System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(x),@"^[0-9]{17}-[0-9]+\.[0-9]+\.[0-9]+\.dpapi$")).OrderByDescending(x=>x).ToArray():new string[0];
+    }
+    void RemoveSnapshot(){
+        int index=snapshotChoice.SelectedIndex;
+        if(checking||listing||index<=0||index>=snapshotFiles.Length)return;
+        var file=snapshotFiles[index];
+        checking=true;ToggleActions();
+        try{
+            if(!Confirm(T("永久删除此旧快照？现有资料不受影响。","Permanently delete this older snapshot? Current data stays intact.")+"\r\n"+snapshotChoice.Text))return;
+            var files=Snapshots();
+            if(!files.Contains(file)||files.First()==file||File.Exists(Ota("updating"))||File.Exists(Ota("pending")))throw new IOException();
+            // Require a newer, readable, non-empty recovery point.
+            var newer=json.Deserialize<Dictionary<string,string>>(ReadSnapshot(files[0]));
+            if(newer==null||newer.Count==0||newer.Keys.Except(DataKeys()).Any())throw new IOException();
+            File.Delete(file);
+        }catch(Exception){Alert(T("未删除。请检查最新快照是否可读、更新状态及目录权限。","Nothing deleted. Check newest snapshot, update status and folder permissions."));}
+        finally{checking=false;ToggleActions();RefreshCenter();}
     }
     async void RecoverData(){
         if(checking||listing)return;
@@ -108,6 +128,7 @@ sealed partial class Desk {
         revertButton.Enabled=enabled&&row!=null&&row.older;
         cleanButton.Enabled=enabled&&row!=null&&!row.protect;
         snapshotChoice.Enabled=enabled&&snapshotFiles.Length>0;
+        deleteSnapshot.Enabled=snapshotChoice.Enabled&&snapshotChoice.SelectedIndex>0;
         restoreButton.Enabled=snapshotChoice.Enabled&&snapshotChoice.SelectedIndex>=0;
     }
     void SetProgress(string text,int percent){
@@ -149,10 +170,11 @@ sealed partial class Desk {
         revertButton=ActionButton(T("回退到所选版本","Roll back"),(s,e)=>ManageBackup(true));
         cleanButton=ActionButton(T("删除所选备份","Delete backup"),(s,e)=>ManageBackup(false));
         restoreButton=ActionButton(T("补回缺失数据","Restore missing data"),(s,e)=>RecoverData());
+        deleteSnapshot=ActionButton(T("删除旧快照","Delete snapshot"),(s,e)=>RemoveSnapshot());
         var dataBar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
-        snapshotChoice=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=340,Margin=new Padding(5,8,5,0)};
+        snapshotChoice=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=270,Margin=new Padding(5,8,5,0)};
         snapshotChoice.SelectedIndexChanged+=(s,e)=>ToggleActions();
-        dataBar.Controls.AddRange(new Control[]{new Label{Text=T("加密快照","Snapshot"),AutoSize=true,Margin=new Padding(4,11,4,0)},snapshotChoice,restoreButton});
+        dataBar.Controls.AddRange(new Control[]{new Label{Text=T("加密快照","Snapshot"),AutoSize=true,Margin=new Padding(4,11,4,0)},snapshotChoice,restoreButton,deleteSnapshot});
         bar.Controls.AddRange(new Control[]{checkButton,revertButton,cleanButton,ActionButton(T("刷新","Refresh"),(s,e)=>RefreshCenter())});
         capacity=new Label{Dock=DockStyle.Fill,AutoEllipsis=true};
         backups=Table(new[]{T("备份时间","Backup time"),T("原版本","Previous"),T("目标版本","Target"),T("占用","Size"),T("状态","Status")},new[]{165,90,90,110,170});
@@ -193,7 +215,7 @@ sealed partial class Desk {
             var previous=snapshotChoice.SelectedIndex>=0?snapshotFiles[snapshotChoice.SelectedIndex]:null;
             snapshotChoice.Items.Clear();
             snapshotFiles=snapshots;
-            foreach(var file in snapshots)snapshotChoice.Items.Add(File.GetLastWriteTime(file).ToString("yyyy-MM-dd HH:mm:ss")+"   ·   "+SizeText(new FileInfo(file).Length));
+            foreach(var file in snapshots)snapshotChoice.Items.Add(File.GetLastWriteTime(file).ToString("yyyy-MM-dd HH:mm:ss")+"   ·   "+SizeText(new FileInfo(file).Length)+(file==snapshots[0]?T(" · 保留"," · Protected"):""));
             if(snapshots.Length>0)snapshotChoice.SelectedIndex=Math.Max(0,Array.IndexOf(snapshots,previous));
             capacity.Text=T("程序备份","Program backups")+"  "+report.backups.Length+" · "+SizeText(report.backups.Sum(b=>b.bytes))+
                 T("     加密快照","     Encrypted snapshots")+"  "+snapshots.Length+" · "+SizeText(snapshots.Sum(f=>new FileInfo(f).Length))+

@@ -11598,3 +11598,6 @@ body dialog#healthCenter[open]{
 #watchGrid #list.largeWatch:not(.filtering) .watchBlock{content-visibility:auto;contain-intrinsic-block-size:auto 1000px}
 #watchGrid #list .row[hidden]{display:none}
 .wdBottomPane #watchModule.wdInBottom #list .watchBlock{display:contents}
+
+#preferencesOpen.otaAvailable,#aboutDesk.otaAvailable,#otaCenter.otaAvailable{position:relative}
+.otaAvailable::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#ed762c;box-shadow:0 0 0 1px var(--bg);pointer-events:none}

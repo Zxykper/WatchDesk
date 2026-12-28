@@ -17,6 +17,7 @@ const {server}=require('../server')
          const bridge=new EventTarget()
          bridge.postMessage=s=>{
            messages.push(s)
+           if(s==='watchdesk-ota:download-on')bridge.dispatchEvent(new MessageEvent('message',{data:'ota:download-on'}))
            if(s==='watchdesk-ota:off')bridge.dispatchEvent(new MessageEvent('message',{data:'ota:off'}))
          }
          window.chrome.webview=bridge
@@ -30,6 +31,14 @@ const {server}=require('../server')
      if(desktop){
        await page.evaluate(()=>document.getElementById('preferencesOpen').click())
        await page.fill('#prefSearch','OTA')
+       await page.evaluate(()=>chrome.webview.dispatchEvent(new MessageEvent('message',{data:'ota:available:1.6.0'})))
+       assert.equal(await page.locator('.otaAvailable').count(),3)
+       assert.match(await page.innerText('#otaCenter'),/1\.6\.0/)
+       await page.evaluate(()=>chrome.webview.dispatchEvent(new MessageEvent('message',{data:'ota:available:'})))
+       assert.equal(await page.locator('.otaAvailable').count(),0)
+       assert.equal(await page.getAttribute('#otaDownload','aria-pressed'),'false')
+       await page.click('#otaDownload',{timeout:4000})
+       assert.equal(await page.getAttribute('#otaDownload','aria-pressed'),'true')
        await page.click('#otaCenter')
        assert.match(await page.innerText('#otaCenter'),lang==='zh'?/更新管理中心/:/Update center/)
        await page.click('#otaAuto',{timeout:4000})
@@ -37,7 +46,7 @@ const {server}=require('../server')
        await page.click('#otaCheck')
        assert.match(await page.innerText('#otaCheck'),lang==='zh'?/检查 Windows 更新/:/Check for Windows updates/)
        assert.deepEqual(await page.evaluate(()=>messages.filter(s=>s.startsWith('watchdesk-ota:'))),
-         ['watchdesk-ota:ready','watchdesk-ota:center','watchdesk-ota:off','watchdesk-ota:check'])
+         ['watchdesk-ota:ready','watchdesk-ota:download-on','watchdesk-ota:center','watchdesk-ota:off','watchdesk-ota:check'])
      }
      assert.deepEqual(errors,[])
      await page.close()

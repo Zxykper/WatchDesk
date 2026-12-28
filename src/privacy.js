@@ -245,7 +245,16 @@
            name.textContent=i18n.t(title);hint.textContent=i18n.t(detail)
            button.replaceChildren(name,hint)
          }
-         label(check,'检查 Windows 更新','通过 GitHub 检查版本，下载和安装前分别确认')
+         const download=document.createElement('button')
+         download.id='otaDownload'
+         download.dataset.search='OTA Windows update GitHub'
+         const showDownload=enabled=>{
+           download.setAttribute('aria-pressed',String(enabled))
+           label(download,'自动下载更新',enabled?'已开启 · 自动检查发现新版时下载，安装前确认':'已关闭 · 下载前询问')
+         }
+         showDownload(false)
+         download.onclick=()=>bridge.postMessage(download.getAttribute('aria-pressed')==='true'?'watchdesk-ota:download-off':'watchdesk-ota:download-on')
+         label(check,'检查 Windows 更新','手动检查，下载和安装前分别确认')
          const show=enabled=>{
            auto.setAttribute('aria-pressed',String(enabled))
            label(auto,'自动检查更新',enabled?'已开启 · 启动时及每 6 小时检查':'已关闭 · 仅手动检查')
@@ -254,11 +263,19 @@
          auto.onclick=()=>bridge.postMessage(auto.getAttribute('aria-pressed')==='true'?'watchdesk-ota:off':'watchdesk-ota:on')
          check.onclick=()=>bridge.postMessage('watchdesk-ota:check')
          bridge.addEventListener('message',e=>{
+           if(e.data==='ota:download-on'||e.data==='ota:download-off')showDownload(e.data==='ota:download-on')
+           if(typeof e.data==='string'&&/^ota:available:(?:\d+\.\d+\.\d+)?$/.test(e.data)){
+             const version=e.data.slice('ota:available:'.length)
+             for(const el of [document.getElementById('preferencesOpen'),about,center]){
+               if(el)el.classList.toggle('otaAvailable',!!version)
+             }
+             center.querySelector('small').textContent=version?i18n.t('发现新版本')+' v'+version:i18n.t('下载进度、更新历史、程序备份与版本回退')
+           }
            if(e.data==='ota:on'||e.data==='ota:off')show(e.data==='ota:on')
          })
          label(center,'更新管理中心','下载进度、更新历史、程序备份与版本回退')
          center.onclick=()=>bridge.postMessage('watchdesk-ota:center')
-         about.after(center,check,auto)
+         about.after(center,check,auto,download)
        }
        bridge.postMessage('watchdesk-ota:ready')
      }

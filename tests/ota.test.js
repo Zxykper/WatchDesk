@@ -301,3 +301,19 @@ test('download progress includes resumed bytes and finishes with exact totals',a
  assert.deepEqual(states[0],[7,b.length])
  assert.deepEqual(states.at(-1),[b.length,b.length])
 })
+
+test('OTA pinned HTTPS package mirror keeps Range, forbids redirects and falls back to GitHub',async()=>{
+ const {packageResponse,failureCode}=require('../desktop/update')
+ const seen=[],range={Range:'bytes=4-'}
+ const result=await packageResponse('download/v1.5.48/file',range,async(url,opts)=>{
+   assert.deepEqual(opts.headers,range)
+   seen.push([String(url),opts.redirect])
+   return new Response('test',{status:seen.length===1?503:206})
+ },'https://mirror.example')
+ assert.equal(result.status,206)
+ assert.deepEqual(seen,[['https://mirror.example/download/v1.5.48/file','error'],['https://github.com/Zxykper/WatchDesk/releases/download/v1.5.48/file','manual']])
+ await assert.rejects(packageResponse('file',{},fetch,'http://mirror.example'))
+ assert.equal(failureCode({code:'ENOSPC'}),'disk')
+ assert.equal(failureCode(Error('Corrupt update')),'verify')
+ assert.equal(failureCode(Error('fetch failed')),'network')
+})
