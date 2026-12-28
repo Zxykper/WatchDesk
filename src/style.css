@@ -8976,6 +8976,17 @@ body aside#watchSidebar:has(#wdRightDock:not([hidden])) #eventBox{
 .wdDockedHead:active{
  cursor:grabbing;
 }
+/* Sidebar panels drag out by their own header. Phones keep normal scrolling. */
+@media(min-width:721px){
+ #watchSidebar :is(#watchModule>h3,#cnBook>summary,#eventBox>h3,#ticket>.ptTicketTop){
+  cursor:grab;
+  user-select:none;
+  touch-action:none;
+ }
+ #watchSidebar :is(#watchModule>h3,#cnBook>summary,#eventBox>h3,#ticket>.ptTicketTop):active{
+  cursor:grabbing;
+ }
+}
 .wdDockedHead strong{
  margin:0;
  font-size:13.5px;
