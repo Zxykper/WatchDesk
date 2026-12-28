@@ -299,13 +299,13 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.2'}catch{return '1.6.2'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.3'}catch{return '1.6.3'}})()
 let sync
 function syncRoute(req,res,send){
- const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_SYNC_INVITE_HASH:inviteHash}=process.env
- if(!databaseUrl||!list||!inviteHash)return send(503,{error:'sync_off'})
+ const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
+ if(!databaseUrl||!list||!accountSecret)return send(503,{error:'sync_off'})
  try{
-   sync??=require('./sync-server').createSyncServer({databaseUrl,inviteHash,origins:list.split(',').map(s=>s.trim())})
+   sync??=require('./sync-server').createSyncServer({databaseUrl,accountSecret,origins:list.split(',').map(s=>s.trim())})
    sync.emit('request',req,res)
  }catch{return send(503,{error:'sync_off'})}
 }

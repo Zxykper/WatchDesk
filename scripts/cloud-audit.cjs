@@ -2,11 +2,9 @@
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const {server}=require('../server'),{createSyncServer}=require('../sync-server')
 const {once}=require('node:events')
-const live=process.env.WD_TEST_ENDPOINT
-if(live&&(!process.env.WD_TEST_INVITE||new URL(live).origin!==live||!live.startsWith('https://')))throw Error('Expected test HTTPS origin and invitation')
-const invite=live?process.env.WD_TEST_INVITE:'isolated-browser-test-invite'
+let now=Date.now(),otp
 async function listen(s){
- s.listen(live?8765:0,'127.0.0.1');await once(s,'listening')
+ s.listen(0,'127.0.0.1');await once(s,'listening')
  return 'http://127.0.0.1:'+s.address().port
 }
 ;(async()=>{
@@ -14,27 +12,22 @@ async function listen(s){
  let service
  try{
    const app=await listen(server)
-   if(!live)service=createSyncServer({file:':memory:',databaseUrl:process.env.WD_TEST_PG,origins:[app],invite})
-   const endpoint=live||await listen(service),errors=[],traffic=[]
+   if(process.env.WD_TEST_PG)assert.equal(new URL(process.env.WD_TEST_PG).hostname,'127.0.0.1')
+   service=createSyncServer({file:':memory:',databaseUrl:process.env.WD_TEST_PG,origins:[app],accountSecret:crypto.randomUUID(),mailer:async m=>{otp=m.code},now:()=>now})
+   const endpoint=await listen(service),errors=[],traffic=[]
    service?.on('request',req=>req.on('data',b=>traffic.push(b.toString())))
    for(const market of ['cn','us']){
      const stock=market==='cn'?'600519.SH':'AAPL',other=market==='cn'?'000001.SZ':'MSFT'
      const url=app+'/?market='+market
      const start=async(width,lang)=>{
        const p=await browser.newPage({viewport:{width,height:740}})
-       p.setDefaultTimeout(live?95000:6000)
-       if(live)p.on('request',r=>{if(r.url()===live+'/api/watchdesk-sync')traffic.push(r.postData()||'')})
+       p.setDefaultTimeout(9000)
        p.on('pageerror',e=>errors.push(e.message))
        p.on('dialog',d=>d.accept())
        await require('./acknowledge.cjs')(p)
        await p.addInitScript(lang=>window.localStorage.setItem('watchdesk.lang',lang),lang)
-       const site=live&&width<=720?live:app
-       if(site===live)await p.addInitScript(origin=>{
-         if(location.origin===origin)window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.2|disclaimer:1.0')
-       },site)
-       await p.route(site+'/api/**',r=>r.request().url()===endpoint+'/api/watchdesk-sync'?r.continue():r.fulfill({json:[]}))
-       await p.goto(site===app?url:site+'/?market='+market)
-       if(site===live)await p.click('#cloudContinue')
+       await p.route(app+'/api/**',r=>r.fulfill({json:[]}))
+       await p.goto(url)
        await p.click('#tourSkip')
        return p
      }
@@ -65,13 +58,16 @@ async function listen(s){
      }
      await setup(desk,stock,456789);await setup(phone,other,10000)
      const n=traffic.length
-     await open(desk);await desk.click('#cloudNew')
+     const email=crypto.randomUUID()+'@example.test',secret=crypto.randomUUID()
+     await open(desk)
      assert.equal(traffic.length,n)
-     const secret=await desk.inputValue('#cloudKey')
-     await desk.fill('#cloudInvite',invite);await desk.check('#cloudSaved')
-     await desk.click('#cloudRegister');await desk.waitForSelector('#cloudOpt')
+     await desk.selectOption('#cloudMode','register')
+     await desk.fill('#cloudEmail',email)
+     await desk.click('#cloudSend');await desk.waitForSelector('#cloudLogin:enabled')
+     await desk.fill('#cloudCode',otp);await desk.fill('#cloudPassword',secret)
+     await desk.click('#cloudLogin');await desk.waitForSelector('#cloudOpt')
      assert.ok(!await desk.isChecked('#cloudOpt'))
-     assert.equal(await desk.inputValue('#cloudKey'),'')
+     assert.equal(await desk.inputValue('#cloudPassword'),'')
      assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'online')
      await desk.click('#cloudLater')
      await desk.click('#prefCloud')
@@ -86,9 +82,18 @@ async function listen(s){
        assert.match(await p.innerText('#cloudStatus'),/上传完成|Upload complete/)
      }
      for(const t of ['watch','layout','paper1'])await push(desk,t)
+     let usedCode=false
      const login=async()=>{
        await open(phone)
-       await phone.fill('#cloudKey',secret)
+       await phone.fill('#cloudEmail',email)
+       if(!usedCode){
+         now+=61000
+         await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
+         await phone.fill('#cloudCode',otp);usedCode=true
+       }else{
+         await phone.selectOption('#cloudMode','password')
+         await phone.fill('#cloudPassword',secret)
+       }
        await phone.click('#cloudLogin');await phone.check('#cloudOpt')
      }
      await login()
@@ -147,15 +152,31 @@ async function listen(s){
        if(t==='layout')assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('wd5.geometry')).side),333)
        await login()
      }
-     assert.ok(!traffic.some(s=>s.includes(secret)||s.includes('private-test')||s.includes('watchdesk.v2')||s.includes('456789')))
+     assert.ok(!traffic.filter(s=>s.includes('"slot"')).some(s=>s.includes(secret)||s.includes('private-test')||s.includes('watchdesk.v2')||s.includes('456789')))
      assert.ok(!await phone.evaluate(s=>JSON.stringify(window.localStorage).includes(s),secret))
      await phone.click('#cloudClose')
-     assert.equal(await phone.inputValue('#cloudKey'),'')
+     assert.equal(await phone.inputValue('#cloudPassword'),'')
      await phone.click('#prefCloud')
      await phone.click('#cloudLogout')
      assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'guest')
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
-     await desk.click('#cloudDelete');await desk.waitForSelector('#cloudSignIn')
+     await phone.click('#cloudSignIn')
+     await phone.selectOption('#cloudMode','password')
+     await phone.click('#cloudForgot')
+     await phone.setViewportSize({width:320,height:520})
+     assert.ok(await phone.locator('.cloudBody').evaluate(b=>b.scrollWidth<=b.clientWidth+1))
+     await phone.fill('#cloudEmail',email)
+     now+=61000
+     await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
+     const next=crypto.randomUUID()
+     await phone.fill('#cloudCode',otp);await phone.fill('#cloudPassword',next)
+     await phone.click('#cloudLogin');await phone.waitForSelector('#cloudLogin:enabled')
+     assert.equal(await phone.inputValue('#cloudMode'),'password')
+     await desk.click('#cloudPull');await desk.waitForSelector('#cloudEmail')
+     await phone.fill('#cloudPassword',next);await phone.click('#cloudLogin')
+     await phone.check('#cloudOpt')
+     await pull(phone,'paper1')
+     await phone.click('#cloudDelete');await phone.waitForSelector('#cloudSignIn')
      await desk.close();await phone.close()
      console.log(market,'cloud transfer, scope isolation, stale write rejection, deletion passed')
    }

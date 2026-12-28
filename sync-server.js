@@ -1,19 +1,21 @@
 // Optional service. Run behind an HTTPS proxy with a persistent, private database.
 'use strict'
 const http=require('node:http')
-const {createHash,timingSafeEqual}=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
-const digest=value=>createHash('sha256').update(value).digest()
 function sqlite(file){
  const db=new DatabaseSync(file)
  db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS users(id BLOB PRIMARY KEY); CREATE TABLE IF NOT EXISTS copies(owner BLOB REFERENCES users(id) ON DELETE CASCADE, slot TEXT, rev INTEGER, stamp INTEGER, data TEXT, PRIMARY KEY(owner,slot))')
+ db.exec('CREATE TABLE IF NOT EXISTS wd_email_accounts(email TEXT PRIMARY KEY,owner BLOB UNIQUE REFERENCES users(id) ON DELETE CASCADE,password TEXT NOT NULL)')
  const query=sql=>db.prepare(sql)
- const find=query('SELECT 1 FROM users WHERE id=?'),add=query('INSERT OR IGNORE INTO users VALUES(?)')
+ const add=query('INSERT OR IGNORE INTO users VALUES(?)')
  const drop=query('DELETE FROM users WHERE id=?')
  const read=query('SELECT rev, stamp, data FROM copies WHERE owner=? AND slot=?')
  const insert=query('INSERT OR IGNORE INTO copies VALUES(?,?,1,?,?)')
  const replace=query('UPDATE copies SET rev=rev+1, stamp=?, data=? WHERE owner=? AND slot=? AND rev=?')
- return {find,add,drop,read,insert,replace,close:()=>db.close(),ready:()=>db.prepare('SELECT 1').get()}
+ return {account:query("SELECT owner,password FROM wd_email_accounts WHERE email=?"),
+   enroll:query("INSERT OR IGNORE INTO wd_email_accounts VALUES(?,?,?)"),
+   reset:query("UPDATE wd_email_accounts SET password=? WHERE email=? AND password=?"),
+   add,drop,read,insert,replace,close:()=>db.close(),ready:()=>db.prepare('SELECT 1').get()}
 }
 
 // A failed connection never falls back to an empty local database.
@@ -25,6 +27,7 @@ function postgres(connectionString){
  async function ready(){
    if(!schema)schema=pool.query(`
      CREATE TABLE IF NOT EXISTS wd_sync_users(id bytea PRIMARY KEY);
+     CREATE TABLE IF NOT EXISTS wd_email_accounts(email text PRIMARY KEY,owner bytea UNIQUE REFERENCES wd_sync_users(id) ON DELETE CASCADE,password text NOT NULL);
      CREATE TABLE IF NOT EXISTS wd_sync_copies(
        owner bytea REFERENCES wd_sync_users(id) ON DELETE CASCADE,
        slot text,rev integer NOT NULL,stamp double precision NOT NULL,data text NOT NULL,
@@ -37,7 +40,9 @@ function postgres(connectionString){
    async run(...args){await ready();return {changes:(await pool.query(sql,args)).rowCount}}
  })
  return {
-   find:statement('SELECT 1 FROM wd_sync_users WHERE id=$1'),
+   account:statement("SELECT owner,password FROM wd_email_accounts WHERE email=$1"),
+   enroll:statement("INSERT INTO wd_email_accounts VALUES($1,$2,$3) ON CONFLICT DO NOTHING"),
+   reset:statement("UPDATE wd_email_accounts SET password=$1 WHERE email=$2 AND password=$3"),
    add:statement('INSERT INTO wd_sync_users VALUES($1) ON CONFLICT DO NOTHING'),
    drop:statement('DELETE FROM wd_sync_users WHERE id=$1'),
    read:statement('SELECT rev, stamp, data FROM wd_sync_copies WHERE owner=$1 AND slot=$2'),
@@ -46,24 +51,22 @@ function postgres(connectionString){
    close:()=>pool.end(),ready:async()=>{await ready();await pool.query('SELECT 1 FROM wd_sync_users LIMIT 1')}
  }
 }
-function createSyncServer({file,databaseUrl,invite,origins,inviteHash}){
-
- if((!file&&!databaseUrl)||(!(invite?.length>=24)&&!/^[a-f0-9]{64}$/.test(inviteHash||''))||!origins?.length)throw Error('Set WATCHDESK_SYNC_DB, WATCHDESK_SYNC_INVITE (24+ chars) and WATCHDESK_SYNC_ORIGINS')
- const expected=inviteHash?Buffer.from(inviteHash,'hex'):digest(invite)
- if(expected.length!==32)throw Error('Invalid invite configuration')
+function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WATCHDESK_ACCOUNT_SECRET,mailer=require('./email-auth').resend(process.env),now}){
+ if((!file&&!databaseUrl)||!origins?.length)throw Error('Missing sync configuration')
  const allowed=new Set(origins.map(s=>{
    const u=new URL(s)
    if(u.origin!==s||!(u.protocol==='https:'||u.protocol==='http:'&&u.hostname==='127.0.0.1'))throw Error('Expected exact HTTPS or loopback origin')
    return s
  }))
  const db=databaseUrl?postgres(databaseUrl):sqlite(file)
- const {find,add,drop,read,insert,replace}=db
+ const auth=require("./email-auth").accounts(db,{accountSecret,mailer,now})
+ const {drop,read,insert,replace}=db
  const max=8*1024*1024
  let active=0
  const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
    const send=(code,value={})=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
    if(req.method==='GET'&&req.url==='/api/watchdesk-sync/health'&&(!req.headers.origin||allowed.has(req.headers.origin))){
-     try{await db.ready();return send(200,{ok:true})}catch{return send(503)}
+     try{await db.ready();return send(200,{ok:true,mailConfigured:!!mailer})}catch{return send(503)}
    }
    const origin=req.headers.origin
    if(req.url!=='/api/watchdesk-sync'||!allowed.has(origin))return send(403)
@@ -75,25 +78,24 @@ function createSyncServer({file,databaseUrl,invite,origins,inviteHash}){
      return send(204)
    }
    if(req.method!=='POST'||req.headers['x-watchdesk-action']!=='sync-v1'||req.headers['content-type']!=='application/json')return send(403)
-   if(!/^Bearer [0-9a-f]{64}$/.test(req.headers.authorization||''))return send(401)
+   const token=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.authorization||'')?.[1]
+   const limit=token?max:8192
    if(active>=8)return send(429)
-   if(Number(req.headers['content-length'])>max)return send(413)
+   if(Number(req.headers['content-length'])>limit)return send(413)
    active++
    try{
      const chunks=[]
      let size=0
      for await(const chunk of req){
-       if((size+=chunk.length)>max)return send(413)
+       if((size+=chunk.length)>limit)return send(413)
        chunks.push(chunk)
      }
-     const {action,code,slot,rev,data}=JSON.parse(Buffer.concat(chunks).toString())
-     const user=digest(req.headers.authorization)
-     if(action==='register'){
-       if(typeof code!=='string'||!timingSafeEqual(digest(code),expected))return send(401)
-       return send((await add.run(user)).changes?201:409,{ok:true})
-     }
-     if(!await find.get(user))return send(401)
-     if(action==='login')return send(200,{ok:true})
+     const body=JSON.parse(Buffer.concat(chunks).toString())
+     if(!token)return await auth.authenticate(body,send)
+     const {action,slot,rev,data}=body
+     const user=await auth.authorize(token,action)
+     if(!user)return send(401)
+     if(action==='logout')return send(200,{ok:true})
      if(action==='delete'){await drop.run(user);return send(200,{ok:true})}
      if(typeof slot!=='string'||!/^(cn|us)\/(watch|layout|paper[123])$/.test(slot))return send(400)
      if(action==='pull')return send(200,await read.get(user,slot)||{rev:0})
@@ -109,6 +111,6 @@ function createSyncServer({file,databaseUrl,invite,origins,inviteHash}){
 }
 module.exports={createSyncServer}
 if(require.main===module){
- const {WATCHDESK_SYNC_DB:file,WATCHDESK_SYNC_INVITE:invite,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_SYNC_PORT:port}=process.env
- createSyncServer({file,invite,origins:list?.split(',').map(s=>s.trim())}).listen(Number(port||8877),'127.0.0.1')
+ const {WATCHDESK_SYNC_DB:file,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_SYNC_PORT:port}=process.env
+ createSyncServer({file,origins:list?.split(',').map(s=>s.trim())}).listen(Number(port||8877),'127.0.0.1')
 }

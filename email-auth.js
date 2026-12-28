@@ -1,0 +1,111 @@
+'use strict'
+const {randomBytes,randomInt,createHmac,timingSafeEqual,scrypt}=require('node:crypto')
+const derive=require('node:util').promisify(scrypt)
+const random=()=>randomBytes(32).toString('hex')
+
+function resend({RESEND_API_KEY:key,WATCHDESK_MAIL_FROM:from},post=fetch){
+ if(!key||!from)return null
+ return async({email,code,purpose,english})=>{
+   const label=english?{otp:'Sign in',register:'Register',reset:'Reset password'}:{otp:'登录',register:'注册',reset:'重置密码'}
+   const subject='WatchDesk · '+label[purpose]
+   const text=subject+'\n'+code+'\n'+(english?'Valid for 5 minutes. Never share this code. Ignore this email if you did not request it.':'验证码 5 分钟有效，请勿转发。如非本人操作，请忽略。')
+   const response=await post('https://api.resend.com/emails',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+     headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from,to:[email],subject,text})})
+   await response.body?.cancel()
+   if(!response.ok)throw Error('Mail unavailable')
+ }
+}
+
+function accounts(db,{accountSecret,mailer,now=Date.now}){
+ if(!accountSecret||accountSecret.length<32)throw Error('Missing WATCHDESK_ACCOUNT_SECRET')
+ const mac=value=>createHmac('sha256',accountSecret).update(value).digest('hex')
+ const sessions=new Map(),codes=new Map(),limits=new Map()
+ let working=0
+ function limited(id,max,period){
+   const time=now()
+   let entry=limits.get(id)
+   if(!entry||entry.until<=time){
+     if(limits.size>=5000){
+       for(const [key,item] of limits)if(item.until<=time)limits.delete(key)
+       if(limits.size>=5000)return true
+     }
+     limits.set(id,entry={count:0,until:time+period})
+   }
+   return ++entry.count>max
+ }
+ function revoke(id){
+   codes.delete(id)
+   for(const [token,item] of sessions)if(item.id===id)sessions.delete(token)
+ }
+ async function authenticate(body,send){
+   const {action,code,password}=body
+   const email=typeof body.email==='string'?body.email.trim().toLowerCase():''
+   if(email.length>254||!/^([a-z0-9_+.-]{1,64})@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email))return send(400)
+   const id=mac('email:'+email)
+   if(limited('requests',180,60000)||limited('auth:'+id,20,60000))return send(429)
+   if(action==='sendCode'){
+     if(!mailer)return send(503,{error:'mail_off'})
+     const purpose=body.purpose
+     if(!['register','reset','otp'].includes(purpose))return send(400)
+     if(limited('send:'+id,1,60000)||limited('hour:'+id,5,3600000)||limited('mail',30,3600000))return send(429)
+     for(const [k,item] of codes)if(item.until<=now())codes.delete(k)
+     const account=await db.account.get(id)
+     const value=String(randomInt(1000000)).padStart(6,'0')
+     const item={purpose,hash:mac(id+purpose+value),until:now()+300000,tries:5,version:account?.password}
+     codes.set(id,item)
+     try{await mailer({email,code:value,purpose,english:body.lang==='en'})}
+     catch{if(codes.get(id)===item)codes.delete(id);return send(503,{error:'mail_off'})}
+     return send(200,{ok:true})
+   }
+   if(!['register','otp','password','reset'].includes(action))return send(401)
+   if(action!=='otp'&&(typeof password!=='string'||password.length<15||password.length>128))return send(400)
+   if(action!=='otp'&&working>=2)return send(429)
+   if(action==='password'&&limited('pw:'+id,8,900000))return send(429)
+   let account=await db.account.get(id)
+   if(action!=='password'){
+     const item=codes.get(id)
+     if(!item||item.until<=now()||item.purpose!==action||item.version!==account?.password)return send(401)
+     if(--item.tries<=0)codes.delete(id)
+     if(typeof code!=='string'||!/^\d{6}$/.test(code)||!timingSafeEqual(Buffer.from(item.hash),Buffer.from(mac(id+action+code))))return send(401)
+     codes.delete(id)
+     if(action==='register'&&account)return send(409)
+     if(action!=='register'&&!account)return send(404)
+   }
+   if(action!=='otp'){
+     if(working>=2)return send(429)
+     const salt=action==='password'&&account?account.password.split(':')[0]:random()
+     working++
+     let hash
+     try{hash=salt+':'+(await derive(password,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024})).toString('hex')}
+     finally{working--}
+     if(action==='password'){
+       if(!account||!timingSafeEqual(Buffer.from(hash),Buffer.from(account.password)))return send(401)
+     }else if(action==='reset'){
+       if(!(await db.reset.run(hash,id,account.password)).changes)return send(401)
+       revoke(id);limits.delete('pw:'+id)
+       return send(200,{ok:true})
+     }else{
+       const owner=randomBytes(32)
+       await db.add.run(owner)
+       if(!(await db.enroll.run(id,owner,hash)).changes){await db.drop.run(owner);return send(409)}
+       account={owner,password:hash}
+     }
+   }
+   for(const [key,item] of sessions)if(item.until<=now())sessions.delete(key)
+   if(sessions.size>=2000)return send(429)
+   const token=random(),owner=Buffer.from(account.owner)
+   sessions.set(mac(token),{id,owner,version:account.password,until:now()+12*3600000})
+   return send(200,{token,key:mac('data:'+owner.toString('hex'))})
+ }
+ async function authorize(token,action){
+   const key=mac(token),item=sessions.get(key)
+   if(!item||item.until<=now()){sessions.delete(key);return}
+   if(action==='logout')sessions.delete(key)
+   const current=await db.account.get(item.id)
+   if(current?.password!==item.version)return
+   if(action==='delete')revoke(item.id)
+   return item.owner
+ }
+ return {authenticate,authorize}
+}
+module.exports={accounts,resend}

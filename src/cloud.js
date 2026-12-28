@@ -1,8 +1,8 @@
 // Optional, manual, per-market cloud sync. Account credentials never enter browser storage.
 function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const el=id=>document.getElementById('cloud'+id)
- const panel=el('Panel'),key=el('Key'),opt=el('Opt'),scope=el('Scope'),url=el('Url')
- const enc=new TextEncoder(),hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+ const panel=el('Panel'),mode=el('Mode'),email=el('Email'),password=el('Password'),code=el('Code'),opt=el('Opt'),scope=el('Scope'),url=el('Url')
+ const enc=new TextEncoder()
  const status=message=>{el('Status').textContent=message}
  const groups={
    watch:['watchdesk.v2','wd5.lists'],
@@ -41,7 +41,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Auth').hidden=!!session||!on
    el('Guest').hidden=!!session||on
    renderAccount()
-   if(on&&!crypto.subtle){status('账号同步需要安全连接');el('Login').disabled=el('New').disabled=true}
+   if(on&&!crypto.subtle){status('账号同步需要安全连接');el('Login').disabled=el('Send').disabled=true}
  }
  function conflict(){
    conflicts.add(slot());reset();warn('云端版本已变化，请先预览并核对')
@@ -56,6 +56,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    renderAccount()
  }
  function clear(){
+   if(session)fetch(session.origin+'/api/watchdesk-sync',{method:'POST',credentials:'omit',redirect:'error',keepalive:true,
+     headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',Authorization:'Bearer '+session.token},body:'{"action":"logout"}'}).catch(()=>{})
    session=null;conflicts.clear()
    opt.checked=false;scope.value='watch'
    el('Identity').textContent=''
@@ -65,13 +67,13 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function dismiss(){
    request?.abort();request=null
    reset()
-   key.value=el('Invite').value=''
-   key.type='password';key.readOnly=el('Saved').checked=el('Show').checked=false
-   el('Enroll').hidden=true;el('Login').hidden=false
-   busy(false)
+   email.value=code.value=password.value=''
+   mode.value='otp';switchMode()
+   busy(false);clearTimeout(timer)
  }
  function busy(on){
    for(const input of panel.querySelectorAll('.cloudBody :is(button,input,select)'))input.disabled=on
+   tick()
  }
  function action(id,fn){
    el(id).onclick=async()=>{
@@ -88,43 +90,71 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    let res
    try{res=await fetch(auth.origin+'/api/watchdesk-sync',{method:'POST',redirect:'error',credentials:'omit',
      referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
-     headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',Authorization:'Bearer '+auth.token},body:JSON.stringify(body)})}
+     headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',...(auth.token?{Authorization:'Bearer '+auth.token}:{})},body:JSON.stringify(body)})}
    catch(e){
      if(body.action==='push')warn('上传结果未知，请先预览云端版本再决定是否重试')
-     if(body.action==='register')warn('注册结果未知，请保留当前密钥并尝试登录')
+     if(body.action==='register')warn('请尝试登录或找回密码')
      throw e
    }
-   if(res.status===503)warn('同步服务暂不可用，本机数据已保留')
+   if(res.status===503)warn((await res.json()).error==='mail_off'?'邮件服务暂不可用，请稍后重试':'同步服务暂不可用，本机数据已保留')
+   if(res.status===400&&!session)warn('请填写有效邮箱')
+   if(res.status===404)warn('该邮箱尚未注册')
    if(res.status===429)warn('同步请求过多，请稍后重试')
-   if(res.status===401){if(session){session=null;opt.checked=false;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}warn('无法验证账号或邀请码')}
-   if(res.status===409){if(session)conflict();warn('注册结果未知，请保留当前密钥并尝试登录')}
+   if(res.status===401){
+     if(session){session=null;opt.checked=false;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}
+     warn('登录已失效，或邮箱、密码、验证码有误')
+   }
+   if(res.status===409){if(session)conflict();warn('请尝试登录或找回密码')}
    if(!res.ok||Number(res.headers.get('content-length'))>9*1024*1024)throw Error()
    const reply=await res.json()
    signal.throwIfAborted()
    return reply
  }
- async function login(register,signal){
+ async function login(sending,signal){
    if(!crypto.subtle)warn('账号同步需要安全连接')
    if(!URL.canParse(url.value))warn('请输入可信的 HTTPS 服务地址')
    const u=new URL(url.value)
    if((u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1'))||u.href!==u.origin+'/')warn('请输入可信的 HTTPS 服务地址')
-   if(!/^wd1-[0-9a-f]{64}$/.test(key.value))warn('密钥格式不正确')
-   if(register&&(!el('Saved').checked||!el('Invite').value))warn('请先保存账号密钥并填写邀请码')
+   const address=email.value.trim()
+   if(!address||!email.validity.valid||!address.includes('.'))warn('请填写有效邮箱')
+   const purpose=mode.value
+   const body={email:address,action:sending?'sendCode':purpose}
+   if(sending){
+     body.purpose=purpose
+     body.lang=document.documentElement.lang.startsWith('en')?'en':'zh'
+   }else{
+     if(purpose!=='password'){
+       if(!/^\d{6}$/.test(code.value))warn('请输入六位验证码')
+       body.code=code.value
+     }
+     if(purpose!=='otp'){
+       if(password.value.length<15)warn('密码需至少 15 个字符')
+       body.password=password.value
+     }
+   }
    status('正在连接同步服务')
-   const root=await crypto.subtle.importKey('raw',enc.encode(key.value),'HKDF',false,['deriveBits','deriveKey'])
-   const params=purpose=>({name:'HKDF',hash:'SHA-256',salt:enc.encode(u.origin),info:enc.encode('WatchDesk/v1/'+purpose)})
-   const token=hex(await crypto.subtle.deriveBits(params('login'),root,256))
-   const cipher=await crypto.subtle.deriveKey(params('data'),root,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-   const id=hex(await crypto.subtle.digest('SHA-256',enc.encode(token))).slice(0,12)
-   const auth={origin:u.origin,token,cipher}
-   const reply=await api(auth,register?{action:'register',code:el('Invite').value}:{action:'login'},signal)
-   if(reply.ok!==true)throw Error()
-   session=auth;remember('account')
+   const reply=await api({origin:u.origin},body,signal)
+   if(sending){
+     cooldown=Date.now()+60000
+     status('验证码已发送，5 分钟内有效')
+     return
+   }
+   code.value=password.value=''
+   if(purpose==='reset'){
+     mode.value='password';switchMode()
+     status('密码已重置，请重新登录')
+     return
+   }
+   if(!/^[a-f0-9]{64}$/.test(reply.key)||!/^[a-f0-9]{64}$/.test(reply.token))throw Error()
+   const cipher=await crypto.subtle.importKey('raw',Uint8Array.from(reply.key.match(/../g),n=>parseInt(n,16)),'AES-GCM',false,['encrypt','decrypt'])
+   signal.throwIfAborted()
+   session={origin:u.origin,token:reply.token,cipher};remember('account')
    opt.checked=false
-   key.value=el('Invite').value=''
+   email.value=''
+   clearTimeout(timer)
    showAuth(false)
    panel.querySelector('.cloudBody').scrollTop=0
-   el('Identity').textContent=u.host+' · '+id+' · '+marketId.toUpperCase()
+   el('Identity').textContent=u.host+' · '+address+' · '+marketId.toUpperCase()
    status('已登录，尚未开启同步')
  }
  function check(items){
@@ -236,17 +266,30 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(!(await api(session,{action:'delete'},signal)).ok)throw Error()
    remember('guest');clear();status('已注销，保留本机数据')
  })
- el('New').onclick=()=>{
-   if(key.value&&!confirm(i18n.t('生成新密钥会清空当前输入，继续吗？')))return
-   key.value='wd1-'+hex(crypto.getRandomValues(new Uint8Array(32)))
-   el('Saved').checked=false;key.readOnly=true
-   el('Enroll').hidden=false;el('Login').hidden=false
-   status('新密钥已生成，请显示并安全保存')
+ let timer,cooldown=0
+ function tick(){
+   clearTimeout(timer)
+   const seconds=Math.ceil((cooldown-Date.now())/1000)
+   el('Send').disabled=!!request||seconds>0
+   el('Send').textContent=seconds>0?seconds+' s':i18n.t('发送验证码')
+   if(seconds>0&&panel.open&&!session)timer=setTimeout(tick,1000)
  }
- el('Show').onchange=e=>key.type=e.target.checked?'text':'password'
+ function switchMode(){
+   code.value=password.value=''
+   status('')
+   el('PassRow').hidden=mode.value==='otp'
+   password.autocomplete=mode.value==='password'?'current-password':'new-password'
+   el('Verify').hidden=mode.value==='password'
+   el('Forgot').hidden=mode.value!=='password'
+   el('Login').textContent=mode.value==='reset'?i18n.t('重置密码'):mode.selectedOptions[0].textContent
+   tick()
+ }
+ mode.onchange=switchMode
+ url.oninput=email.oninput=()=>{code.value=password.value=''}
+ el('Forgot').onclick=()=>{mode.value='reset';switchMode()}
  el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
  action('Login',s=>login(false,s))
- action('Register',s=>login(true,s))
+ action('Send',s=>login(true,s))
  opt.onchange=scope.onchange=reset
  el('Close').onclick=()=>panel.close()
  el('Continue').onclick=()=>{remember('guest');panel.close()}
@@ -263,9 +306,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  window.addEventListener('pagehide',clear)
  window.addEventListener('storage',event=>{if(event.key===preference&&!session)renderAccount()})
  el('Open').onclick=()=>{
-   if(!url.value&&location.protocol==='https:')url.value=location.origin
+   if(!url.value)url.value=location.protocol==='https:'?location.origin:'https://watchdesk-zkt4.onrender.com'
    showAuth(choice()==='account'&&!session)
-   panel.showModal()
+   panel.showModal();tick()
    panel.querySelector('.cloudBody').scrollTop=0
  }
  document.addEventListener('DOMContentLoaded',()=>{

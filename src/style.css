@@ -11676,7 +11676,7 @@ body dialog .rvHead :is(.dlgClose,button.learnHelp){
 #cloudPanel :is(input:not([type=checkbox]),select){width:100%;padding:6px 10px;font-size:16px;background:var(--surface-well);border:1px solid var(--edge-ui);color:inherit;cursor:auto}
 #cloudPanel .cloudRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:10px 0}
 #cloudPanel .cloudRow button{flex:1 1 110px}
-#cloudPanel :is(#cloudLogin,#cloudRegister,#cloudRestore){width:100%}
+#cloudPanel :is(#cloudLogin,#cloudForgot,#cloudRestore){width:100%}
 #cloudIdentity,#cloudItems{overflow-wrap:anywhere;font-size:14px}
 #cloudPanel #cloudDelete{color:var(--warn-ui,#ca8332)}
 #cloudStatus{border-top:1px solid var(--edge-ui);font-size:13px;color:var(--accent-ui)}
@@ -11739,3 +11739,9 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
  }
  body #tickerHero #heroMain #ticker #extended{order:1;align-self:center;margin-left:auto}
 }
+
+#cloudPanel #cloudAuth :is(input,select,button){width:100%;min-width:0;min-height:42px;font-size:16px}
+#cloudPanel #cloudVerify{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:10px;margin:10px 0}
+#cloudPanel #cloudVerify label{margin:0}
+#cloudPanel #cloudAuth button{white-space:normal;height:auto;overflow-wrap:anywhere}
+#cloudPanel #cloudLogin{margin:10px 0}

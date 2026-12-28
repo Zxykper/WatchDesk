@@ -1,6 +1,6 @@
 # WatchDesk Privacy Policy
 
-Version 1.2 · 2026-12-28
+Version 1.3 · 2026-12-28
 
 ## 1. Scope and contact
 
@@ -48,4 +48,4 @@ After acceptance, the desktop app checks GitHub at startup and every six hours b
 
 ## 12. Optional accounts and sync
 
-The app connects to your chosen sync service only when you register or sign in. Safeguard the locally generated account key. Lost keys cannot be recovered. The service receives a login credential, a registration invite when creating an account, and network connection information. Sign-in does not enable sync. Once enabled, you can manually transfer the current market’s watchlist and groups, workspace layouts or a selected paper account including orders and fills. Content is encrypted on the device. The service keeps authentication records, ciphertext, market, category, revision and time. Your guest or account choice is saved on this device, but your account key is not. Closing the account center keeps this page signed in. Reloading, switching markets or signing out ends the session and retains local data. Deleting an account removes its live records for both markets on that service. Ask the operator about log and backup retention. Use only trusted apps and services.
+Guests need no account. When you request a code, register, sign in or reset your password, the selected service receives your email, connection details and the applicable code or password. Resend processes the recipient address and message to deliver codes. The service stores a keyed email digest and salted password hash. Sign-in leaves sync off. You can enable manual transfer of watchlists and groups, workspace layouts or a selected paper account including orders and fills for the current market. The device encrypts content. The service manages key material and can decrypt it. It stores ciphertext, market, category, revision and time. The app remembers your entry preference without persisting credentials. Closing the account center keeps this page signed in. Reloading, changing markets or signing out retains local data. Deleting your account removes its live records for both markets on that service. Legacy accounts are not automatically linked or deleted. Ask the operator about log and backup retention.
