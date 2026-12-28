@@ -53,6 +53,15 @@ for(const lang of ['zh','en'])for(const market of ['cn','us']){
  assert.equal(proxyCalls,3)
  await page.evaluate(()=>requestMinutes(1))
  assert.equal(await page.evaluate(()=>stock.minutes.data.length),99)
+ for(const width of [320,390,720,721,1366]){
+   await page.setViewportSize({width,height:768})
+   const dot=await page.locator('#qualityBtn').evaluate(btn=>{
+     const style=getComputedStyle(btn,'::before')
+     return [style.position,style.width,style.height,style.marginLeft===style.marginRight,style.marginTop===style.marginBottom,style.backgroundColor===style.color]
+   })
+   if(width<=720)assert.deepEqual(dot,['absolute','9px','9px',true,true,true])
+   else assert.equal(dot[0],'static')
+ }
  await page.click('#qualityBtn')
  await page.click('#healthOpen')
  await page.waitForSelector('#healthItems details')
