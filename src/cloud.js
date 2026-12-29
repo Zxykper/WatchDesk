@@ -51,6 +51,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    conflicts.add(slot());reset();warn('云端版本已变化，请先预览并核对')
  }
  const slot=()=>marketId+'/'+scope.value
+ const destinationLabel=()=>i18n.t(marketId==='cn'?'A 股':'美股')+' · '+scope.selectedOptions[0].textContent
  function reset(){
    preview=null
    el('Preview').hidden=true;el('Items').replaceChildren()
@@ -223,7 +224,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    ensure();reset()
    const before=local()
    const result=await api(session,{action:'pull',slot:slot()},signal)
-   if(result.rev===0)return status('云端尚无此项目')
+   if(result.rev===0)return status(destinationLabel()+' · '+i18n.t('云端尚无此项目'))
    if(!Number.isSafeInteger(result.rev)||result.rev<1)throw Error()
    const items=await decrypt(result)
    signal.throwIfAborted();check(items);current(before)
@@ -250,7 +251,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      }
    }
    el('Restore').hidden=!different;el('Preview').hidden=false
-   status(i18n.t('云端版本')+' '+result.rev+' · '+new Date(result.stamp).toLocaleString())
+   status(destinationLabel()+' · '+i18n.t('云端版本')+' '+result.rev+' · '+new Date(result.stamp).toLocaleString())
  })
  action('Push',async signal=>{
    ensure()
@@ -258,16 +259,16 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(!Object.keys(items).length)warn('本机暂无此项目')
    check(items)
    if(preview)current(preview.before)
-   if(!confirm(i18n.t('确认上传所选项目并替换对应云端版本？')))return
+   if(!confirm(destinationLabel()+'\n'+i18n.t('确认上传所选项目并替换对应云端版本？')))return
    const rev=preview?.rev||0,data=await encrypt(items,rev+1)
    signal.throwIfAborted();current(items)
    const reply=await api(session,{action:'push',slot:slot(),rev,data},signal)
    if(reply.rev!==rev+1)throw Error()
-   conflicts.delete(slot());reset();status(i18n.t('上传完成')+' · '+reply.rev)
+   conflicts.delete(slot());reset();status(destinationLabel()+' · '+i18n.t('上传完成')+' · '+reply.rev)
  })
  action('Restore',async signal=>{
    ensure()
-   if(!preview||!confirm(i18n.t('确认覆盖本机预览项目并刷新？请先另行备份模拟账户。')))return
+   if(!preview||!confirm(destinationLabel()+'\n'+i18n.t('确认覆盖本机预览项目并刷新？请先另行备份模拟账户。')))return
    const {items,before,rev,data}=preview
    current(before)
    if(!scope.value.startsWith('paper'))await snapshot(false)

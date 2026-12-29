@@ -101,7 +101,10 @@ async function listen(s){
        if(await p.inputValue('#cloudScope')!==scope)await p.selectOption('#cloudScope',scope)
        await p.click('#cloudPush')
        await p.waitForSelector('#cloudPush:enabled')
-       assert.match(await p.innerText('#cloudStatus'),/上传完成|Upload complete/)
+       const receipt=await p.innerText('#cloudStatus')
+       assert.match(receipt,/上传完成|Upload complete/)
+       assert.ok(receipt.includes(await p.innerText('#cloudMarketTag')))
+       assert.ok(receipt.includes(await p.locator('#cloudScope option:checked').textContent()))
      }
      for(const t of ['watch','layout','paper1'])await push(desk,t)
      let usedCode=false
