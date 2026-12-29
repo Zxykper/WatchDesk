@@ -30,6 +30,7 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
      }))
    }
    await check()
+   assert.equal(await page.locator("#privacyUpdate").count(),0)
    assert.ok(await page.evaluate(()=>{
      const d=document.querySelector('#privacyNotice'),probe=document.createElement('div')
      probe.style.backgroundColor=document.querySelector('meta[name="theme-color"]').content

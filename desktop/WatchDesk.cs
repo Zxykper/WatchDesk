@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.17.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.18.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -40,7 +40,7 @@ sealed partial class Desk : Form {
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Label status = new Label();
     readonly string data;
-    readonly bool smoke;
+    readonly bool smoke, safeMode;
     readonly bool english;
     // Written by Setup and by the page. The shell applies it from the next start.
     string LanguageFile { get { return Path.Combine(data,"language.txt"); } }
@@ -57,6 +57,7 @@ sealed partial class Desk : Form {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool smoke=Array.IndexOf(args,"--smoke-test")>=0;
+        bool safe=Array.IndexOf(args,"--safe-mode")>=0||(!smoke&&(Control.ModifierKeys&Keys.Shift)!=0);
         bool owner;
         using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,
               smoke?null:@"Local\WatchDesk.Desktop.Activate",out owner)){
@@ -77,16 +78,17 @@ sealed partial class Desk : Form {
                     try{if(Interrupted())return;}
                     catch(Exception){MessageBox.Show("无法恢复更新，请检查安装目录及备份。\r\nUpdate recovery failed. Check the application directory and backup.","WatchDesk");return;}
                 }
-                using(var desk=new Desk(signal,smoke))Application.Run(desk);
+                using(var desk=new Desk(signal,smoke,safe))Application.Run(desk);
             }
         }
     }
-    Desk(EventWaitHandle signal,bool test) {
+    Desk(EventWaitHandle signal,bool test,bool safe) {
+        safeMode=safe;
         activation=signal;smoke=test;
         data=smoke?Path.Combine(Path.GetTempPath(),"WatchDesk-Test-"+Guid.NewGuid().ToString("N")):
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WatchDesk");
         try{english=File.ReadAllText(LanguageFile).Trim()=="en";}catch(IOException){}catch(UnauthorizedAccessException){}
-        Text=T(title,"WatchDesk");
+        Text=WindowTitle;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor=Color.FromArgb(17,21,30);
         MinimumSize=new Size(780,560);
@@ -113,6 +115,13 @@ sealed partial class Desk : Form {
         menu.Items.Add(T("退出观澜","Exit WatchDesk"),null,(s,e)=>Close());
         tray.ContextMenuStrip=menu;
         Resize+=(s,e)=>{if(WindowState!=FormWindowState.Minimized)restored=WindowState;};
+    }
+    string WindowTitle { get {return T(title,"WatchDesk")+(safeMode?T(" · 安全模式"," · Safe mode"):"");} }
+    void OfferRecovery(){
+        if(closing||!safeMode||smoke||!String.IsNullOrEmpty(probe))return;
+        var answer=MessageBox.Show(this,T("已启用原生标题栏。现在连接 GitHub 检查更新？选择否可继续使用安全模式。","Using the native title bar. Check GitHub for updates now? Choose No to continue in safe mode."),
+            WindowTitle,MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2);
+        if(answer==DialogResult.Yes&&!closing)CheckUpdate(true);
     }
     void RestoreDesk(){
         if(closing)return;
@@ -159,10 +168,17 @@ sealed partial class Desk : Form {
             await view.EnsureCoreWebView2Async(env);
             if(closing)return;
             var web=view.CoreWebView2;
+            int percent;
+            if(smoke&&int.TryParse(Environment.GetEnvironmentVariable("WD_TEST_SCALE"),out percent)&&percent>=100&&percent<=200){
+                var ratio=await web.ExecuteScriptAsync("window.devicePixelRatio");
+                double dpi;
+                if(!Double.TryParse(ratio,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out dpi)||dpi<=0)throw new InvalidOperationException();
+                view.ZoomFactor=percent/(100.0*dpi);
+            }
 
             try{
                 // Keep WebView2 hit testing in client mode, including modal backdrops.
-                await web.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top)window.deskFrame=true;");
+                if(!safeMode)await web.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top)window.deskFrame=true;");
                 web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Frame(false);};
             }catch(NotImplementedException){}
             web.Settings.IsStatusBarEnabled=false;
@@ -201,7 +217,7 @@ sealed partial class Desk : Form {
             };
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
-            web.NavigationCompleted+=(o,a)=>{if(!a.IsSuccess)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
+            web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
             await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;");
             // English chosen in Setup applies until the user picks a language in the app.
             if(english)await web.AddScriptToExecuteOnDocumentCreatedAsync("try{if(!localStorage.getItem('watchdesk.lang'))localStorage.setItem('watchdesk.lang','en')}catch(e){}");
@@ -210,8 +226,8 @@ sealed partial class Desk : Form {
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
 
                 switch(a.WebMessageAsJson){
-                    case "\"frame:standard\"": Frame(false);return;
-                    case "\"frame:ready\"": Frame(true);if(smoke&&started)CheckFrame();return;
+                    case "\"frame:standard\"": Frame(false);if(smoke&&started)CheckFrame();return;
+                    case "\"frame:ready\"": if(safeMode)return;Frame(true);if(smoke&&started)CheckFrame();return;
                     case "\"frame:drag\"":
                         BeginInvoke(new Action(()=>{
                             if(closing||!integrated||full||Control.MouseButtons!=MouseButtons.Left)return;
@@ -277,11 +293,14 @@ sealed partial class Desk : Form {
                 if(started||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
                 started=true;status.Visible=false;view.Focus();
                 if(!smoke)UpdateReady();
-                if(smoke&&integrated)CheckFrame();
+                if(safeMode){
+                    if(smoke)CheckFrame();
+                    else BeginInvoke(new Action(OfferRecovery));
+                }else if(smoke&&integrated)CheckFrame();
             };
             web.Navigate(origin);
             await Task.Delay(20000);
-            if(smoke&&!closing&&!integrated){Environment.ExitCode=5;Close();return;}
+            if(smoke&&!closing){Environment.ExitCode=5;Close();return;}
             if(!closing&&!started)Report(T("界面加载超时，请检查程序包是否完整。","The interface took too long to load. Check that the package is complete."));
         }catch(WebView2RuntimeNotFoundException){
             Report(T("需要 Microsoft Edge WebView2 Runtime，请安装后重新打开观澜。","Microsoft Edge WebView2 Runtime is required. Install it and open WatchDesk again."));
@@ -292,18 +311,66 @@ sealed partial class Desk : Form {
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    bool probing;
+    // Only used with the isolated smoke profile. Never submit or store consent.
+    async Task<bool> ProbeInput(){
+        var web=view.CoreWebView2;
+        int target;
+        if(int.TryParse(Environment.GetEnvironmentVariable("WD_TEST_SCALE"),out target)){
+            var actual=await web.ExecuteScriptAsync("Math.round(devicePixelRatio*100)");
+            if(actual!=target.ToString()){Environment.ExitCode=31;return false;}
+        }
+        string hit=@"(()=>{
+            const keys=['privacyUpdate','termsChoice','privacyChoice','disclaimerChoice','privacySecondary','privacyPrimary'];
+            for(const key of keys){
+                const button=document.getElementById(key);
+                if(!button)return keys.indexOf(key)+10;
+                const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+                if(!r.width||!r.height||!button.contains(document.elementFromPoint(x,y)))return keys.indexOf(key)+20;
+            }
+            return document.getElementById('privacyText').clientHeight>40;
+        })()";
+        var result=await web.ExecuteScriptAsync(hit);
+        if(result!="true"){int code;Environment.ExitCode=int.TryParse(result,out code)?code:30;return false;}
+        foreach(string name in new[]{"privacyChoice","termsChoice"}){
+            var point=await web.ExecuteScriptAsync("(()=>{const r=document.getElementById('"+name+"').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+            foreach(string type in new[]{"mousePressed","mouseReleased"}){
+                var arg=point.TrimEnd('}')+",\"type\":\""+type+"\",\"button\":\"left\",\"clickCount\":1}";
+                await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",arg);
+            }
+            for(int attempt=0;attempt<20;attempt++){
+                if(await web.ExecuteScriptAsync("document.getElementById('"+name+"').getAttribute('aria-pressed')==='true'")=="true")break;
+                if(attempt==19)return false;
+                await Task.Delay(25);
+            }
+        }
+        return true;
+    }
     void CheckFrame(){
-        BeginInvoke(new Action(()=>{
-            int top=view.PointToScreen(Point.Empty).Y-Bounds.Top;
-            WindowState=FormWindowState.Maximized;
-            int gap=view.PointToScreen(Point.Empty).Y-Screen.FromControl(this).WorkingArea.Top;
-            WindowState=FormWindowState.Normal;
-            Fullscreen(true);
-            bool entered=FormBorderStyle==FormBorderStyle.None;
-            Fullscreen(false);
-            if(entered&&FormBorderStyle==FormBorderStyle.Sizable)
-                Environment.ExitCode=top!=0?100+top:Math.Abs(gap)>1?200+gap:0;
-            Close();
+        if(!smoke||probing)return;
+        probing=true;
+        BeginInvoke(new Action(async ()=>{
+            try{
+                // Allow layout and the first compositor frame to settle after WM_NCCALCSIZE.
+                await Task.Delay(250);
+                Environment.ExitCode=7;
+                if(!await ProbeInput())return;
+                if(!integrated){
+                    var native=await view.CoreWebView2.ExecuteScriptAsync("!window.deskFrame||innerWidth<=720");
+                    Environment.ExitCode=native=="true"&&FormBorderStyle==FormBorderStyle.Sizable?0:6;
+                    return;
+                }
+                int top=view.PointToScreen(Point.Empty).Y-Bounds.Top;
+                WindowState=FormWindowState.Maximized;
+                int gap=view.PointToScreen(Point.Empty).Y-Screen.FromControl(this).WorkingArea.Top;
+                WindowState=FormWindowState.Normal;
+                Fullscreen(true);
+                bool entered=FormBorderStyle==FormBorderStyle.None;
+                Fullscreen(false);
+                if(entered&&FormBorderStyle==FormBorderStyle.Sizable)
+                    Environment.ExitCode=top!=0?100+top:Math.Abs(gap)>1?200+gap:0;
+            }catch(Exception){Environment.ExitCode=8;}
+            finally{if(!closing)Close();}
         }));
     }
     bool integrated;

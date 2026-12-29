@@ -130,6 +130,12 @@
    }
    const header=add(dialog,'div')
    add(header,'h2','协议与风险提示','privacyTitle')
+   if(first&&window.watchDeskNativeNotifications&&window.chrome?.webview){
+     const check=add(header,'button','检查更新','privacyUpdate')
+     check.type='button'
+     check.title=i18n.t('连接 GitHub 检查更新，不会自动安装')
+     check.onclick=()=>window.chrome.webview.postMessage('watchdesk-ota:check')
+   }
    const meta=add(header,'div')
    const group=add(header,'div',null,'legalChoices')
    group.setAttribute('role','group')

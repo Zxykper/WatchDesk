@@ -13,7 +13,7 @@ sealed partial class Desk {
     string available="";
     void Badge(string version){
         available=version;
-        view.CoreWebView2.PostWebMessageAsString("ota:available:"+version);
+        if(!closing&&view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString("ota:available:"+version);
     }
     string Failure(string code){
         switch(code){
@@ -105,7 +105,7 @@ sealed partial class Desk {
     void UpdateMessage(string msg){
         if(smoke||closing)return;
         try{
-            if(msg=="watchdesk-ota:ready"&&!scheduled){
+            if(msg=="watchdesk-ota:ready"&&!scheduled&&!safeMode){
                 scheduled=true;
                 updateTimer.Tick+=(s,e)=>CheckUpdate(false);
                 updateTimer.Start();
@@ -169,7 +169,7 @@ sealed partial class Desk {
             Text=T("正在下载并校验更新…","Downloading and verifying update…")+"  "+header;
             if(await RunWorker("download "+args,false)!="OK")throw new IOException();
             if(closing)return;
-            Text=T(title,"WatchDesk");
+            Text=WindowTitle;
             SetProgress(T("下载和校验完成","Download verified")+"   ·   "+header,100);
             var confirm=T("请先保存编辑。现在加密保存两市自选、布局、公式、策略、交易日志和模拟账户，备份程序、安装更新并重启？","Save edits first. Encrypt watchlists, layouts, formulas, strategies, journals and paper accounts, back up the app, install and restart now?");
             if(automatic)confirm+=T("\r\n是 · 安装    否 · 忽略此版本    取消 · 稍后","\r\nYes · Install    No · Skip version    Cancel · Later");
@@ -185,7 +185,7 @@ sealed partial class Desk {
             SetProgress(tip,0);
             if(!closing&&(manual||download))MessageBox.Show(OpenCenter?center:this,tip,Text);
         }finally{
-            if(!closing)Text=T(title,"WatchDesk");
+            if(!closing)Text=WindowTitle;
             checking=false;ToggleActions();RefreshCenter();
         }
     }

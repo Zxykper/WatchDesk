@@ -11912,7 +11912,7 @@ body[data-theme=light] #cloudPanel :is(input:not([type=checkbox]),select){
 #cloudPanel button.on:active{transform:scale(.99)}
 
 /* Bottom Links (Logged-in Backup) */
-#cloudPanel :is(#cloudBackup,#cloudLater){width:100%;margin-block:4px}
+#cloudPanel #cloudBackup{width:100%;margin-block:4px}
 #cloudPanel .cloudBottomLinks{
  display:flex;flex-direction:column;gap:4px;
  margin-top:12px;padding-top:10px;border-top:1px solid var(--edge-ui);
@@ -12201,9 +12201,10 @@ body[data-theme=light] #cloudPanel .cloudSwitch:checked{
  background:var(--primary-bg)!important;border-color:var(--primary-border)!important;
 }
 #cloudPanel .cloudSwitch:checked::after{transform:translateX(18px)}
-#cloudPanel #cloudLater{
- min-height:36px;font-size:13px;background:var(--panel-ui);border-color:var(--edge-ui);
-}
+#cloudPanel #cloudLater{cursor:pointer;min-height:26px;line-height:26px;color:var(--subtle-ui);font-size:12px}
+#cloudPanel #cloudLater:hover{color:var(--accent-ui)}
+#cloudPanel .cloudInfo{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){#cloudPanel #cloudLater{min-height:36px;line-height:36px}}
 #cloudPanel #cloudControls{
  display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--edge-ui);
 }

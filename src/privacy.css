@@ -99,3 +99,15 @@ html body #deskCaption #windowKeys button{background:transparent!important}
 html body #deskCaption #windowKeys button:hover{background:#8997a831!important}
 html body #deskCaption #windowKeys button:last-child:hover{background:#c42b1c!important;color:white!important}
 html body #windowKeys button{min-width:0!important;min-height:0!important}
+
+#privacyNotice #privacyUpdate{
+ float:right;margin:-32px 0 0 6px;min-height:30px;padding:4px 9px;
+ font:600 12px/1.3 system-ui;border-radius:6px;border:1px solid #829aba70;
+ background:transparent;color:var(--pp-accent);cursor:pointer
+}
+#privacyNotice #privacyTitle:has(+ #privacyUpdate){padding-right:110px;min-height:32px}
+#privacyNotice #privacyUpdate:hover{background:#829aba24}
+@media(max-height:520px){
+ #privacyNotice #privacyTitle:has(+ #privacyUpdate){min-height:30px}
+ #privacyNotice #privacyUpdate{margin-top:-30px}
+}

@@ -115,7 +115,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    preview=null
    el('Preview').hidden=true;el('Items').replaceChildren()
    el('Controls').hidden=!opt.checked
-   el('Risk').hidden=false
    status('')
    renderAccount()
  }
@@ -679,13 +678,13 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  el('Close').onclick=()=>panel.close()
  el('Continue').onclick=()=>{if(savedChoice())void forgetDevice();remember('guest');panel.close()}
- el('Later').onclick=()=>panel.close()
  el('Backup').onclick=()=>{
    panel.close()
    document.getElementById('prefBackup').click()
  }
  panel.addEventListener('close',()=>{
    if(first)remember('guest')
+   el('Later').parentElement.open=false
    dismiss()
  })
  window.addEventListener('pagehide',clear)

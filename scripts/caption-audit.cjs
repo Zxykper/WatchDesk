@@ -10,9 +10,9 @@ const {chromium}=require('playwright-core'),{server}=require('../server'),assert
    const errors=[]
    page.on('pageerror',e=>errors.push(e.message))
    await page.addInitScript(({step,lang})=>{
-    window.deskFrame=true
+    window.deskFrame=true;window.watchDeskNativeNotifications=true;window.otaCalls=[]
     const events=new EventTarget()
-    window.chrome.webview=Object.assign(events,{postMessage(m){if(m.startsWith('frame:'))window.lastFrame=m}})
+    window.chrome.webview=Object.assign(events,{postMessage(m){if(m.startsWith('frame:'))window.lastFrame=m;if(m.startsWith('watchdesk-ota:'))window.otaCalls.push(m)}})
     localStorage.setItem('watchdesk.lang',lang)
     if(step!=='privacy')localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.8|disclaimer:1.0')
     if(step==='chart')localStorage.setItem('watchdesk.entryMode.v1','guest')
@@ -21,6 +21,10 @@ const {chromium}=require('playwright-core'),{server}=require('../server'),assert
    await page.goto('http://127.0.0.1:'+server.address().port+(['chart','login'].includes(step)?'/?market='+market:'/'))
    if(step==='chart'&&await page.isVisible('#tourSkip'))await page.click('#tourSkip')
    if(step==='privacy'){
+     assert.deepEqual(await page.evaluate(()=>window.otaCalls),[])
+     await page.click('#privacyUpdate')
+     assert.deepEqual(await page.evaluate(()=>window.otaCalls),['watchdesk-ota:check'])
+     assert.ok(await page.isDisabled('#privacyPrimary'))
      await page.locator('#privacyChoice').click()
      assert.equal(await page.getAttribute('#privacyChoice','aria-pressed'),'true')
      await page.click('#disclaimerChoice')

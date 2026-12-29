@@ -1,5 +1,9 @@
 # Windows 桌面更新
 
+## 启动安全模式（v1.6.18 起）
+
+Windows 完全退出后（包括托盘），按住 Shift 启动，或运行 `WatchDesk.exe --safe-mode`。本次启动使用系统标题栏，弹窗询问是否连接 GitHub 检查更新。选择否可继续阅读协议，稍后也可点击协议页的「检查更新」。下次正常启动恢复原有模式。安全模式暂停定时检查。手动检查保留签名验证和下载、安装确认。更新不代替同意协议。旧版若卡在协议页且没有此入口，请先退出并用新版程序启动。
+
 ## 首次接入
 
 v1.5.42 及以前的桌面程序没有更新器。先从工作台导出重要设置和研究资料，另外备份真实交易日志及模拟账户。退出托盘程序，在 [GitHub Releases](https://github.com/Zxykper/WatchDesk/releases/latest) 下载 Windows x64 便携包（文件名以 `-win-x64.zip` 结尾）。完整解压到当前用户有写权限的独立目录，运行 `WatchDesk.exe`。需要 .NET Framework 4.8 和 WebView2。请勿仅复制主程序或把源码 ZIP 当作桌面包。
