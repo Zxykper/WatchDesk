@@ -14,10 +14,10 @@ function googleIdentity({clientId,keys,now=Date.now}={}){
    const english=req.url.endsWith('?en')
    const nonce=uid(),scriptNonce=uid()
    res.setHeader('Cache-Control','no-store')
-   res.setHeader('Referrer-Policy','no-referrer')
+   res.setHeader('Referrer-Policy','strict-origin')
    res.setHeader('X-Frame-Options','DENY')
    res.setHeader('Content-Type','text/html; charset=utf-8')
-   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-"+scriptNonce+"' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; img-src https://accounts.google.com")
+   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-"+scriptNonce+"' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; img-src data: https://accounts.google.com")
    prune(challenges)
    if(!enabled||challenges.size>=1000){
      res.statusCode=503

@@ -24,6 +24,8 @@ async function fixture(t,databaseUrl){
  const challenge=async(patch={})=>{
    const page=await fetch(url+'/google')
    assert.equal(page.status,200)
+   assert.equal(page.headers.get('referrer-policy'),'strict-origin')
+   assert.match(page.headers.get('content-security-policy'),/img-src data: https:\/\/accounts\.google\.com/)
    const nonce=(await page.text()).match(/nonce:'([a-f0-9]{48})'/)[1]
    const iat=Math.floor(time/1000)
    const credential=await new SignJWT({sub,email,email_verified:true,nonce,iat,exp:iat+600,iss:'https://accounts.google.com',aud:clientId,...patch})
