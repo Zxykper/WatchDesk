@@ -12315,3 +12315,8 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
  }
  body #tickerHero #heroMain #ticker #extended{order:1;align-self:center;margin-left:auto}
 }
+
+#cloudPanel .googleAction{width:100%;min-height:40px;margin:0 0 12px;font-weight:600;white-space:normal}
+#cloudPanel #cloudPair{padding:12px 0;overflow-wrap:anywhere}
+#cloudPanel #cloudTicket{font:16px monospace;flex:1 1 175px;min-width:0}
+#cloudPanel #cloudPair label{font-size:13px;color:var(--subtle-ui)}

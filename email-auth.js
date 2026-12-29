@@ -108,7 +108,7 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
      try{hash=salt+':'+(await derive(password,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024})).toString('hex')}
      finally{working--}
      if(action==='password'){
-       if(!account||!timingSafeEqual(Buffer.from(hash),Buffer.from(account.password)))return send(401)
+       if(!account||account.password.startsWith('disabled:')||!timingSafeEqual(Buffer.from(hash),Buffer.from(account.password)))return send(401)
      }else if(action==='reset'){
        if(!(await db.reset.run(hash,id,account.password)).changes)return send(401)
        revoke(id);limits.delete('pw:'+id)
@@ -120,11 +120,57 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
        account={owner,password:hash}
      }
    }
+   return issue(id,account,send,action)
+ }
+ async function issue(id,account,send,method,email){
    for(const [key,item] of sessions)if(item.until<=now())sessions.delete(key)
    if(sessions.size>=2000)return send(429)
    const token=random(),owner=Buffer.from(account.owner)
-   sessions.set(mac(token),{id,owner,version:account.password,until:now()+12*3600000})
-   return send(200,{token,key:mac('data:'+owner.toString('hex'))})
+   const linked=await db.google.get(id)
+   const started=now()
+   sessions.set(mac(token),{id,owner,method,version:account.password,started,until:started+12*3600000})
+   return send(200,{token,key:mac('data:'+owner.toString('hex')),googleLinked:!!linked,email})
+ }
+ async function googleAction(body,token,send,google){
+   const {action,ticket}=body
+   if(!google.enabled&&action!=='googleUnlink')return send(503,{error:'google_off'})
+   if(limited('google',180,60000))return send(429)
+   if(action==='googleVerify')return await google.verify(body,send)
+   const login=action==='googleLogin'
+   let current
+   if(!login){
+     if(!token||!await authorize(token,action))return send(401)
+     current=sessions.get(mac(token))
+     if(!current||current.method==='google'||now()-current.started>300000)return send(403,{error:'fresh_email'})
+     if(action==='googleUnlink'){
+       if(!(await db.unlink.run(current.id,current.version)).changes)return send(409)
+       revoke(current.id)
+       return send(200,{ok:true})
+     }
+   }
+   const identity=google.take(ticket)
+   if(!identity)return send(403,{error:'invalid_ticket'})
+   const {email,sub,hosted}=identity
+   const id=mac('email:'+email),subject=mac('google:'+sub)
+   if(!login&&id!==current.id)return send(403,{error:'different_email'})
+   const linked=await db.google.get(id)
+   let account=await db.account.get(id)
+   if(linked){
+     if(!login||linked.subject!==subject||!account)return send(409)
+     return issue(id,account,send,'google',email)
+   }
+   if(await db.subject.get(subject))return send(409)
+   if(login){
+     // No automatic linking by email. Non-Google-hosted addresses require independent email verification.
+     if(account||!hosted)return send(409,{error:'email_first'})
+     const owner=randomBytes(32),password='disabled:'+random()
+     await db.add.run(owner)
+     if(!(await db.enroll.run(id,owner,password)).changes){await db.drop.run(owner);return send(409)}
+     account={owner,password}
+   }else if(!account||account.password!==current.version)return send(401)
+   if(!(await db.link.run(subject,id,account.password)).changes)return send(409)
+   if(!login)return send(200,{ok:true})
+   return issue(id,account,send,'google',email)
  }
  async function authorize(token,action){
    const key=mac(token),item=sessions.get(key)
@@ -135,6 +181,6 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    if(action==='delete')revoke(item.id)
    return item.owner
  }
- return {authenticate,authorize}
+ return {authenticate,authorize,googleAction}
 }
 module.exports={accounts,resend,mailTransport}

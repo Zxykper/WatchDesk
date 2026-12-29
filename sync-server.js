@@ -6,6 +6,7 @@ function sqlite(file){
  const db=new DatabaseSync(file)
  db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS users(id BLOB PRIMARY KEY); CREATE TABLE IF NOT EXISTS copies(owner BLOB REFERENCES users(id) ON DELETE CASCADE, slot TEXT, rev INTEGER, stamp INTEGER, data TEXT, PRIMARY KEY(owner,slot))')
  db.exec('CREATE TABLE IF NOT EXISTS wd_email_accounts(email TEXT PRIMARY KEY,owner BLOB UNIQUE REFERENCES users(id) ON DELETE CASCADE,password TEXT NOT NULL)')
+ db.exec('CREATE TABLE IF NOT EXISTS wd_google_accounts(email TEXT PRIMARY KEY REFERENCES wd_email_accounts(email) ON DELETE CASCADE,subject TEXT UNIQUE NOT NULL)')
  const query=sql=>db.prepare(sql)
  const add=query('INSERT OR IGNORE INTO users VALUES(?)')
  const drop=query('DELETE FROM users WHERE id=?')
@@ -13,6 +14,10 @@ function sqlite(file){
  const insert=query('INSERT OR IGNORE INTO copies VALUES(?,?,1,?,?)')
  const replace=query('UPDATE copies SET rev=rev+1, stamp=?, data=? WHERE owner=? AND slot=? AND rev=?')
  return {account:query("SELECT owner,password FROM wd_email_accounts WHERE email=?"),
+   google:query("SELECT subject FROM wd_google_accounts WHERE email=?"),
+   subject:query("SELECT 1 FROM wd_google_accounts WHERE subject=?"),
+   link:query("INSERT OR IGNORE INTO wd_google_accounts(subject,email) SELECT ?,email FROM wd_email_accounts WHERE email=? AND password=?"),
+   unlink:query("DELETE FROM wd_google_accounts WHERE email IN (SELECT email FROM wd_email_accounts WHERE email=? AND password=?)"),
    enroll:query("INSERT OR IGNORE INTO wd_email_accounts VALUES(?,?,?)"),
    reset:query("UPDATE wd_email_accounts SET password=? WHERE email=? AND password=?"),
    add,drop,read,insert,replace,close:()=>db.close(),ready:()=>db.prepare('SELECT 1').get()}
@@ -28,6 +33,7 @@ function postgres(connectionString){
    if(!schema)schema=pool.query(`
      CREATE TABLE IF NOT EXISTS wd_sync_users(id bytea PRIMARY KEY);
      CREATE TABLE IF NOT EXISTS wd_email_accounts(email text PRIMARY KEY,owner bytea UNIQUE REFERENCES wd_sync_users(id) ON DELETE CASCADE,password text NOT NULL);
+     CREATE TABLE IF NOT EXISTS wd_google_accounts(email text PRIMARY KEY REFERENCES wd_email_accounts(email) ON DELETE CASCADE,subject text UNIQUE NOT NULL);
      CREATE TABLE IF NOT EXISTS wd_sync_copies(
        owner bytea REFERENCES wd_sync_users(id) ON DELETE CASCADE,
        slot text,rev integer NOT NULL,stamp double precision NOT NULL,data text NOT NULL,
@@ -41,6 +47,10 @@ function postgres(connectionString){
  })
  return {
    account:statement("SELECT owner,password FROM wd_email_accounts WHERE email=$1"),
+   google:statement("SELECT subject FROM wd_google_accounts WHERE email=$1"),
+   subject:statement("SELECT 1 FROM wd_google_accounts WHERE subject=$1"),
+   link:statement("INSERT INTO wd_google_accounts(subject,email) SELECT $1,email FROM wd_email_accounts WHERE email=$2 AND password=$3 ON CONFLICT DO NOTHING"),
+   unlink:statement("DELETE FROM wd_google_accounts WHERE email IN (SELECT email FROM wd_email_accounts WHERE email=$1 AND password=$2)"),
    enroll:statement("INSERT INTO wd_email_accounts VALUES($1,$2,$3) ON CONFLICT DO NOTHING"),
    reset:statement("UPDATE wd_email_accounts SET password=$1 WHERE email=$2 AND password=$3"),
    add:statement('INSERT INTO wd_sync_users VALUES($1) ON CONFLICT DO NOTHING'),
@@ -51,7 +61,7 @@ function postgres(connectionString){
    close:()=>pool.end(),ready:async()=>{await ready();await pool.query('SELECT 1 FROM wd_sync_users LIMIT 1')}
  }
 }
-function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WATCHDESK_ACCOUNT_SECRET,mailer=require('./email-auth').mailTransport(process.env),now}){
+function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WATCHDESK_ACCOUNT_SECRET,mailer=require('./email-auth').mailTransport(process.env),googleOptions,now}){
  if((!file&&!databaseUrl)||!origins?.length)throw Error('Missing sync configuration')
  const allowed=new Set(origins.map(s=>{
    const u=new URL(s)
@@ -59,14 +69,16 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
    return s
  }))
  const db=databaseUrl?postgres(databaseUrl):sqlite(file)
+ const google=require('./google-identity').googleIdentity({clientId:process.env.WATCHDESK_GOOGLE_CLIENT_ID,now,...googleOptions})
  const auth=require("./email-auth").accounts(db,{accountSecret,mailer,now})
  const {drop,read,insert,replace}=db
  const max=8*1024*1024
  let active=0
  const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
    const send=(code,value={})=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
+   if(req.method==='GET'&&['/api/watchdesk-sync/google','/api/watchdesk-sync/google?en'].includes(req.url))return google.page(req,res)
    if(req.method==='GET'&&req.url==='/api/watchdesk-sync/health'&&(!req.headers.origin||allowed.has(req.headers.origin))){
-     try{await db.ready();return send(200,{ok:true,mailConfigured:!!mailer})}catch{return send(503)}
+     try{await db.ready();return send(200,{ok:true,mailConfigured:!!mailer,googleConfigured:google.enabled})}catch{return send(503)}
    }
    const origin=req.headers.origin
    if(req.url!=='/api/watchdesk-sync'||!allowed.has(origin))return send(403)
@@ -91,6 +103,7 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
        chunks.push(chunk)
      }
      const body=JSON.parse(Buffer.concat(chunks).toString())
+     if(['googleVerify','googleLogin','googleLink','googleUnlink'].includes(body.action))return await auth.googleAction(body,token,send,google)
      if(!token)return await auth.authenticate(body,send)
      const {action,slot,rev,data}=body
      const user=await auth.authorize(token,action)

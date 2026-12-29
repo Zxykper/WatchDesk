@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.10.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.11.0")]
 
 sealed partial class Desk : Form {
     [DllImport("dwmapi.dll")]
@@ -180,6 +180,15 @@ sealed partial class Desk : Form {
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
+                if(a.WebMessageAsJson.StartsWith("\"watchdesk-google:",StringComparison.Ordinal)){
+                    string address=a.TryGetWebMessageAsString().Substring("watchdesk-google:".Length);
+                    const string googlePage="https://watchdesk-zkt4.onrender.com/api/watchdesk-sync/google";
+                    if(!smoke && (address==googlePage || address==googlePage+"?en")){
+                        try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true});}
+                        catch(System.ComponentModel.Win32Exception){Report(T("无法打开浏览器","Could not open the browser"));}
+                    }
+                    return;
+                }
                 if(a.WebMessageAsJson.StartsWith("\"watchdesk-ota:",StringComparison.Ordinal)){
                     UpdateMessage(a.TryGetWebMessageAsString());return;
                 }

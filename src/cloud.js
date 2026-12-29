@@ -29,7 +29,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    button.dataset.account=state
    button.title=i18n.t(title);button.setAttribute('aria-label',button.title)
    el('State').textContent=conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
-   el('Later').hidden=opt.checked
+   el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
    el('Continue').hidden=!!session
    el('Backup').hidden=first
@@ -96,6 +96,15 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(body.action==='register')warn('请尝试登录或找回密码')
      throw e
    }
+   if(!res.ok&&body.action.startsWith('google')&&res.status!==401&&res.status!==429){
+     const reason=(await res.json()).error
+     if(reason==='email_first')warn('请先用邮箱登录或注册，再从账号中心绑定 Google')
+     if(reason==='fresh_email')warn('请用邮箱重新登录，并在 5 分钟内操作')
+     if(reason==='different_email')warn('Google 邮箱与当前账号不一致')
+     if(res.status===409)warn('此 Google 身份已关联账号，请核对登录方式')
+     if(res.status===503)warn('Google 登录暂不可用，请使用邮箱')
+     warn('Google 验证失败或已过期，请重试')
+   }
    if(res.status===503){
      const {error}=await res.json()
      if(error==='mail_quota')warn('今日邮件额度已用完，请稍后重试或使用密码登录')
@@ -105,6 +114,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(res.status===404)warn('该邮箱尚未注册')
    if(res.status===429)warn('同步请求过多，请稍后重试')
    if(res.status===401){
+     cancelGoogle()
      if(session){session=null;opt.checked=false;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}
      warn('登录已失效，或邮箱、密码、验证码有误')
    }
@@ -153,10 +163,15 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      status('密码已重置，请重新登录')
      return
    }
+   await finishLogin(u.origin,address,reply,signal)
+ }
+ async function finishLogin(origin,address,reply,signal){
+   cancelGoogle()
+   code.value=password.value=''
    if(!/^[a-f0-9]{64}$/.test(reply.key)||!/^[a-f0-9]{64}$/.test(reply.token))throw Error()
    const cipher=await crypto.subtle.importKey('raw',Uint8Array.from(reply.key.match(/../g),n=>parseInt(n,16)),'AES-GCM',false,['encrypt','decrypt'])
    signal.throwIfAborted()
-   session={origin:u.origin,token:reply.token,cipher};remember('account')
+   session={origin,token:reply.token,cipher,linked:!!reply.googleLinked};remember('account')
    opt.checked=false
    email.value=''
    clearTimeout(timer)
@@ -275,6 +290,56 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(!(await api(session,{action:'delete'},signal)).ok)throw Error()
    remember('guest');clear();status('已注销，保留本机数据')
  })
+ let googlePopup=null,googleTarget=null
+ function cancelGoogle(){
+   googlePopup?.close()
+   googlePopup=null;googleTarget=null
+   el('Pair').hidden=true;el('Ticket').value=''
+ }
+ function openGoogle(){
+   if(request)return
+   if(session?.linked){
+     if(confirm(i18n.t('解除 Google 绑定并退出所有设备？本机和云端资料会保留。')))el('Unlink').click()
+     return
+   }
+   if(session&&!confirm(i18n.t('仅绑定与当前账号邮箱相同的 Google 账号，继续吗？')))return
+   if(!crypto.subtle||!URL.canParse(url.value))return status('账号同步需要安全连接')
+   const origin=session?.origin||new URL(url.value).origin
+   if(origin!==location.origin&&origin!=='https://watchdesk-zkt4.onrender.com')return status('请输入可信的 HTTPS 服务地址')
+   cancelGoogle()
+   googleTarget={origin,session}
+   const destination=origin+'/api/watchdesk-sync/google'+(document.documentElement.lang.startsWith('en')?'?en':'')
+   if(window.watchDeskNativeNotifications&&window.chrome?.webview){
+     window.chrome.webview.postMessage('watchdesk-google:'+destination)
+   }else{
+     googlePopup=window.open(destination,'_blank','popup,width=480,height=600')
+     if(!googlePopup){cancelGoogle();return status('请允许弹窗后重试 Google 登录')}
+   }
+   el('Pair').hidden=false
+   status('请在浏览器中完成 Google 验证')
+ }
+ window.addEventListener('message',event=>{
+   if(!googlePopup||event.source!==googlePopup||event.origin!==googleTarget?.origin||event.data?.type!=='watchdesk-google')return
+   if(!/^[a-zA-Z0-9_-]{16}$/.test(event.data.ticket)||request||!panel.open)return
+   el('Ticket').value=event.data.ticket
+   el('Redeem').click()
+ })
+ el('Google').onclick=el('Link').onclick=openGoogle
+ action('Redeem',async signal=>{
+   const ticket=el('Ticket').value.trim(),target=googleTarget
+   if(!target||session!==target.session||!/^[a-zA-Z0-9_-]{16}$/.test(ticket))warn('请输入浏览器显示的 16 位连接码')
+   cancelGoogle()
+   const reply=await api(session||target,{action:session?'googleLink':'googleLogin',ticket},signal)
+   if(session){
+     session.linked=true
+     renderAccount()
+     status('Google 账号已绑定')
+   }else await finishLogin(target.origin,reply.email,reply,signal)
+ })
+ action('Unlink',async signal=>{
+   await api(session,{action:'googleUnlink'},signal)
+   clear();status('已解除绑定，请用邮箱重新登录')
+ })
  let timer,cooldown=0
  function tick(){
    clearTimeout(timer)
@@ -317,6 +382,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  let lastLoginMode='otp'
  function switchMode(){
+   cancelGoogle()
    code.value=password.value=''
    setPasswordVisible(false)
    updateStrength()
@@ -324,6 +390,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Delivery').hidden=true
    const m=mode.value
    const isReset=m==='reset',isRegister=m==='register',isLogin=m==='otp'||m==='password'
+   el('Google').hidden=!isLogin
    if(isLogin)lastLoginMode=m
    const tabs=el('ModeTabs')
    if(tabs){
@@ -361,7 +428,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  el('Close').onclick=()=>panel.close()
  el('Continue').onclick=()=>{remember('guest');panel.close()}
  el('SignIn').onclick=()=>showAuth(true)
- el('Later').onclick=()=>{opt.checked=false;panel.close()}
+ el('Later').onclick=()=>panel.close()
  el('Backup').onclick=()=>{
    panel.close()
    document.getElementById('prefBackup').click()
