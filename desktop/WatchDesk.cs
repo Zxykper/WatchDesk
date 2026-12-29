@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.13.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.14.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.

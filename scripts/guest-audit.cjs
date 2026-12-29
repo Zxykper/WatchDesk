@@ -30,6 +30,8 @@ const {server}=require('../server')
      await page.fill('#cloudEmail','test@example.test')
      await page.click('#cloudContinue')
      await page.click('#tourSkip')
+     // The dialog close event saves this flag after the click returns.
+     await page.waitForFunction(()=>window.localStorage.getItem('watchdesk.guide.1')==='seen')
      await page.reload()
      await page.waitForSelector('#cloudOpen')
      assert.equal(await page.isVisible('#cloudPanel'),false)
