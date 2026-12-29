@@ -59,10 +59,9 @@ html.privacyPending #privacyNotice::backdrop{background:transparent}
  #privacyNotice #legalFooter{max-height:38dvh;overflow:auto}
 }
 
+#deskCaption::backdrop{pointer-events:none;background:transparent}
 #windowKeys{display:none}
-html body>header.framed{position:relative;flex-wrap:nowrap!important;gap:6px!important;padding:0 146px 0 11px!important;height:46px!important;app-region:drag;user-select:none}
-header.framed :is(button,input,#finder,#switchMarket,#feedSummary,#appActions,#windowKeys){app-region:no-drag}
-header.framed #brandLockup,header.framed #brandLockup *{app-region:drag}
+html body>header.framed{position:relative;flex-wrap:nowrap!important;gap:6px!important;padding:0 146px 0 11px!important;height:46px!important;user-select:none}
 header.framed #windowKeys,#deskCaption #windowKeys{display:flex;position:absolute;inset:0 0 0 auto;align-items:stretch}
 #windowKeys:before{content:"";height:18px;width:1px;background:currentColor;opacity:.16;align-self:center}
 html body #windowKeys button{width:44px!important;height:100%!important;padding:0!important;margin:0!important;border:none!important;border-radius:0!important;background:transparent;color:inherit;display:grid;place-items:center;position:relative;box-shadow:none}
@@ -80,18 +79,16 @@ html body #deskCaption:popover-open{
  display:flex!important;align-items:center;position:fixed;inset:0 0 auto 0;
  width:100%;height:36px;margin:0;padding:0 0 0 14px;box-sizing:border-box;
  background:transparent;color:#b9cada;border:0;overflow:visible;
- app-region:drag;user-select:none;font:600 13px "Segoe UI",sans-serif;
+ user-select:none;font:600 13px "Segoe UI",sans-serif;
 }
 html[data-theme=light] body #deskCaption:popover-open{color:#385264}
-#deskCaption #windowKeys{app-region:no-drag}
 html body #deskCaption #windowKeys button{cursor:default;box-sizing:border-box}
 html body #deskCaption #windowKeys button:hover{background:#8997a831}
 html body #deskCaption #windowKeys button:last-child:hover{background:#c42b1c;color:white}
-html body .deskEdge{display:block!important;position:fixed;inset:0 0 auto;height:4px;z-index:2147483647;cursor:ns-resize;app-region:no-drag}
+html body .deskEdge{display:block!important;position:fixed;inset:0 0 auto;height:4px;z-index:2147483647;cursor:ns-resize}
 html.deskMax body .deskEdge,html.deskFull body .deskEdge{display:none!important}
 html.deskNative:not(.deskFull) body dialog:is(#privacyNotice,#cloudPanel)[open]{top:36px;max-height:calc(100dvh - 56px)}
 /* Keep the workspace visible under the modal backdrop. Only overlay native controls. */
-html.deskNative body:has(#cloudPanel[open])>header.framed{app-region:no-drag}
 html body #cloudPanel #deskCaption:popover-open{
  background:transparent!important;color:var(--text-ui)!important;font-size:0!important;
  border:0!important;box-shadow:none!important;height:46px;

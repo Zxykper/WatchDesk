@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.16.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.17.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -161,7 +161,7 @@ sealed partial class Desk : Form {
             var web=view.CoreWebView2;
 
             try{
-                web.Settings.IsNonClientRegionSupportEnabled=true;
+                // Keep WebView2 hit testing in client mode, including modal backdrops.
                 await web.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top)window.deskFrame=true;");
                 web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Frame(false);};
             }catch(NotImplementedException){}
@@ -212,6 +212,16 @@ sealed partial class Desk : Form {
                 switch(a.WebMessageAsJson){
                     case "\"frame:standard\"": Frame(false);return;
                     case "\"frame:ready\"": Frame(true);if(smoke&&started)CheckFrame();return;
+                    case "\"frame:drag\"":
+                        BeginInvoke(new Action(()=>{
+                            if(closing||!integrated||full||Control.MouseButtons!=MouseButtons.Left)return;
+                            Point pt=Cursor.Position;
+                            Point p=PointToClient(pt);
+                            if(p.Y<0||p.Y>Math.Ceiling(60*view.ZoomFactor*view.DeviceDpi/96.0)||p.X<0||p.X>=ClientSize.Width)return;
+                            ReleaseCapture();
+                            SendMessage(Handle,0xA1,(IntPtr)2,(IntPtr)((pt.Y<<16)|(pt.X&0xffff)));
+                        }));
+                        return;
                     case "\"frame:edge\"":
                         if(integrated&&!full&&WindowState==FormWindowState.Normal){
                             BeginInvoke(new Action(()=>{

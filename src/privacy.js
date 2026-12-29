@@ -298,6 +298,36 @@ if(window.deskFrame&&window.chrome?.webview)document.addEventListener('DOMConten
  box.id='windowKeys'
  edge.className='deskEdge'
  edge.onmousedown=e=>{if(!e.button){e.preventDefault();chrome.webview.postMessage('frame:edge')}}
+ // Never mark a popover as a native drag region. Its backdrop spans the viewport.
+ function captionHit(e){
+   const area=e.currentTarget
+   if(!e.isTrusted||e.button!==0||!root.classList.contains('deskNative')||root.classList.contains('deskFull'))return false
+   if(e.target!==area&&!(area===bar&&e.target.closest('#brandLockup')))return false
+   const r=area.getBoundingClientRect()
+   return e.clientY>=r.top&&e.clientY<Math.min(r.bottom,46)&&e.clientX>=r.left&&e.clientX<r.right
+ }
+ for(const area of [caption,bar].filter(Boolean)){
+   area.addEventListener('dblclick',e=>{
+     if(captionHit(e))chrome.webview.postMessage('frame:toggle')
+   })
+   area.addEventListener('mousedown',e=>{
+     if(!captionHit(e))return
+     const stop=()=>{
+       window.removeEventListener('mousemove',move,true)
+       window.removeEventListener('mouseup',stop,true)
+       window.removeEventListener('blur',stop)
+     }
+     const move=event=>{
+       if(!(event.buttons&1))return stop()
+       if(Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)<4)return
+       stop()
+       chrome.webview.postMessage('frame:drag')
+     }
+     window.addEventListener('mousemove',move,true)
+     window.addEventListener('mouseup',stop,true)
+     window.addEventListener('blur',stop)
+   })
+ }
  let state='normal'
  const names={min:'最小化',toggle:'最大化',close:'关闭',restore:'还原'}
  for(const key of ['min','toggle','close']){
