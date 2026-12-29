@@ -740,7 +740,7 @@ const startupWatch=(()=>{
       <div class="cloudOverviewCard">
        <div class="cloudOverviewRow"><span>当前账号</span><strong id="cloudIdentity" translate="no"></strong></div>
        <div class="cloudOverviewRow"><span>当前市场</span><span id="cloudMarketTag" class="cloudPillTag">A 股</span></div>
-       <div class="cloudOverviewRow"><span>会话状态</span><span class="cloudLiveTag">仅当前页面有效</span></div>
+       <div class="cloudOverviewRow"><span>会话状态</span><span class="cloudLiveTag" id="cloudLifetime">仅当前页面有效</span></div>
       </div>
       <button type="button" id="cloudLink" class="googleAction">绑定 Google 账号</button>
       <div hidden id="cloudLinkPrompt">

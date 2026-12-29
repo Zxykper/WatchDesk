@@ -5268,5 +5268,6 @@ i18n.start({
  "当前账号":"Account",
  "当前市场":"Market",
  "会话状态":"Session",
+ "已开启保持登录（最长 30 天）":"Stay signed in (up to 30 days)",
  "仅当前页面有效":"This page only"
 })

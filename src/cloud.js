@@ -92,6 +92,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('State').textContent=conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
    el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
+   if(el('Lifetime'))el('Lifetime').textContent=i18n.t(session&&savedChoice()?'已开启保持登录（最长 30 天）':'仅当前页面有效')
    el('Trial').hidden=session?.origin!=='https://watchdesk-zkt4.onrender.com'
    syncFooter()
  }
