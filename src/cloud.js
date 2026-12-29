@@ -18,6 +18,59 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function syncEnabled(){
    try{return window.localStorage.getItem(syncPreference)!=='off'}catch{return true}
  }
+ const native=window.watchDeskNativeNotifications&&window.chrome?.webview
+ const defaultOrigin=location.protocol==='https:'?location.origin:'https://watchdesk-zkt4.onrender.com'
+ const canStay=!!native||location.protocol==='https:'
+ const stayKey='watchdesk.stay.v1'
+ function savedChoice(){
+   try{return window.localStorage.getItem(stayKey)==='yes'}catch{return false}
+ }
+ function markStay(on){
+   try{if(on)window.localStorage.setItem(stayKey,'yes');else window.localStorage.removeItem(stayKey)}catch{}
+ }
+ function deviceCommand(command){
+   if(!native)return Promise.resolve('')
+   return new Promise((resolve,reject)=>{
+     const prefix='watchdesk-device:'+crypto.randomUUID()+':'
+     function done(value){
+       clearTimeout(timer);native.removeEventListener('message',receive)
+       if(value==='error')reject(Error());else resolve(value)
+     }
+     function receive({data}){if(typeof data==='string'&&data.startsWith(prefix))done(data.slice(prefix.length))}
+     const timer=setTimeout(()=>done('error'),3000)
+     native.addEventListener('message',receive)
+     native.postMessage(prefix+command)
+   })
+ }
+ let forgetting=null
+ function forgetDevice(){
+   if(!forgetting)forgetting=removeGrant().finally(()=>{forgetting=null})
+   return forgetting
+ }
+ async function removeGrant(){
+   markStay(false)
+   el('Stay').checked=false
+   try{
+     const device=native?await deviceCommand('read'):''
+     if(native)await deviceCommand('clear')
+     const r=await fetch(defaultOrigin+'/api/watchdesk-sync',{method:'POST',credentials:'same-origin',redirect:'error',keepalive:true,
+       headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1'},body:JSON.stringify({action:'forget',device})})
+     if(!r.ok)throw Error()
+   }catch{status('已在本机退出，未能确认服务器撤销，请联网后重新登录并退出')}
+   finally{await deviceCommand('clear').catch(()=>{})}
+ }
+ async function resume(){
+   if(!canStay||!savedChoice()||choice()!=='account'||session||request)return
+   const op=request=new AbortController()
+   busy(true)
+   try{
+     const device=await deviceCommand('read')
+     const reply=await api({origin:defaultOrigin},{action:'resume',device},op.signal)
+     await finishLogin(defaultOrigin,reply.email,reply,op.signal)
+   }catch(e){
+     if(!op.signal.aborted)status(e.publicMessage||'暂时无法恢复登录，本机资料仍可使用')
+   }finally{if(request===op){request=null;busy(false)}}
+ }
  const conflicts=new Set()
  function choice(){
    try{return window.localStorage.getItem(preference)}catch{return null}
@@ -42,8 +95,10 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Trial').hidden=session?.origin!=='https://watchdesk-zkt4.onrender.com'
  }
  function showAuth(on){
+   el('StayRow').hidden=!canStay||mode.value==='reset'
    el('Auth').hidden=!!session||!on
    el('Guest').hidden=!!session||on
+   if(on)inlineGoogle()
    renderAccount()
    if(on&&!crypto.subtle){status('账号同步需要安全连接');el('Login').disabled=el('Send').disabled=true}
  }
@@ -73,6 +128,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    request?.abort();request=null
    reset()
    email.value=code.value=password.value=''
+   el('Stay').checked=false
    mode.value='otp';switchMode()
    busy(false);clearTimeout(timer)
  }
@@ -93,7 +149,13 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function warn(message){const err=new Error();err.publicMessage=message;throw err}
  async function api(auth,body,signal){
    let res
-   try{res=await fetch(auth.origin+'/api/watchdesk-sync',{method:'POST',redirect:'error',credentials:'omit',
+   const signing=['password','otp','register','googleLogin'].includes(body.action)
+   if(signing&&canStay&&auth.origin===defaultOrigin){
+     if(forgetting)await forgetting
+     body.remember=el('Stay').checked
+     if(native&&savedChoice())body.device=await deviceCommand('read')
+   }
+   try{res=await fetch(auth.origin+'/api/watchdesk-sync',{method:'POST',redirect:'error',credentials:signing||body.action==='resume'?'same-origin':'omit',
      referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
      headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',...(auth.token?{Authorization:'Bearer '+auth.token}:{})},body:JSON.stringify(body)})}
    catch(e){
@@ -118,7 +180,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(res.status===400&&!session)warn((await res.json()).error==='password_policy'?'密码须为 8 至 128 位，包含英文字母和数字':'请填写有效邮箱')
    if(res.status===404)warn('该邮箱尚未注册')
    if(res.status===429)warn('同步请求过多，请稍后重试')
+   if(res.status===403&&body.action==='delete')warn('请退出后重新验证身份再注销账号')
    if(res.status===401){
+     if(body.action==='resume'){markStay(false);if(native)void deviceCommand('clear').catch(()=>{});warn('保持登录已失效，请重新登录')}
      cancelGoogle()
      if(session){session=null;opt.checked=false;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}
      warn('登录已失效，或邮箱、密码、验证码有误')
@@ -176,6 +240,13 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(!/^[a-f0-9]{64}$/.test(reply.key)||!/^[a-f0-9]{64}$/.test(reply.token))throw Error()
    const cipher=await crypto.subtle.importKey('raw',Uint8Array.from(reply.key.match(/../g),n=>parseInt(n,16)),'AES-GCM',false,['encrypt','decrypt'])
    signal.throwIfAborted()
+   let saveFailed=false
+   if(native&&reply.device){
+     try{await deviceCommand('save:'+reply.device)}catch{saveFailed=true}
+   }else if(native&&!reply.remembered&&savedChoice())await deviceCommand('clear').catch(()=>{})
+   signal.throwIfAborted()
+   markStay(!!reply.remembered&&!saveFailed)
+   el('Stay').checked=false
    session={origin,token:reply.token,cipher,linked:!!reply.googleLinked};remember('account')
    opt.checked=syncEnabled()
    email.value=''
@@ -185,6 +256,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Identity').textContent=address
    if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId==='cn'?'A 股':'美股')
    reset()
+   if(saveFailed)return status('已登录，本次无法保存设备授权')
    status(opt.checked?'已登录，手动同步已开启，尚未上传资料':'已登录，暂不同步')
  }
  function check(items){
@@ -294,10 +366,47 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  action('Delete',async signal=>{
    if(!confirm(i18n.t('永久删除两个市场的云端数据和账号？本机数据保留。')))return
    if(!(await api(session,{action:'delete'},signal)).ok)throw Error()
+   if(savedChoice())void forgetDevice()
    remember('guest');clear();status('已注销，保留本机数据')
  })
- let googlePopup=null,googleTarget=null
+ let googlePopup=null,googleTarget=null,googleFrame=null,googleTimer
+ function removeButton(){
+   clearTimeout(googleTimer)
+   googleFrame?.remove()
+   googleFrame=null
+   el('Google').disabled=!!request
+   el('Google').hidden=mode.value==='reset'
+ }
+ function inlineGoogle(){
+   if(native||location.protocol!=='https:'||session||googleFrame||!panel.open||el('Auth').hidden||mode.value==='reset')return
+   const frame=googleFrame=document.createElement('iframe')
+   frame.title=i18n.t('使用 Google 继续')
+   frame.className='cloudGoogleEmbed'
+   frame.allow='identity-credentials-get'
+   frame.src='/api/watchdesk-sync/google?inline'+(document.documentElement.lang.startsWith('en')?'&en':'')
+   frame.style.cssText='visibility:hidden;height:0;margin:0'
+   el('Google').disabled=true
+   el('Google').after(frame)
+   googleTimer=setTimeout(removeButton,12000)
+ }
+ window.addEventListener('message',event=>{
+   if(!googleFrame||event.source!==googleFrame.contentWindow||event.origin!==location.origin||!panel.open||session)return
+   const {type,ticket}=event.data||{}
+   if(type==='google-ready'){
+     clearTimeout(googleTimer)
+     el('Google').hidden=true
+     googleFrame.removeAttribute('style')
+     googleTimer=setTimeout(()=>{removeButton();inlineGoogle()},280000)
+   }else if(type==='google-failed'){
+     removeButton();status('Google 验证失败，请重试或使用邮箱')
+   }else if(type==='watchdesk-google'&&!request&&/^[a-zA-Z0-9_-]{16}$/.test(ticket)){
+     googleTarget={origin:location.origin,session:null}
+     el('Ticket').value=ticket
+     el('Redeem').click()
+   }
+ })
  function cancelGoogle(){
+   removeButton()
    el('Browser').hidden=true;el('Browser').removeAttribute('href')
    el('LinkPrompt').hidden=true
    googlePopup?.close()
@@ -343,7 +452,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    const ticket=el('Ticket').value.trim(),target=googleTarget
    if(!target||session!==target.session||!/^[a-zA-Z0-9_-]{16}$/.test(ticket))warn('请输入浏览器显示的 16 位连接码')
    cancelGoogle()
-   const reply=await api(session||target,{action:session?'googleLink':'googleLogin',ticket},signal)
+   let reply
+   try{reply=await api(session||target,{action:session?'googleLink':'googleLogin',ticket},signal)}
+   catch(e){if(!signal.aborted)inlineGoogle();throw e}
    if(session){
      session.linked=true
      renderAccount()
@@ -352,6 +463,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  })
  action('Unlink',async signal=>{
    await api(session,{action:'googleUnlink'},signal)
+   if(savedChoice())void forgetDevice()
    clear();status('已解除绑定，请用邮箱重新登录')
  })
  let timer,cooldown=0
@@ -414,6 +526,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(el('ResetDesc'))el('ResetDesc').hidden=!isReset
    if(el('AuthSwitch'))el('AuthSwitch').hidden=isReset
    el('Google').hidden=el('Divider').hidden=isReset
+   el('StayRow').hidden=isReset||!canStay
+   inlineGoogle()
    if(el('AuthTitle'))el('AuthTitle').textContent=i18n.t(isReset?'重置密码':isRegister?'创建新账号':'欢迎回来')
    if(el('AuthSwitchText'))el('AuthSwitchText').textContent=i18n.t(isRegister?'已有账号？':'还没有账号？')
    if(el('AuthSwitchBtn'))el('AuthSwitchBtn').textContent=i18n.t(isRegister?'立即登录':'免费注册')
@@ -435,7 +549,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  password.addEventListener('input',updateStrength)
  url.oninput=email.oninput=()=>{el('Delivery').hidden=true;status('');code.value=password.value='';updateStrength()}
  el('Forgot').onclick=()=>{mode.value='reset';switchMode()}
- el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
+ el('Logout').onclick=()=>{const saved=savedChoice();remember('guest');clear();status('已退出账号');if(saved)void forgetDevice()}
  action('Login',s=>login(false,s))
  action('Send',s=>login(true,s))
  opt.onchange=()=>{
@@ -444,7 +558,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  scope.onchange=reset
  el('Close').onclick=()=>panel.close()
- el('Continue').onclick=()=>{remember('guest');panel.close()}
+ el('Continue').onclick=()=>{if(savedChoice())void forgetDevice();remember('guest');panel.close()}
  el('SignIn').onclick=()=>showAuth(true)
  el('Later').onclick=()=>panel.close()
  el('Backup').onclick=()=>{
@@ -456,17 +570,23 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    dismiss()
  })
  window.addEventListener('pagehide',clear)
- window.addEventListener('storage',event=>{if(event.key===preference&&!session)renderAccount()
+ window.addEventListener('pageshow',event=>{if(event.persisted)void resume()})
+ window.addEventListener('online',()=>{if(!panel.open)void resume()})
+ window.addEventListener('storage',event=>{
+   if(event.key===preference&&event.newValue==='guest'&&session)clear()
+   if(event.key===preference&&!session)renderAccount()
    if(event.key===syncPreference&&session){opt.checked=syncEnabled();reset()}})
  el('Open').onclick=()=>{
-   if(!url.value)url.value=location.protocol==='https:'?location.origin:'https://watchdesk-zkt4.onrender.com'
+   if(!url.value)url.value=defaultOrigin
    showAuth(choice()==='account'&&!session)
-   panel.showModal();tick()
+   panel.showModal();tick();inlineGoogle()
    panel.querySelector('.cloudBody').scrollTop=0
  }
  document.addEventListener('DOMContentLoaded',()=>{
    renderAccount()
-   if(['guest','account'].includes(choice()))return
+   url.value=defaultOrigin
+   if(choice()==='account'){void resume();return}
+   if(choice()==='guest')return
    first=true
    el('Open').click()
  },{once:true})

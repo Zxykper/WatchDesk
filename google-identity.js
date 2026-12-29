@@ -11,13 +11,13 @@ function googleIdentity({clientId,keys,now=Date.now}={}){
    for(const [key,item] of map)if(item.until<=now())map.delete(key)
  }
  function page(req,res){
-   const english=req.url.endsWith('?en')
+   const english=req.url.endsWith('en'),inline=req.url.includes('?inline')
    const nonce=uid(),scriptNonce=uid()
    res.setHeader('Cache-Control','no-store')
    res.setHeader('Referrer-Policy','strict-origin')
-   res.setHeader('X-Frame-Options','DENY')
+   res.setHeader('X-Frame-Options',inline?'SAMEORIGIN':'DENY')
    res.setHeader('Content-Type','text/html; charset=utf-8')
-   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-"+scriptNonce+"' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; img-src data: https://accounts.google.com")
+   res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors "+(inline?"'self'":"'none'")+"; base-uri 'none'; script-src 'nonce-"+scriptNonce+"' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; img-src data: https://accounts.google.com")
    prune(challenges)
    if(!enabled||challenges.size>=1000){
      res.statusCode=503
@@ -34,12 +34,15 @@ h2{margin:0;color:#08766a;font-size:22px}p{font-size:15px;overflow-wrap:anywhere
 #sign{display:grid;justify-content:center;margin:22px 0 0}#sign[hidden],#info:empty{display:none}
 input{width:100%;font:600 clamp(16px,5vw,21px) monospace;text-align:center;padding:12px 4px;box-sizing:border-box;border:1px solid #689a95;border-radius:8px;user-select:all}
 @media(prefers-color-scheme:dark){html{background:#0b1220;color:#e7eef9}main{background:#152131}h2{color:#64dfca}}
+${inline?'html,body,main{background:transparent;margin:0;padding:0;max-width:none;border:0;box-shadow:none;overflow:hidden}h2,main>p,input{display:none}#sign{margin:2px auto}':''}
 </style><main>
 <h2>WatchDesk</h2><p>${english?'Verify your Google account. New Gmail and Workspace users can create a WatchDesk account.':'验证 Google 身份。首次使用的 Gmail 或 Workspace 用户可创建观澜账号。'}</p>
 <div id="sign"></div><p id="info" role="status"></p><input hidden readonly aria-label="${english?'Connection code':'连接码'}" id="ticket"></main>
 <script nonce="${scriptNonce}">
 const en=${english},info=document.getElementById('info'),field=document.getElementById('ticket')
-function fail(){info.textContent=en?'Verification failed. Close and try again or use email.':'验证失败，请关闭重试或使用邮箱登录。'}
+const inline=${inline}&&parent!==window
+function notify(type,ticket){parent.postMessage({type,ticket},location.origin)}
+function fail(){if(inline)notify('google-failed');info.textContent=en?'Verification failed. Close and try again or use email.':'验证失败，请关闭重试或使用邮箱登录。'}
 async function receive({credential}){
  try{
    const res=await fetch('/api/watchdesk-sync',{method:'POST',credentials:'omit',redirect:'error',
@@ -47,6 +50,7 @@ async function receive({credential}){
      body:JSON.stringify({action:'googleVerify',credential,nonce:'${nonce}'})})
    if(!res.ok)throw Error()
    const {ticket}=await res.json()
+   if(inline)return notify('watchdesk-google',ticket)
    document.getElementById('sign').hidden=true
    info.textContent=en?'Return to WatchDesk. If asked, enter this code within 2 minutes. Never share it.':'请返回观澜。如需连接码，请在 2 分钟内输入下方内容。切勿分享。'
    field.value=ticket;field.hidden=false;field.onclick=()=>field.select()
@@ -57,6 +61,7 @@ async function receive({credential}){
 function start(){
  google.accounts.id.initialize({client_id:'${clientId}',nonce:'${nonce}',callback:receive,auto_select:false})
  google.accounts.id.renderButton(document.getElementById('sign'),{theme:'outline',size:'large',width:Math.max(200,Math.min(300,document.getElementById('sign').clientWidth-4)),text:'continue_with',locale:en?'en':'zh_CN'})
+ if(inline)notify('google-ready')
 }
 const script=document.createElement('script')
 script.src='https://accounts.google.com/gsi/client';script.onload=start;script.onerror=fail;document.head.append(script)

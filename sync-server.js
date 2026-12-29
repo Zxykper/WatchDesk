@@ -7,13 +7,20 @@ function sqlite(file){
  db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS users(id BLOB PRIMARY KEY); CREATE TABLE IF NOT EXISTS copies(owner BLOB REFERENCES users(id) ON DELETE CASCADE, slot TEXT, rev INTEGER, stamp INTEGER, data TEXT, PRIMARY KEY(owner,slot))')
  db.exec('CREATE TABLE IF NOT EXISTS wd_email_accounts(email TEXT PRIMARY KEY,owner BLOB UNIQUE REFERENCES users(id) ON DELETE CASCADE,password TEXT NOT NULL)')
  db.exec('CREATE TABLE IF NOT EXISTS wd_google_accounts(email TEXT PRIMARY KEY REFERENCES wd_email_accounts(email) ON DELETE CASCADE,subject TEXT UNIQUE NOT NULL)')
+ db.exec('CREATE TABLE IF NOT EXISTS wd_devices(digest TEXT PRIMARY KEY,email TEXT NOT NULL REFERENCES wd_email_accounts(email) ON DELETE CASCADE,expires INTEGER NOT NULL)')
  const query=sql=>db.prepare(sql)
  const add=query('INSERT OR IGNORE INTO users VALUES(?)')
  const drop=query('DELETE FROM users WHERE id=?')
  const read=query('SELECT rev, stamp, data FROM copies WHERE owner=? AND slot=?')
  const insert=query('INSERT OR IGNORE INTO copies VALUES(?,?,1,?,?)')
  const replace=query('UPDATE copies SET rev=rev+1, stamp=?, data=? WHERE owner=? AND slot=? AND rev=?')
- return {account:query("SELECT owner,password FROM wd_email_accounts WHERE email=?"),
+ return {
+   saveDevice:query("INSERT INTO wd_devices VALUES(?,?,?)"),
+   device:query("SELECT email,expires FROM wd_devices WHERE digest=? AND expires>?"),
+   forget:query("DELETE FROM wd_devices WHERE digest=?"),
+   forgetAll:query("DELETE FROM wd_devices WHERE email=?"),
+   expire:query("DELETE FROM wd_devices WHERE expires<=?"),
+   account:query("SELECT owner,password FROM wd_email_accounts WHERE email=?"),
    google:query("SELECT subject FROM wd_google_accounts WHERE email=?"),
    subject:query("SELECT 1 FROM wd_google_accounts WHERE subject=?"),
    link:query("INSERT OR IGNORE INTO wd_google_accounts(subject,email) SELECT ?,email FROM wd_email_accounts WHERE email=? AND password=?"),
@@ -34,6 +41,7 @@ function postgres(connectionString){
      CREATE TABLE IF NOT EXISTS wd_sync_users(id bytea PRIMARY KEY);
      CREATE TABLE IF NOT EXISTS wd_email_accounts(email text PRIMARY KEY,owner bytea UNIQUE REFERENCES wd_sync_users(id) ON DELETE CASCADE,password text NOT NULL);
      CREATE TABLE IF NOT EXISTS wd_google_accounts(email text PRIMARY KEY REFERENCES wd_email_accounts(email) ON DELETE CASCADE,subject text UNIQUE NOT NULL);
+     CREATE TABLE IF NOT EXISTS wd_devices(digest text PRIMARY KEY,email text NOT NULL REFERENCES wd_email_accounts(email) ON DELETE CASCADE,expires bigint NOT NULL);
      CREATE TABLE IF NOT EXISTS wd_sync_copies(
        owner bytea REFERENCES wd_sync_users(id) ON DELETE CASCADE,
        slot text,rev integer NOT NULL,stamp double precision NOT NULL,data text NOT NULL,
@@ -46,6 +54,11 @@ function postgres(connectionString){
    async run(...args){await ready();return {changes:(await pool.query(sql,args)).rowCount}}
  })
  return {
+   saveDevice:statement("INSERT INTO wd_devices VALUES($1,$2,$3)"),
+   device:statement("SELECT email,expires FROM wd_devices WHERE digest=$1 AND expires>$2"),
+   forget:statement("DELETE FROM wd_devices WHERE digest=$1"),
+   forgetAll:statement("DELETE FROM wd_devices WHERE email=$1"),
+   expire:statement("DELETE FROM wd_devices WHERE expires<=$1"),
    account:statement("SELECT owner,password FROM wd_email_accounts WHERE email=$1"),
    google:statement("SELECT subject FROM wd_google_accounts WHERE email=$1"),
    subject:statement("SELECT 1 FROM wd_google_accounts WHERE subject=$1"),
@@ -76,7 +89,7 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
  let active=0
  const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
    const send=(code,value={})=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
-   if(req.method==='GET'&&['/api/watchdesk-sync/google','/api/watchdesk-sync/google?en'].includes(req.url))return google.page(req,res)
+   if(req.method==='GET'&&['/api/watchdesk-sync/google','/api/watchdesk-sync/google?en','/api/watchdesk-sync/google?inline','/api/watchdesk-sync/google?inline&en'].includes(req.url))return google.page(req,res)
    if(req.method==='GET'&&req.url==='/api/watchdesk-sync/health'&&(!req.headers.origin||allowed.has(req.headers.origin))){
      try{await db.ready();return send(200,{ok:true,mailConfigured:!!mailer,googleConfigured:google.enabled})}catch{return send(503)}
    }
@@ -103,9 +116,24 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
        chunks.push(chunk)
      }
      const body=JSON.parse(Buffer.concat(chunks).toString())
-     if(['googleVerify','googleLogin','googleLink','googleUnlink'].includes(body.action))return await auth.googleAction(body,token,send,google)
-     if(!token)return await auth.authenticate(body,send)
+     const desktop=origin==='http://127.0.0.1:18765'
+     const web=origin==='https://'+req.headers.host
+     const cookie='__Host-wd-device'
+     const saved=desktop?body.device:web?req.headers.cookie?.split(/;\s*/).find(c=>c.startsWith(cookie+'='))?.slice(cookie.length+1):null
+     const device={origin,saved,remember:body.remember===true&&(desktop||web),set(value){
+       if(web)res.setHeader('Set-Cookie',cookie+'='+value+'; Path=/; Max-Age='+(value?2592000:0)+'; HttpOnly; Secure; SameSite=Strict')
+       return desktop?value:undefined
+     }}
+     if(body.action==='resume')return await auth.resume(device,send)
+     if(body.action==='forget'){
+       await auth.forget(saved)
+       device.set('')
+       return send(200,{ok:true})
+     }
+     if(['googleVerify','googleLogin','googleLink','googleUnlink'].includes(body.action))return await auth.googleAction(body,token,send,google,device)
+     if(!token)return await auth.authenticate(body,send,device)
      const {action,slot,rev,data}=body
+     if(action==='delete'&&auth.restored(token))return send(403,{error:'fresh_login'})
      const user=await auth.authorize(token,action)
      if(!user)return send(401)
      if(action==='logout')return send(200,{ok:true})

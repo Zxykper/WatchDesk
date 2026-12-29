@@ -11,8 +11,9 @@ const {once}=require('node:events')
  try{
    server.listen(0,'127.0.0.1');await once(server,'listening')
    const base='http://127.0.0.1:'+server.address().port
+   const web='https://localhost'
    let code
-   service=createSyncServer({origins:[base],file:':memory:',accountSecret:crypto.randomUUID(),mailer:async m=>{code=m.code},googleOptions:{clientId,keys:publicKey}})
+   service=createSyncServer({origins:[base,web],file:':memory:',accountSecret:crypto.randomUUID(),mailer:async m=>{code=m.code},googleOptions:{clientId,keys:publicKey}})
    service.listen(0,'127.0.0.1');await once(service,'listening')
    const backend='http://127.0.0.1:'+service.address().port
    for(const [lang,market] of [['en','us'],['zh','cn']]){
@@ -93,6 +94,64 @@ const {once}=require('node:events')
      assert.ok(!calls.includes('push')&&!calls.includes('pull'))
      assert.deepEqual(errors,[])
      await ctx.close()
+     // Virtual HTTPS origin, real server-side grant, isolated browser cookie store.
+     const privateCtx=await browser.newContext({serviceWorkers:'block',viewport:{width:lang==='zh'?320:1366,height:670}})
+     privateCtx.setDefaultTimeout(8000)
+     const desk=await privateCtx.newPage()
+     await desk.addInitScript(l=>localStorage.setItem('watchdesk.lang',l),lang)
+     await require('./acknowledge.cjs')(desk)
+     await privateCtx.route('**/*',async route=>{
+       const req=route.request(),u=new URL(req.url())
+       if(u.origin==='https://accounts.google.com')return route.fulfill({contentType:'application/javascript',body:
+         "window.google={accounts:{id:{initialize(o){this.o=o},renderButton(el){el.textContent='Direct Google';el.onclick=()=>this.o.callback({credential:'mock'})}}}}"})
+       if(u.origin!==web)return route.abort()
+       if(!u.pathname.startsWith('/api/watchdesk-sync')){
+         if(u.pathname.startsWith('/api/'))return route.fulfill({json:[]})
+         return route.fulfill({response:await route.fetch({url:base+u.pathname+u.search})})
+       }
+       const input=req.postDataJSON()
+       if(input?.action==='googleVerify')input.credential=await new SignJWT({nonce:input.nonce,sub:market,email,email_verified:true}).setIssuedAt().setExpirationTime('5m')
+         .setProtectedHeader({alg:'RS256'}).setAudience(clientId).setIssuer('https://accounts.google.com').sign(privateKey)
+       const headers={host:u.host,origin:web,'content-type':'application/json','x-watchdesk-action':'sync-v1'}
+       for(const k of ['cookie','authorization'])if(await req.headerValue(k))headers[k]=await req.headerValue(k)
+       await new Promise((resolve,reject)=>{
+         const proxy=require('node:http').request(backend+u.pathname+u.search,{method:req.method(),headers},res=>{
+           const chunks=[]
+           res.on('data',c=>chunks.push(c));res.on('end',()=>{
+             const h={...res.headers}
+             if(h['set-cookie'])h['set-cookie']=h['set-cookie'][0]
+             delete h['transfer-encoding'];delete h.connection
+             route.fulfill({status:res.statusCode,headers:h,body:Buffer.concat(chunks)}).then(resolve,reject)
+           })
+         })
+         proxy.on('error',reject);proxy.end(input?JSON.stringify(input):undefined)
+       })
+     })
+     await desk.goto(web+'/?market='+market)
+     if(await desk.isVisible('#tourSkip'))await desk.click('#tourSkip')
+     if(!await desk.isVisible('#cloudPanel'))await desk.click('#cloudOpen')
+     if(await desk.isVisible('#cloudSignIn'))await desk.click('#cloudSignIn')
+     assert.ok(!await desk.isChecked('#cloudStay'))
+     await desk.check('#cloudStay')
+     const direct=()=>desk.frameLocator('.cloudGoogleEmbed').getByText('Direct Google').click()
+     await direct()
+     await desk.waitForSelector('#cloudLogout:enabled')
+     assert.equal(privateCtx.pages().length,1)
+     assert.ok((await privateCtx.cookies()).some(c=>c.name==='__Host-wd-device'&&c.httpOnly&&c.secure))
+     await desk.reload()
+     await desk.waitForSelector('#cloudOpen[data-account=sync]')
+     await desk.goto(web+'/?market='+(market==='us'?'cn':'us'))
+     await desk.waitForSelector('#cloudOpen[data-account=sync]')
+     await desk.click('#cloudOpen')
+     assert.equal(await desk.textContent('#cloudIdentity'),email)
+     const gone=desk.waitForResponse(r=>r.request().postDataJSON()?.action==='forget')
+     await desk.click('#cloudLogout');await gone
+     await desk.click('#cloudSignIn');await direct()
+     await desk.waitForSelector('#cloudLogout:enabled')
+     assert.ok(!(await privateCtx.cookies()).some(c=>c.name==='__Host-wd-device'))
+     await desk.reload();await desk.waitForSelector('#cloudOpen[data-account=out]')
+     await privateCtx.close()
+     console.log(market,'direct Google, secure opt-in, refresh, market switch, logout and session-only passed')
      console.log(lang,market,'Google popup, email linking, sync toggle and responsive layout passed')
    }
  }finally{

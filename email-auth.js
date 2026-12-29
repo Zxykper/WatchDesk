@@ -58,7 +58,7 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    codes.delete(id)
    for(const [token,item] of sessions)if(item.id===id)sessions.delete(token)
  }
- async function authenticate(body,send){
+ async function authenticate(body,send,device){
    const {action,code,password}=body
    const email=typeof body.email==='string'?body.email.trim().toLowerCase():''
    if(email.length>254||!/^([a-z0-9_+.-]{1,64})@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email))return send(400)
@@ -111,7 +111,7 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
        if(!account||account.password.startsWith('disabled:')||!timingSafeEqual(Buffer.from(hash),Buffer.from(account.password)))return send(401)
      }else if(action==='reset'){
        if(!(await db.reset.run(hash,id,account.password)).changes)return send(401)
-       revoke(id);limits.delete('pw:'+id)
+       await db.forgetAll.run(id);revoke(id);limits.delete('pw:'+id)
        return send(200,{ok:true})
      }else{
        const owner=randomBytes(32)
@@ -120,18 +120,55 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
        account={owner,password:hash}
      }
    }
-   return issue(id,account,send,action)
+   return issue(id,account,send,action,email,device)
  }
- async function issue(id,account,send,method,email){
+ // The database only retains keyed digests. The sealed credential is scoped to one client origin.
+ const deviceKey=Buffer.from(mac('watchdesk/device/v1'),'hex')
+ async function forget(saved){
+   if(typeof saved!=='string'||!saved||saved.length>2048)return
+   const digest=mac('device:'+saved)
+   await db.forget.run(digest)
+   for(const [key,item] of sessions)if(item.digest===digest)sessions.delete(key)
+ }
+ async function resume(device,send){
+   const {saved,origin}=device
+   const invalid=()=>{device.set('');return send(401)}
+   if(typeof saved!=='string'||!saved||saved.length>2048)return invalid()
+   const digest=mac('device:'+saved),record=await db.device.get(digest,now())
+   if(!record)return invalid()
+   const {jwtDecrypt}=await import('jose')
+   let claims
+   try{
+     claims=(await jwtDecrypt(saved,deviceKey,{audience:origin,currentDate:new Date(now()),keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']})).payload
+   }catch{return invalid()}
+   const id=record.email,account=await db.account.get(id)
+   if(!account||mac('email:'+claims.email)!==id||claims.version!==mac('version:'+account.password))return invalid()
+   return issue(id,account,send,'resume',claims.email,device,digest,Number(record.expires))
+ }
+ async function issue(id,account,send,method,email,device,digest,expires){
    for(const [key,item] of sessions)if(item.until<=now())sessions.delete(key)
    if(sessions.size>=2000)return send(429)
    const token=random(),owner=Buffer.from(account.owner)
    const linked=await db.google.get(id)
    const started=now()
-   sessions.set(mac(token),{id,owner,method,version:account.password,started,until:started+12*3600000})
-   return send(200,{token,key:mac('data:'+owner.toString('hex')),googleLinked:!!linked,email})
+   let credential
+   if(method!=='resume'){
+     await forget(device.saved)
+     if(device.remember){
+       const {EncryptJWT}=await import('jose')
+       expires=started+30*86400000
+       const sealed=await new EncryptJWT({email,version:mac('version:'+account.password)})
+         .setProtectedHeader({alg:'dir',enc:'A256GCM'}).setAudience(device.origin).setExpirationTime(Math.ceil(expires/1000)).encrypt(deviceKey)
+       digest=mac('device:'+sealed)
+       await db.expire.run(started)
+       await db.saveDevice.run(digest,id,expires)
+       credential=device.set(sealed)
+     }else if(device.saved)device.set('')
+   }
+   sessions.set(mac(token),{id,owner,method,digest,version:account.password,started,until:Math.min(expires||Infinity,started+12*3600000)})
+   return send(200,{token,key:mac('data:'+owner.toString('hex')),googleLinked:!!linked,email,remembered:!!digest,device:credential})
  }
- async function googleAction(body,token,send,google){
+ async function googleAction(body,token,send,google,device){
    const {action,ticket}=body
    if(!google.enabled&&action!=='googleUnlink')return send(503,{error:'google_off'})
    if(limited('google',180,60000))return send(429)
@@ -141,9 +178,10 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    if(!login){
      if(!token||!await authorize(token,action))return send(401)
      current=sessions.get(mac(token))
-     if(!current||current.method==='google'||now()-current.started>300000)return send(403,{error:'fresh_email'})
+     if(!current||['google','resume'].includes(current.method)||now()-current.started>300000)return send(403,{error:'fresh_email'})
      if(action==='googleUnlink'){
        if(!(await db.unlink.run(current.id,current.version)).changes)return send(409)
+       await db.forgetAll.run(current.id)
        revoke(current.id)
        return send(200,{ok:true})
      }
@@ -157,7 +195,7 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    let account=await db.account.get(id)
    if(linked){
      if(!login||linked.subject!==subject||!account)return send(409)
-     return issue(id,account,send,'google',email)
+     return issue(id,account,send,'google',email,device)
    }
    if(await db.subject.get(subject))return send(409)
    if(login){
@@ -170,7 +208,7 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    }else if(!account||account.password!==current.version)return send(401)
    if(!(await db.link.run(subject,id,account.password)).changes)return send(409)
    if(!login)return send(200,{ok:true})
-   return issue(id,account,send,'google',email)
+   return issue(id,account,send,'google',email,device)
  }
  async function authorize(token,action){
    const key=mac(token),item=sessions.get(key)
@@ -178,9 +216,10 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    if(action==='logout')sessions.delete(key)
    const current=await db.account.get(item.id)
    if(current?.password!==item.version)return
+   if(item.digest&&!await db.device.get(item.digest,now())){sessions.delete(key);return}
    if(action==='delete')revoke(item.id)
    return item.owner
  }
- return {authenticate,authorize,googleAction}
+ return {authenticate,authorize,googleAction,resume,forget,restored:token=>sessions.get(mac(token))?.method==='resume'}
 }
 module.exports={accounts,resend,mailTransport}

@@ -299,7 +299,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.12'}catch{return '1.6.12'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.13'}catch{return '1.6.13'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
@@ -332,7 +332,7 @@ const server=http.createServer(async(req,res)=>{
     return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WatchDesk · '+req.url.slice(1)+'</title><style>body{font:16px/1.7 system-ui;margin:auto;padding:20px;max-width:720px;overflow-wrap:anywhere;color:#19293b}section{white-space:pre-line}a{color:#006c65}h1,h2{line-height:1.3;margin-bottom:0}</style>'+nav+body)
   }
   // Only the account endpoint supports cross-origin desktop clients, using its own exact allowlist.
-  if(publicMode&&(req.url==='/api/watchdesk-sync'||req.url==='/api/watchdesk-sync/health'||req.url==='/api/watchdesk-sync/google'||req.url==='/api/watchdesk-sync/google?en')){
+  if(publicMode&&(req.url==='/api/watchdesk-sync'||req.url==='/api/watchdesk-sync/health'||req.url==='/api/watchdesk-sync/google'||['/api/watchdesk-sync/google?en','/api/watchdesk-sync/google?inline','/api/watchdesk-sync/google?inline&en'].includes(req.url))){
     const host=req.headers.host
     if(!host||!process.env.WATCHDESK_SYNC_ORIGINS?.split(',').some(s=>s.trim()==='https://'+host))return send(403,{})
     return syncRoute(req,res,send)

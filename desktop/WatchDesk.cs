@@ -10,9 +10,30 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.12.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.13.0")]
 
 sealed partial class Desk : Form {
+    // Keep the sealed device grant outside user exports and OTA snapshots.
+    string DeviceGrant(string command){
+        if(smoke)return "error";
+        string profile=Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER");
+        string path=Path.Combine(String.IsNullOrEmpty(profile)?Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData):profile,"WatchDesk.Auth","device.bin");
+        var scope=System.Security.Cryptography.DataProtectionScope.CurrentUser;
+        try{
+            if(command=="clear"){File.Delete(path);return "ok";}
+            if(command=="read"){
+                if(!File.Exists(path))return "";
+                var raw=System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(path),null,scope);
+                return System.Text.Encoding.ASCII.GetString(raw);
+            }
+            if(!command.StartsWith("save:",StringComparison.Ordinal)||command.Length>2053)return "error";
+            string value=command.Substring(5);
+            if(!System.Text.RegularExpressions.Regex.IsMatch(value,@"^[A-Za-z0-9_.-]{100,2048}$"))return "error";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path,System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.ASCII.GetBytes(value),null,scope));
+            return "ok";
+        }catch(Exception){return "error";}
+    }
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int val,int len);
     readonly WebView2 view = new WebView2();
@@ -180,6 +201,13 @@ sealed partial class Desk : Form {
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
+                if(a.WebMessageAsJson.StartsWith("\"watchdesk-device:",StringComparison.Ordinal)){
+                    var msg=a.TryGetWebMessageAsString().Split(new[]{':'},3);
+                    Guid requestId;
+                    if(msg.Length==3&&Guid.TryParse(msg[1],out requestId))
+                        web.PostWebMessageAsString("watchdesk-device:"+msg[1]+":"+DeviceGrant(msg[2]));
+                    return;
+                }
                 if(a.WebMessageAsJson.StartsWith("\"watchdesk-google:",StringComparison.Ordinal)){
                     string address=a.TryGetWebMessageAsString().Substring("watchdesk-google:".Length);
                     const string googlePage="https://watchdesk-zkt4.onrender.com/api/watchdesk-sync/google";
