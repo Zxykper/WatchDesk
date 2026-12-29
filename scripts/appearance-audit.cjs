@@ -76,7 +76,19 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
    await page.emulateMedia({colorScheme:mode==='dark'?'light':'dark'})
    await theme(mode==='dark'?'carbon':'light')
  }
- await page.evaluate(k=>window.localStorage.setItem(k,JSON.stringify({theme:'carbon',up:'#123456',down:'#987654'})),key)
+ // A legacy preference in the other market must not override an explicit device choice.
+ const opposite=(cn?'':'cn:')+'wd7.appearance'
+ await page.evaluate(k=>window.localStorage.setItem(k,JSON.stringify({theme:'night',up:'#135790',down:'#024680'})),opposite)
+ await page.goto(url.replace('market='+market,'market='+(cn?'us':'cn')))
+ await theme('light')
+ assert.equal(await page.evaluate(()=>appearanceSnapshot().up),'#135790')
+ await page.evaluate(()=>saveAppearance({...appearanceSnapshot(),mode:'dark',darkTheme:'carbon'}))
+ await page.goto(url)
+ await theme('carbon')
+ await page.evaluate(k=>{
+   window.localStorage.removeItem('watchdesk.theme.v1')
+   window.localStorage.setItem(k,JSON.stringify({theme:'carbon',up:'#123456',down:'#987654'}))
+ },key)
  await page.emulateMedia({colorScheme:'light'})
  await page.reload()
  await theme('carbon')

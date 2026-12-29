@@ -15,6 +15,18 @@ function sqlite(file){
  const insert=query('INSERT OR IGNORE INTO copies VALUES(?,?,1,?,?)')
  const replace=query('UPDATE copies SET rev=rev+1, stamp=?, data=? WHERE owner=? AND slot=? AND rev=?')
  return {
+   all:user=>query('SELECT slot,rev,stamp,data FROM copies WHERE owner=? ORDER BY slot').all(user),
+   batch(user,rows,stamp){
+     // Keep this synchronous: no other request may enter this SQLite transaction.
+     db.exec('BEGIN IMMEDIATE')
+     try{
+       for(const {slot,rev,data} of rows){
+         const result=rev?replace.run(stamp,data,user,slot,rev):insert.run(user,slot,stamp,data)
+         if(!result.changes){db.exec('ROLLBACK');return false}
+       }
+       db.exec('COMMIT');return true
+     }catch(e){db.exec('ROLLBACK');throw e}
+   },
    saveDevice:query("INSERT INTO wd_devices VALUES(?,?,?)"),
    device:query("SELECT email,expires FROM wd_devices WHERE digest=? AND expires>?"),
    forget:query("DELETE FROM wd_devices WHERE digest=?"),
@@ -54,6 +66,28 @@ function postgres(connectionString){
    async run(...args){await ready();return {changes:(await pool.query(sql,args)).rowCount}}
  })
  return {
+   async all(user){
+     await ready()
+     return (await pool.query('SELECT slot,rev,stamp,data FROM wd_sync_copies WHERE owner=$1 ORDER BY slot',[user])).rows
+   },
+   async batch(user,rows,stamp){
+     await ready()
+     const client=await pool.connect()
+     let broken=false
+     try{
+       await client.query('BEGIN')
+       for(const {slot,rev,data} of rows){
+         const result=rev
+           ?await client.query('UPDATE wd_sync_copies SET rev=rev+1,stamp=$1,data=$2 WHERE owner=$3 AND slot=$4 AND rev=$5',[stamp,data,user,slot,rev])
+           :await client.query('INSERT INTO wd_sync_copies VALUES($1,$2,1,$3,$4) ON CONFLICT DO NOTHING',[user,slot,stamp,data])
+         if(!result.rowCount){await client.query('ROLLBACK');return false}
+       }
+       await client.query('COMMIT');return true
+     }catch(e){
+       try{await client.query('ROLLBACK')}catch{broken=true}
+       throw e
+     }finally{client.release(broken)}
+   },
    saveDevice:statement("INSERT INTO wd_devices VALUES($1,$2,$3)"),
    device:statement("SELECT email,expires FROM wd_devices WHERE digest=$1 AND expires>$2"),
    forget:statement("DELETE FROM wd_devices WHERE digest=$1"),
@@ -138,6 +172,19 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
      if(!user)return send(401)
      if(action==='logout')return send(200,{ok:true})
      if(action==='delete'){await drop.run(user);return send(200,{ok:true})}
+     if(action==='pullAll')return send(200,{rows:await db.all(user)})
+     if(action==='pushAll'){
+       const rows=body.rows
+       if(!Array.isArray(rows)||!rows.length||rows.length>10||rows.some(r=>
+         typeof r?.slot!=='string'||!/^(cn|us)\/(watch|layout|paper[123])$/.test(r.slot)||
+         !Number.isSafeInteger(r.rev)||r.rev<0||r.rev>=2147483647||typeof r.data!=='string'||
+         r.data.length<40||r.data.length%4||/[^A-Za-z0-9+/=]/.test(r.data)
+       )||new Set(rows.map(r=>r.slot)).size!==rows.length)return send(400)
+       // Order locks consistently across clients. A single stale slot aborts the batch.
+       rows.sort((a,b)=>a.slot.localeCompare(b.slot))
+       const stamp=Date.now()
+       return await db.batch(user,rows,stamp)?send(200,{count:rows.length,stamp}):send(409)
+     }
      if(typeof slot!=='string'||!/^(cn|us)\/(watch|layout|paper[123])$/.test(slot))return send(400)
      if(action==='pull')return send(200,await read.get(user,slot)||{rev:0})
      if(action!=='push'||!Number.isSafeInteger(rev)||rev<0||typeof data!=='string'||data.length<40||data.length%4||/[^A-Za-z0-9+/=]/.test(data))return send(400)

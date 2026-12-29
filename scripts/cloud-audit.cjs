@@ -155,16 +155,22 @@ async function listen(s){
      assert.equal(await desk.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
      await desk.check('#cloudOpt')
      assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'sync')
-     const push=async(p,scope)=>{
-       if(await p.inputValue('#cloudScope')!==scope)await p.selectOption('#cloudScope',scope)
+     const push=async p=>{
+       assert.equal(await p.locator('select#cloudScope').count(),0)
        await p.click('#cloudPush')
        await p.waitForSelector('#cloudPush:enabled')
-       const receipt=await p.innerText('#cloudStatus')
-       assert.match(receipt,/上传完成|Upload complete/)
-       assert.ok(receipt.includes(await p.innerText('#cloudMarketTag')))
-       assert.ok(receipt.includes(await p.locator('#cloudScope option:checked').textContent()))
+       assert.match(await p.innerText('#cloudStatus'),/上传完成|Upload complete/)
      }
-     for(const t of ['watch','layout','paper1'])await push(desk,t)
+     const prefix=market==='cn'?'':'cn:'
+     const foreign=market==='cn'?'TSLA':'600000.SH'
+     await desk.evaluate(({prefix,foreign})=>{
+       window.localStorage.setItem(prefix+'watchdesk.v2',JSON.stringify([foreign]))
+       window.localStorage.setItem(prefix+'wd5.layout',JSON.stringify({size:1,companions:[],periods:[],indicators:[]}))
+       for(const key of ['watchdesk.paper.v1','watchdesk.paper.v1.2','watchdesk.paper.v1.3']){
+         window.localStorage.setItem(prefix+key,JSON.stringify({seed:15321,orders:[],fills:[]}))
+       }
+     },{prefix,foreign})
+     await push(desk)
      let usedCode=false
      const login=async()=>{
        await open(phone)
@@ -192,8 +198,7 @@ async function listen(s){
        await phone.setViewportSize({width,height:560})
        assert.ok(await phone.locator('#cloudPanel').evaluate(d=>[d,...d.querySelectorAll('button,select,.cloudBody')].every(b=>!b.clientWidth||b.scrollWidth<=b.clientWidth+1)))
      }
-     const pull=async(p,scope)=>{
-       if(await p.inputValue('#cloudScope')!==scope)await p.selectOption('#cloudScope',scope)
+     const pull=async p=>{
        await p.click('#cloudPull')
        await p.waitForSelector('#cloudPull:enabled')
        assert.ok(await p.isVisible('#cloudPreview'),await p.innerText('#cloudStatus'))
@@ -202,7 +207,7 @@ async function listen(s){
      await phone.route(path,async route=>{
        const response=await route.fetch()
        const body=await response.json()
-       if(body.data)body.data=(body.data[0]==='A'?'B':'A')+body.data.slice(1)
+       if(body.rows?.length)body.rows[0].data='!'+body.rows[0].data.slice(1)
        await route.fulfill({response,json:body})
      })
      await phone.click('#cloudPull');await phone.waitForSelector('#cloudPull:enabled')
@@ -211,37 +216,38 @@ async function listen(s){
      await phone.unroute(path)
      // Server commits, but the client loses the acknowledgement. Never replay a blind write.
      await setup(phone,other,10000)
-     await phone.selectOption('#cloudScope','paper2')
      await phone.evaluate(()=>localStorage.setItem('watchdesk.paper.v1.2',JSON.stringify({seed:7777,orders:[],fills:[]})))
+     await pull(phone)
      await phone.route(path,async r=>{await r.fetch();await r.abort('failed')},{times:1})
      await phone.click('#cloudPush');await phone.waitForSelector('#cloudPush:enabled')
      assert.match(await phone.innerText('#cloudStatus'),/outcome unknown/)
-     await pull(phone,'paper2')
-     assert.match(await phone.innerText('#cloudStatus'),/revision 1/i)
+     await pull(phone)
+     assert.match(await phone.innerText('#cloudItems'),/revision 1/i)
      await phone.context().setOffline(true)
      await phone.click('#cloudPull');await phone.waitForSelector('#cloudPull:enabled')
      assert.ok(!await phone.isVisible('#cloudRestore'))
      await phone.context().setOffline(false)
-     await pull(phone,'paper2')
+     await pull(phone)
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1.2')).seed),7777)
-     await pull(phone,'watch');await pull(desk,'watch')
-     await push(desk,'watch')
+     await pull(phone);await pull(desk)
+     await push(desk)
      await phone.click('#cloudPush')
      await phone.waitForSelector('#cloudPush:enabled')
      assert.match(await phone.innerText('#cloudStatus'),/changed/)
      assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'conflict')
-     for(const t of ['watch','paper1','layout']){
-       if(t==='layout')await desk.evaluate(()=>localStorage.setItem('wd5.geometry','{"side":333}'))
-       if(t==='layout'){await pull(desk,t);await push(desk,t)}
-       await pull(phone,t)
-       await Promise.all([phone.waitForEvent('load'),phone.click('#cloudRestore')])
-       await phone.waitForSelector('#preferencesOpen',{state:'attached'})
-       assert.equal(await phone.evaluate(()=>localStorage.getItem('watchdesk.journal.v1')),'private-test')
-       if(t==='watch')assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.v2'))[0]),stock)
-       if(t==='paper1')assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
-       if(t==='layout')assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('wd5.geometry')).side),333)
-       await login()
-     }
+     await desk.evaluate(()=>localStorage.setItem('wd5.geometry','{"side":333}'))
+     await pull(desk);await push(desk)
+     await pull(phone)
+     await Promise.all([phone.waitForEvent('load'),phone.click('#cloudRestore')])
+     await phone.waitForSelector('#preferencesOpen',{state:'attached'})
+     assert.equal(await phone.evaluate(()=>localStorage.getItem('watchdesk.journal.v1')),'private-test')
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.v2'))[0]),stock)
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('wd5.geometry')).side),333)
+     assert.equal(await phone.evaluate(p=>JSON.parse(window.localStorage.getItem(p+'watchdesk.v2'))[0],prefix),foreign)
+     assert.equal(await phone.evaluate(p=>JSON.parse(window.localStorage.getItem(p+'watchdesk.paper.v1.3')).seed,prefix),15321)
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1.2')).seed),7777)
+     await login()
      assert.ok(!traffic.filter(s=>s.includes('"slot"')).some(s=>s.includes(secret)||s.includes('private-test')||s.includes('watchdesk.v2')||s.includes('456789')))
      assert.ok(!await phone.evaluate(s=>JSON.stringify(window.localStorage).includes(s),secret))
      await phone.click('#cloudClose')
@@ -279,7 +285,7 @@ async function listen(s){
      await desk.click('#cloudPull');await desk.waitForSelector('#cloudEmail')
      await phone.fill('#cloudPassword',next);await phone.click('#cloudLogin')
      await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
-     await pull(phone,'paper1')
+     await pull(phone)
      await phone.click('#cloudDelete');await phone.waitForSelector('#cloudEmailContinue')
      assert.ok(await phone.isVisible('#cloudGoogle'))
      await desk.close();await phone.close()

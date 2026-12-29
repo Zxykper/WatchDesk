@@ -14,7 +14,7 @@ async function fixture(t,file=':memory:',databaseUrl){
  const close=()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve)})
  t.after(()=>server.listening?close():undefined)
  const api=async(action,extra={},id='a',headers={})=>{
-   const protectedAction=['push','pull','delete','logout'].includes(action)
+   const protectedAction=['push','pull','pushAll','pullAll','delete','logout'].includes(action)
    const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/watchdesk-sync',{
      method:'POST',headers:{origin,'content-type':'application/json','x-watchdesk-action':'sync-v1',...(protectedAction&&tokens[id]?{authorization:'Bearer '+tokens[id]}:{}),...headers},
      body:JSON.stringify({action,slot:'cn/watch',...(!protectedAction?{email:id+'@example.test',password}:{}),...extra})})
@@ -179,16 +179,35 @@ test('encrypted records survive restart and deletion persists',async t=>{
  await third.close()
 })
 
+async function batchCheck(api){
+ const row=(slot,rev=0)=>({slot,rev,data:body})
+ const send=rows=>api('pushAll',{rows})
+ const read=async()=>(await api('pullAll'))[1].rows.map(({slot,rev})=>[slot,rev])
+ assert.equal((await send([row('cn/watch'),row('cn/watch')]))[0],400)
+ assert.equal((await send([row('cn/watch'),row('us/journal')]))[0],400)
+ assert.equal((await api('push',{slot:'us/layout',rev:0,data:body}))[0],200)
+ assert.equal((await send([row('cn/watch'),row('us/layout')]))[0],409)
+ assert.deepEqual(await read(),[['us/layout',1]])
+ assert.equal((await send([row('cn/watch'),row('us/layout',1)]))[0],200)
+ assert.deepEqual(await read(),[['cn/watch',1],['us/layout',2]])
+ assert.equal((await api('pull'))[1].rev,1)
+}
+test('two-market batch rolls back stale writes and reads legacy slots',async t=>{
+ const api=await fixture(t)
+ await api.enroll()
+ await batchCheck(api)
+})
 test('Postgres integration preserves compare-and-set and account deletion',{skip:!process.env.WD_TEST_PG},async t=>{
  const databaseUrl=process.env.WD_TEST_PG
  assert.equal(new URL(databaseUrl).hostname,'127.0.0.1')
  const api=await fixture(t,undefined,databaseUrl)
  await api.enroll()
- for(const rev of [0,1]){
+ await batchCheck(api)
+ for(const rev of [1,2]){
    const writes=await Promise.all(Array.from({length:4},()=>api('push',{rev,data:body})))
    assert.deepEqual(writes.map(r=>r[0]).sort(),[200,409,409,409])
  }
- assert.equal((await api('pull'))[1].rev,2)
+ assert.equal((await api('pull'))[1].rev,3)
  assert.equal((await api('delete'))[0],200)
  assert.equal((await api('password'))[0],401)
 })

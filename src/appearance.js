@@ -25,6 +25,16 @@ if(typeof document==='undefined'){module.exports={normalize,resolve,valid};retur
 const media=window.matchMedia?.('(prefers-color-scheme: dark)')
 const market=new URLSearchParams(location.search).get('market')
 const key=(market==='cn'?'cn:':'')+'wd7.appearance'
+// Theme is device-wide. Rise/fall colors stay in each market's existing record.
+const themeKey='watchdesk.theme.v1'
+function shared(pref){
+ try{
+   const common=JSON.parse(window.localStorage.getItem(themeKey))
+   if(modes.includes(common?.mode))return {...pref,...normalize(common)}
+ }catch{}
+ return pref
+}
+function saveTheme(pref){window.localStorage.setItem(themeKey,JSON.stringify(normalize(pref)))}
 let saved
 try{
  const raw=window.localStorage.getItem(key)
@@ -36,7 +46,9 @@ try{
    window.localStorage.setItem(key,JSON.stringify({...options,theme:resolve(options,media?.matches??true),
      up:cn?'#fa7185':'#36cfb3',down:cn?'#36cfb3':'#fa7185'}))
  }
+ if(market&&saved&&!window.localStorage.getItem(themeKey))saveTheme(saved)
 }catch{}
+saved=shared(saved)
 const current=p=>resolve(p,media?.matches??true)
 function shell(theme){
  const light=theme==='light',root=document.documentElement
@@ -65,7 +77,7 @@ document.addEventListener('visibilitychange',resume)
 window.addEventListener('pageshow',resume)
 window.addEventListener('focus',resume)
 window.addEventListener('pagehide',()=>clearTimeout(timer))
-window.deskAppearance={normalize,resolve,valid,current,shell,watch,saved,key}
+window.deskAppearance={normalize,resolve,valid,current,shell,watch,saved,key,themeKey,shared,saveTheme}
 shell(current(saved))
 if(!market){
  const pref=normalize(saved)

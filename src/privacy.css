@@ -90,7 +90,13 @@ html body #deskCaption #windowKeys button:last-child:hover{background:#c42b1c;co
 html body .deskEdge{display:block!important;position:fixed;inset:0 0 auto;height:4px;z-index:2147483647;cursor:ns-resize;app-region:no-drag}
 html.deskMax body .deskEdge,html.deskFull body .deskEdge{display:none!important}
 html.deskNative:not(.deskFull) body dialog:is(#privacyNotice,#cloudPanel)[open]{top:36px;max-height:calc(100dvh - 56px)}
-html.deskNative body:has(#cloudPanel[open])>header.framed{visibility:hidden}
+/* Keep the workspace visible under the modal backdrop. Only overlay native controls. */
+html.deskNative body:has(#cloudPanel[open])>header.framed{app-region:no-drag}
+html body #cloudPanel #deskCaption:popover-open{
+ background:transparent!important;color:var(--text-ui)!important;font-size:0!important;
+ border:0!important;box-shadow:none!important;height:46px;
+}
+html body #cloudPanel #deskCaption #windowKeys:before{display:none}
 html body #windowKeys button:not(:hover){background:transparent!important;color:inherit!important}
 html body #deskCaption #windowKeys button{background:transparent!important}
 html body #deskCaption #windowKeys button:hover{background:#8997a831!important}

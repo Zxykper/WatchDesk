@@ -6,6 +6,6 @@ module.exports=async page=>{
  await page.addInitScript(()=>{
    if(location.hostname!=='127.0.0.1'&&location.hostname!=='localhost')return
    if(!window.localStorage.getItem('watchdesk.entryMode.v1'))window.localStorage.setItem('watchdesk.entryMode.v1','guest')
-   window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.7|disclaimer:1.0')
+   window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.8|disclaimer:1.0')
  })
 }

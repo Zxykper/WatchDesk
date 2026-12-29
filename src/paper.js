@@ -171,7 +171,7 @@ function submit(state,cn,o,price,stamp){
  return order.status
 }
 if(typeof module!=='undefined'){module.exports={validateBackup,compareNav,protectPosition,sellable,review,crossAt,frozenShares,fees,maxBuy,ledger,fresh,match,submit};return}
-globalThis.validatePaperTransfer=s=>{validateBackup(s,chinaMarket);return true}
+globalThis.validatePaperTransfer=(s,cn=chinaMarket)=>{validateBackup(s,cn);return true}
 const picker=$('#ptSlot'),slotKey='watchdesk.paper.slot'
 const slot=['2','3'].includes(localStorage.getItem(slotKey))?localStorage.getItem(slotKey):'1'
 picker.value=slot

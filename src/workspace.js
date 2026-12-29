@@ -3554,7 +3554,7 @@ function mountDeskBackup(){
  }
  // Keep history outside the localStorage quota. Serialize rotation across tabs.
  const autoKey='watchdesk.dailyCopy',copyError=()=>{status.textContent='快照不可用，请手动导出'}
- async function historyRows(update){
+ async function historyRows(update,target=marketId){
    const db=await new Promise((resolve,reject)=>{
      const req=indexedDB.open('WatchDesk.preferences.history',1)
      req.onupgradeneeded=()=>req.result.createObjectStore('copies')
@@ -3564,34 +3564,34 @@ function mountDeskBackup(){
    try{
      return await new Promise((resolve,reject)=>{
        const tx=db.transaction('copies',update?'readwrite':'readonly'),store=tx.objectStore('copies')
-       const req=store.get(marketId)
+       const req=store.get(target)
        let rows
        req.onsuccess=()=>{
          rows=req.result||[]
-         if(update){rows=update(rows);store.put(rows,marketId)}
+         if(update){rows=update(rows);store.put(rows,target)}
        }
        tx.oncomplete=()=>resolve(rows)
        tx.onabort=()=>reject(tx.error)
      })
    }finally{db.close()}
  }
- async function snapshot(auto){
+ async function snapshot(auto,target=marketId){
    const items={}
    for(const f of fields){
      if(f.sensitive)continue
-     const raw=localStorage.getItem(f.key)
+     const raw=window.localStorage.getItem((target==='cn'?'cn:':'')+f.key)
      if(raw!=null){
        if(!f.validate(JSON.parse(raw)))throw Error()
        items[f.key]=raw
      }
    }
    if(!Object.keys(items).length)return
-   const payload={format:'WatchDesk.preferences.1',market:marketId,created:Date.now(),items}
+   const payload={format:'WatchDesk.preferences.1',market:target,created:Date.now(),items}
    const entry={payload,checksum:await checksum(payload)}
    await historyRows(rows=>{
      if(auto&&rows.length&&new Date(rows[0].payload.created).toDateString()===new Date().toDateString())return rows
      return [entry,...rows].slice(0,5)
-   })
+   },target)
  }
  async function showCopies(){
    const rows=await historyRows()
@@ -3696,6 +3696,7 @@ function mountDeskBackup(){
      for(const {key} of chosen){
        localStorage.setItem(key,incoming.items[key]);written.push(key)
      }
+     if(written.includes('wd7.appearance'))appearanceEngine.saveTheme(JSON.parse(incoming.items['wd7.appearance']))
    }catch{
      try{
        for(const key of written.reverse())before[key]==null?localStorage.removeItem(key):localStorage.setItem(key,before[key])
@@ -3772,7 +3773,7 @@ mountDeskBackup()
      panel.close()
    }catch(e){msg.textContent=e.message}
  }
- function storeAppearance(v){localStorage.setItem('wd7.appearance',JSON.stringify(v))}
+ function storeAppearance(v){appearanceEngine.saveTheme(v);localStorage.setItem('wd7.appearance',JSON.stringify(v))}
  function action(text,fn){
    const b=document.createElement('button')
    b.textContent=text;b.onclick=fn

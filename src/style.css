@@ -12207,9 +12207,7 @@ body[data-theme=light] #cloudPanel .cloudSwitch:checked{
 #cloudPanel #cloudControls{
  display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--edge-ui);
 }
-#cloudPanel #cloudControls label{padding:0;font-size:12px;color:var(--subtle-ui)}
-#cloudPanel #cloudScope{min-height:36px;font-size:13.5px;background:var(--panel-ui)}
-body[data-theme=light] #cloudPanel #cloudScope{background:#f3f6fa}
+#cloudPanel #cloudScope{font-size:13px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
 #cloudPanel #cloudRisk{
  margin:0;padding:7px 9px;border-radius:7px;
  background:color-mix(in srgb,var(--warn-ui,#eabd73) 10%,transparent);

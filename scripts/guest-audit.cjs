@@ -11,7 +11,7 @@ const {server}=require('../server')
      page.on('pageerror',e=>errors.push(e.message))
      page.setDefaultTimeout(5000)
      await page.addInitScript(l=>{
-       window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.7|disclaimer:1.0')
+       window.localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.8|disclaimer:1.0')
        window.localStorage.setItem('watchdesk.lang',l)
      },lang)
      await page.route('**/api/**',r=>{

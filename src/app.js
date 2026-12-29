@@ -67,16 +67,21 @@ function repaintAppearance(){
 }
 function saveAppearance(pref){
  setAppearance(pref)
- try{localStorage.setItem('wd7.appearance',JSON.stringify(appearanceSnapshot()))}catch{}
+ try{appearanceEngine?.saveTheme(pref);localStorage.setItem('wd7.appearance',JSON.stringify(appearanceSnapshot()))}catch{}
  repaintAppearance()
 }
 setAppearance(appearanceEngine?.saved||{})
 if(appearanceEngine)window.addEventListener('storage',event=>{
+ if(event.key===appearanceEngine.themeKey){
+   setAppearance(appearanceEngine.shared(appearanceSnapshot()))
+   repaintAppearance()
+   return
+ }
  if(event.key!==appearanceEngine.key)return
  let pref
  try{pref=JSON.parse(event.newValue)}catch{return}
  if(pref&&!appearanceEngine.valid(pref))return
- setAppearance(pref||{})
+ setAppearance(appearanceEngine.shared(pref)||{})
  repaintAppearance()
 })
 const themeLabels={night:'深海蓝',carbon:'石墨黑',light:'浅色'}
