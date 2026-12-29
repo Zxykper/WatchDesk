@@ -317,6 +317,20 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Frame-Options','DENY')
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
   res.setHeader('Content-Security-Policy',"object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+  // Public OAuth disclosures are read-only and accessible from Google's consent screen.
+  if(publicMode&&['GET','HEAD'].includes(req.method)&&['/about','/privacy','/terms'].includes(req.url)){
+    const nav='<nav><a href="/">WatchDesk</a> · <a href="/privacy">隐私政策 / Privacy</a> · <a href="/terms">用户协议 / Terms</a></nav>'
+    let body='<h1>观澜 WatchDesk</h1><p>本地看盘、行情预警与模拟交易。Google 登录仅用于可选账号身份验证，云同步默认关闭。</p><p>Local charts, alerts and paper trading. Google sign-in is optional and used for authentication. Cloud sync is off by default.</p>'
+    if(req.url!=='/about'){
+      const doc=req.url==='/privacy'?'PRIVACY':'TERMS'
+      try{
+        const copies=await Promise.all(['.md','.en.md'].map(ext=>fs.readFile(path.join(__dirname,'docs',doc+ext),'utf8')))
+        body='<p><a href="#en">English ↓</a></p>'+copies.map((copy,i)=>'<section id="'+(i?'en':'zh')+'">'+copy.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/^## (.+)$/gm,'<h2>$1</h2>').replace(/^# (.+)$/gm,'<h1>$1</h1>')+'</section>').join('<hr>')
+      }catch{return send(503,{})}
+    }
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+    return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WatchDesk · '+req.url.slice(1)+'</title><style>body{font:16px/1.7 system-ui;margin:auto;padding:20px;max-width:720px;overflow-wrap:anywhere;color:#19293b}section{white-space:pre-line}a{color:#006c65}h1,h2{line-height:1.3;margin-bottom:0}</style>'+nav+body)
+  }
   // Only the account endpoint supports cross-origin desktop clients, using its own exact allowlist.
   if(publicMode&&(req.url==='/api/watchdesk-sync'||req.url==='/api/watchdesk-sync/health'||req.url==='/api/watchdesk-sync/google'||req.url==='/api/watchdesk-sync/google?en')){
     const host=req.headers.host

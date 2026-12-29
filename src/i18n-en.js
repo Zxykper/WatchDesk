@@ -2462,6 +2462,7 @@ i18n.start({
 "今日邮件额度已用完，请稍后重试或使用密码登录":"Daily email limit reached. Try later or sign in with your password.",
 "重新发送":"Resend",
 "使用 Google 继续":"Continue with Google",
+"本地看盘、行情预警与模拟交易。Google 登录仅用于可选账号身份验证，云同步默认关闭。":"Local charts, alerts and paper trading. Google sign-in is optional and used for authentication. Cloud sync is off by default.",
 "绑定 Google 账号":"Link Google account",
 "解除 Google 绑定":"Unlink Google account",
 "解除 Google 绑定并退出所有设备？本机和云端资料会保留。":"Unlink Google and sign out all devices? Local and cloud data will be kept.",

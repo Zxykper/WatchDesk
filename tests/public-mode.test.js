@@ -18,11 +18,13 @@ test('public mode rejects malformed and foreign origins without stopping',async 
    })
  })
  const host='desk.example'
- const status=headers=>new Promise((resolve,reject)=>{
-   http.get({port,host:'127.0.0.1',path:'/',agent:false,timeout:5000,headers:{Host:host,...headers}},res=>{res.resume();resolve(res.statusCode)}).on('error',reject)
+ const status=(headers,path='/')=>new Promise((resolve,reject)=>{
+   http.get({port,host:'127.0.0.1',path,agent:false,timeout:5000,headers:{Host:host,...headers}},res=>{res.resume();resolve(res.statusCode)}).on('error',reject)
  })
  for(const origin of ['null','not a url','https://','https://other.example'])assert.equal(await status({Origin:origin}),403,origin)
  assert.equal(await status({Origin:'https://'+host}),200)
  assert.equal(await status({}),200)
+ for(const route of ['/about','/privacy','/terms'])assert.equal(await status({'Sec-Fetch-Site':'cross-site'},route),200)
+ assert.equal(await status({'Sec-Fetch-Site':'cross-site'},'/api/version'),403)
  assert.equal(child.exitCode,null)
 })
