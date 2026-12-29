@@ -287,3 +287,69 @@
    }
  })
 })()
+
+// A modal makes siblings inert. Keep caption controls inside the active dialog.
+if(window.deskFrame&&window.chrome?.webview)document.addEventListener('DOMContentLoaded',()=>{
+ const root=document.documentElement,bar=document.querySelector('body>header')
+ const caption=document.createElement('aside'),box=document.createElement('div'),edge=document.createElement('div')
+ if(!caption.showPopover)return
+ caption.id='deskCaption';caption.popover='manual'
+ caption.textContent='WatchDesk'
+ box.id='windowKeys'
+ edge.className='deskEdge'
+ edge.onmousedown=e=>{if(!e.button){e.preventDefault();chrome.webview.postMessage('frame:edge')}}
+ let state='normal'
+ const names={min:'最小化',toggle:'最大化',close:'关闭',restore:'还原'}
+ for(const key of ['min','toggle','close']){
+  const b=document.createElement('button')
+  b.type='button';b.dataset.action=key
+  b.onclick=()=>chrome.webview.postMessage('frame:'+key)
+  box.append(b)
+ }
+ function labels(){
+  for(const b of box.children){
+   const k=b.dataset.action
+   b.title=i18n.t(names[k==='toggle'&&state==='max'?'restore':k])
+   b.setAttribute('aria-label',b.title)
+  }
+ }
+ function layout(){
+  const dialog=document.querySelector('#privacyNotice[open]')||document.querySelector('#cloudPanel[open]')
+  const full=narrow.matches||state==='full'
+  root.classList.toggle('deskFull',full)
+  root.classList.toggle('deskMax',state==='max')
+  bar?.classList.toggle('framed',!full)
+  box.classList.toggle('max',state==='max')
+  labels()
+  if(full||(!dialog&&bar)){
+   if(caption.matches(':popover-open'))caption.hidePopover()
+   if(bar&&box.parentNode!==bar)bar.append(box,edge)
+   caption.remove()
+  }else{
+   const owner=dialog||document.body
+   if(caption.parentNode!==owner)owner.append(caption)
+   if(box.parentNode!==caption)caption.append(box,edge)
+   if(!caption.matches(':popover-open'))caption.showPopover()
+  }
+ }
+ const narrow=matchMedia('(max-width:720px)')
+ function activate(){
+  root.classList.toggle('deskNative',!narrow.matches)
+  layout()
+  chrome.webview.postMessage(narrow.matches?'frame:standard':'frame:ready')
+ }
+ narrow.addEventListener('change',activate)
+ new MutationObserver(labels).observe(root,{attributes:true,attributeFilter:['lang']})
+ const observer=new MutationObserver(layout)
+ const panel=document.getElementById('cloudPanel')
+ if(panel)observer.observe(panel,{attributes:true,attributeFilter:['open']})
+ // The privacy dialog is inserted and removed as a direct child of body.
+ new MutationObserver(items=>{
+  if(items.some(m=>[...m.addedNodes,...m.removedNodes].some(n=>n.id==='privacyNotice')))layout()
+ }).observe(document.body,{childList:true})
+ chrome.webview.addEventListener('message',e=>{
+  if(!['frame:max','frame:normal','frame:full'].includes(e.data))return
+  state=e.data.slice(6);layout()
+ })
+ activate()
+})

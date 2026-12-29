@@ -2965,6 +2965,7 @@ i18n.start({
  "列表":"List",
  "卡片":"Cards",
  "热力图":"Heatmap",
+ "最小化":"Minimize",
  "最大化":"Maximize",
  "最大化自选股中心":"Maximize watchlist center",
  "关闭自选股中心":"Close watchlist center",

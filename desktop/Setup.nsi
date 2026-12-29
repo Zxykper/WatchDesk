@@ -11,7 +11,7 @@ RequestExecutionLevel user
 !endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-Name "WatchDesk 1.6.14"
+Name "WatchDesk 1.6.15"
 OutFile "${OUT}"
 Icon "${ICO}"
 UninstallIcon "${ICO}"
@@ -22,10 +22,10 @@ InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 !else
  SetCompressor /SOLID lzma
 !endif
-VIProductVersion "1.6.14.0"
+VIProductVersion "1.6.15.0"
 VIAddVersionKey "ProductName" "WatchDesk"
 VIAddVersionKey "FileDescription" "WatchDesk Setup"
-VIAddVersionKey "FileVersion" "1.6.14"
+VIAddVersionKey "FileVersion" "1.6.15"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
 ; Setup asks for the language on every run and preselects the previous choice. The uninstaller reuses it.
@@ -57,6 +57,10 @@ LangString installingWv ${LANG_SIMPCHINESE} "正在安装内置的 Microsoft Edg
 LangString installingWv ${LANG_ENGLISH} "Installing bundled Microsoft Edge WebView2 runtime, please wait..."
 LangString failed ${LANG_SIMPCHINESE} "运行库尚未就绪。请完成运行库安装，按需重启电脑后重新运行安装程序。"
 LangString failed ${LANG_ENGLISH} "Complete runtime installation, restart Windows if needed, then run Setup again."
+!ifdef LITE
+LangString liteMissing ${LANG_SIMPCHINESE} "轻量版需要 .NET Framework 4.8 和 Microsoft Edge WebView2。请先安装缺少的运行库，或使用完整版安装程序。"
+LangString liteMissing ${LANG_ENGLISH} "Lite requires .NET Framework 4.8 and Microsoft Edge WebView2. Install the missing runtime or use the full installer."
+!endif
 !macro idle
 check:
  System::Call 'kernel32::OpenEventW(i 0x100000,i 0,w "Local\WatchDesk.Desktop.Activate")p.r0'
@@ -118,7 +122,9 @@ valid:
  ClearErrors
  ReadRegDWORD $1 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
  ${If} $1 < 528040
-  !ifdef OFFLINE
+  !ifdef LITE
+   Goto fail
+  !else ifdef OFFLINE
    DetailPrint "$(installingNet)"
    SetCompress off
    File "${TOOLS}\${NET_SETUP}"
@@ -136,7 +142,9 @@ valid:
 netok:
  Call WebView
  ${If} $1 == ""
-  !ifdef OFFLINE
+  !ifdef LITE
+   Goto fail
+  !else ifdef OFFLINE
    DetailPrint "$(installingWv)"
    SetCompress off
    File "${TOOLS}\${WV_SETUP}"
@@ -152,7 +160,11 @@ netok:
  ${EndIf}
  Goto install
 fail:
+ !ifdef LITE
+ MessageBox MB_OK|MB_ICONSTOP "$(liteMissing)" /SD IDOK
+ !else
  MessageBox MB_OK|MB_ICONSTOP "$(failed)" /SD IDOK
+ !endif
  Abort
 install:
  SetOverwrite on
@@ -221,7 +233,7 @@ install:
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKCU "${KEY}" "DisplayName" "WatchDesk"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.6.14"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.6.15"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\WatchDesk.exe"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

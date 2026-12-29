@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.14.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.15.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -122,6 +122,7 @@ sealed partial class Desk : Form {
     }
     void Report(string message){
         if(closing)return;
+        if(integrated)Frame(false);
         if(smoke){Console.Error.WriteLine(message);Close();return;}
         RestoreDesk();status.Text=message;status.Visible=true;status.BringToFront();
     }
@@ -158,6 +159,12 @@ sealed partial class Desk : Form {
             await view.EnsureCoreWebView2Async(env);
             if(closing)return;
             var web=view.CoreWebView2;
+
+            try{
+                web.Settings.IsNonClientRegionSupportEnabled=true;
+                await web.AddScriptToExecuteOnDocumentCreatedAsync("if(window===top)window.deskFrame=true;");
+                web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Frame(false);};
+            }catch(NotImplementedException){}
             web.Settings.IsStatusBarEnabled=false;
             web.Settings.AreHostObjectsAllowed=false;
             web.Settings.AreDevToolsEnabled=false;
@@ -201,6 +208,25 @@ sealed partial class Desk : Form {
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
+
+                switch(a.WebMessageAsJson){
+                    case "\"frame:standard\"": Frame(false);return;
+                    case "\"frame:ready\"": Frame(true);if(smoke&&started)CheckFrame();return;
+                    case "\"frame:edge\"":
+                        if(integrated&&!full&&WindowState==FormWindowState.Normal){
+                            BeginInvoke(new Action(()=>{
+                                Point p=PointToClient(Cursor.Position);
+                                if(p.Y<0||p.Y>10||Control.MouseButtons!=MouseButtons.Left)return;
+                                ReleaseCapture();
+                                int edge=p.X<12?4:p.X>ClientSize.Width-12?5:3;
+                                SendMessage(Handle,0x112,(IntPtr)(0xf000+edge),IntPtr.Zero);
+                            }));
+                        }
+                        return;
+                    case "\"frame:min\"": if(integrated)WindowState=FormWindowState.Minimized;return;
+                    case "\"frame:toggle\"": if(integrated&&!full)WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;return;
+                    case "\"frame:close\"": if(integrated)BeginInvoke(new Action(Close));return;
+                }
                 if(a.WebMessageAsJson.StartsWith("\"watchdesk-device:",StringComparison.Ordinal)){
                     var msg=a.TryGetWebMessageAsString().Split(new[]{':'},3);
                     Guid requestId;
@@ -241,20 +267,69 @@ sealed partial class Desk : Form {
                 if(started||a.WebMessageAsJson!="\"watchdesk-ready\"")return;
                 started=true;status.Visible=false;view.Focus();
                 if(!smoke)UpdateReady();
-                if(smoke){
-                    Fullscreen(true);
-                    bool entered=FormBorderStyle==FormBorderStyle.None;
-                    Fullscreen(false);
-                    if(entered&&FormBorderStyle==FormBorderStyle.Sizable)Environment.ExitCode=0;
-                    BeginInvoke(new Action(Close));
-                }
+                if(smoke&&integrated)CheckFrame();
             };
             web.Navigate(origin);
             await Task.Delay(20000);
+            if(smoke&&!closing&&!integrated){Environment.ExitCode=5;Close();return;}
             if(!closing&&!started)Report(T("界面加载超时，请检查程序包是否完整。","The interface took too long to load. Check that the package is complete."));
         }catch(WebView2RuntimeNotFoundException){
             Report(T("需要 Microsoft Edge WebView2 Runtime，请安装后重新打开观澜。","Microsoft Edge WebView2 Runtime is required. Install it and open WatchDesk again."));
         }catch(Exception ex){Report(T("观澜启动失败\r\n","WatchDesk failed to start\r\n")+ex.Message);}
+    }
+
+
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    void CheckFrame(){
+        BeginInvoke(new Action(()=>{
+            int top=view.PointToScreen(Point.Empty).Y-Bounds.Top;
+            WindowState=FormWindowState.Maximized;
+            int gap=view.PointToScreen(Point.Empty).Y-Screen.FromControl(this).WorkingArea.Top;
+            WindowState=FormWindowState.Normal;
+            Fullscreen(true);
+            bool entered=FormBorderStyle==FormBorderStyle.None;
+            Fullscreen(false);
+            if(entered&&FormBorderStyle==FormBorderStyle.Sizable)
+                Environment.ExitCode=top!=0?100+top:Math.Abs(gap)>1?200+gap:0;
+            Close();
+        }));
+    }
+    bool integrated;
+    string lastFrame;
+    [DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+    void Frame(bool value){
+        if(integrated!=value){
+            integrated=value;
+            SetWindowPos(Handle,IntPtr.Zero,0,0,0,0,0x37);
+        }
+        lastFrame=null;
+        NotifyFrame();
+    }
+    void NotifyFrame(){
+        if(!integrated||closing||view==null||view.CoreWebView2==null)return;
+        string state=full?"frame:full":WindowState==FormWindowState.Maximized?"frame:max":"frame:normal";
+        if(lastFrame==state)return;
+        lastFrame=state;
+        view.CoreWebView2.PostWebMessageAsString(state);
+    }
+    protected override void OnResize(EventArgs e){
+        base.OnResize(e);
+        NotifyFrame();
+    }
+    protected override void WndProc(ref Message m){
+        if(integrated&&!full&&m.Msg==0x83&&m.WParam!=IntPtr.Zero){
+            // Maximized windows extend past the work area. Only those need a top inset.
+            int left=Marshal.ReadInt32(m.LParam),top=Marshal.ReadInt32(m.LParam,4);
+            base.WndProc(ref m);
+            int border=Marshal.ReadInt32(m.LParam)-left;
+            Marshal.WriteInt32(m.LParam,4,top+(IsZoomed(Handle)?Math.Max(0,border):0));
+            m.Result=IntPtr.Zero;
+            return;
+        }
+        base.WndProc(ref m);
     }
     void Fullscreen(bool on){
         if(on==full)return;
@@ -266,6 +341,7 @@ sealed partial class Desk : Form {
         }else{
             FormBorderStyle=FormBorderStyle.Sizable;Bounds=priorBounds;WindowState=prior;
         }
+        NotifyFrame();
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
         closing=true;

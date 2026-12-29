@@ -4,9 +4,11 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.6.14](https://img.shields.io/badge/version-1.6.14-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.6.15](https://img.shields.io/badge/version-1.6.15-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
+
+Windows 版支持沉浸式顶栏，可拖动左上角标志移动窗口，双击最大化或还原。轻量安装包需要电脑已安装 .NET Framework 4.8 和 WebView2 运行时。
 
 **[下载最新源码 ZIP](https://github.com/Zxykper/WatchDesk/archive/refs/heads/main.zip)**　·　[使用指南](docs/GUIDE.md)　·　[更新记录](docs/CHANGELOG.md)　·　[开发待办](docs/ROADMAP.md)　·　[反馈问题](https://github.com/Zxykper/WatchDesk/issues)
 

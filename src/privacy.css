@@ -58,3 +58,41 @@ html.privacyPending #privacyNotice::backdrop{background:transparent}
  #privacyNotice #legalChoices button,#privacyNotice #privacyActions button{min-height:32px}
  #privacyNotice #legalFooter{max-height:38dvh;overflow:auto}
 }
+
+#windowKeys{display:none}
+html body>header.framed{position:relative;flex-wrap:nowrap!important;gap:6px!important;padding:0 146px 0 11px!important;height:46px!important;app-region:drag;user-select:none}
+header.framed :is(button,input,#finder,#switchMarket,#feedSummary,#appActions,#windowKeys){app-region:no-drag}
+header.framed #brandLockup,header.framed #brandLockup *{app-region:drag}
+header.framed #windowKeys,#deskCaption #windowKeys{display:flex;position:absolute;inset:0 0 0 auto;align-items:stretch}
+#windowKeys:before{content:"";height:18px;width:1px;background:currentColor;opacity:.16;align-self:center}
+html body #windowKeys button{width:44px!important;height:100%!important;padding:0!important;margin:0!important;border:none!important;border-radius:0!important;background:transparent;color:inherit;display:grid;place-items:center;position:relative;box-shadow:none}
+html body #windowKeys button:hover{background:#8997a831}
+html body #windowKeys button:last-child:hover{background:#c42b1c;color:white}
+#windowKeys button:before,#windowKeys button:after{content:"";position:absolute;box-sizing:border-box}
+#windowKeys button:first-child:before{width:10px;height:1px;background:currentColor}
+#windowKeys button:nth-child(2):before{width:10px;height:10px;border:1px solid;border-radius:1px}
+#windowKeys.max button:nth-child(2):before{width:9px;height:9px;transform:translate(-1px,1px)}
+#windowKeys.max button:nth-child(2):after{width:9px;height:9px;transform:translate(1px,-1px);border:1px solid;clip-path:polygon(0 0,100% 0,100% 100%,80% 100%,80% 20%,0 20%)}
+#windowKeys button:last-child:before,#windowKeys button:last-child:after{width:13px;height:1px;background:currentColor;transform:rotate(45deg)}
+#windowKeys button:last-child:after{transform:rotate(-45deg)}
+
+html body #deskCaption:popover-open{
+ display:flex!important;align-items:center;position:fixed;inset:0 0 auto 0;
+ width:100%;height:36px;margin:0;padding:0 0 0 14px;box-sizing:border-box;
+ background:transparent;color:#b9cada;border:0;overflow:visible;
+ app-region:drag;user-select:none;font:600 13px "Segoe UI",sans-serif;
+}
+html[data-theme=light] body #deskCaption:popover-open{color:#385264}
+#deskCaption #windowKeys{app-region:no-drag}
+html body #deskCaption #windowKeys button{cursor:default;box-sizing:border-box}
+html body #deskCaption #windowKeys button:hover{background:#8997a831}
+html body #deskCaption #windowKeys button:last-child:hover{background:#c42b1c;color:white}
+html body .deskEdge{display:block!important;position:fixed;inset:0 0 auto;height:4px;z-index:2147483647;cursor:ns-resize;app-region:no-drag}
+html.deskMax body .deskEdge,html.deskFull body .deskEdge{display:none!important}
+html.deskNative:not(.deskFull) body dialog:is(#privacyNotice,#cloudPanel)[open]{top:36px;max-height:calc(100dvh - 56px)}
+html.deskNative body:has(#cloudPanel[open])>header.framed{visibility:hidden}
+html body #windowKeys button:not(:hover){background:transparent!important;color:inherit!important}
+html body #deskCaption #windowKeys button{background:transparent!important}
+html body #deskCaption #windowKeys button:hover{background:#8997a831!important}
+html body #deskCaption #windowKeys button:last-child:hover{background:#c42b1c!important;color:white!important}
+html body #windowKeys button{min-width:0!important;min-height:0!important}

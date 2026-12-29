@@ -1,4 +1,5 @@
-param([string]$Compiler, [switch]$Online)
+param([string]$Compiler, [switch]$Online, [switch]$Lite)
+if($Online -and $Lite){throw 'Choose either -Online or -Lite'}
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $root=Split-Path $PSScriptRoot
@@ -23,7 +24,10 @@ function Test-MsSignature([string]$Path){
  return ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'CN=Microsoft Corporation,')
 }
 $ver=(Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
-if($Online){
+if($Lite){
+ $out=Join-Path $root "dist\WatchDesk-Setup-$ver-x64-Lite.exe"
+ $packages=@{}
+}elseif($Online){
  $out=Join-Path $root "dist\WatchDesk-Setup-$ver-x64-Online.exe"
  $packages=@{NetWeb=2085155;WebViewSetup=2124703}
  $netFile='NetWeb.exe'
@@ -43,7 +47,7 @@ foreach($entry in $packages.GetEnumerator()){
  if(!(Test-MsSignature $file)){throw "Invalid Microsoft signature: $file"}
 }
 $args=@('/INPUTCHARSET','UTF8',"/DAPP=$app","/DOUT=$out","/DICO=$tools\WatchDesk.ico","/DTOOLS=$tools","/DNET_SETUP=$netFile","/DWV_SETUP=$wvFile")
-if(!$Online){$args+='/DOFFLINE=1'}
+if($Lite){$args+='/DLITE=1'}elseif(!$Online){$args+='/DOFFLINE=1'}
 $args+="$PSScriptRoot\Setup.nsi"
 & $Compiler @args
 if($LASTEXITCODE){throw 'Setup compilation failed'}
