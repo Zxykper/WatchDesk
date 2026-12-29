@@ -2455,6 +2455,7 @@ i18n.start({
 "密码须为 8 至 128 位，包含英文字母和数字":"Use 8–128 characters including a letter (A–Z or a–z) and a digit",
 "请输入密码":"Enter your password",
 "未达标":"Requirements not met",
+"没收到？请在垃圾邮件中搜索 WatchDesk，核对邮箱，倒计时结束后可重发。仅最新验证码有效。":"No code? Search spam or junk for WatchDesk and check your address. Resend after the countdown. Only the latest code works.",
 "验证码已发送，5 分钟内有效":"Code sent. It expires in 5 minutes.",
 "密码已重置，请重新登录":"Password reset. Please sign in again.",
 "重置密码":"Reset password",

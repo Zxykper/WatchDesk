@@ -141,6 +141,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    status('正在连接同步服务')
    const reply=await api({origin:u.origin},body,signal)
    if(sending){
+     code.value=''
+     el('Delivery').hidden=false
      cooldown=Date.now()+60000
      status('验证码已发送，5 分钟内有效')
      return
@@ -319,6 +321,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    setPasswordVisible(false)
    updateStrength()
    status('')
+   el('Delivery').hidden=true
    const m=mode.value
    const isReset=m==='reset',isRegister=m==='register',isLogin=m==='otp'||m==='password'
    if(isLogin)lastLoginMode=m
@@ -349,7 +352,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  if(el('ResetBack'))el('ResetBack').onclick=()=>{mode.value=lastLoginMode;switchMode()}
  if(el('PassToggle'))el('PassToggle').onclick=()=>setPasswordVisible(password.type==='password')
  password.addEventListener('input',updateStrength)
- url.oninput=email.oninput=()=>{code.value=password.value='';updateStrength()}
+ url.oninput=email.oninput=()=>{el('Delivery').hidden=true;status('');code.value=password.value='';updateStrength()}
  el('Forgot').onclick=()=>{mode.value='reset';switchMode()}
  el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
  action('Login',s=>login(false,s))

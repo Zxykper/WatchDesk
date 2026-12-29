@@ -79,6 +79,7 @@ async function listen(s){
        if(p===phone)await p.click('#cloudClose')
      }
      await desk.click('#cloudSend');await desk.waitForSelector('#cloudLogin:enabled')
+     assert.match(await desk.innerText('#cloudDelivery'),/垃圾邮件/)
      await desk.fill('#cloudCode',otp)
      await desk.fill('#cloudPassword','abcdefgh!')
      await desk.click('#cloudLogin')
@@ -189,6 +190,8 @@ async function listen(s){
      await phone.fill('#cloudEmail',email)
      now+=61000
      await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
+     assert.match(await phone.innerText('#cloudDelivery'),/spam or junk/)
+     assert.ok(await phone.locator('.cloudBody').evaluate(b=>b.scrollWidth<=b.clientWidth+1))
      const next='x2!'+crypto.randomUUID().slice(0,5)
      await phone.fill('#cloudCode',otp)
      await phone.fill('#cloudPassword','12345678')

@@ -45,18 +45,29 @@ function doPost(event) {
       lock.releaseLock()
     }
 
-    const title = english ? {register:'Create your account', otp:'Sign in', reset:'Reset password'} :
-      {register:'邮箱注册', otp:'验证码登录', reset:'重置密码'}
-    const subject = 'WatchDesk · ' + title[purpose]
-    const note = english ? 'Valid for 5 minutes. Never share this code. Ignore this email if you did not request it.' :
-      '验证码 5 分钟内有效，请勿转发。如非本人操作，请忽略本邮件。'
-    const htmlBody = '<div style="max-width:460px;margin:auto;padding:24px;background:#f3f7fa;color:#152435;font:16px/1.6 sans-serif">' +
-      '<strong style="color:#087563">WatchDesk</strong><h2>' + title[purpose] + '</h2>' +
-      '<div style="background:white;text-align:center;font:bold 30px monospace;letter-spacing:5px;padding:18px;border-radius:10px">' +
-      code + '</div><p>' + note + '</p></div>'
-    MailApp.sendEmail({to:email, name:'WatchDesk', subject, body:subject + '\n' + code + '\n' + note, htmlBody})
+    const mail = verificationMail(code, purpose, english)
+    MailApp.sendEmail({to:email, name:'WatchDesk', subject:mail.subject, body:mail.body, htmlBody:mail.htmlBody})
     return result('sent')
   } catch (_) {
     return result('failed')
   }
 }
+
+// Shared by Apps Script and the optional Node Resend transport.
+function verificationMail(code, purpose, english) {
+  if (!/^[0-9]{6}$/.test(code) || !['register','otp','reset'].includes(purpose)) throw Error('Invalid mail')
+  const title = english ? {register:'Registration code', otp:'Sign-in code', reset:'Reset password code'} :
+    {register:'注册验证码', otp:'登录验证码', reset:'重置密码验证码'}
+  const subject = 'WatchDesk · ' + title[purpose]
+  const intro = english ? 'Enter this code in WatchDesk within 5 minutes.' : '请在 5 分钟内回到观澜 WatchDesk 输入以下验证码。'
+  const note = english ? 'Use only the latest code. Never share it. If you did not request this, ignore this email.' :
+    '仅最新验证码有效，请勿转发或告诉他人。如非本人操作，请忽略此邮件。'
+  const body = [subject, intro, code, note].join('\n\n')
+  const htmlBody = '<div lang="' + (english ? 'en' : 'zh-CN') + '" style="max-width:460px;margin:auto;padding:20px;color:#192e3b;background:#fff;font:16px/1.6 Arial,sans-serif">' +
+    '<strong style="color:#096759">WatchDesk</strong><h2 style="margin:16px 0 4px;font-size:21px">' + title[purpose] + '</h2>' +
+    '<p style="margin:0 0 16px">' + intro + '</p>' +
+    '<div dir="ltr" style="padding:14px 4px;text-align:center;border:1px solid #c2dfd8;border-radius:8px;background:#eff9f6;color:#104d44;font:bold 30px monospace;letter-spacing:4px">' +
+    code + '</div><p style="font-size:14px;color:#485d68">' + note + '</p></div>'
+  return {subject, body, htmlBody}
+}
+if (typeof module !== 'undefined') module.exports = {verificationMail}

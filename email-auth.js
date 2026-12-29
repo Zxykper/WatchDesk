@@ -6,11 +6,9 @@ const random=()=>randomBytes(32).toString('hex')
 function resend({RESEND_API_KEY:key,WATCHDESK_MAIL_FROM:from},post=fetch){
  if(!key||!from)return null
  return async({email,code,purpose,english})=>{
-   const label=english?{otp:'Sign in',register:'Register',reset:'Reset password'}:{otp:'登录',register:'注册',reset:'重置密码'}
-   const subject='WatchDesk · '+label[purpose]
-   const text=subject+'\n'+code+'\n'+(english?'Valid for 5 minutes. Never share this code. Ignore this email if you did not request it.':'验证码 5 分钟有效，请勿转发。如非本人操作，请忽略。')
+   const {subject,body:text,htmlBody:html}=require('./scripts/watchdesk-mail.gs').verificationMail(code,purpose,english)
    const response=await post('https://api.resend.com/emails',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
-     headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from,to:[email],subject,text})})
+     headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from,to:[email],subject,text,html})})
    await response.body?.cancel()
    if(!response.ok)throw Error('Mail unavailable')
  }

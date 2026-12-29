@@ -12053,6 +12053,7 @@ body[data-theme=light] #cloudPanel .cloudModeTabs button[aria-selected=true]{
  gap:8px;
  align-items:stretch;
 }
+#cloudPanel #cloudDelivery{font-size:13px;line-height:1.5;color:var(--subtle-ui);overflow-wrap:anywhere}
 #cloudPanel #cloudCode{
  font-family:Consolas,ui-monospace,monospace;
  font-size:15px;font-weight:600;letter-spacing:.14em;
