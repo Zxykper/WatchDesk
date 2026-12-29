@@ -12320,3 +12320,17 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
 #cloudPanel #cloudPair{padding:12px 0;overflow-wrap:anywhere}
 #cloudPanel #cloudTicket{font:16px monospace;flex:1 1 175px;min-width:0}
 #cloudPanel #cloudPair label{font-size:13px;color:var(--subtle-ui)}
+
+#cloudPanel .googleAction{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;border-radius:10px;background:#fff;color:#1f1f1f;border:1px solid #747775;font:600 15px/1.4 system-ui;padding:10px 14px}
+#cloudPanel .googleAction:hover{background:#edf3fa;color:#141b27}
+#cloudPanel .googleAction::after{content:"";width:16px;height:16px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23434d5a' stroke-width='1.7'%3E%3Cpath d='M8 4H3v13h13v-5M10 3h7v7M17 3l-9 9'/%3E%3C/svg%3E")}
+#cloudPanel .cloudDivider{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:13px;color:var(--subtle-ui)}
+#cloudPanel .cloudDivider::before,#cloudPanel .cloudDivider::after{content:"";flex:1;border-top:1px solid currentColor;opacity:.26}
+#cloudPanel :is(.googleAction,.cloudSwitch,#cloudLinkConfirm,#cloudLinkCancel):focus-visible{outline:3px solid currentColor;outline-offset:3px}
+#cloudPanel :is(#cloudPair,#cloudLinkPrompt){border:1px solid #8796a877;padding:12px;border-radius:10px;margin:8px 0 16px;overflow-wrap:anywhere}
+#cloudPanel #cloudLinkPrompt p{margin:0 0 10px;font-size:14px;line-height:1.5}
+#cloudPanel :is(#cloudTicket,#cloudRedeem,#cloudLinkConfirm,#cloudLinkCancel){min-height:44px}
+@media(max-width:420px){#cloudPanel #cloudPair .cloudRow{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}}
+
+#cloudPanel :is(#cloudDivider,#cloudGoogle,#cloudBrowser)[hidden]{display:none}
+#cloudPanel #cloudBrowser:not([hidden]){display:flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline}

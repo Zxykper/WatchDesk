@@ -299,7 +299,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.11'}catch{return '1.6.11'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.12'}catch{return '1.6.12'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
@@ -320,7 +320,7 @@ const server=http.createServer(async(req,res)=>{
   // Public OAuth disclosures are read-only and accessible from Google's consent screen.
   if(publicMode&&['GET','HEAD'].includes(req.method)&&['/about','/privacy','/terms'].includes(req.url)){
     const nav='<nav><a href="/">WatchDesk</a> · <a href="/privacy">隐私政策 / Privacy</a> · <a href="/terms">用户协议 / Terms</a></nav>'
-    let body='<h1>观澜 WatchDesk</h1><p>本地看盘、行情预警与模拟交易。Google 登录仅用于可选账号身份验证，云同步默认关闭。</p><p>Local charts, alerts and paper trading. Google sign-in is optional and used for authentication. Cloud sync is off by default.</p>'
+    let body='<h1>观澜 WatchDesk</h1><p>本地看盘、行情预警与模拟交易。Google 登录仅用于可选账号身份验证，登录后默认开启手动同步，不自动上传。</p><p>Local charts, alerts and paper trading. Google sign-in is optional and used for authentication. Manual sync is on by default after sign-in. Nothing uploads automatically.</p>'
     if(req.url!=='/about'){
       const doc=req.url==='/privacy'?'PRIVACY':'TERMS'
       try{

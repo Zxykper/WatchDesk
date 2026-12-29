@@ -26,9 +26,17 @@ function googleIdentity({clientId,keys,now=Date.now}={}){
    challenges.set(nonce,{until:now()+300000})
    res.end(`<!doctype html><html lang="${english?'en':'zh-CN'}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>WatchDesk · Google</title>
-<style>html{color-scheme:light dark}body{max-width:360px;margin:12vh auto;padding:20px;font:16px/1.6 system-ui}h2{color:#129582}input{width:100%;font:20px monospace;padding:8px;box-sizing:border-box}</style>
+<style>
+html{color-scheme:light dark;background:#f1f5f9;color:#172336;font:16px/1.55 system-ui}
+body{max-width:360px;margin:clamp(12px,9vh,80px) auto;padding:16px}
+main{background:white;border:1px solid #8192a44d;padding:clamp(14px,5vw,26px);border-radius:16px;box-shadow:0 12px 36px #0a213512}
+h2{margin:0;color:#08766a;font-size:22px}p{font-size:15px;overflow-wrap:anywhere}
+#sign{display:grid;justify-content:center;margin:22px 0 0}#sign[hidden],#info:empty{display:none}
+input{width:100%;font:600 clamp(16px,5vw,21px) monospace;text-align:center;padding:12px 4px;box-sizing:border-box;border:1px solid #689a95;border-radius:8px;user-select:all}
+@media(prefers-color-scheme:dark){html{background:#0b1220;color:#e7eef9}main{background:#152131}h2{color:#64dfca}}
+</style><main>
 <h2>WatchDesk</h2><p>${english?'Verify your Google account. New Gmail and Workspace users can create a WatchDesk account.':'验证 Google 身份。首次使用的 Gmail 或 Workspace 用户可创建观澜账号。'}</p>
-<div id="sign"></div><p id="info" role="status"></p><input hidden readonly aria-label="WatchDesk" id="ticket">
+<div id="sign"></div><p id="info" role="status"></p><input hidden readonly aria-label="${english?'Connection code':'连接码'}" id="ticket"></main>
 <script nonce="${scriptNonce}">
 const en=${english},info=document.getElementById('info'),field=document.getElementById('ticket')
 function fail(){info.textContent=en?'Verification failed. Close and try again or use email.':'验证失败，请关闭重试或使用邮箱登录。'}
@@ -48,7 +56,7 @@ async function receive({credential}){
 }
 function start(){
  google.accounts.id.initialize({client_id:'${clientId}',nonce:'${nonce}',callback:receive,auto_select:false})
- google.accounts.id.renderButton(document.getElementById('sign'),{theme:'outline',size:'large',text:'continue_with',locale:en?'en':'zh_CN'})
+ google.accounts.id.renderButton(document.getElementById('sign'),{theme:'outline',size:'large',width:Math.max(200,Math.min(300,document.getElementById('sign').clientWidth-4)),text:'continue_with',locale:en?'en':'zh_CN'})
 }
 const script=document.createElement('script')
 script.src='https://accounts.google.com/gsi/client';script.onload=start;script.onerror=fail;document.head.append(script)

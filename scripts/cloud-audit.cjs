@@ -87,7 +87,8 @@ async function listen(s){
      assert.match(await desk.innerText('#cloudStatus'),/英文字母和数字/)
      await desk.fill('#cloudPassword',secret)
      await desk.click('#cloudLogin');await desk.waitForSelector('#cloudOpt')
-     assert.ok(!await desk.isChecked('#cloudOpt'))
+     assert.ok(await desk.isChecked('#cloudOpt'))
+     await desk.uncheck('#cloudOpt')
      assert.equal(await desk.inputValue('#cloudPassword'),'')
      assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'online')
      await desk.click('#cloudLater')
@@ -116,7 +117,7 @@ async function listen(s){
          await phone.click('[data-auth-tab="password"]')
          await phone.fill('#cloudPassword',secret)
        }
-       await phone.click('#cloudLogin');await phone.check('#cloudOpt')
+       await phone.click('#cloudLogin');await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
      }
      await login()
      for(const width of [320,390,720,721]){
@@ -202,7 +203,7 @@ async function listen(s){
      assert.equal(await phone.inputValue('#cloudMode'),'password')
      await desk.click('#cloudPull');await desk.waitForSelector('#cloudEmail')
      await phone.fill('#cloudPassword',next);await phone.click('#cloudLogin')
-     await phone.check('#cloudOpt')
+     await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
      await pull(phone,'paper1')
      await phone.click('#cloudDelete');await phone.waitForSelector('#cloudSignIn')
      await desk.close();await phone.close()

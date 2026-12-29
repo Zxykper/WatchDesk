@@ -44,8 +44,8 @@ const {once}=require('node:events')
      async function widths(){
        for(const theme of ['light','night','carbon']){
          await page.evaluate(t=>document.body.dataset.theme=t,theme)
-         for(const width of [320,390,720,721,1366]){
-           await page.setViewportSize({width,height:630})
+         for(const width of [320,390,720,721,1366,844,390]){
+           await page.setViewportSize({width,height:width===844?390:630})
            assert.ok(await page.locator('#cloudPanel').evaluate(d=>[d,...d.querySelectorAll('.cloudBody,button,.cloudSyncCard')].every(b=>!b.clientWidth||b.scrollWidth<=b.clientWidth+1)),lang+' '+theme+' '+width)
          }
        }
@@ -54,6 +54,7 @@ const {once}=require('node:events')
      async function google(button){
        const popup=page.waitForEvent('popup')
        await page.click(button)
+       if(button==='#cloudLink')await page.click('#cloudLinkConfirm')
        const p=await popup
        await p.getByText('Test Google').click()
        await page.waitForSelector('#cloudPair',{state:'hidden'})
@@ -71,12 +72,24 @@ const {once}=require('node:events')
      await google('#cloudGoogle')
      await page.waitForSelector('#cloudOpt')
      assert.equal(await page.textContent('#cloudIdentity'),email)
-     assert.ok(!await page.isChecked('#cloudOpt'))
+     assert.ok(await page.isChecked('#cloudOpt'))
      await widths()
      await page.check('#cloudOpt');await page.click('#cloudLater');await page.click('#cloudOpen')
      assert.ok(await page.isChecked('#cloudOpt'))
      await page.uncheck('#cloudOpt')
      assert.ok(!await page.isVisible('#cloudControls'))
+     await page.click('#cloudLogout');await page.click('#cloudSignIn')
+     await page.evaluate(()=>{window.open=()=>null})
+     await page.click('#cloudGoogle')
+     const newTab=ctx.waitForEvent('page')
+     await page.click('#cloudBrowser')
+     const fallback=await newTab
+     await fallback.getByText('Test Google').click()
+     await fallback.waitForSelector('#ticket')
+     await page.fill('#cloudTicket',await fallback.inputValue('#ticket'))
+     await page.click('#cloudRedeem')
+     await page.waitForSelector('#cloudOpt')
+     assert.ok(!await page.isChecked('#cloudOpt'))
      assert.ok(!calls.includes('push')&&!calls.includes('pull'))
      assert.deepEqual(errors,[])
      await ctx.close()

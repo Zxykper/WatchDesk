@@ -14,6 +14,10 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  schema.set('wd5.paperView',{name:'模拟盘',validate:v=>typeof v?.enabled==='boolean'})
  let session=null,preview=null,request=null,first=false
  const preference='watchdesk.entryMode.v1'
+ const syncPreference='watchdesk.manualSync.v1'
+ function syncEnabled(){
+   try{return window.localStorage.getItem(syncPreference)!=='off'}catch{return true}
+ }
  const conflicts=new Set()
  function choice(){
    try{return window.localStorage.getItem(preference)}catch{return null}
@@ -172,14 +176,15 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    const cipher=await crypto.subtle.importKey('raw',Uint8Array.from(reply.key.match(/../g),n=>parseInt(n,16)),'AES-GCM',false,['encrypt','decrypt'])
    signal.throwIfAborted()
    session={origin,token:reply.token,cipher,linked:!!reply.googleLinked};remember('account')
-   opt.checked=false
+   opt.checked=syncEnabled()
    email.value=''
    clearTimeout(timer)
    showAuth(false)
    panel.querySelector('.cloudBody').scrollTop=0
    el('Identity').textContent=address
    if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId==='cn'?'A 股':'美股')
-   status('已登录，尚未开启同步')
+   reset()
+   status(opt.checked?'已登录，手动同步已开启，尚未上传资料':'已登录，暂不同步')
  }
  function check(items){
    try{
@@ -292,6 +297,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  })
  let googlePopup=null,googleTarget=null
  function cancelGoogle(){
+   el('Browser').hidden=true;el('Browser').removeAttribute('href')
+   el('LinkPrompt').hidden=true
    googlePopup?.close()
    googlePopup=null;googleTarget=null
    el('Pair').hidden=true;el('Ticket').value=''
@@ -302,7 +309,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(confirm(i18n.t('解除 Google 绑定并退出所有设备？本机和云端资料会保留。')))el('Unlink').click()
      return
    }
-   if(session&&!confirm(i18n.t('仅绑定与当前账号邮箱相同的 Google 账号，继续吗？')))return
+   if(session&&el('LinkPrompt').hidden){
+     el('LinkPrompt').hidden=false
+     el('LinkConfirm').focus()
+     return
+   }
    if(!crypto.subtle||!URL.canParse(url.value))return status('账号同步需要安全连接')
    const origin=session?.origin||new URL(url.value).origin
    if(origin!==location.origin&&origin!=='https://watchdesk-zkt4.onrender.com')return status('请输入可信的 HTTPS 服务地址')
@@ -313,10 +324,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      window.chrome.webview.postMessage('watchdesk-google:'+destination)
    }else{
      googlePopup=window.open(destination,'_blank','popup,width=480,height=600')
-     if(!googlePopup){cancelGoogle();return status('请允许弹窗后重试 Google 登录')}
+     if(!googlePopup){el('Browser').href=destination;el('Browser').hidden=false}
    }
    el('Pair').hidden=false
-   status('请在浏览器中完成 Google 验证')
+   el('Pair').scrollIntoView({block:'nearest'})
+   status(el('Browser').hidden?'请在浏览器中完成 Google 验证':'弹窗被拦截，请点链接验证并返回填写连接码')
  }
  window.addEventListener('message',event=>{
    if(!googlePopup||event.source!==googlePopup||event.origin!==googleTarget?.origin||event.data?.type!=='watchdesk-google')return
@@ -324,7 +336,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Ticket').value=event.data.ticket
    el('Redeem').click()
  })
- el('Google').onclick=el('Link').onclick=openGoogle
+ el('LinkCancel').onclick=()=>{cancelGoogle();el('Link').focus()}
+ el('Google').onclick=el('Link').onclick=el('LinkConfirm').onclick=openGoogle
  action('Redeem',async signal=>{
    const ticket=el('Ticket').value.trim(),target=googleTarget
    if(!target||session!==target.session||!/^[a-zA-Z0-9_-]{16}$/.test(ticket))warn('请输入浏览器显示的 16 位连接码')
@@ -390,7 +403,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Delivery').hidden=true
    const m=mode.value
    const isReset=m==='reset',isRegister=m==='register',isLogin=m==='otp'||m==='password'
-   el('Google').hidden=!isLogin
    if(isLogin)lastLoginMode=m
    const tabs=el('ModeTabs')
    if(tabs){
@@ -400,6 +412,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(el('ResetBack'))el('ResetBack').hidden=!isReset
    if(el('ResetDesc'))el('ResetDesc').hidden=!isReset
    if(el('AuthSwitch'))el('AuthSwitch').hidden=isReset
+   el('Google').hidden=el('Divider').hidden=isReset
    if(el('AuthTitle'))el('AuthTitle').textContent=i18n.t(isReset?'重置密码':isRegister?'创建新账号':'欢迎回来')
    if(el('AuthSwitchText'))el('AuthSwitchText').textContent=i18n.t(isRegister?'已有账号？':'还没有账号？')
    if(el('AuthSwitchBtn'))el('AuthSwitchBtn').textContent=i18n.t(isRegister?'立即登录':'免费注册')
@@ -424,7 +437,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  el('Logout').onclick=()=>{remember('guest');clear();status('已退出账号')}
  action('Login',s=>login(false,s))
  action('Send',s=>login(true,s))
- opt.onchange=scope.onchange=reset
+ opt.onchange=()=>{
+   reset()
+   try{window.localStorage.setItem(syncPreference,opt.checked?'on':'off')}catch{status('本次设置仅在当前页面有效')}
+ }
+ scope.onchange=reset
  el('Close').onclick=()=>panel.close()
  el('Continue').onclick=()=>{remember('guest');panel.close()}
  el('SignIn').onclick=()=>showAuth(true)
@@ -438,7 +455,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    dismiss()
  })
  window.addEventListener('pagehide',clear)
- window.addEventListener('storage',event=>{if(event.key===preference&&!session)renderAccount()})
+ window.addEventListener('storage',event=>{if(event.key===preference&&!session)renderAccount()
+   if(event.key===syncPreference&&session){opt.checked=syncEnabled();reset()}})
  el('Open').onclick=()=>{
    if(!url.value)url.value=location.protocol==='https:'?location.origin:'https://watchdesk-zkt4.onrender.com'
    showAuth(choice()==='account'&&!session)
