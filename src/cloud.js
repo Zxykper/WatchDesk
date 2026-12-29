@@ -101,7 +101,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(error==='mail_quota')warn('今日邮件额度已用完，请稍后重试或使用密码登录')
      warn(error==='mail_off'?'邮件服务暂不可用，请稍后重试':'同步服务暂不可用，本机数据已保留')
    }
-   if(res.status===400&&!session)warn('请填写有效邮箱')
+   if(res.status===400&&!session)warn((await res.json()).error==='password_policy'?'密码须为 8 至 128 位，包含英文字母和数字':'请填写有效邮箱')
    if(res.status===404)warn('该邮箱尚未注册')
    if(res.status===429)warn('同步请求过多，请稍后重试')
    if(res.status===401){
@@ -132,7 +132,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
        body.code=code.value
      }
      if(purpose!=='otp'){
-       if(password.value.length<15)warn('密码需至少 15 个字符')
+       if(purpose==='password'){
+         if(!password.value)warn('请输入密码')
+       }else if(!passwordRules(password.value).valid)warn('密码须为 8 至 128 位，包含英文字母和数字')
        body.password=password.value
      }
    }
@@ -288,22 +290,28 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(open)open.hidden=show
    if(closed)closed.hidden=!show
  }
+ function passwordRules(v){
+   const length=Array.from(v).length
+   const hasLen=length>=8&&v.length<=128,hasAlpha=/[A-Za-z]/.test(v),hasDigit=/[0-9]/.test(v)
+   return {length,hasLen,hasAlpha,hasDigit,valid:hasLen&&hasAlpha&&hasDigit}
+ }
  function updateStrength(){
    const box=el('Strength')
    if(!box)return
    const v=password.value
-   const hasLen=v.length>=15,hasAlpha=/[A-Za-z]/.test(v),hasSym=/[0-9]|[^A-Za-z0-9]/.test(v)
+   const {length,hasLen,hasAlpha,hasDigit,valid}=passwordRules(v)
    let level=0,label='待输入'
    if(v.length){
      if(!hasLen){level=1;label='偏短'}
-     else if(hasAlpha&&hasSym){level=3;label='强'}
+     else if(!valid){level=1;label='未达标'}
+     else if(length>=15){level=3;label='强'}
      else{level=2;label='中等'}
    }
    box.dataset.level=String(level)
    if(el('StrengthLabel'))el('StrengthLabel').textContent=i18n.t(label)
    if(el('RuleLen'))el('RuleLen').dataset.ok=String(hasLen)
    if(el('RuleAlpha'))el('RuleAlpha').dataset.ok=String(hasAlpha)
-   if(el('RuleSym'))el('RuleSym').dataset.ok=String(hasSym)
+   if(el('RuleSym'))el('RuleSym').dataset.ok=String(hasDigit)
  }
  let lastLoginMode='otp'
  function switchMode(){
@@ -325,9 +333,10 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(el('AuthTitle'))el('AuthTitle').textContent=i18n.t(isReset?'重置密码':isRegister?'创建新账号':'欢迎回来')
    if(el('AuthSwitchText'))el('AuthSwitchText').textContent=i18n.t(isRegister?'已有账号？':'还没有账号？')
    if(el('AuthSwitchBtn'))el('AuthSwitchBtn').textContent=i18n.t(isRegister?'立即登录':'免费注册')
-   if(el('PassLabel'))el('PassLabel').textContent=i18n.t(isReset?'设置新密码（15 至 128 个字符）':isRegister?'设置密码（15 至 128 个字符）':'密码')
+   if(el('PassLabel'))el('PassLabel').textContent=i18n.t(isReset?'设置新密码（8 至 128 个字符）':isRegister?'设置密码（8 至 128 个字符）':'密码')
    if(el('Strength'))el('Strength').hidden=!(isRegister||isReset)
    el('PassRow').hidden=m==='otp'
+   password.placeholder=i18n.t(isLogin?'请输入密码':'请输入 8 至 128 位密码')
    password.autocomplete=m==='password'?'current-password':'new-password'
    el('Verify').hidden=m==='password'
    el('Forgot').hidden=m!=='password'

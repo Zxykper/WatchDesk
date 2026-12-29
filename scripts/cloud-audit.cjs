@@ -43,7 +43,7 @@ async function listen(s){
        assert.ok(aligned)
        await p.click('#prefCloud')
        if(await p.isVisible('#cloudSignIn'))await p.click('#cloudSignIn')
-       await p.fill('#cloudUrl',endpoint)
+       await p.locator('#cloudUrl').evaluate((input,url)=>{input.value=url},endpoint)
      }
      const setup=async(p,name,seed)=>p.evaluate(({name,seed})=>{
        localStorage.setItem('watchdesk.v2',JSON.stringify([name]))
@@ -58,13 +58,33 @@ async function listen(s){
      }
      await setup(desk,stock,456789);await setup(phone,other,10000)
      const n=traffic.length
-     const email=crypto.randomUUID()+'@example.test',secret=crypto.randomUUID()
+     const email=crypto.randomUUID()+'@example.test',secret='A1'+crypto.randomUUID().slice(0,6)
      await open(desk)
      assert.equal(traffic.length,n)
-     await desk.selectOption('#cloudMode','register')
+     await desk.click('#cloudAuthSwitchBtn')
      await desk.fill('#cloudEmail',email)
+     for(const p of [desk,phone]){
+       if(p===phone){await p.click('#cloudOpen');await p.click('#cloudSignIn');await p.click('#cloudAuthSwitchBtn')}
+       const size=p.viewportSize()
+       const original=await p.evaluate(()=>document.body.dataset.theme)
+       for(const theme of ['light','night','carbon']){
+         await p.evaluate(t=>document.body.dataset.theme=t,theme)
+         for(const width of [320,390,720,721,1366]){
+           await p.setViewportSize({width,height:650})
+           assert.ok(await p.locator('#cloudPanel').evaluate(d=>[d,...d.querySelectorAll('.cloudBody,.cloudStrengthRules,button')].every(b=>!b.clientWidth||b.scrollWidth<=b.clientWidth+1)),theme+' '+width)
+         }
+       }
+       await p.evaluate(t=>{if(t)document.body.dataset.theme=t;else delete document.body.dataset.theme},original)
+       await p.setViewportSize(size)
+       if(p===phone)await p.click('#cloudClose')
+     }
      await desk.click('#cloudSend');await desk.waitForSelector('#cloudLogin:enabled')
-     await desk.fill('#cloudCode',otp);await desk.fill('#cloudPassword',secret)
+     await desk.fill('#cloudCode',otp)
+     await desk.fill('#cloudPassword','abcdefgh!')
+     await desk.click('#cloudLogin')
+     assert.equal(await desk.getAttribute('#cloudRuleSym','data-ok'),'false')
+     assert.match(await desk.innerText('#cloudStatus'),/英文字母和数字/)
+     await desk.fill('#cloudPassword',secret)
      await desk.click('#cloudLogin');await desk.waitForSelector('#cloudOpt')
      assert.ok(!await desk.isChecked('#cloudOpt'))
      assert.equal(await desk.inputValue('#cloudPassword'),'')
@@ -89,9 +109,10 @@ async function listen(s){
        if(!usedCode){
          now+=61000
          await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
-         await phone.fill('#cloudCode',otp);usedCode=true
+         await phone.fill('#cloudCode',otp)
+         usedCode=true
        }else{
-         await phone.selectOption('#cloudMode','password')
+         await phone.click('[data-auth-tab="password"]')
          await phone.fill('#cloudPassword',secret)
        }
        await phone.click('#cloudLogin');await phone.check('#cloudOpt')
@@ -161,15 +182,19 @@ async function listen(s){
      assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'guest')
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
      await phone.click('#cloudSignIn')
-     await phone.selectOption('#cloudMode','password')
+     await phone.click('[data-auth-tab="password"]')
      await phone.click('#cloudForgot')
      await phone.setViewportSize({width:320,height:520})
      assert.ok(await phone.locator('.cloudBody').evaluate(b=>b.scrollWidth<=b.clientWidth+1))
      await phone.fill('#cloudEmail',email)
      now+=61000
      await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
-     const next=crypto.randomUUID()
-     await phone.fill('#cloudCode',otp);await phone.fill('#cloudPassword',next)
+     const next='x2!'+crypto.randomUUID().slice(0,5)
+     await phone.fill('#cloudCode',otp)
+     await phone.fill('#cloudPassword','12345678')
+     await phone.click('#cloudLogin')
+     assert.match(await phone.innerText('#cloudStatus'),/digit/)
+     await phone.fill('#cloudPassword',next)
      await phone.click('#cloudLogin');await phone.waitForSelector('#cloudLogin:enabled')
      assert.equal(await phone.inputValue('#cloudMode'),'password')
      await desk.click('#cloudPull');await desk.waitForSelector('#cloudEmail')

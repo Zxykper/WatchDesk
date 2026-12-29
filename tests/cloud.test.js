@@ -37,6 +37,29 @@ async function fixture(t,file=':memory:',databaseUrl){
  api.advance=ms=>now+=ms
  return api
 }
+test('registration and reset enforce mixed passwords before consuming the code',async t=>{
+ const api=await fixture(t)
+ for(const [action,valid] of [['register','a12345!6'],['reset','Z1234567']]){
+   const code=await api.code(action)
+   for(const password of ['a123456','12345678','abcdefgh!','1234567!','a1'+'b'.repeat(127),'a1😀😀😀']){
+     assert.deepEqual(await api(action,{code,password}),[400,{error:'password_policy'}])
+   }
+   assert.equal((await api(action,{code,password:valid}))[0],200)
+   assert.equal((await api('password',{password:valid}))[0],200)
+ }
+})
+test('previously valid all-letter passwords still authenticate',async t=>{
+ const fs=require('node:fs'),path=require('node:path')
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'wd-legacy-'))
+ const file=path.join(dir,'legacy.sqlite'),api=await fixture(t,file)
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const {key}=await api.enroll()
+ const password='LegacyLettersOnly',salt=crypto.randomUUID()
+ const hash=require('node:crypto').scryptSync(password,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024})
+ const db=new (require('node:sqlite').DatabaseSync)(file)
+ try{db.prepare('UPDATE wd_email_accounts SET password=?').run(salt+':'+hash.toString('hex'))}finally{db.close()}
+ assert.ok((await api('password',{password}))[1].key===key)
+})
 test('codes expire, are scoped, rate limited and cannot be reused',async t=>{
  const api=await fixture(t)
  let code=await api.code('register')

@@ -84,7 +84,12 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
      return send(200,{ok:true})
    }
    if(!['register','otp','password','reset'].includes(action))return send(401)
-   if(action!=='otp'&&(typeof password!=='string'||password.length<15||password.length>128))return send(400)
+   // Previously enrolled passwords may contain only letters or only digits.
+   if(action==='password'&&(typeof password!=='string'||password.length<8||password.length>128))return send(401)
+   if((action==='register'||action==='reset')&&(
+     typeof password!=='string'||password.length>128||Array.from(password).length<8||
+     !/[A-Za-z]/.test(password)||!/[0-9]/.test(password)
+   ))return send(400,{error:'password_policy'})
    if(action!=='otp'&&working>=2)return send(429)
    if(action==='password'&&limited('pw:'+id,8,900000))return send(429)
    let account=await db.account.get(id)
