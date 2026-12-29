@@ -12,7 +12,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const schema=new Map(fields.map(f=>[f.key,f]))
  schema.set('wd5.layout',{name:'工作台布局',validate:v=>v&&[1,2,3,4].includes(v.size)&&Array.isArray(v.companions)&&Array.isArray(v.periods)&&Array.isArray(v.indicators)})
  schema.set('wd5.paperView',{name:'模拟盘',validate:v=>typeof v?.enabled==='boolean'})
- let session=null,preview=null,request=null,first=false
+ let session=null,preview=null,request=null,first=false,authStep='entry',lastLoginMode='otp'
  const preference='watchdesk.entryMode.v1'
  const syncPreference='watchdesk.manualSync.v1'
  function syncEnabled(){
@@ -79,6 +79,10 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    try{window.localStorage.setItem(preference,mode)}catch{}
    first=false
  }
+ function syncFooter(){
+   el('Backup').hidden=!session
+   el('GuestHint').hidden=!!session||el('Auth').hidden||authStep!=='entry'
+ }
  function renderAccount(){
    const button=el('Open')
    const state=!session?(choice()==='account'?'out':'guest'):conflicts.size?'conflict':opt.checked?'sync':'online'
@@ -88,19 +92,20 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('State').textContent=conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
    el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
-   el('Continue').hidden=!!session
-   el('Backup').hidden=first
-   el('Continue').textContent=first?'以游客身份进入':'继续使用游客模式'
-   el('Greeting').textContent=first?'欢迎使用观澜':'游客模式'
    el('Trial').hidden=session?.origin!=='https://watchdesk-zkt4.onrender.com'
+   syncFooter()
  }
  function showAuth(on){
-   el('StayRow').hidden=!canStay||mode.value==='reset'
    el('Auth').hidden=!!session||!on
-   el('Guest').hidden=!!session||on
-   if(on)inlineGoogle()
-   renderAccount()
-   if(on&&!crypto.subtle){status('账号同步需要安全连接');el('Login').disabled=el('Send').disabled=true}
+   if(on&&!session){
+     authStep='entry'
+     mode.value='otp'
+     switchMode()
+     if(!crypto.subtle){status('账号同步需要安全连接');el('EmailContinue').disabled=el('Login').disabled=el('Send').disabled=true}
+   }else{
+     cancelGoogle()
+     renderAccount()
+   }
  }
  function conflict(){
    conflicts.add(slot());reset();warn('云端版本已变化，请先预览并核对')
@@ -122,18 +127,20 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    opt.checked=false;scope.value='watch'
    el('Identity').textContent=''
    dismiss()
-   showAuth(false)
+   showAuth(true)
  }
  function dismiss(){
    request?.abort();request=null
    reset()
    email.value=code.value=password.value=''
    el('Stay').checked=false
+   authStep='entry'
    mode.value='otp';switchMode()
    busy(false);clearTimeout(timer)
  }
  function busy(on){
    for(const input of panel.querySelectorAll('.cloudBody :is(button,input,select)'))input.disabled=on
+   if(googleFrame)googleFrame.style.pointerEvents=on?'none':''
    tick()
  }
  function action(id,fn){
@@ -193,13 +200,17 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    signal.throwIfAborted()
    return reply
  }
- async function login(sending,signal){
+ function authTarget(){
    if(!crypto.subtle)warn('账号同步需要安全连接')
    if(!URL.canParse(url.value))warn('请输入可信的 HTTPS 服务地址')
    const u=new URL(url.value)
    if((u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1'))||u.href!==u.origin+'/')warn('请输入可信的 HTTPS 服务地址')
    const address=email.value.trim()
    if(!address||!email.validity.valid||!address.includes('.'))warn('请填写有效邮箱')
+   return {origin:u.origin,address}
+ }
+ async function login(sending,signal){
+   const {origin,address}=authTarget()
    const purpose=mode.value
    const body={email:address,action:sending?'sendCode':purpose}
    if(sending){
@@ -218,7 +229,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      }
    }
    status('正在连接同步服务')
-   const reply=await api({origin:u.origin},body,signal)
+   const reply=await api({origin},body,signal)
    if(sending){
      code.value=''
      el('Delivery').hidden=false
@@ -232,7 +243,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      status('密码已重置，请重新登录')
      return
    }
-   await finishLogin(u.origin,address,reply,signal)
+   await finishLogin(origin,address,reply,signal)
  }
  async function finishLogin(origin,address,reply,signal){
    cancelGoogle()
@@ -370,32 +381,61 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    remember('guest');clear();status('已注销，保留本机数据')
  })
  let googlePopup=null,googleTarget=null,googleFrame=null,googleTimer
+ const providers=[{
+   id:'cloudGoogle',
+   label:'使用 Google 继续',
+   icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>',
+   start:openGoogle,
+   slotClass:'cloudGoogleSlot'
+ }]
+ function renderProviders(){
+   const box=el('Providers')
+   if(!box)return
+   box.replaceChildren(...providers.map(p=>{
+     const slot=document.createElement('div')
+     slot.className='cloudProviderSlot'+(p.slotClass?' '+p.slotClass:'')
+     const button=document.createElement('button')
+     button.type='button'
+     button.id=p.id
+     button.className='cloudProviderBtn'
+     button.innerHTML=p.icon+'<span></span>'
+     button.lastElementChild.textContent=i18n.t(p.label)
+     button.onclick=p.start
+     slot.append(button)
+     return slot
+   }))
+ }
  function removeButton(){
    clearTimeout(googleTimer)
    googleFrame?.remove()
    googleFrame=null
-   el('Google').disabled=!!request
-   el('Google').hidden=mode.value==='reset'
+   const g=el('Google')
+   if(!g)return
+   g.disabled=!!request
+   g.removeAttribute('tabindex');g.removeAttribute('aria-hidden')
+   g.hidden=authStep!=='entry'
  }
  function inlineGoogle(){
-   if(native||location.protocol!=='https:'||session||googleFrame||!panel.open||el('Auth').hidden||mode.value==='reset')return
+   const g=el('Google')
+   if(native||location.protocol!=='https:'||session||googleFrame||!panel.open||el('Auth').hidden||authStep!=='entry'||!g)return
    const frame=googleFrame=document.createElement('iframe')
    frame.title=i18n.t('使用 Google 继续')
    frame.className='cloudGoogleEmbed'
    frame.allow='identity-credentials-get'
    frame.src='/api/watchdesk-sync/google?inline'+(document.documentElement.lang.startsWith('en')?'&en':'')
-   frame.style.cssText='visibility:hidden;height:0;margin:0'
-   el('Google').disabled=true
-   el('Google').after(frame)
+   frame.style.visibility='hidden'
+   g.after(frame)
    googleTimer=setTimeout(removeButton,12000)
  }
  window.addEventListener('message',event=>{
-   if(!googleFrame||event.source!==googleFrame.contentWindow||event.origin!==location.origin||!panel.open||session)return
+   if(!googleFrame||event.source!==googleFrame.contentWindow||event.origin!==location.origin||!panel.open||session||authStep!=='entry')return
    const {type,ticket}=event.data||{}
    if(type==='google-ready'){
      clearTimeout(googleTimer)
-     el('Google').hidden=true
+     // Clicks reach the official button. Until then the themed one opens the separate page.
+     el('Google').tabIndex=-1;el('Google').setAttribute('aria-hidden','true')
      googleFrame.removeAttribute('style')
+     if(request)googleFrame.style.pointerEvents='none'
      googleTimer=setTimeout(()=>{removeButton();inlineGoogle()},280000)
    }else if(type==='google-failed'){
      removeButton();status('Google 验证失败，请重试或使用邮箱')
@@ -447,7 +487,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Redeem').click()
  })
  el('LinkCancel').onclick=()=>{cancelGoogle();el('Link').focus()}
- el('Google').onclick=el('Link').onclick=el('LinkConfirm').onclick=openGoogle
+ renderProviders()
+ el('Link').onclick=el('LinkConfirm').onclick=openGoogle
  action('Redeem',async signal=>{
    const ticket=el('Ticket').value.trim(),target=googleTarget
    if(!target||session!==target.session||!/^[a-zA-Z0-9_-]{16}$/.test(ticket))warn('请输入浏览器显示的 16 位连接码')
@@ -506,7 +547,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(el('RuleAlpha'))el('RuleAlpha').dataset.ok=String(hasAlpha)
    if(el('RuleSym'))el('RuleSym').dataset.ok=String(hasDigit)
  }
- let lastLoginMode='otp'
  function switchMode(){
    cancelGoogle()
    code.value=password.value=''
@@ -514,9 +554,20 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    updateStrength()
    status('')
    el('Delivery').hidden=true
-   const m=mode.value
-   const isReset=m==='reset',isRegister=m==='register',isLogin=m==='otp'||m==='password'
+   const isEntry=authStep==='entry',m=mode.value
+   const isReset=!isEntry&&m==='reset',isRegister=!isEntry&&m==='register',isLogin=!isEntry&&(m==='otp'||m==='password')
    if(isLogin)lastLoginMode=m
+   const hasProviders=providers.length>0
+   el('Providers').hidden=!isEntry||!hasProviders
+   el('Divider').hidden=!isEntry||!hasProviders
+   el('EmailField').hidden=!isEntry
+   el('EmailContinue').hidden=!isEntry
+   el('EmailChip').hidden=isEntry
+   if(!isEntry)el('EmailDisplay').textContent=email.value.trim()
+   el('EmailChange').hidden=isReset
+   el('DetailFields').hidden=isEntry
+   el('Login').hidden=isEntry
+   el('AuthNote').hidden=isEntry
    const tabs=el('ModeTabs')
    if(tabs){
      tabs.hidden=!isLogin
@@ -524,13 +575,8 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    }
    if(el('ResetBack'))el('ResetBack').hidden=!isReset
    if(el('ResetDesc'))el('ResetDesc').hidden=!isReset
-   if(el('AuthSwitch'))el('AuthSwitch').hidden=isReset
-   el('Google').hidden=el('Divider').hidden=isReset
    el('StayRow').hidden=isReset||!canStay
-   inlineGoogle()
-   if(el('AuthTitle'))el('AuthTitle').textContent=i18n.t(isReset?'重置密码':isRegister?'创建新账号':'欢迎回来')
-   if(el('AuthSwitchText'))el('AuthSwitchText').textContent=i18n.t(isRegister?'已有账号？':'还没有账号？')
-   if(el('AuthSwitchBtn'))el('AuthSwitchBtn').textContent=i18n.t(isRegister?'立即登录':'免费注册')
+   if(el('AuthTitle'))el('AuthTitle').textContent=i18n.t(isEntry?'登录或注册':isReset?'重置密码':isRegister?'创建新账号':'欢迎回来')
    if(el('PassLabel'))el('PassLabel').textContent=i18n.t(isReset?'设置新密码（8 至 128 个字符）':isRegister?'设置密码（8 至 128 个字符）':'密码')
    if(el('Strength'))el('Strength').hidden=!(isRegister||isReset)
    el('PassRow').hidden=m==='otp'
@@ -539,17 +585,36 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Verify').hidden=m==='password'
    el('Forgot').hidden=m!=='password'
    el('Login').textContent=i18n.t(isReset?'确认重置密码':isRegister?'完成注册':'立即登录')
+   renderAccount()
+   if(isEntry)inlineGoogle()
    tick()
  }
  mode.onchange=switchMode
  for(const b of panel.querySelectorAll('[data-auth-tab]'))b.onclick=()=>{if(mode.value!==b.dataset.authTab){mode.value=b.dataset.authTab;switchMode()}}
- if(el('AuthSwitchBtn'))el('AuthSwitchBtn').onclick=()=>{mode.value=mode.value==='register'?lastLoginMode:'register';switchMode()}
- if(el('ResetBack'))el('ResetBack').onclick=()=>{mode.value=lastLoginMode;switchMode()}
+ el('EmailChange').onclick=()=>{request?.abort();request=null;busy(false);authStep='entry';mode.value='otp';switchMode();email.focus()}
+ if(el('ResetBack'))el('ResetBack').onclick=()=>{request?.abort();request=null;busy(false);mode.value=lastLoginMode;switchMode()}
  if(el('PassToggle'))el('PassToggle').onclick=()=>setPasswordVisible(password.type==='password')
  password.addEventListener('input',updateStrength)
+ email.addEventListener('keydown',event=>{
+   if(event.key==='Enter'&&authStep==='entry'&&!event.isComposing){
+     event.preventDefault()
+     el('EmailContinue').click()
+   }
+ })
  url.oninput=email.oninput=()=>{el('Delivery').hidden=true;status('');code.value=password.value='';updateStrength()}
  el('Forgot').onclick=()=>{mode.value='reset';switchMode()}
  el('Logout').onclick=()=>{const saved=savedChoice();remember('guest');clear();status('已退出账号');if(saved)void forgetDevice()}
+ action('EmailContinue',async signal=>{
+   const {origin,address}=authTarget()
+   status('正在连接同步服务')
+   const reply=await api({origin},{action:'lookup',email:address},signal)
+   if(signal.aborted||!panel.open||session||authStep!=='entry'||el('Auth').hidden)return
+   if(typeof reply?.exists!=='boolean')throw Error()
+   authStep='detail'
+   mode.value=reply.exists?'otp':'register'
+   switchMode()
+   panel.querySelector('.cloudBody').scrollTop=0
+ })
  action('Login',s=>login(false,s))
  action('Send',s=>login(true,s))
  opt.onchange=()=>{
@@ -559,7 +624,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  scope.onchange=reset
  el('Close').onclick=()=>panel.close()
  el('Continue').onclick=()=>{if(savedChoice())void forgetDevice();remember('guest');panel.close()}
- el('SignIn').onclick=()=>showAuth(true)
  el('Later').onclick=()=>panel.close()
  el('Backup').onclick=()=>{
    panel.close()
@@ -578,7 +642,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(event.key===syncPreference&&session){opt.checked=syncEnabled();reset()}})
  el('Open').onclick=()=>{
    if(!url.value)url.value=defaultOrigin
-   showAuth(choice()==='account'&&!session)
+   showAuth(!session)
    panel.showModal();tick();inlineGoogle()
    panel.querySelector('.cloudBody').scrollTop=0
  }

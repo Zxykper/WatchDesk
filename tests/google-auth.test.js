@@ -40,7 +40,7 @@ async function fixture(t,databaseUrl){
  return {call,challenge,email,ticket,enroll,advance:ms=>time+=ms}
 }
 test('Google validates audience, expiry, issuer, email, nonce and signature and rejects replay',async t=>{
- const {call,challenge,ticket,advance}=await fixture(t)
+ const {call,challenge,email,ticket,advance}=await fixture(t)
  for(const patch of [{aud:'other'},{iss:'wrong'},{exp:1},{nonce:'wrong'},{email_verified:false},{sub:''}]){
    await call('googleVerify',await challenge(patch),null,403)
  }
@@ -55,6 +55,9 @@ test('Google validates audience, expiry, issuer, email, nonce and signature and 
  const first=await ticket()
  const session=await call('googleLogin',first)
  await call('googleLogin',first,null,403)
+ const looked=await call('lookup',{email})
+ assert.deepEqual(looked,{exists:true})
+ assert.deepEqual(Object.keys(looked),['exists'])
  assert.ok(session.googleLinked)
  await call('googleUnlink',{},session.token,403)
  await call('delete',{},session.token)

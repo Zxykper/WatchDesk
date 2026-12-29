@@ -37,6 +37,40 @@ async function fixture(t,file=':memory:',databaseUrl){
  api.advance=ms=>now+=ms
  return api
 }
+test('email lookup validates input, returns only exists, sends no mail and enforces limits',async t=>{
+ let mailCount=0,now=Date.now()
+ const server=createSyncServer({file:':memory:',origins:[origin],accountSecret,now:()=>now,mailer:async()=>{mailCount++}})
+ server.listen(0,'127.0.0.1')
+ await once(server,'listening')
+ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve)}))
+ const call=async(email,headers={})=>{
+   const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/watchdesk-sync',{
+     method:'POST',headers:{origin,'content-type':'application/json','x-watchdesk-action':'sync-v1',...headers},
+     body:JSON.stringify({action:'lookup',email})})
+   assert.equal(r.headers.get('cache-control'),'no-store')
+   return [r.status,await r.json()]
+ }
+ for(const headers of [{origin:'https://another.example'},{'x-watchdesk-action':''},{'content-type':'text/plain'}])
+   assert.equal((await call('a@example.test',headers))[0],403)
+ for(const bad of ['','invalid','a@b','a@example.','a'.repeat(65)+'@example.test',123,null])
+   assert.equal((await call(bad))[0],400)
+ const missing=await call('nobody@example.test')
+ assert.deepEqual(missing,[200,{exists:false}])
+ assert.deepEqual(Object.keys(missing[1]),['exists'])
+ const api=await fixture(t)
+ assert.deepEqual(await api('lookup',{},'a'),[200,{exists:false}])
+ await api.enroll('a')
+ const found=await api('lookup',{email:' A@EXAMPLE.TEST '},'a')
+ assert.deepEqual(found,[200,{exists:true}])
+ assert.deepEqual(Object.keys(found[1]),['exists'])
+ for(let i=0;i<9;i++)assert.equal((await api('lookup',{},'a'))[0],200)
+ assert.equal((await api('lookup',{},'a'))[0],429)
+ assert.deepEqual(await api('lookup',{},'b'),[200,{exists:false}])
+ api.advance(61000)
+ for(let i=0;i<60;i++)assert.equal((await api('lookup',{email:`u${i}@example.test`}))[0],200)
+ assert.equal((await api('lookup',{email:'u60@example.test'}))[0],429)
+ assert.equal(mailCount,0)
+})
 test('registration and reset enforce mixed passwords before consuming the code',async t=>{
  const api=await fixture(t)
  for(const [action,valid] of [['register','a12345!6'],['reset','Z1234567']]){

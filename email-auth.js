@@ -64,6 +64,10 @@ function accounts(db,{accountSecret,mailer,now=Date.now}){
    if(email.length>254||!/^([a-z0-9_+.-]{1,64})@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email))return send(400)
    const id=mac('email:'+email)
    if(limited('requests',180,60000)||limited('auth:'+id,20,60000))return send(429)
+   if(action==='lookup'){
+     if(limited('lookup',60,60000)||limited('lookup:'+id,10,60000))return send(429)
+     return send(200,{exists:!!await db.account.get(id)})
+   }
    if(action==='sendCode'){
      if(!mailer)return send(503,{error:'mail_off'})
      const purpose=body.purpose

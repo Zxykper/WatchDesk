@@ -42,7 +42,8 @@ async function listen(s){
        })
        assert.ok(aligned)
        await p.click('#prefCloud')
-       if(await p.isVisible('#cloudSignIn'))await p.click('#cloudSignIn')
+       assert.equal(await p.locator('#cloudGuest').count(),0)
+       await p.waitForSelector('#cloudEmailContinue')
        await p.locator('#cloudUrl').evaluate((input,url)=>{input.value=url},endpoint)
      }
      const setup=async(p,name,seed)=>p.evaluate(({name,seed})=>{
@@ -59,25 +60,81 @@ async function listen(s){
      await setup(desk,stock,456789);await setup(phone,other,10000)
      const n=traffic.length
      const email=crypto.randomUUID()+'@example.test',secret='A1'+crypto.randomUUID().slice(0,6)
-     await open(desk)
-     assert.equal(traffic.length,n)
-     await desk.click('#cloudAuthSwitchBtn')
-     await desk.fill('#cloudEmail',email)
-     for(const p of [desk,phone]){
-       if(p===phone){await p.click('#cloudOpen');await p.click('#cloudSignIn');await p.click('#cloudAuthSwitchBtn')}
+     const checkLayout=async(p,label)=>{
        const size=p.viewportSize()
        const original=await p.evaluate(()=>document.body.dataset.theme)
        for(const theme of ['light','night','carbon']){
          await p.evaluate(t=>document.body.dataset.theme=t,theme)
          for(const width of [320,390,720,721,1366]){
            await p.setViewportSize({width,height:650})
-           assert.ok(await p.locator('#cloudPanel').evaluate(d=>[d,...d.querySelectorAll('.cloudBody,.cloudStrengthRules,button')].every(b=>!b.clientWidth||b.scrollWidth<=b.clientWidth+1)),theme+' '+width)
+           assert.ok(await p.locator('#cloudPanel').evaluate(d=>[d,...d.querySelectorAll('.cloudBody,.cloudStrengthRules,.cloudEmailChip,.cloudGuestHint,button')].every(b=>!b.clientWidth||b.scrollWidth<=b.clientWidth+1)),label+' '+theme+' '+width)
          }
        }
        await p.evaluate(t=>{if(t)document.body.dataset.theme=t;else delete document.body.dataset.theme},original)
        await p.setViewportSize(size)
-       if(p===phone)await p.click('#cloudClose')
      }
+     const assertDetailClean=async p=>{
+       for(const sel of ['#cloudProviders','#cloudGoogle','#cloudDivider','#cloudGuestHint','#cloudContinue','#cloudBackup'])
+         assert.equal(await p.locator(sel).isVisible(),false,sel+' should be hidden on step 2')
+     }
+     await open(desk)
+     assert.equal(traffic.length,n)
+     assert.ok(await desk.isVisible('#cloudGoogle'))
+     assert.ok(await desk.isVisible('#cloudDivider'))
+     assert.ok(await desk.isVisible('#cloudEmailContinue'))
+     assert.ok(await desk.isVisible('#cloudGuestHint'))
+     assert.ok(await desk.isVisible('#cloudContinue'))
+     assert.equal(await desk.isVisible('#cloudBackup'),false)
+     await checkLayout(desk,'entry-zh')
+     // Failed/rate-limited lookup stays on the entry step with status feedback.
+     const path=endpoint+'/api/watchdesk-sync'
+     await desk.fill('#cloudEmail',email)
+     await desk.route(path,r=>r.fulfill({status:429,contentType:'application/json',body:'{}'}),{times:1})
+     await desk.click('#cloudEmailContinue')
+     await desk.waitForSelector('#cloudEmailContinue:enabled')
+     assert.ok(await desk.isVisible('#cloudEmailContinue'))
+     assert.equal(await desk.isVisible('#cloudDetailFields'),false)
+     assert.match(await desk.innerText('#cloudStatus'),/请求过多/)
+     // Closing the panel aborts an in-flight lookup and discards any stale response.
+     let releaseLookup
+     await desk.route(path,async r=>{await new Promise(res=>{releaseLookup=res});await r.fulfill({status:200,contentType:'application/json',body:'{"exists":false}'})},{times:1})
+     await desk.click('#cloudEmailContinue')
+     await desk.waitForFunction(()=>document.getElementById('cloudEmailContinue').disabled)
+     await desk.click('#cloudClose')
+     releaseLookup?.()
+     await desk.waitForTimeout(80)
+     assert.equal(await desk.isVisible('#cloudPanel'),false)
+     await desk.click('#prefCloud')
+     assert.ok(await desk.isVisible('#cloudEmailContinue'))
+     // New email -> registration step (Enter key submits entry).
+     await desk.fill('#cloudEmail',email)
+     await desk.press('#cloudEmail','Enter')
+     await desk.waitForSelector('#cloudPassword')
+     assert.equal(await desk.inputValue('#cloudMode'),'register')
+     assert.equal(await desk.textContent('#cloudEmailDisplay'),email)
+     await assertDetailClean(desk)
+     // Return to change email keeps the email and clears password and code.
+     await desk.fill('#cloudPassword','TempPass123')
+     await desk.fill('#cloudCode','123456')
+     await desk.click('#cloudEmailChange')
+     await desk.waitForSelector('#cloudEmailContinue')
+     assert.equal(await desk.inputValue('#cloudEmail'),email)
+     assert.equal(await desk.inputValue('#cloudPassword'),'')
+     assert.equal(await desk.inputValue('#cloudCode'),'')
+     assert.ok(await desk.isVisible('#cloudGoogle'))
+     await desk.click('#cloudEmailContinue')
+     await desk.waitForSelector('#cloudPassword')
+     await checkLayout(desk,'register-zh')
+     await phone.click('#cloudOpen')
+     assert.equal(await phone.locator('#cloudGuest').count(),0)
+     assert.ok(await phone.isVisible('#cloudEmailContinue'))
+     await phone.locator('#cloudUrl').evaluate((input,url)=>{input.value=url},endpoint)
+     await checkLayout(phone,'entry-en')
+     await phone.fill('#cloudEmail',crypto.randomUUID()+'@example.test')
+     await phone.click('#cloudEmailContinue');await phone.waitForSelector('#cloudPassword')
+     await assertDetailClean(phone)
+     await checkLayout(phone,'register-en')
+     await phone.click('#cloudClose')
      await desk.click('#cloudSend');await desk.waitForSelector('#cloudLogin:enabled')
      assert.match(await desk.innerText('#cloudDelivery'),/垃圾邮件/)
      await desk.fill('#cloudCode',otp)
@@ -88,6 +145,7 @@ async function listen(s){
      await desk.fill('#cloudPassword',secret)
      await desk.click('#cloudLogin');await desk.waitForSelector('#cloudOpt')
      assert.ok(await desk.isChecked('#cloudOpt'))
+     assert.ok(await desk.isVisible('#cloudBackup'))
      await desk.uncheck('#cloudOpt')
      assert.equal(await desk.inputValue('#cloudPassword'),'')
      assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'online')
@@ -111,7 +169,13 @@ async function listen(s){
      const login=async()=>{
        await open(phone)
        await phone.fill('#cloudEmail',email)
+       await phone.click('#cloudEmailContinue')
+       await phone.waitForSelector('#cloudLogin')
+       assert.equal(await phone.inputValue('#cloudMode'),'otp')
+       assert.equal(await phone.textContent('#cloudEmailDisplay'),email)
+       await assertDetailClean(phone)
        if(!usedCode){
+         await checkLayout(phone,'login-en')
          now+=61000
          await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
          await phone.fill('#cloudCode',otp)
@@ -121,6 +185,7 @@ async function listen(s){
          await phone.fill('#cloudPassword',secret)
        }
        await phone.click('#cloudLogin');await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
+       assert.ok(await phone.isVisible('#cloudBackup'))
      }
      await login()
      for(const width of [320,390,720,721]){
@@ -134,7 +199,6 @@ async function listen(s){
        assert.ok(await p.isVisible('#cloudPreview'),await p.innerText('#cloudStatus'))
      }
      // A damaged envelope must never reach the restore path.
-     const path=endpoint+'/api/watchdesk-sync'
      await phone.route(path,async route=>{
        const response=await route.fetch()
        const body=await response.json()
@@ -185,13 +249,21 @@ async function listen(s){
      await phone.click('#prefCloud')
      await phone.click('#cloudLogout')
      assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'guest')
+     assert.ok(await phone.isVisible('#cloudEmailContinue'))
+     assert.ok(await phone.isVisible('#cloudGoogle'))
+     assert.ok(await phone.isVisible('#cloudGuestHint'))
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
-     await phone.click('#cloudSignIn')
+     await phone.locator('#cloudUrl').evaluate((input,url)=>{input.value=url},endpoint)
+     await phone.fill('#cloudEmail',email)
+     await phone.click('#cloudEmailContinue');await phone.waitForSelector('#cloudLogin')
      await phone.click('[data-auth-tab="password"]')
+     await phone.click('#cloudForgot')
+     assert.equal(await phone.textContent('#cloudEmailDisplay'),email)
+     await phone.click('#cloudResetBack')
+     assert.equal(await phone.inputValue('#cloudMode'),'password')
      await phone.click('#cloudForgot')
      await phone.setViewportSize({width:320,height:520})
      assert.ok(await phone.locator('.cloudBody').evaluate(b=>b.scrollWidth<=b.clientWidth+1))
-     await phone.fill('#cloudEmail',email)
      now+=61000
      await phone.click('#cloudSend');await phone.waitForSelector('#cloudLogin:enabled')
      assert.match(await phone.innerText('#cloudDelivery'),/spam or junk/)
@@ -208,7 +280,8 @@ async function listen(s){
      await phone.fill('#cloudPassword',next);await phone.click('#cloudLogin')
      await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
      await pull(phone,'paper1')
-     await phone.click('#cloudDelete');await phone.waitForSelector('#cloudSignIn')
+     await phone.click('#cloudDelete');await phone.waitForSelector('#cloudEmailContinue')
+     assert.ok(await phone.isVisible('#cloudGoogle'))
      await desk.close();await phone.close()
      console.log(market,'cloud transfer, scope isolation, stale write rejection, deletion passed')
    }

@@ -34,7 +34,7 @@ h2{margin:0;color:#08766a;font-size:22px}p{font-size:15px;overflow-wrap:anywhere
 #sign{display:grid;justify-content:center;margin:22px 0 0}#sign[hidden],#info:empty{display:none}
 input{width:100%;font:600 clamp(16px,5vw,21px) monospace;text-align:center;padding:12px 4px;box-sizing:border-box;border:1px solid #689a95;border-radius:8px;user-select:all}
 @media(prefers-color-scheme:dark){html{background:#0b1220;color:#e7eef9}main{background:#152131}h2{color:#64dfca}}
-${inline?'html,body,main{background:transparent;margin:0;padding:0;max-width:none;border:0;box-shadow:none;overflow:hidden}h2,main>p,input{display:none}#sign{margin:2px auto}':''}
+${inline?'html,body,main{background:transparent;margin:0;padding:0;max-width:none;border:0;box-shadow:none;overflow:hidden}h2,main>p,input{display:none}#sign{display:block;margin:0;transform-origin:0 0}':''}
 </style><main>
 <h2>WatchDesk</h2><p>${english?'Verify your Google account. New Gmail and Workspace users can create a WatchDesk account.':'验证 Google 身份。首次使用的 Gmail 或 Workspace 用户可创建观澜账号。'}</p>
 <div id="sign"></div><p id="info" role="status"></p><input hidden readonly aria-label="${english?'Connection code':'连接码'}" id="ticket"></main>
@@ -60,7 +60,13 @@ async function receive({credential}){
 }
 function start(){
  google.accounts.id.initialize({client_id:'${clientId}',nonce:'${nonce}',callback:receive,auto_select:false})
- google.accounts.id.renderButton(document.getElementById('sign'),{theme:'outline',size:'large',width:Math.max(200,Math.min(300,document.getElementById('sign').clientWidth-4)),text:'continue_with',locale:en?'en':'zh_CN'})
+ const sign=document.getElementById('sign'),width=Math.max(200,Math.min(inline?400:300,inline?innerWidth:sign.clientWidth-4))
+ if(inline){
+   // Stretch the 40px official button over the whole themed button behind this frame.
+   const fit=()=>{sign.style.width=width+'px';sign.style.height='40px';sign.style.transform='scale('+innerWidth/width+','+innerHeight/40+')'}
+   fit();addEventListener('resize',fit)
+ }
+ google.accounts.id.renderButton(sign,{theme:'outline',size:'large',width,text:'continue_with',locale:en?'en':'zh_CN'})
  if(inline)notify('google-ready')
 }
 const script=document.createElement('script')

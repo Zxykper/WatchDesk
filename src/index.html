@@ -653,7 +653,6 @@ const startupWatch=(()=>{
      </div>
     </div>
    </div>
-   <div class="cloudHeroFoot"><span>默认仅本页登录</span><span>可选保持登录</span></div>
   </aside>
   <div class="cloudMain">
    <div class="rvHead">
@@ -665,77 +664,70 @@ const startupWatch=(()=>{
    </div>
    <div class="cloudBody">
     <div class="cloudStage">
-     <div id="cloudGuest">
-      <div class="accountIntro">
-       <div class="cloudEmblem" aria-hidden="true"><svg width="28" height="25" viewBox="0 0 29 26"><path d="M2 20L10 8L16 16L26 3M13 23L26 10" stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-       <strong id="cloudGreeting">欢迎使用观澜</strong>
-       <p>自选、布局和模拟账户保存在当前设备。登录后也可以选择不同步。</p>
-      </div>
-      <div class="cloudPillars" aria-hidden="true">
-       <div><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/></svg><span>本地优先</span></div>
-       <div><svg viewBox="0 0 24 24"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v9H5z"/></svg><span>不保存密码</span></div>
-       <div><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-5M4 5v5h5M4 13a8 8 0 0 0 14 5M20 19v-5h-5"/></svg><span>按需加密同步</span></div>
-      </div>
-      <button class="on" id="cloudSignIn">登录或注册</button>
-      <p class="cloudSubNote">共用设备请勿勾选保持登录。可随时从顶栏退出。</p>
-     </div>
      <div id="cloudAuth" hidden>
       <button type="button" id="cloudResetBack" class="cloudBackLink" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>返回登录</span></button>
       <div class="cloudAuthHead">
-       <h4 id="cloudAuthTitle">欢迎回来</h4>
-       <p id="cloudAuthSwitch" class="cloudAuthSwitch"><span id="cloudAuthSwitchText">还没有账号？</span><button type="button" id="cloudAuthSwitchBtn">免费注册</button></p>
-       <p id="cloudResetDesc" class="cloudAuthSwitch" hidden>输入您的注册邮箱，验证后即可设置新密码。</p>
+       <h4 id="cloudAuthTitle">登录或注册</h4>
+       <p id="cloudResetDesc" class="cloudAuthSwitch" hidden>验证邮箱后即可设置新密码。</p>
       </div>
-      <label class="cloudStayRow" id="cloudStayRow" hidden><input type="checkbox" id="cloudStay" autocomplete="off"><span>在此设备保持登录 30 天</span></label>
-      <button type="button" id="cloudGoogle" class="googleAction">使用 Google 继续</button>
-      <div id="cloudDivider" class="cloudDivider">或使用邮箱</div>
-      <div class="cloudModeWrap">
-       <div id="cloudModeTabs" class="cloudModeTabs" role="tablist" aria-label="登录方式">
-        <button type="button" role="tab" data-auth-tab="otp" aria-selected="true">验证码登录</button>
-        <button type="button" role="tab" data-auth-tab="password" aria-selected="false">密码登录</button>
-       </div>
-       <select id="cloudMode" class="cloudModeNative" aria-label="登录方式" tabindex="-1">
-        <option value="otp">验证码登录</option><option value="password">密码登录</option>
-        <option value="register">邮箱注册</option><option value="reset">找回密码</option>
-       </select>
+      <div id="cloudProviders" class="cloudProviders"></div>
+      <div id="cloudDivider" class="cloudDivider">或</div>
+      <div id="cloudEmailField" class="cloudField">
+       <label for="cloudEmail" class="cloudSrOnly">邮箱地址</label>
+       <input id="cloudEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="输入邮箱" aria-label="邮箱地址">
       </div>
-      <div class="cloudField">
-       <label for="cloudEmail">邮箱地址</label>
-       <input id="cloudEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="name@example.com">
+      <div id="cloudEmailChip" class="cloudEmailChip" hidden>
+       <span id="cloudEmailDisplay" translate="no"></span>
+       <button type="button" id="cloudEmailChange">更换邮箱</button>
       </div>
-      <div id="cloudPassRow" class="cloudField" hidden>
-       <div class="cloudFieldHead">
-        <label for="cloudPassword" id="cloudPassLabel">密码（8 至 128 个字符）</label>
-        <button type="button" id="cloudForgot" hidden>忘记密码？</button>
+      <div id="cloudDetailFields" hidden>
+       <div class="cloudModeWrap">
+        <div id="cloudModeTabs" class="cloudModeTabs" role="tablist" aria-label="登录方式">
+         <button type="button" role="tab" data-auth-tab="otp" aria-selected="true">验证码登录</button>
+         <button type="button" role="tab" data-auth-tab="password" aria-selected="false">密码登录</button>
+        </div>
+        <select id="cloudMode" class="cloudModeNative" aria-label="登录方式" tabindex="-1">
+         <option value="otp">验证码登录</option><option value="password">密码登录</option>
+         <option value="register">邮箱注册</option><option value="reset">找回密码</option>
+        </select>
        </div>
-       <div class="cloudPassWrap">
-        <input id="cloudPassword" type="password" autocomplete="current-password" maxlength="128" placeholder="请输入 8 至 128 位密码">
-        <button type="button" id="cloudPassToggle" class="cloudPassToggle" aria-label="显示或隐藏密码" aria-pressed="false">
-         <svg class="eyeOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/><path d="M2.5 12C3.7 7.9 7.5 5 12 5s8.3 2.9 9.5 7c-1.2 4.1-5 7-9.5 7s-8.3-2.9-9.5-7z"/></svg>
-         <svg class="eyeClosed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A9.8 9.8 0 0 1 12 5c4.5 0 8.3 2.9 9.5 7a10.4 10.4 0 0 1-3.1 4.4M6.6 6.6A10.3 10.3 0 0 0 2.5 12c1.2 4.1 5 7 9.5 7 1.4 0 2.8-.3 4-.8"/></svg>
-        </button>
-       </div>
-       <div id="cloudStrength" class="cloudStrength" data-level="0" hidden>
-        <div class="cloudStrengthHead"><span>密码强度</span><span id="cloudStrengthLabel">待输入</span></div>
-        <div class="cloudStrengthBars" aria-hidden="true"><span id="cloudBar1"></span><span id="cloudBar2"></span><span id="cloudBar3"></span></div>
-        <div class="cloudStrengthRules">
-         <span id="cloudRuleLen" data-ok="false">至少 8 个字符</span>
-         <span id="cloudRuleAlpha" data-ok="false">包含英文字母</span>
-         <span id="cloudRuleSym" data-ok="false">包含数字</span>
+       <div id="cloudPassRow" class="cloudField" hidden>
+        <div class="cloudFieldHead">
+         <label for="cloudPassword" id="cloudPassLabel">密码（8 至 128 个字符）</label>
+         <button type="button" id="cloudForgot" hidden>忘记密码？</button>
+        </div>
+        <div class="cloudPassWrap">
+         <input id="cloudPassword" type="password" autocomplete="current-password" maxlength="128" placeholder="请输入 8 至 128 位密码">
+         <button type="button" id="cloudPassToggle" class="cloudPassToggle" aria-label="显示或隐藏密码" aria-pressed="false">
+          <svg class="eyeOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/><path d="M2.5 12C3.7 7.9 7.5 5 12 5s8.3 2.9 9.5 7c-1.2 4.1-5 7-9.5 7s-8.3-2.9-9.5-7z"/></svg>
+          <svg class="eyeClosed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A9.8 9.8 0 0 1 12 5c4.5 0 8.3 2.9 9.5 7a10.4 10.4 0 0 1-3.1 4.4M6.6 6.6A10.3 10.3 0 0 0 2.5 12c1.2 4.1 5 7 9.5 7 1.4 0 2.8-.3 4-.8"/></svg>
+         </button>
+        </div>
+        <div id="cloudStrength" class="cloudStrength" data-level="0" hidden>
+         <div class="cloudStrengthHead"><span>密码强度</span><span id="cloudStrengthLabel">待输入</span></div>
+         <div class="cloudStrengthBars" aria-hidden="true"><span id="cloudBar1"></span><span id="cloudBar2"></span><span id="cloudBar3"></span></div>
+         <div class="cloudStrengthRules">
+          <span id="cloudRuleLen" data-ok="false">至少 8 个字符</span>
+          <span id="cloudRuleAlpha" data-ok="false">包含英文字母</span>
+          <span id="cloudRuleSym" data-ok="false">包含数字</span>
+         </div>
         </div>
        </div>
-      </div>
-      <div id="cloudVerify" class="cloudField">
-       <label for="cloudCode">邮箱验证码</label>
-       <div class="cloudVerifyRow">
-        <input id="cloudCode" aria-describedby="cloudDelivery" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字验证码">
-        <button type="button" id="cloudSend">发送验证码</button>
+       <div id="cloudVerify" class="cloudField">
+        <label for="cloudCode">邮箱验证码</label>
+        <div class="cloudVerifyRow">
+         <input id="cloudCode" aria-describedby="cloudDelivery" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字验证码">
+         <button type="button" id="cloudSend">发送验证码</button>
+        </div>
+        <small id="cloudDelivery" hidden>没收到？请在垃圾邮件中搜索 WatchDesk，核对邮箱，倒计时结束后可重发。仅最新验证码有效。</small>
        </div>
-       <small id="cloudDelivery" hidden>没收到？请在垃圾邮件中搜索 WatchDesk，核对邮箱，倒计时结束后可重发。仅最新验证码有效。</small>
       </div>
       <input id="cloudUrl" type="url" class="cloudHiddenUrl" autocomplete="off" spellcheck="false" tabindex="-1" aria-hidden="true">
-      <button type="button" id="cloudLogin" class="on">立即登录</button>
-      <p class="cloudSubNote">仅向可信服务提交邮箱和密码。登录不会自动上传本机资料。</p>
+      <label class="cloudStayRow" id="cloudStayRow" hidden><input type="checkbox" id="cloudStay" autocomplete="off"><span>在此设备保持登录 30 天</span></label>
+      <button type="button" id="cloudEmailContinue" class="on">使用邮箱继续</button>
+      <button type="button" id="cloudLogin" class="on" hidden>立即登录</button>
+      <p id="cloudGuestHint" class="cloudGuestHint" hidden><span>想先试试？</span><button type="button" id="cloudContinue">游客登录</button></p>
+      <p id="cloudAuthNote" class="cloudSubNote" hidden>仅向可信服务提交邮箱和密码。登录不会自动上传本机资料。</p>
      </div>
      <div id="cloudSession" hidden>
       <div class="cloudSuccessHead">
@@ -779,7 +771,6 @@ const startupWatch=(()=>{
       <div class="cloudRow"><input id="cloudTicket" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="16" placeholder="连接码"><button type="button" id="cloudRedeem">确认连接</button></div>
      </div>
      <div class="cloudBottomLinks">
-      <button type="button" id="cloudContinue">以游客身份进入</button>
       <button type="button" id="cloudBackup">本地数据与备份</button>
      </div>
     </div>
