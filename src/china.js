@@ -21,7 +21,7 @@ function code(input){
  const venue=/^(60|68)/.test(s)?'SH':/^(00|30)/.test(s)?'SZ':/^92/.test(s)?'BJ':''
  return venue&&(!m[2]||m[2]===venue)?m[1]+'.'+venue:''
 }
-const {tickAnomaly,rejectQuote}=require('./market')
+const {tickAnomaly,rejectQuote,tradingDay}=require('./market')
 const fs=require('node:fs/promises')
 const path=require('node:path')
 const directoryUrl='https://www.cninfo.com.cn/new/data/szse_stock.json'
@@ -323,7 +323,7 @@ function delayedSnapshot(tick,now){
  const local=new Date(now+8*3600000)
  const minute=local.getUTCHours()*60+local.getUTCMinutes()
  // A previous-session timestamp also warrants a second read, never a fabricated tick.
- return local.getUTCDay()%6!==0&&
+ return tradingDay(local.toISOString().slice(0,10),true).open&&
    ((minute>=570&&minute<691)||(minute>=780&&minute<901))
 }
 async function snapshots(names,sinaFirst=false,verify=false){
@@ -342,7 +342,7 @@ async function snapshots(names,sinaFirst=false,verify=false){
      const now=Date.now(),local=new Date(now+28800000),m=local.getUTCHours()*60+local.getUTCMinutes()
      const ages=rows.filter(t=>!t.noTrades&&t.time<=now&&Math.floor((t.time+28800000)/86400000)===Math.floor((now+28800000)/86400000))
        .map(t=>Math.floor((now-t.time)/1000)).sort((a,b)=>a-b)
-     if(local.getUTCDay()%6&&((m>=570&&m<690)||(m>=780&&m<900)))monitor.observe(id,ages[Math.floor(ages.length/2)])
+     if(tradingDay(local.toISOString().slice(0,10),true).open&&((m>=570&&m<690)||(m>=780&&m<900)))monitor.observe(id,ages[Math.floor(ages.length/2)])
      return rows
    })
    return Object.assign(get,{id})
@@ -626,7 +626,7 @@ async function alternateDay(name,end='',limit=640){
 }
 async function repairDaily(item,calendar,fetchRange,backup){
  const dates=new Set(item.data.map(b=>b.date))
- const missing=calendar.filter(b=>b.date>item.data[0].date&&b.date<item.data.at(-1).date&&!dates.has(b.date))
+ const missing=calendar.filter(b=>tradingDay(b.date,true).open&&b.date>item.data[0].date&&b.date<item.data.at(-1).date&&!dates.has(b.date))
  const result={...item,missing:missing.length,recovered:0,gapDates:[]}
  if(!missing.length)return result
  try{

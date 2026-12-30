@@ -408,3 +408,38 @@ test('overlapping batches ignore unsolicited symbols and stale duplicates',async
  const [,rows]=await Promise.all([read(['A'],'s'),read(['B','A'],'s')])
  assert.deepEqual(rows,[{name:'B',time:3},{name:'A',time:2}])
 })
+
+test('exchange holidays, weekend makeup workdays and NYSE half days use exchange dates',()=>{
+ const m=require('../src/market')
+ for(const d of ['2026-02-23','2026-02-28','2027-02-08','2027-10-07']){
+   assert.equal(m.quoteHealth(d+' 10:30',true,180).regular,false)
+   const now=Date.parse(d+'T10:30:00+08:00')
+   assert.equal(cn.delayedSnapshot({time:now-120000},now),false)
+ }
+ assert.equal(m.quoteHealth('2027-02-15 10:00',true,120).regular,true)
+ assert.equal(m.quoteHealth('2027-02-15 10:00',false,120).regular,false)
+ assert.equal(m.quoteHealth('2026-11-27 12:59',false,180).regular,true)
+ assert.equal(m.quoteHealth('2026-11-27 13:00',false,180).regular,false)
+ assert.equal(m.tradingDay('2030-02-04',true).known,false)
+ const ref=['2026-11-25','2026-11-26','2026-11-27'].map(date=>({date,c:1}))
+ assert.deepEqual(m.historyAudit([ref[0],ref[2]],ref,false).missing,[])
+ assert.deepEqual(m.historyAudit([ref[0],ref[2]],ref,true).missing,['2026-11-26'])
+})
+test('bounded successful latency percentiles, sparse backup sampling and recovery',async()=>{
+ let now=0
+ const m=require('../src/quote-engine').createMonitor(()=>now)
+ const a='cn-tencent-tick',b='cn-sina-tick'
+ for(const ms of [900,800,1200,1000,950])await m.measure(a,()=>{now+=ms})
+ m.observe(a,2);m.observe(a,7)
+ const row=m.report(true)[0]
+ assert.deepEqual([row.p50,row.p95,row.maxMs,row.lagP95],[950,1200,1200,7])
+ assert.equal(m.preferBackup(a,b),true)
+ assert.equal(m.preferBackup(a,b),false)
+ for(let i=0;i<3;i++)await m.measure(b,()=>{now+=100})
+ m.observe(b,3)
+ assert.equal(m.preferBackup(a,b),true)
+ now+=30001
+ assert.equal(m.preferBackup(a,b),false)
+ now+=300001
+ assert.deepEqual(m.report(true),[])
+})

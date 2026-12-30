@@ -66,13 +66,22 @@ function stream(res,names){
  ws.onerror=ws.onclose=()=>{if(!res.destroyed)res.end()}
 }
 
+const {tradingDay}=require('./market')
 function parseMinutes(raw,name){
  const result=raw.chart.result?.[0],meta=result?.meta
  if(!meta||meta.symbol!==name||meta.currency!=='USD'||meta.dataGranularity!=='1m'||
    meta.exchangeTimezoneName!=='America/New_York'||!['ETF','EQUITY'].includes(meta.instrumentType))
    throw Error('该品种没有可用的美股分钟行情')
  const periods=['pre','regular','post'].flatMap(session=>
-   (meta.tradingPeriods?.[session]||[]).flat().filter(Boolean).map(({start,end})=>({start,end,session})))
+   (meta.tradingPeriods?.[session]||[]).flat().filter(Boolean).flatMap(({start,end})=>{
+     if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||start>8640000000000)return []
+     if(session!=='regular')return [{start,end,session}]
+     // Regular NYSE sessions start and finish on the same UTC date.
+     const day=tradingDay(new Date(start*1000).toISOString().slice(0,10),false)
+     if(day.known&&!day.open)return []
+     if(day.close==='13:00')end=Math.min(end,start+210*60)
+     return [{start,end,session}]
+   }))
  if(!periods.length)throw Error('缺少交易时段，暂时无法显示分钟行情')
  const q=result.indicators.quote[0], unique=new Map()
  for(const [i,ts] of result.timestamp.entries()){

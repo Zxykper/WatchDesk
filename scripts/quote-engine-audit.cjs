@@ -21,7 +21,7 @@ async function check(browser,market,width){
  await page.route('**/api/**',async r=>{
    const u=new URL(r.request().url())
    if(u.pathname==='/api/quote-health')return r.fulfill({json:[
-     {id:cn?'cn-east-day':'us-yahoo1',ok:false,ms:1725,total:4,failed:2,avg:124,cooldown:22,score:37,lag:106},
+     {id:cn?'cn-east-day':'us-yahoo1',ok:false,ms:1725,p50:100,p95:148,maxMs:148,total:4,failed:2,avg:124,cooldown:22,score:37,lag:106},
      {id:cn?'cn-tencent-day':'us-yahoo2',ok:true,ms:65,total:8,failed:0,avg:72,cooldown:0}
    ]})
    if(!u.pathname.endsWith('/history'))return r.fulfill({json:[]})
@@ -71,9 +71,17 @@ async function check(browser,market,width){
  assert.deepEqual(calls,[names[1]])
  assert.equal(await page.evaluate(()=>stock.name),names[1])
  await page.click('#qualityBtn')
+ assert.equal(await page.isVisible('#mobilePower'),width<=720)
+ if(width<=720){
+   await page.check('#mobilePower')
+   assert.ok(await page.evaluate(()=>savingPower()&&window.localStorage.getItem('watchdesk.mobilePower.v1')==='on'))
+   await page.uncheck('#mobilePower')
+ }
+ assert.ok(await page.innerText('#exchangeSchedule'))
  await page.click('#sourceHealth summary')
  await page.waitForSelector('#sourceRows [data-warn=true]')
  assert.match(await page.innerText('#sourceRows'),/1725 ms/)
+ assert.match(await page.innerText('#sourceRows'),/P50 100 .*P95 148/)
  assert.match(await page.innerText('#sourceRows'),/37\/100.*106 s/)
  assert.equal(await page.locator('#sourceRows>div').count(),2)
  await page.click('#checkHistory')

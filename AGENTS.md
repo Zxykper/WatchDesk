@@ -1,7 +1,7 @@
 ## 项目目标与核心大需求
 
 - 观澜 WatchDesk 是面向个人用户的本地看盘、研究、预警、模拟交易与可选加密云同步工作台。
-- 状态以 **v1.6.20** 主线为准。[x] 已完成，[~] 进行中或部分支持，[ ] 未开始。
+- 状态以 **v1.6.21** 主线为准。[x] 已完成，[~] 进行中或部分支持，[ ] 未开始。
 - [x] 首次启动可选择游客模式或邮箱登录/注册，并选择 A 股或美股，后续按设备恢复进入方式与上次市场，顶栏可直接切换。
 - [x] 支持代码、中文名和拼音找股，A 股除权除息标识与完整名称分开显示。
 - [x] 自选支持分组、排序、搜索及批量操作；大列表在自选股中心按可见区域渲染，侧栏 150+ 只起分组渲染与事件委托，支撑千股流畅切换。
@@ -44,7 +44,7 @@
 
 ## 技术栈与关键目录
 
-- `package.json` 定义版本（`1.6.20`）、Node.js 范围、依赖（`pg`、`jose`）及 npm 命令，`Start-WatchDesk.cmd` 为 Windows 启动入口。
+- `package.json` 定义版本（`1.6.21`）、Node.js 范围、依赖（`pg`、`jose`）及 npm 命令，`Start-WatchDesk.cmd` 为 Windows 启动入口。
 - `server.js` 提供 Node.js 本机/公网 HTTP 服务、静态资源、行情路由、自定义 AI 转发及可选嵌入的同步接口。
 - `sync-server.js`、`email-auth.js`、`google-identity.js` 提供独立/嵌入账号同步服务、SQLite/PostgreSQL 存储、邮箱验证码认证与 Resend / Google Apps Script 发信。
 - `src/welcome.html`、`src/index.html`、`src/style.css` 负责市场入口、工作台结构和主题。
@@ -68,7 +68,7 @@
 - `desktop/WatchDesk.cs`、`desktop/app.manifest` 为 Windows WinForms / WebView2 宿主、OTA 更新器与清单。
 - `desktop/host.js` 管理桌面端本地服务生命周期。
 - `desktop/build.ps1`、`desktop/installer.ps1`、`desktop/Setup.nsi` 负责桌面构建与 NSIS 安装。
-- `tests/` 为 Node.js 测试（当前 481 项），`scripts/google-audit.cjs`、`scripts/ui-suite.cjs`、`scripts/cloud-audit.cjs`、`scripts/sidebar-drag-audit.cjs` 等用于浏览器验收，`scripts/watchdesk-mail.gs` 为 Google Apps Script 发信脚本。
+- `tests/` 为 Node.js 测试（当前 484 项），`scripts/google-audit.cjs`、`scripts/ui-suite.cjs`、`scripts/cloud-audit.cjs`、`scripts/sidebar-drag-audit.cjs` 等用于浏览器验收，`scripts/watchdesk-mail.gs` 为 Google Apps Script 发信脚本。
 - `README.md`、`docs/GUIDE.md`、`docs/CHANGELOG.md`、`docs/ROADMAP.md`、`docs/SYNC.md`、`docs/OTA.md`、`docs/QUOTE-ACCEPTANCE.md` 及中英文协议文档记录入口、用法、规范与验收。
 
 ## 架构约束与已踩过的坑
@@ -119,6 +119,8 @@
 - 网页和 PWA 通过 `/api/version` 检查版本。前台恢复可自动刷新，定时检查仅提示。弹窗、回放或输入期间避免自动刷新，同一版本防止循环重载。WebView2 跳过网页检查，改走 Windows OTA。
 
 ### 行情、缓存与本地数据
+
+- 交易所常规日历由 src/market.js 的 tradingDay 提供。目前覆盖两市 2026、2027 年，新增年份需核对交易所公告与提前收盘时间，见 docs/QUOTE-ACCEPTANCE.md。
 
 - 切换标的、市场、周期或复权方式后丢弃过期响应，不得闪现其他股票或演示数据。
 - 预加载优先当前标的和自选，限制后台并发，缓存或网络失败不能阻塞首屏操作。
@@ -212,8 +214,8 @@
 
 ## 当前进度与下一步
 
-- 最近发布标签 **v1.6.20**，与 `origin/main` 同步。
-- 本次基线核查通过 481 / 481 项 Node.js 测试（含配置 `WD_TEST_PG` 的 PostgreSQL 回环测试）。浏览器验收、真机、WebView2、真实收信、真实 OpenD 授权及中转站计费需分别记录，不能用模拟测试代替。
+- 最近发布标签 **v1.6.21**，与 `origin/main` 同步。
+- 本次基线核查通过 484 / 484 项 Node.js 测试（含配置 `WD_TEST_PG` 的 PostgreSQL 回环测试）。浏览器验收、真机、WebView2、真实收信、真实 OpenD 授权及中转站计费需分别记录，不能用模拟测试代替。
 - 新会话先核对工作树、主线与标签，保留用户本地改动。涉及共享布局或账号中心时同时检查两市、两种语言、三套主题、手机（含 320/390px）与电脑端。
 - 排查布局优先阅读 `src/dashboard.js`、`src/workspace.js`（`resizeBoards`）、`src/widgets.js`（锚点恢复、停靠与手机导航）及 `src/cloud.js`（账号中心与同步）。
 - 跨屏断开恢复及 Windows OTA 多会话/断电验收仍待评估。路线图与源码进度不一致时先核查实际实现和测试。

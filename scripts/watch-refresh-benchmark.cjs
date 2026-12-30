@@ -36,6 +36,18 @@ async function run(browser,width){
    window.newRows=0
    new MutationObserver(records=>{for(const record of records)newRows+=record.addedNodes.length}).observe(list,{childList:true})
  })
+ const rotation=await page.evaluate(()=>{
+   const saved=watchOffset,seen=new Set()
+   for(let i=0;i<100;i++){
+     const {base,extra,rotationStep}=quoteCoverage()
+     if(!base.includes(stock.name)||base.length>30||extra.length>30)throw Error('subscription budget')
+     for(const name of [...base,...extra])seen.add(name)
+     watchOffset=(watchOffset+rotationStep)%stocks.length
+   }
+   watchOffset=saved
+   return seen.size
+ })
+ assert.equal(rotation,1000)
  const memory=async()=>{
    await cdp.send('HeapProfiler.collectGarbage')
    const {nodes,jsEventListeners}=await cdp.send('Memory.getDOMCounters')

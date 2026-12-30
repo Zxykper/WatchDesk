@@ -122,6 +122,8 @@ function addTick(snapshot,tick){
 // Visual guide only. Never bridge lunch or overnight, or synthesize bars.
 function minuteLink(a,b,scale){
  if(!a||a.date.slice(0,10)!==b.date.slice(0,10)||a.date.slice(11,13)<'12'&&b.date.slice(11,13)>='12')return null
+ const date=a.date.slice(0,10)
+ if(exchangeClosures[1].has(date))return null
  const steps=(b.t-a.t)/(60*scale)
  return Number.isInteger(steps)&&steps>0?steps-1:null
 }
@@ -200,10 +202,21 @@ function zoomEnd(slots,end,oldCount,count,ratio){
  }
  return lo>count&&Math.abs(anchor(lo-1,count)-target)<Math.abs(anchor(lo,count)-target)?lo-1:lo
 }
+// Exchange-local dates. See docs/QUOTE-ACCEPTANCE.md for official schedules.
+const exchangeClosures=[
+ new Set('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24'.split(' ')),
+ new Set('2026-01-01 2026-01-02 2026-02-16 2026-02-17 2026-02-18 2026-02-19 2026-02-20 2026-02-23 2026-04-06 2026-05-01 2026-05-04 2026-05-05 2026-06-19 2026-09-25 2026-10-01 2026-10-02 2026-10-05 2026-10-06 2026-10-07 2027-01-01 2027-02-05 2027-02-08 2027-02-09 2027-02-10 2027-02-11 2027-02-12 2027-04-05 2027-05-03 2027-05-04 2027-05-05 2027-06-09 2027-09-15 2027-10-01 2027-10-04 2027-10-05 2027-10-06 2027-10-07'.split(' '))
+]
+const shortDays=new Set(['2026-11-27','2026-12-24','2027-11-26'])
+function tradingDay(date,china){
+ const known=/^202[67]-/.test(date)
+ const open=new Date(date).getUTCDay()%6>0&&!exchangeClosures[china?1:0].has(date)
+ return {known,open,close:china?'15:00':shortDays.has(date)?'13:00':'16:00'}
+}
 function quoteHealth(now,china,age,offline,retrying,stale){
  const hm=now.slice(11,16)
- const regular=new Date(now.slice(0,10)).getUTCDay()%6!==0&&hm>='09:30'&&
-   (china?hm<'11:30'||hm>='13:00'&&hm<'15:00':hm<'16:00')
+ const day=tradingDay(now.slice(0,10),china)
+ const regular=day.open&&hm>='09:30'&&hm<day.close&&(!china||hm<'11:30'||hm>='13:00')
  let issue=''
  if(offline)issue='网络离线'
  else if(retrying)issue='重连中'
@@ -244,9 +257,9 @@ function watchMove(samples,tick,threshold,ratio=3){
  return events
 }
 // Score only dates observable in both series. A missing session may be a suspension.
-function coverageScore(data,calendar){
+function coverageScore(data,calendar,china){
  if(!data?.length||!calendar?.length)return null
- const audit=historyAudit(data,calendar.slice(-120))
+ const audit=historyAudit(data,calendar.slice(-120),china)
  if(!audit)return null
  const missing=audit.missing.length
  return {...audit,score:Math.floor(100*(audit.total-missing)/audit.total)}
@@ -320,14 +333,14 @@ function dailyReview(data){
  return out
 }
 // Compare only the intersection of observed ranges. No synthetic calendar or prices.
-function historyAudit(data,reference){
+function historyAudit(data,reference,china){
  if(!data.length||!reference.length)return null
  const start=[data[0].date,reference[0].date].sort()[1]
  const end=[data.at(-1).date,reference.at(-1).date].sort()[0]
  if(!start||!end||start>=end)return null
  const observed=new Set(data.map(b=>b.date))
  const dates=[...new Set(reference.filter(b=>b.date>=start&&b.date<=end&&b.c>0&&
-   /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(b.date)&&new Date(b.date).getUTCDay()%6!==0).map(b=>b.date))]
+   /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(b.date)&&(china==null?new Date(b.date).getUTCDay()%6!==0:tradingDay(b.date,china).open)).map(b=>b.date))]
  if(dates.length<2)return null
  return {start:dates[0],end:dates.at(-1),total:dates.length,missing:dates.filter(d=>!observed.has(d))}
 }
@@ -373,6 +386,6 @@ function restoreMinutes(old,item,network=false){
  const restored=data.length-item.data.length
  return restored?{...item,data,restored}:item
 }
-root.market={restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 if(typeof module!=='undefined')module.exports=root.market
 })(globalThis)

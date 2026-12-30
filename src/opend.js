@@ -70,6 +70,7 @@ function epoch(r){
  }
  return NaN
 }
+const {tradingDay}=require('./market')
 function bars(name,rows,minute,title){
  const data=[],sessions=new Map()
  for(const r of rows){
@@ -81,10 +82,11 @@ function bars(name,rows,minute,title){
      const t=epoch(r)-60
      if(!Number.isFinite(t))throw Error('富途分钟时间无效')
      const local=et.format(t*1000),date=local.slice(0,10),clock=local.slice(11,16)
-     if(clock<'09:30'||clock>='16:00')continue
+     const day=tradingDay(date,false)
+     if(!day.open||clock<'09:30'||clock>=day.close)continue
      if(t<=data.at(-1)?.t)throw Error('富途分钟顺序异常')
      const start=t-(Number(clock.slice(0,2))*60+Number(clock.slice(3))-570)*60
-     sessions.set(date,{start,end:start+23400,session:'regular'})
+     sessions.set(date,{start,end:start+(day.close==='13:00'?12600:23400),session:'regular'})
      data.push({t,o,h,l,c,v})
    }else{
      const date=r.time?.slice(0,10)

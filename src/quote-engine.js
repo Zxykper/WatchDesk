@@ -156,6 +156,9 @@ function createMonitor(now=Date.now){
    if(!state||!Number.isFinite(lag)||lag<0)return
    if(cooling(id))return
    state.lag=lag;state.observed=now()
+   state.ages||=[]
+   state.ages.push({lag,end:state.observed})
+   if(state.ages.length>20)state.ages.shift()
  }
  function preferBackup(a,b){
    if(cooling(b))return false
@@ -168,7 +171,15 @@ function createMonitor(now=Date.now){
      return false
    }
    const recent=report(true),x=recent.find(r=>r.id===a),y=recent.find(r=>r.id===b)
-   const degraded=!!(x&&x.total>=3&&x.score<80&&y?.ok&&y.score>=x.score+15)
+   // Use one ordinary request to sample an idle backup when the primary stays slow.
+   if(x?.successes>=5&&x.p50>=800&&(!y||y.ok&&y.successes<3&&y.p95<x.p50*.7&&(y.lag==null||y.lag<=90))&&now()>=(state.sampleAt||0)){
+     state.sampleAt=now()+30000
+     return true
+   }
+   // Require a sustained speed advantage and an equally fresh healthy backup.
+   const faster=x?.successes>=5&&y?.successes>=3&&x.p50>=800&&y.p95<x.p50*0.7&&
+     y.score>=x.score&&y.score>=85&&(x.lag==null||y.lag!=null&&y.lag<=x.lag+5)
+   const degraded=!!(x&&x.total>=3&&y?.ok&&((x.score<80&&y.score>=x.score+15)||faster))
    if(!degraded){if(state)state.tryAt=0;return false}
    if(state.tryAt&&now()>=state.tryAt){state.tryAt=now()+30000;return false}
    state.tryAt||=now()+30000
@@ -186,6 +197,13 @@ function createMonitor(now=Date.now){
    }
    if(detailed)for(const row of rows){
      const state=channels.get(row.id)
+     const times=state.samples.filter(s=>s.ok&&now()-s.end<300000).map(s=>s.ms).sort((a,b)=>a-b)
+     row.successes=times.length
+     row.p50=times[Math.ceil(times.length*.5)-1]??null
+     row.p95=times[Math.ceil(times.length*.95)-1]??null
+     row.maxMs=times.at(-1)??null
+     const ages=(state.ages||[]).filter(s=>now()-s.end<300000).map(s=>s.lag).sort((a,b)=>a-b)
+     row.lagP95=ages[Math.ceil(ages.length*.95)-1]??null
      row.lag=now()-state.observed<90000?state.lag:null
      const failed=state.samples.filter(s=>now()-s.end<300000&&s.transient).length
      row.badGateway=state.badGateway||0

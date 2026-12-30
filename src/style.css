@@ -12374,3 +12374,10 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
   max-height:calc(var(--visible-height) - 12px);
  }
 }
+
+#qualityPanel #exchangeSchedule{font-size:12px;color:var(--subtle-ui);overflow-wrap:anywhere}
+#mobilePowerRow{display:none}
+@media(max-width:720px){
+ #qualityPanel #mobilePowerRow{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;line-height:1.5}
+ #mobilePower{flex:none;width:18px;height:18px;accent-color:var(--accent-ui)}
+}

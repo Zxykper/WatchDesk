@@ -149,6 +149,7 @@ function missingDays(item,saved,raw){
   if(item.skipped)for(const time of raw.chart.result[0].timestamp){
     if(Number.isFinite(time)&&time>0&&time<=Date.now()/1000+86400&&day(time)>start&&!dates.has(day(time)))missing.add(day(time))
   }
+  for(const date of missing)if(!require('./src/market').tradingDay(date,false).open)missing.delete(date)
   return missing
 }
 async function history(name,force,fetcher=request,dir=cache) {
@@ -299,7 +300,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.20'}catch{return '1.6.20'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.21'}catch{return '1.6.21'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env

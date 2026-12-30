@@ -411,7 +411,7 @@ test('radar parses recognized signals once and rejects invalid times and board i
 })
 
 test('daily repair keeps real cached bars and only adds confirmed missing sessions',async()=>{
- const bars=[1,2,3,4,5].map(i=>({date:'2026-01-0'+i,c:i,v:100}))
+ const bars=[1,2,3,4,5].map(i=>({date:'2026-01-0'+(i+4),c:i,v:100}))
  const a={name:'600000.SH',data:bars.slice(0,2)}
  const merged=require('../src/cnstore').merge(a,{name:a.name,data:[bars[0],bars[4]]})
  assert.equal(merged.restored,1)
@@ -563,4 +563,12 @@ test('peer members fail over, retain stale results and identify a complete outag
  assert.deepEqual(hosts,['push2delay2.eastmoney.com','push2delay.eastmoney.com'])
  assert.equal((await cn.api('members','BK98765',true)).stale,true)
  await assert.rejects(cn.api('members','BK98766',true),/成分股接口暂不可用/)
+})
+
+test('closed dates cannot trigger daily repair even if a benchmark includes them',async()=>{
+ const data=['2026-01-01','2026-01-02','2026-01-03','2026-01-04'].map(date=>({date,c:10,v:1}))
+ let reads=0
+ const result=await cn.repairDaily({name:'600000.SH',data:[{date:'2025-12-31'},{date:'2026-01-05'}]},data,()=>{reads++})
+ assert.equal(reads,0)
+ assert.equal(result.missing,0)
 })
