@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.33.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.34.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -239,7 +239,7 @@ sealed partial class Desk : Form {
                 }catch(Exception){child.Dispose();children.Remove(kind);}
                 finally{deferral.Complete();}
             };
-            web.ContentLoading+=(o,a)=>{embedded=false;generation="";};
+            web.ContentLoading+=(o,a)=>{embedded=false;generation="";ResolveOffer(false);};
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
             web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
@@ -590,7 +590,7 @@ sealed partial class Desk : Form {
         NotifyFrame();
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
-        closing=true;
+        closing=true;ResolveOffer(false);
         if(!smoke&&!safeMode&&!full)SaveBounds(this,"main");
         foreach(var child in new System.Collections.Generic.List<Form>(children.Values))if(!child.IsDisposed)child.Close();
         updateTimer.Dispose();

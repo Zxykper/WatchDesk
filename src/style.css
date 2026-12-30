@@ -12180,41 +12180,12 @@ body[data-theme=light] #cloudPanel .cloudSyncCard{
  background:var(--surface-well);border:1px solid var(--edge-ui);
  display:flex;flex-direction:column;gap:8px;margin-bottom:10px;
 }
-#cloudPanel .cloudToggleRow{
- display:flex!important;align-items:center!important;justify-content:space-between!important;
- gap:10px!important;padding:0!important;cursor:pointer;
-}
-#cloudPanel .cloudToggleCopy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
-#cloudPanel .cloudToggleCopy strong{font-size:13px;font-weight:650;margin:0;color:var(--text-ui,inherit)}
-#cloudPanel .cloudToggleCopy small{display:block!important;font-size:11.5px;color:var(--subtle-ui);line-height:1.35}
-#cloudPanel .cloudSwitch{
- appearance:none;-webkit-appearance:none;
- width:42px!important;height:24px!important;min-height:24px!important;
- flex:none;margin:0;padding:0;border-radius:99px!important;
- background:color-mix(in srgb,var(--subtle-ui) 32%,var(--panel-ui))!important;
- border:1px solid var(--edge-ui)!important;
- position:relative;cursor:pointer;
- transition:background-color .16s ease,border-color .16s ease;
-}
-#cloudPanel .cloudSwitch::after{
- content:'';position:absolute;top:2px;left:2px;
- width:18px;height:18px;border-radius:50%;background:#ffffff;
- box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .16s ease;
-}
-#cloudPanel .cloudSwitch:checked{
- background:color-mix(in srgb,var(--accent-ui) 82%,var(--primary-bg))!important;
- border-color:var(--accent-ui)!important;
-}
-body[data-theme=light] #cloudPanel .cloudSwitch:checked{
- background:var(--primary-bg)!important;border-color:var(--primary-border)!important;
-}
-#cloudPanel .cloudSwitch:checked::after{transform:translateX(18px)}
 #cloudPanel #cloudLater{cursor:pointer;min-height:26px;line-height:26px;color:var(--subtle-ui);font-size:12px}
 #cloudPanel #cloudLater:hover{color:var(--accent-ui)}
 #cloudPanel .cloudInfo{min-width:0;overflow-wrap:anywhere}
 @media(max-width:720px){#cloudPanel #cloudLater{min-height:36px;line-height:36px}}
 #cloudPanel #cloudControls{
- display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--edge-ui);
+ display:flex;flex-direction:column;gap:8px;
 }
 #cloudPanel #cloudScope{font-size:13px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
 #cloudPanel #cloudRisk{
@@ -12324,7 +12295,7 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
 
 #cloudPanel .cloudDivider{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:12px;letter-spacing:.04em;color:var(--subtle-ui)}
 #cloudPanel .cloudDivider::before,#cloudPanel .cloudDivider::after{content:"";flex:1;border-top:1px solid var(--edge-ui)}
-#cloudPanel :is(.googleAction,.cloudSwitch,#cloudLinkConfirm,#cloudLinkCancel):focus-visible{outline:3px solid currentColor;outline-offset:3px}
+#cloudPanel :is(.googleAction,#cloudLinkConfirm,#cloudLinkCancel):focus-visible{outline:3px solid currentColor;outline-offset:3px}
 #cloudPanel :is(#cloudPair,#cloudLinkPrompt){border:1px solid #8796a877;padding:12px;border-radius:10px;margin:8px 0 16px;overflow-wrap:anywhere}
 #cloudPanel #cloudLinkPrompt p{margin:0 0 10px;font-size:14px;line-height:1.5}
 #cloudPanel :is(#cloudTicket,#cloudRedeem,#cloudLinkConfirm,#cloudLinkCancel){min-height:44px}
@@ -12597,3 +12568,24 @@ body #mobileNav button:focus-visible{outline-offset:-2px}
 
 #batchLabel :is(label,select){min-width:0;max-width:100%}
 #batchStats{display:block;line-height:1.6;margin:6px 0;color:var(--subtle-ui);overflow-wrap:anywhere}
+
+/* A non-modal WebView2 update notice, including when settings is open. */
+#otaNotice{
+ position:fixed;inset:auto 18px 18px auto;z-index:2147483646;margin:0;
+ box-sizing:border-box;width:min(380px,calc(100vw - 36px));max-height:calc(100vh - 62px);
+ overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
+ background:var(--card-face);color:var(--text-ui);border:1px solid var(--edge-ui);
+ border-radius:12px;box-shadow:0 10px 34px #0004;padding:16px 18px;
+ font:13px/1.55 system-ui,sans-serif;text-align:left;white-space:normal;
+}
+#otaNotice>strong{display:block;font-size:16px;padding-right:30px}
+#otaNotice>small{display:block;color:var(--subtle-ui);margin-top:4px;font-size:12px}
+#otaNotice ul{padding:0 0 0 18px;list-style:disc;margin:12px 0}
+#otaNotice li{display:list-item;margin:4px 0}
+#otaNotice li::marker{color:var(--accent-ui)}
+#otaNotice p{margin:10px 0 2px}
+#otaNotice>div{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#otaNotice button{width:auto;min-height:32px;border-radius:7px;padding:5px 12px;font-size:13px}
+#otaNotice>button{position:absolute;right:10px;top:9px;width:32px;padding:0;font-size:18px;background:transparent;border:none;color:inherit}
+#otaNotice>button:hover{background:var(--wash-ui)}
+#otaNotice button:focus-visible{outline:2px solid var(--accent-ui);outline-offset:2px}

@@ -143,12 +143,12 @@ async function listen(s){
      assert.equal(await desk.getAttribute('#cloudRuleSym','data-ok'),'false')
      assert.match(await desk.innerText('#cloudStatus'),/英文字母和数字/)
      await desk.fill('#cloudPassword',secret)
-     await desk.click('#cloudLogin');await desk.waitForSelector('#cloudOpt')
-     assert.ok(await desk.isChecked('#cloudOpt'))
+     await desk.evaluate(()=>localStorage.setItem('watchdesk.manualSync.v1','off'))
+     await desk.click('#cloudLogin');await desk.waitForSelector('#cloudPull:enabled')
+     assert.equal(await desk.locator('#cloudOpt').count(),0)
      assert.ok(await desk.isVisible('#cloudBackup'))
-     await desk.uncheck('#cloudOpt')
      assert.equal(await desk.inputValue('#cloudPassword'),'')
-     assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'online')
+     assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'sync')
      assert.ok(!await desk.isVisible('#cloudRisk'))
      await desk.click('#cloudLater')
      assert.ok(await desk.isVisible('#cloudRisk'))
@@ -156,7 +156,6 @@ async function listen(s){
      await desk.click('#prefCloud')
      assert.ok(await desk.isVisible('#cloudLogout'))
      assert.equal(await desk.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456789)
-     await desk.check('#cloudOpt')
      assert.equal(await desk.getAttribute('#cloudOpen','data-account'),'sync')
      const push=async p=>{
        assert.equal(await p.locator('select#cloudScope').count(),0)
@@ -198,7 +197,7 @@ async function listen(s){
          await phone.click('[data-auth-tab="password"]')
          await phone.fill('#cloudPassword',secret)
        }
-       await phone.click('#cloudLogin');await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
+       await phone.click('#cloudLogin');await phone.waitForSelector('#cloudPull:enabled');assert.equal(await phone.locator('#cloudOpt').count(),0)
        assert.ok(await phone.isVisible('#cloudBackup'))
      }
      await login()
@@ -249,11 +248,7 @@ async function listen(s){
      await desk.evaluate(()=>localStorage.setItem('wd5.geometry','{"side":333}'))
      await pull(desk);await push(desk)
      await pull(phone)
-     // Turn sync off from another tab while restore is rechecking cloud revisions.
-     const sibling=await phone.context().newPage()
-     await sibling.route(app+'/sync-test',r=>r.fulfill({contentType:'text/html',body:'<title>sync test</title>'}))
-     await sibling.goto(app+'/sync-test')
-     const toggle=value=>sibling.evaluate(v=>localStorage.setItem('watchdesk.manualSync.v1',v),value)
+     // Closing the panel aborts a pending restore.
      const original=()=>phone.evaluate(()=>Object.fromEntries(Object.entries(window.localStorage).filter(([k])=>/watchdesk\.v2|watchdesk\.paper|wd5\.geometry|wd5\.layout/.test(k))))
      const saved=await original()
      let release,started
@@ -261,10 +256,9 @@ async function listen(s){
      await phone.route(path,async r=>{const response=await r.fetch();started();await gate;await r.fulfill({response}).catch(()=>{})},{times:1})
      await phone.click('#cloudRestore')
      await Promise.race([checking,new Promise((_,reject)=>setTimeout(()=>reject(Error("No restore verification")),9000).unref())])
-     try{await toggle('off');await phone.waitForSelector('#cloudOpt:not(:checked)')}finally{release()}
+     try{await phone.evaluate(()=>document.querySelector('#cloudPanel').close());await phone.waitForSelector('#cloudPanel',{state:'hidden'})}finally{release()}
      assert.deepEqual(await original(),saved)
-     await toggle('on');await phone.waitForSelector('#cloudOpt:checked')
-     await sibling.close()
+     await phone.evaluate(()=>document.querySelector('#cloudOpen').click())
      await pull(phone)
      // Force a mid-write quota failure, then retry with the same verified preview.
      await phone.evaluate(()=>{
@@ -328,7 +322,7 @@ async function listen(s){
      assert.equal(await phone.inputValue('#cloudMode'),'password')
      await desk.click('#cloudPull');await desk.waitForSelector('#cloudEmail')
      await phone.fill('#cloudPassword',next);await phone.click('#cloudLogin')
-     await phone.waitForSelector('#cloudOpt:enabled');assert.ok(await phone.isChecked('#cloudOpt'))
+     await phone.waitForSelector('#cloudPull:enabled');assert.equal(await phone.locator('#cloudOpt').count(),0)
      await pull(phone)
      await phone.click('#cloudDelete');await phone.waitForSelector('#cloudEmailContinue')
      assert.ok(await phone.isVisible('#cloudGoogle'))

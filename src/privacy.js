@@ -1,6 +1,6 @@
 // Shared by the market picker and direct workspace links. Independent of the app release number.
 ;(()=>{
- const key='watchdesk.privacy',version='terms:1.0|privacy:1.8|disclaimer:1.0'
+ const key='watchdesk.privacy',version='terms:1.0|privacy:1.9|disclaimer:1.0'
  const terms=[
  [
   "协议适用范围",
@@ -106,7 +106,7 @@
   "Windows 版本检查",
   "确认后，桌面版默认在启动时和每 6 小时向 GitHub 获取更新清单，可在设置中心关闭。GitHub 会收到连接地址和必要请求头。更新检查不上传自选、交易记录或密钥。下载和安装分别确认，程序备份保存在本机。确认升级或回退时，支持更新管理中心的版本会用当前 Windows 账户加密保存两市自选、布局、公式、策略、交易日志和模拟账户等本机记录。快照不上传，不随程序备份清理，保留至你手动删除。"
  ],
- ["可选账号与同步","游客无需登录。主动请求验证码、注册、登录或重置密码时，所选服务接收邮箱、网络连接信息及相应的验证码或密码。根据运营者配置，Google Apps Script 和 Gmail 或 Resend 处理收件地址和邮件内容以发送验证码。服务保存邮箱的带密钥摘要和加盐密码哈希。打开含 Google 登录按钮的登录或注册界面或选择绑定时，浏览器将连接 Google 身份服务。同步服务验证身份令牌、邮箱和 Google 账号标识，保存账号标识的带密钥摘要。连接码仅短时有效。解除绑定后删除关联，保留邮箱账号和云端副本。登录后手动同步默认开启，设备记住开关选择，不自动上传。确认上传或恢复时，一次传输 A 股和美股的自选与分组、工作台布局及各自的模拟账户 1–3（含委托和成交），两市分别保存。设备加密内容，服务管理加密材料，能够解密。服务保存密文、市场、类别、版本和时间。本机记住进入方式和手动同步开关。登录默认仅限当前页面。自愿选择保持登录时，网页通过受保护的 Cookie、Windows 通过系统加密存储设备授权，最长 30 天。服务端保存授权摘要、账号关联和到期时间。共用设备请勿勾选。退出账号可撤销本机授权，重置密码或解除绑定会撤销全部设备授权。关闭账号中心保留本页登录，刷新、切换市场或退出后本机资料保留。注销删除该服务上本账号两市在线记录。旧密钥账号记录不会自动关联或删除。日志与备份保留期限请咨询运营者。"]
+ ["可选账号与同步","游客无需登录。主动请求验证码、注册、登录或重置密码时，所选服务接收邮箱、网络连接信息及相应的验证码或密码。根据运营者配置，Google Apps Script 和 Gmail 或 Resend 处理收件地址和邮件内容以发送验证码。服务保存邮箱的带密钥摘要和加盐密码哈希。打开含 Google 登录按钮的登录或注册界面或选择绑定时，浏览器将连接 Google 身份服务。同步服务验证身份令牌、邮箱和 Google 账号标识，保存账号标识的带密钥摘要。连接码仅短时有效。解除绑定后删除关联，保留邮箱账号和云端副本。登录后即可使用云同步，不自动上传。确认上传或恢复时，一次传输 A 股和美股的自选与分组、工作台布局及各自的模拟账户 1–3（含委托和成交），两市分别保存。设备加密内容，服务管理加密材料，能够解密。服务保存密文、市场、类别、版本和时间。本机记住进入方式。登录默认仅限当前页面。自愿选择保持登录时，网页通过受保护的 Cookie、Windows 通过系统加密存储设备授权，最长 30 天。服务端保存授权摘要、账号关联和到期时间。共用设备请勿勾选。退出账号可撤销本机授权，重置密码或解除绑定会撤销全部设备授权。关闭账号中心保留本页登录，刷新、切换市场或退出后本机资料保留。注销删除该服务上本账号两市在线记录。旧密钥账号记录不会自动关联或删除。日志与备份保留期限请咨询运营者。"]
 ]
  function read(store){
    try{return window[store].getItem(key)===version}catch{return false}
@@ -151,7 +151,7 @@
    let current
    function select(id){
      current=id
-     meta.textContent='WatchDesk · '+i18n.t('文件版本')+(id==='privacy'?' 1.8 · 2026-12-29':' 1.0 · 2026-12-27')
+     meta.textContent='WatchDesk · '+i18n.t('文件版本')+(id==='privacy'?' 1.9 · 2026-12-30':' 1.0 · 2026-12-27')
      const [,title,rows]=documents.find(d=>d[0]===id)
      choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(documents[i][0]===id)))
      body.replaceChildren()
@@ -254,6 +254,65 @@
            el.textContent=text
            return el
          }
+         let notice,watchDialogs
+         function removeNotice(){
+           watchDialogs?.disconnect()
+           notice?.remove()
+           notice=null
+         }
+         function showNotice(data,error){
+           if(safe)return
+           removeNotice()
+           const card=notice=document.createElement('aside')
+           card.id='otaNotice'
+           card.dataset.offer=data.id||''
+           card.setAttribute('role','status')
+           const heading=node('strong',error?t('更新失败 · 请重试'):
+             (data.install?t('下载完成'):t('发现新版本'))+' v'+data.version)
+           const close=node('button','×')
+           close.type='button'
+           close.setAttribute('aria-label',t('关闭'))
+           card.append(heading,close)
+           function finish(accept){
+             if(card!==notice)return
+             removeNotice()
+             if(!error)send('reply:'+data.id+':'+(accept?'accept':'later'))
+           }
+           close.onclick=()=>finish(false)
+           if(error)card.append(node('p',error))
+           else{
+             card.append(node('small',data.mode+' · '+data.size+' · '+t('签名已验证')))
+             const lines=node('ul','')
+             const parts=data.notes.split(/\s+\/\s+(?=[A-Za-z])/)
+             const notes=parts.length===2&&/[\u4e00-\u9fff]/.test(parts[0])?parts[i18n.lang==='en'?1:0]:data.notes
+             for(const line of notes.split(/[\r\n]+|[；;]\s*/)){
+               const value=line.replace(/^\s*[-•*]\s*/,'').trim()
+               if(value)lines.append(node('li',value))
+             }
+             if(lines.childElementCount)card.append(lines)
+             if(data.install)card.append(node('p',t('请先保存编辑。安装前将加密备份本机数据，完成后重启观澜。')))
+             const actions=node('div',''),primary=node('button',data.install?t('安装并重启'):t('立即更新')),later=node('button',t('稍后再说'))
+             primary.type=later.type='button'
+             primary.className='on'
+             primary.onclick=()=>finish(true)
+             later.onclick=()=>finish(false)
+             actions.append(primary,later)
+             card.append(actions)
+           }
+           // A modal makes siblings inert. Keep the notice in its active subtree.
+           function mount(){
+             if(card!==notice)return
+             const modals=[...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal'))
+             const parent=modals.find(d=>d.contains(document.activeElement))||modals.at(-1)||document.body
+             if(card.parentElement===parent)return
+             if(card.showPopover)card.popover='manual'
+             parent.append(card)
+             if(card.showPopover)try{card.showPopover()}catch{card.removeAttribute('popover')}
+           }
+           watchDialogs=new MutationObserver(mount)
+           watchDialogs.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
+           mount()
+         }
          function toggle(btn,on,title,detail){
            btn.setAttribute('aria-pressed',String(on))
            btn.replaceChildren(node('strong',t(title)),node('small',t(detail)))
@@ -311,6 +370,9 @@
          bridge.addEventListener('message',e=>{
            const msg=e.data
            if(typeof msg!=='string'||!msg.startsWith('ota:'))return
+           if(msg.startsWith('ota:offer:'))showNotice(JSON.parse(msg.slice(10)))
+           if(msg.startsWith('ota:dismiss:')&&notice?.dataset.offer===msg.slice(12))removeNotice()
+           if(msg.startsWith('ota:error:'))showNotice({},msg.slice(10))
            if(msg==='ota:open')page.dispatchEvent(new Event('ota-open'))
            if(msg==='ota:download-on'||msg==='ota:download-off')showDownload(msg==='ota:download-on')
            if(msg==='ota:on'||msg==='ota:off')show(msg==='ota:on')
@@ -342,7 +404,7 @@
          })
          if(!safe)send('embedded')
        }
-       bridge.postMessage('watchdesk-ota:ready')
+       if(page)bridge.postMessage('watchdesk-ota:ready')
      }
      for(const [id] of documents){
        const open=document.getElementById(id+'Open')

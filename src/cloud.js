@@ -1,7 +1,7 @@
 // Optional, manual, per-market cloud sync. Account credentials never enter browser storage.
 function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const el=id=>document.getElementById('cloud'+id)
- const panel=el('Panel'),mode=el('Mode'),email=el('Email'),password=el('Password'),code=el('Code'),opt=el('Opt'),url=el('Url')
+ const panel=el('Panel'),mode=el('Mode'),email=el('Email'),password=el('Password'),code=el('Code'),url=el('Url')
  const enc=new TextEncoder()
  const status=message=>{el('Status').textContent=message}
  const groups={
@@ -14,10 +14,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  schema.set('wd5.paperView',{name:'模拟盘',validate:v=>typeof v?.enabled==='boolean'})
  let session=null,preview=null,request=null,first=false,authStep='entry',lastLoginMode='otp'
  const preference='watchdesk.entryMode.v1'
- const syncPreference='watchdesk.manualSync.v1'
- function syncEnabled(){
-   try{return window.localStorage.getItem(syncPreference)!=='off'}catch{return true}
- }
  const native=window.watchDeskNativeNotifications&&window.chrome?.webview
  const defaultOrigin=location.protocol==='https:'?location.origin:'https://watchdesk-zkt4.onrender.com'
  const canStay=!!native||location.protocol==='https:'
@@ -85,11 +81,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  function renderAccount(){
    const button=el('Open')
-   const state=!session?(choice()==='account'?'out':'guest'):conflicts.size?'conflict':opt.checked?'sync':'online'
-   const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',online:'已登录 · 账号中心',sync:'已登录 · 手动同步已开启',conflict:'已登录 · 同步冲突'}[state]
+   const state=!session?(choice()==='account'?'out':'guest'):conflicts.size?'conflict':'sync'
+   const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',sync:'已登录 · 云同步可用',conflict:'已登录 · 同步冲突'}[state]
    button.dataset.account=state
    button.title=i18n.t(title);button.setAttribute('aria-label',button.title)
-   el('State').textContent=conflicts.has('unknown')?'上传待核对，请先预览':conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
+   el('State').textContent=conflicts.has('unknown')?'上传待核对，请先预览':conflicts.size?'数据冲突，请先预览':'云同步可用'
    el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
    if(el('Lifetime'))el('Lifetime').textContent=i18n.t(session&&savedChoice()?'已开启保持登录（最长 30 天）':'仅当前页面有效')
@@ -121,7 +117,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function reset(){
    preview=null
    el('Preview').hidden=true;el('Items').replaceChildren()
-   el('Controls').hidden=!opt.checked
+   el('Controls').hidden=!session
    status('')
    renderAccount()
  }
@@ -129,7 +125,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(session)fetch(session.origin+'/api/watchdesk-sync',{method:'POST',credentials:'omit',redirect:'error',keepalive:true,
      headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',Authorization:'Bearer '+session.token},body:'{"action":"logout"}'}).catch(()=>{})
    session=null;conflicts.clear()
-   opt.checked=false
    el('Identity').textContent=''
    dismiss()
    showAuth(true)
@@ -153,7 +148,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el(id).onclick=async()=>{
      if(request)return
      const op=request=new AbortController()
-     op.sync=['Pull','Push','Restore'].includes(id)
      busy(true)
      try{await fn(op.signal)}
      catch(e){if(!op.signal.aborted)status(e.publicMessage||'同步失败，请检查网络、服务地址或容量限制')}
@@ -200,7 +194,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(res.status===401){
      if(body.action==='resume'){markStay(false);if(native)void deviceCommand('clear').catch(()=>{});warn('保持登录已失效，请重新登录')}
      cancelGoogle()
-     if(session){session=null;opt.checked=false;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}
+     if(session){session=null;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}
      warn('登录已失效，或邮箱、密码、验证码有误')
    }
    if(res.status===409){if(session)conflict();warn('请尝试登录或找回密码')}
@@ -275,7 +269,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    markStay(!!reply.remembered&&!saveFailed)
    el('Stay').checked=false
    session={origin,token:reply.token,cipher,linked:!!reply.googleLinked};remember('account')
-   opt.checked=syncEnabled()
    email.value=''
    clearTimeout(timer)
    showAuth(false)
@@ -284,7 +277,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId==='cn'?'A 股':'美股')
    reset()
    if(saveFailed)return status('已登录，本次无法保存设备授权')
-   status(opt.checked?'已登录，手动同步已开启，尚未上传资料':'已登录，暂不同步')
+   status('已登录，尚未上传资料')
  }
  // Keep v1 ciphertext and per-market revisions readable by existing clients.
  const slots=new Map(['cn','us'].flatMap(market=>Object.keys(groups).map(group=>[
@@ -341,7 +334,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    }catch{warn('校验失败或数据无效，未恢复')}
  }
  function ensure(){
-   if(!session||!opt.checked)throw Error()
+   if(!session)throw Error()
  }
  function current(before){
    if(JSON.stringify(before)!==JSON.stringify(local())){reset();warn('本机数据已变化，请重新预览')}
@@ -702,10 +695,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  })
  action('Login',s=>login(false,s))
  action('Send',s=>login(true,s))
- opt.onchange=()=>{
-   reset()
-   try{window.localStorage.setItem(syncPreference,opt.checked?'on':'off')}catch{status('本次设置仅在当前页面有效')}
- }
  el('Close').onclick=()=>panel.close()
  el('Continue').onclick=()=>{if(savedChoice())void forgetDevice();remember('guest');panel.close()}
  el('Backup').onclick=()=>{
@@ -723,11 +712,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  window.addEventListener('storage',event=>{
    if(event.key===preference&&event.newValue==='guest'&&session)clear()
    if(event.key===preference&&!session)renderAccount()
-   if(event.key===syncPreference&&session){
-     opt.checked=syncEnabled()
-     if(!opt.checked&&request?.sync)request.abort()
-     reset()
-   }
  })
  el('Open').onclick=()=>{
    if(!url.value)url.value=defaultOrigin

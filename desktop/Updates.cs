@@ -109,9 +109,39 @@ sealed partial class Desk {
             return result;
         }
     }
+    // Keep verified package arguments in the host. Only a single, short-lived
+    // decision for the active document can advance a transaction.
+    TaskCompletionSource<bool> offer;
+    string offerId;
+    void ResolveOffer(bool accepted){
+        var pending=offer;
+        offer=null;offerId=null;
+        if(pending!=null)pending.TrySetResult(accepted);
+    }
+    async Task<DialogResult> AskUpdate(string version,string mode,string size,string notes,bool install){
+        if(!embedded||safeMode||closing)return DialogResult.Cancel;
+        var id=Guid.NewGuid().ToString("N");
+        var pending=new TaskCompletionSource<bool>();
+        offer=pending;offerId=id;
+        try{
+            SendUpdate("offer:"+json.Serialize(new{id,version,mode,size,notes,install}));
+            var done=await Task.WhenAny(pending.Task,Task.Delay(TimeSpan.FromMinutes(10)));
+            return done==pending.Task&&pending.Task.Result&&embedded&&!closing?DialogResult.Yes:DialogResult.Cancel;
+        }finally{
+            if(offer==pending)ResolveOffer(false);
+            SendUpdate("dismiss:"+id);
+        }
+    }
     void UpdateMessage(string msg){
         if(smoke||closing)return;
         try{
+            if(msg.StartsWith("watchdesk-ota:reply:",StringComparison.Ordinal)){
+                if(embedded&&!safeMode&&offer!=null){
+                    var prefix="watchdesk-ota:reply:"+offerId+":";
+                    if(msg==prefix+"accept"||msg==prefix+"later")ResolveOffer(msg==prefix+"accept");
+                }
+                return;
+            }
             if(msg=="watchdesk-ota:embedded"&&!safeMode&&!OpenCenter){embedded=true;SendState();return;}
             if(msg=="watchdesk-ota:catalog"&&embedded){RefreshCenter();return;}
             if(msg.StartsWith("watchdesk-ota:action:",StringComparison.Ordinal)){WebAction(msg);return;}
@@ -137,16 +167,16 @@ sealed partial class Desk {
     async void CheckUpdate(bool manual){
         if(smoke||closing||(!manual&&File.Exists(Ota("off"))))return;
         if(checking){
-            if(manual)MessageBox.Show(this,T("正在检查或下载更新。","An update check or download is in progress."),Text);
+            if(manual&&!embedded)MessageBox.Show(this,T("正在检查或下载更新。","An update check or download is in progress."),Text);
             return;
         }
         releaseNotes=rate="";checking=true;ToggleActions();
         SetProgress(T("正在检查更新…","Checking for updates…"),0);
-        bool download=false;
+        bool download=false,inApp=embedded;
         string stage="disk";
         try{
             string info=await RunWorker("check "+current,false);
-            if(closing||(!manual&&File.Exists(Ota("off"))))return;
+            if(closing||(inApp&&!embedded)||(!manual&&File.Exists(Ota("off"))))return;
             if(info=="CURRENT"){
                 Badge("");
                 SetProgress(T("当前已是最新版本。","WatchDesk is up to date."),0);
@@ -167,7 +197,7 @@ sealed partial class Desk {
             SetProgress(header,0);
             Badge(version);
             bool automatic=!manual&&File.Exists(Ota("auto-download"));
-            var choice=automatic?DialogResult.Yes:MessageBox.Show(OpenCenter?center:this,text,Text,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button3);
+            var choice=automatic?DialogResult.Yes:embedded?await AskUpdate(version,mode,size,notes,false):MessageBox.Show(OpenCenter?center:this,text,Text,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information,MessageBoxDefaultButton.Button3);
             if(choice==DialogResult.No){File.WriteAllText(Ota("ignored"),version);Badge("");}
             if(choice!=DialogResult.Yes||closing){
                 SetProgress(choice==DialogResult.No?T("已忽略版本","Skipped version")+" "+version:T("已推迟下载","Download deferred"),0);
@@ -179,22 +209,26 @@ sealed partial class Desk {
             var args=current+" "+version+" "+parts[1]+" "+parts[2];
             Text=T("正在下载并校验更新…","Downloading and verifying update…")+"  "+header;
             if(await RunWorker("download "+args,false)!="OK")throw new IOException();
-            if(closing)return;
+            if(closing||(inApp&&!embedded))return;
             Text=WindowTitle;
             SetProgress(T("下载和校验完成","Download verified")+"   ·   "+header,100);
             var confirm=T("请先保存编辑。现在加密保存两市自选、布局、公式、策略、交易日志和模拟账户，备份程序、安装更新并重启？","Save edits first. Encrypt watchlists, layouts, formulas, strategies, journals and paper accounts, back up the app, install and restart now?");
             if(automatic)confirm+=T("\r\n是 · 安装    否 · 忽略此版本    取消 · 稍后","\r\nYes · Install    No · Skip version    Cancel · Later");
-            var installChoice=MessageBox.Show(OpenCenter?center:this,header+"\r\n\r\n"+(automatic?notes+"\r\n\r\n":"")+confirm,Text,
+            var installChoice=embedded?await AskUpdate(version,mode,size,notes,true):MessageBox.Show(OpenCenter?center:this,header+"\r\n\r\n"+(automatic?notes+"\r\n\r\n":"")+confirm,Text,
                 automatic?MessageBoxButtons.YesNoCancel:MessageBoxButtons.YesNo,MessageBoxIcon.Question,automatic?MessageBoxDefaultButton.Button3:MessageBoxDefaultButton.Button2);
             if(automatic&&installChoice==DialogResult.No){File.WriteAllText(Ota("ignored"),version);Badge("");}
-            if(installChoice!=DialogResult.Yes||closing)return;
+            if(installChoice!=DialogResult.Yes||closing){
+                if(!closing&&embedded)SetProgress(T("已推迟安装","Installation deferred")+"   ·   "+header,100);
+                return;
+            }
             stage="snapshot";await Snapshot();stage="install";
             if(await RunWorker("install "+args,true)!="WAIT")throw new IOException();
             Close();
         }catch(Exception ex){
             var tip=Failure(ex is InvalidDataException?ex.Message:stage);
             SetProgress(tip,0);
-            if(!closing&&(manual||download))MessageBox.Show(OpenCenter?center:this,tip,Text);
+            if(embedded)SendUpdate("error:"+tip);
+            else if(!inApp&&!closing&&(manual||download))MessageBox.Show(OpenCenter?center:this,tip,Text);
         }finally{
             if(!closing)Text=WindowTitle;
             rate="";checking=false;ToggleActions();RefreshCenter();
