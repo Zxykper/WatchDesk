@@ -405,3 +405,8 @@ test('LAST and EXISTR use both offsets from the current bar only',()=>{
    assert.throws(()=>run(fn+'(C>1,1,C)'))
  }
 })
+
+test('BARSSINCEN retrieves old matches after a dynamic window expands',()=>{
+ assert.deepEqual(run('BARSSINCEN(C=1,IF(C>2,5,1))'),[0,null,null,3,null,0,1])
+ assert.throws(()=>run('BARSSINCEN(C=1,0)'))
+})

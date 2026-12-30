@@ -12591,3 +12591,6 @@ body #mobileNav button:focus-visible{outline-offset:-2px}
 #otaRows article small:empty{display:none}
 @media(max-width:720px){#otaPage button{min-height:40px}#otaPage #otaViews button{padding-inline:3px}}
 @media(forced-colors:active){#otaPage .otaSwitch:after{content:'−';text-align:center;border:1px solid}#otaPage .otaSwitch[aria-pressed=true]:after{content:'✓'}}
+
+#aiLab #aiReviewData [hidden]{display:none!important}
+#aiLab :is(#reviewScope,#batchPage){min-width:0;width:100%;max-width:100%;margin-bottom:8px}

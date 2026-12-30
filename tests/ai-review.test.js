@@ -46,3 +46,27 @@ test('first peak recovery remains visible after a second decline',()=>{
  data.forEach(b=>b.c=10)
  assert.doesNotMatch(snapshot(),/首次收复/)
 })
+
+test('trend score and batch use only 21 valid closes and public ticker data',()=>{
+ const {reviewBatch}=require('../src/research')
+ const data=Array.from({length:21},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:i+1}))
+ const stock={name:'MSFT',remote:true,title:'private',data}
+ assert.equal(market.trendScore(data),100)
+ assert.equal(market.trendScore(data.slice(1)),null)
+ assert.equal(market.trendScore(data.slice().reverse()),0)
+ const rows=reviewBatch([stock,stock,{...stock,name:'AA',stale:true},{...stock,name:'BAD DATA'},{...stock,name:'QQQ',remote:false}],false)
+ assert.equal(rows.length,1)
+ assert.match(rows[0],/^MSFT .*100$/)
+ assert.doesNotMatch(rows[0],/private/)
+ assert.deepEqual(reviewBatch([stock],true),[])
+})
+test('market brief isolates market, filters unknown tickers and mismatched dates',()=>{
+ const {marketBrief}=require('../src/research')
+ const day='2026-01-05',row={day,symbol:'SPY',change:0}
+ const snapshot={day,stale:true,rows:[row,{...row,symbol:'private'},{...row,symbol:'QQQ',day:'2026-01-02'},{...row,symbol:'000001',rise:5,fall:3,flat:0}]}
+ assert.match(marketBrief(snapshot,true),/5 [/] 3 [/] 0/)
+ assert.doesNotMatch(marketBrief(snapshot,true),/SPY/)
+ assert.match(marketBrief(snapshot,false),/旧缓存[\s\S]*SPY/)
+ assert.doesNotMatch(marketBrief(snapshot,false),/private|000001|QQQ/)
+ assert.equal(marketBrief({},false),'')
+})

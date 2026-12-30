@@ -324,14 +324,24 @@ function extended(fn,args){
    })
  }
  if(fn==='BARSLASTS'||fn==='BARSSINCEN'){
-   const hits=[],window=fn==='BARSSINCEN'?constant(b,1):0
+   const hits=[],first=fn==='BARSSINCEN'
    let head=0
    return a.map((v,i)=>{
      if(v)hits.push(i)
-     if(window)while(hits[head]<=i-window)head++
      if(b[i]==null)return null
      if(!Number.isInteger(b[i])||b[i]<1)throw Error(fn+' 周期必须为正整数')
-     const hit=hits[window?head:hits.length-b[i]]
+     if(first){
+       if(b[i]>10000)throw Error(fn+' 周期无效，请使用整数')
+       // The left edge may move backwards as the period grows.
+       let lo=0,hi=hits.length
+       while(lo<hi){
+         const mid=(lo+hi)>>1
+         if(hits[mid]<=i-b[i])lo=mid+1
+         else hi=mid
+       }
+       head=lo
+     }
+     const hit=hits[first?head:hits.length-b[i]]
      return hit==null?null:i-hit
    })
  }

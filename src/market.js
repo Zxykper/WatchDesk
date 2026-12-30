@@ -310,6 +310,13 @@ function rejectQuote(next,previous,now=Date.now()){
  return ''
 }
 // Last 20 observed daily closes. The peak must precede the trough.
+function trendScore(data){
+ const bars=data.slice(-21)
+ if(bars.length!==21||!bars.every(b=>Number.isFinite(b.c)&&b.c>0))return null
+ const close=bars.at(-1).c,mean=n=>bars.slice(-n).reduce((s,b)=>s+b.c,0)/n
+ const fast=mean(5),slow=mean(20)
+ return [close>fast,close>slow,fast>slow,close>bars.at(-6).c,close>bars[0].c].filter(Boolean).length*20
+}
 function reviewEvidence(data){
  const bars=data.slice(-20)
  if(bars.length<20||bars.some(b=>!Number.isFinite(b.c)||b.c<=0))return []
@@ -327,6 +334,8 @@ function reviewEvidence(data){
  }
  const out=[{title:'近 20 根最大回撤',value:(-100*loss).toFixed(2)+'%',
    detail:loss?[from,to].map(i=>[bars[i].date,bars[i].c.toFixed(2)].join(' ')).join(' → '):'收盘价未回落'}]
+ const score=trendScore(data)
+ if(score!=null)out.push({title:'综合趋势评分',value:score+' / 100',detail:'收盘高于 MA5、MA20，MA5 高于 MA20，5 日、20 日涨幅为正，各 20 分'})
  if(loss){
    const first=bars.findIndex((bar,i)=>i>to&&bar.c>=bars[from].c)
    const gap=(bars.at(-1).c/bars[from].c-1)*100
@@ -423,6 +432,6 @@ function restoreMinutes(old,item,network=false){
  const restored=data.length-item.data.length
  return restored?{...item,data,restored}:item
 }
-root.market={tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,reviewEvidence,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,trendScore,reviewEvidence,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 if(typeof module!=='undefined')module.exports=root.market
 })(globalThis)
