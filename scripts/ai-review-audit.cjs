@@ -96,7 +96,7 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  assert.equal(await page.textContent('#aiReviewPreview'),initial)
  await click('aiClose')
  await page.evaluate(()=>document.querySelector('#aiReviewOpen').click())
- for(const [width,height,theme] of [[1366,768,'night'],[1100,760,'light'],[860,700,'carbon'],[680,660,'light']]){
+ for(const [width,height,theme] of [[1366,768,'night'],[1100,760,'light'],[860,700,'carbon'],[680,660,'light'],[390,844,'night'],[320,640,'carbon']]){
    await page.setViewportSize({width,height})
    await page.evaluate(theme=>document.body.dataset.theme=theme,theme)
    const overflow=await page.evaluate(()=>['#aiLab','.aiBody','.aiGrid','#aiReviewData','.aiFoot'].filter(s=>{
@@ -106,6 +106,8 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  }
  await page.setViewportSize({width:1280,height:800})
  await page.selectOption('#studyPeer',other)
+ await page.locator('#studyQuestionBar button').last().click()
+ assert.match(await page.inputValue('#studyQuestion'),/回撤/)
  await page.locator('#studyQuestionBar button').first().click()
  const context=await page.textContent('#aiReviewPreview')
  assert.ok(context.includes(other)&&context.includes('周线')&&context.includes('月线'))

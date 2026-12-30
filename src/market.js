@@ -309,6 +309,36 @@ function rejectQuote(next,previous,now=Date.now()){
  if(previous&&previous.time>next.time)return '晚到的旧报价'
  return ''
 }
+// Last 20 observed daily closes. The peak must precede the trough.
+function reviewEvidence(data){
+ const bars=data.slice(-20)
+ if(bars.length<20||bars.some(b=>!Number.isFinite(b.c)||b.c<=0))return []
+ let peak=0,from=0,to=0,loss=0,up=0,down=0
+ const volume=bars.every(b=>Number.isFinite(b.v)&&b.v>=0)
+ for(let i=1;i<bars.length;i++){
+   const b=bars[i],prev=bars[i-1]
+   if(b.c>bars[peak].c)peak=i
+   const drop=1-b.c/bars[peak].c
+   if(drop>loss){loss=drop;from=peak;to=i}
+   if(volume&&b.v>prev.v){
+     if(b.c>prev.c)up++
+     if(b.c<prev.c)down++
+   }
+ }
+ const out=[{title:'近 20 根最大回撤',value:(-100*loss).toFixed(2)+'%',
+   detail:loss?[from,to].map(i=>[bars[i].date,bars[i].c.toFixed(2)].join(' ')).join(' → '):'收盘价未回落'}]
+ if(volume&&loss){
+   let falling=0,louder=0
+   for(let i=from+1;i<=to;i++){
+     if(bars[i].c>=bars[i-1].c)continue
+     falling++
+     if(bars[i].v>bars[i-1].v)louder++
+   }
+   out.push({title:'回撤期放量下跌',value:louder+' / '+falling,detail:'放量下跌次数占区间下跌次数'})
+ }
+ if(volume)out.push({title:'放量上涨 / 下跌',value:up+' / '+down,detail:'近 19 次日间比较，量增且价格变化'})
+ return out
+}
 function dailyReview(data){
  const bars=data.slice(-60),last=bars.at(-1)
  if(!last||!(last.c>0))return []
@@ -386,6 +416,6 @@ function restoreMinutes(old,item,network=false){
  const restored=data.length-item.data.length
  return restored?{...item,data,restored}:item
 }
-root.market={tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,reviewEvidence,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 if(typeof module!=='undefined')module.exports=root.market
 })(globalThis)

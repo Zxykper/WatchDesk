@@ -85,7 +85,7 @@ function variableWindow(fn,a,period){
        while(stack.length&&(high?a[stack.at(-1)]<=v:a[stack.at(-1)]>=v))stack.pop()
        stack.push(i)
      }
-   }else sums.push(sums[i]+(fn==='EVERY'?Number(!!v):Number.isFinite(v)?v:0))
+   }else sums.push(sums[i]+((fn==='EVERY'||fn==='EXIST')?Number(!!v):Number.isFinite(v)?v:0))
    const n=period[i]
    if(n==null)return null
    if(!Number.isInteger(n)||n<0||(!n&&(fn==='MA'||fn==='EVERY')))throw Error(fn+' 周期无效，请使用整数')
@@ -101,7 +101,7 @@ function variableWindow(fn,a,period){
      return fn.endsWith('BARS')?i-stack[lo]:a[stack[lo]]
    }
    const sum=sums[i+1]-sums[start]
-   return fn==='EVERY'?Number(sum===n):fn==='MA'?sum/n:sum
+   return fn==='EXIST'?Number(sum>0):fn==='EVERY'?Number(sum===n):fn==='MA'?sum/n:sum
  })
 }
 // Rolling statistics on prefixes. A missing observation invalidates only its window.
@@ -298,11 +298,14 @@ function extended(fn,args){
  if(fn==='ISVALID')return a.map(v=>Number(Number.isFinite(v)))
  if(fn==='UPDOWN')return a.map((v,i)=>v==null||a[i-1]==null?null:Math.sign(v-a[i-1]))
  if(['UPNDAY','DOWNNDAY','NDAY'].includes(fn)){
-   const n=constant(fn==='NDAY'?c:b,1)
+   const periods=fn==='NDAY'?c:b
    let streak=0
    return a.map((v,i)=>{
      const ref=fn==='NDAY'?b[i]:a[i-1]
      streak=v!=null&&ref!=null&&(fn==='DOWNNDAY'?v<ref:v>ref)?streak+1:0
+     const n=periods[i]
+     if(n==null)return null
+     if(!Number.isInteger(n)||n<1||n>10000)throw Error(fn+' 周期无效，请使用整数')
      return Number(streak>=n)
    })
  }
@@ -432,7 +435,7 @@ function swings(fn,args,rows){
 }
 function calc(fn,args){
   const [a,b,c]=args
-  if(args.length===2&&['MA','SUM','EVERY','HHV','LLV','HHVBARS','LLVBARS'].includes(fn)&&!fixedLiterals.has(b)&&b.some(n=>n==null||n!==b[0]))return variableWindow(fn,a,b)
+  if(args.length===2&&['MA','SUM','EVERY','EXIST','HHV','LLV','HHVBARS','LLVBARS'].includes(fn)&&!fixedLiterals.has(b)&&b.some(n=>n==null||n!==b[0]))return variableWindow(fn,a,b)
   if(fn==='NZ'&&args.length===1)return a.map(v=>v??0)
   if(fn==='COALESCE'){
     if(args.length<2)throw Error('COALESCE 至少需要两个参数')

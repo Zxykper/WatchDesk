@@ -382,3 +382,12 @@ test('numeric adapters and calendar conversions',()=>{
  assert.equal(run('DAYTODATE(DATETODAY(1240229))')[0],1240229)
  assert.equal(run('DATETODAY(1230229)')[0],null)
 })
+
+test('adaptive condition periods match independent fixed window calculations',()=>{
+ for(const [fn,args] of [['EXIST','C>3'],['NDAY','C,1'],['UPNDAY','C'],['DOWNNDAY','C']]){
+   const one=run(fn+'('+args+',1)'),two=run(fn+'('+args+',2)')
+   assert.deepEqual(run(fn+'('+args+',IF(C>2,1,2))'),rows.map((r,i)=>r.c>2?one[i]:two[i]))
+ }
+ assert.deepEqual(run('EXIST(C>3,IF(C=1,0,2))'),[0,0,0,1,1,1,1])
+ assert.throws(()=>run('UPNDAY(C,IF(C=1,0,2))'))
+})

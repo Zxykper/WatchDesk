@@ -64,15 +64,20 @@ function hasMinuteGap(item){
  return bars.some((b,i)=>i&&b.t-bars[i-1].t>step&&
    item.periods.some(p=>p.session==='regular'&&p.start<=bars[i-1].t&&b.t<p.end))
 }
-const probes=new Map()
+const probes=new Map(),pendingProbes=new Map()
 async function recheckMinutes(item,read,now=Date.now()){
  if(!hasMinuteGap(item))return item
  const key=[item.name,item.scale,item.provider,item.data.at(-1).t].join('/')
- if(now-probes.get(key)<120000)return item
+ let task=pendingProbes.get(key)
+ if(!task){
+   if(now-probes.get(key)<120000)return item
+   task=Promise.resolve().then(read).finally(()=>pendingProbes.delete(key))
+   pendingProbes.set(key,task)
+ }
  if(probes.size>=200)probes.delete(probes.keys().next().value)
  probes.set(key,now)
  try{
-   const other=await read()
+   const other=await task
    if(other.provider!==item.provider)return item
    const result=restoreMinutes(other,item,true)
    if(result!==item)return {...result,restored:item.restored||0,recovered:result.restored}

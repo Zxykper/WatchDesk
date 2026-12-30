@@ -1335,7 +1335,7 @@ function compareReports(el,rows,cn,selected){
  el.replaceChildren(analysis,details)
 }
 function renderDiagnosis(box,item){
- const data=item.data||[],items=market.dailyReview(data)
+ const data=item.data||[],items=market.dailyReview(data).concat(market.reviewEvidence(data))
  const heading=document.createElement('b'),grid=document.createElement('div'),note=document.createElement('small')
  heading.textContent='个股诊断 · '+(data.at(-1)?.date||'暂无日线')+(item.stale?' · 旧缓存':'')
  grid.className='diagnosisGrid'

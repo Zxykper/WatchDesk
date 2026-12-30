@@ -443,3 +443,17 @@ test('bounded successful latency percentiles, sparse backup sampling and recover
  now+=300001
  assert.deepEqual(m.report(true),[])
 })
+
+test('concurrent repairs share a read but validate their own anchors',async()=>{
+ const {recheckMinutes}=require('../src/quote-engine')
+ const bar=t=>({t,o:10,h:12,l:9,c:11,v:100})
+ const item={provider:'S',name:'SHARED',scale:1,periods:[{start:0,end:600,session:'regular'}],data:[0,120,180].map(bar)}
+ const changed={...item,data:[{...bar(0),c:10},bar(120),bar(180)]}
+ let calls=0
+ const read=async()=>{calls++;return {...item,data:[0,60,120,180].map(bar)}}
+ const [a,b,c]=await Promise.all([item,item,changed].map(x=>recheckMinutes(x,read,10)))
+ assert.equal(calls,1)
+ assert.equal(a.recovered,1)
+ assert.equal(b.recovered,1)
+ assert.equal(c,changed)
+})

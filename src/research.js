@@ -33,14 +33,14 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
 function reviewSnapshot(item,cn){
  const bars=item.data||[],last=bars.at(-1)
  const validDate=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)
- if(!last||bars.some(b=>!validDate(b.date)||!Number.isFinite(b.c)||b.c<=0))throw Error('暂无有效日线，无法生成复盘')
+ if(!last||bars.some((b,i)=>!validDate(b.date)||i>0&&b.date<=bars[i-1].date||!Number.isFinite(b.c)||b.c<=0))throw Error('暂无有效日线，无法生成复盘')
  const code=item.remote&&/^(?:\d{6}\.(?:BJ|SH|SZ)|[A-Z][A-Z0-9.-]{0,12})$/.test(item.name)?item.name:'本地样本'
  const close=bars.map(b=>b.c),ma5=market.sma(close,5),ma20=market.sma(close,20)
  const slow=market.ema(close,26),dif=market.ema(close,12).map((v,i)=>v-slow[i]),dea=market.ema(dif,9)
  const fixed=v=>Number.isFinite(v)?String(+v.toFixed(4)):'缺失'
  const lines=[code+' · '+(cn?'A 股 / CNY':'美股 / USD')+' · '+last.date+' · '+bars.length+' 根原始日线'+(item.stale?' · 旧缓存':''),
    '末根可能未收盘 · 收盘 '+fixed(last.c)+' · 成交量 '+fixed(last.v)]
- for(const x of market.dailyReview(bars))lines.push(x.title+' '+x.value+'（'+x.detail+'）')
+ for(const x of market.dailyReview(bars).concat(market.reviewEvidence(bars)))lines.push(x.title+' '+x.value+'（'+x.detail+'）')
  const metrics=[['MA5',ma5],['MA20',ma20],['MA60',market.sma(close,60)],['RSI14',market.rsi(close,14)]]
  if(bars.length>=35)metrics.push(['DIF',dif],['DEA',dea])
  lines.push(metrics.filter(([,a])=>Number.isFinite(a.at(-1))).map(([k,a])=>k+' '+fixed(a.at(-1))).join(' · ')||'历史不足，暂无均线指标')
@@ -1478,7 +1478,7 @@ function mountAI(){
    question.value=b.textContent;studyPreview();question.focus()
  }
  const reportFields=[['trend','趋势与指标'],['volume','量价关系'],['signals','历史信号'],['position','持仓观察'],['limits','风险与数据局限']]
- const reviewPrompt='仅依据用户提供的日线摘要作中文复盘，区分事实和推断，引用数据日期及数值。不得编造行情、新闻、持仓或未来表现，不给出交易建议。不足请说明。没有持仓均价时 position 为空。仅返回 JSON，以下字段均为字符串，每项不超过 300 字：trend、volume、signals、position、limits。'
+ const reviewPrompt='仅依据用户提供的日线摘要作中文复盘，区分事实和推断，引用数据日期及数值。不得编造行情、新闻、持仓或未来表现，不给出交易建议。评价回撤和放量时引用实际样本窗口和数字，区分最大回撤与距高点跌幅，不将未收盘成交量视为全天数据。缺少数据请说明。没有持仓均价时 position 为空。仅返回 JSON，以下字段均为字符串，每项不超过 300 字：trend、volume、signals、position、limits。'
  const reportIcons={
    answer:'M4 19h16M6 15l4-5 4 3 4-6',
    trend:'M3 17l6-6 4 4 8-8m-6 0h6v6',

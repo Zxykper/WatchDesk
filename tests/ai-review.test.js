@@ -25,3 +25,13 @@ test('cost summary selects only the requested open position',()=>{
  assert.equal(reviewCost(book,'B'),12.5)
  assert.equal(reviewCost(book,'C'),null)
 })
+
+test('drawdown follows chronological closes and excludes missing volume',()=>{
+ const data=Array.from({length:20},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:[1,10,8,9,5][i]||12,v:i}))
+ const summary=reviewSnapshot({data},true)
+ assert.match(summary,/近 20 根最大回撤 -50.00%/)
+ assert.match(summary,/回撤期放量下跌 2 [/] 2/)
+ data[2].v=null
+ assert.doesNotMatch(reviewSnapshot({data},false),/放量下跌/)
+ assert.throws(()=>reviewSnapshot({data:data.reverse()},false))
+})
