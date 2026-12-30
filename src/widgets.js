@@ -161,6 +161,156 @@ for(const [id,domId] of Object.entries(domIds)){
  anchors.set(id,{el,marker})
 }
 
+// The layout belongs to the sidebar, never to the movable panel nodes.
+const sidePanels=['watch','cnBook','eventBox'].filter(id=>anchors.has(id))
+const orderBook=anchors.get('cnBook')?.el
+const signalPanel=anchors.get('eventBox').el
+const initialBookOpen=orderBook?.open
+let sidePrefs={},sideDrag=null,sideFrame=0
+const splitters=new Map()
+const foldSignal=document.createElement('button')
+foldSignal.type='button'
+foldSignal.className='wdSignalFold'
+foldSignal.textContent='▸'
+foldSignal.setAttribute('aria-label','折叠或展开近期信号')
+foldSignal.title='折叠或展开近期信号'
+signalPanel.querySelector('h3 .wdFloatBtn').before(foldSignal)
+
+function loadSidePrefs(raw){
+ endSideDrag(false)
+ sidePrefs={signalsFolded:raw?.signalsFolded===true,ratios:{}}
+ if(typeof raw?.bookOpen==='boolean')sidePrefs.bookOpen=raw.bookOpen
+ // A two-pane layout should not overwrite a saved three-pane split.
+ for(const ids of [['watch','cnBook'],['watch','eventBox'],['cnBook','eventBox'],sidePanels]){
+   const key=ids.join('.'),values=raw?.ratios?.[key]
+   if(ids.every(id=>Number.isFinite(values?.[id])&&values[id]>=0&&values[id]<=1)&&
+      Math.abs(ids.reduce((sum,id)=>sum+values[id],0)-1)<.001)
+     sidePrefs.ratios[key]=Object.fromEntries(ids.map(id=>[id,values[id]]))
+ }
+ restoreBook()
+ queueSideLayout()
+}
+function restoreBook(){
+ if(orderBook?.parentElement===sidebar&&!phoneLayout.matches)
+   orderBook.open=sidePrefs.bookOpen??initialBookOpen
+}
+function queueSideLayout(){
+ if(!sideFrame)sideFrame=requestAnimationFrame(layoutSide)
+}
+function layoutSide(){
+ sideFrame=0
+ const desktop=!phoneLayout.matches
+ const visible=desktop?sidePanels.filter(id=>{
+   const el=anchors.get(id).el
+   return el.parentElement===sidebar&&!el.hidden&&getComputedStyle(el).display!=='none'
+ }):[]
+ const ids=visible.filter(id=>id==='watch'||(id==='cnBook'?orderBook.open:!sidePrefs.signalsFolded))
+ const group=ids.join('.')
+ if(sideDrag&&sideDrag.group!==group)endSideDrag(false)
+ const weights=sideDrag?.weights||sidePrefs.ratios[group]
+ sidebar.classList.toggle('wdSignalsFolded',desktop&&sidePrefs.signalsFolded)
+ foldSignal.setAttribute('aria-expanded',String(!sidePrefs.signalsFolded))
+ sidebar.classList.toggle('wdSized',!!weights||ids.length===1&&ids[0]==='watch')
+ const ordered=ids.slice().sort((a,b)=>anchors.get(a).el.compareDocumentPosition(anchors.get(b).el)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)
+ for(const [n,id] of sidePanels.entries()){
+   if(ids.includes(id))sidebar.style.setProperty('--portion-'+id,String((weights?.[id]??1)*100))
+   const grip=splitters.get(id)
+   if(!grip)continue
+   if(n>=ordered.length-1){grip.remove();continue}
+   const upper=anchors.get(ordered[n]).el,below=anchors.get(ordered[n+1]).el
+   if(upper.nextSibling!==grip)upper.after(grip)
+   grip.setAttribute('aria-controls',upper.id+' '+below.id)
+   grip.setAttribute('aria-valuenow',String(Math.round(100*upper.offsetHeight/Math.max(1,sidebar.clientHeight))))
+ }
+}
+function applyWeights(dy){
+ const {ids,sizes,ordered,above,below}=sideDrag
+ const spare=Object.fromEntries(ids.map(id=>[id,Math.max(0,sizes[id]-(id==='watch'?150:68))]))
+ const cut=ordered.indexOf(below)
+ const donors=dy>0?ordered.slice(cut):ordered.slice(0,cut).reverse()
+ let remaining=Math.abs(dy)
+ for(const id of donors){
+   const take=Math.min(remaining,spare[id])
+   spare[id]-=take
+   spare[dy>0?above:below]+=take
+   remaining-=take
+ }
+ const total=Object.values(spare).reduce((a,b)=>a+b,0)
+ if(!total)return
+ const weights=Object.fromEntries(ids.map(id=>[id,spare[id]/total]))
+ sideDrag.weights=weights
+ sidebar.classList.add('wdSized')
+ for(const id of ids)sidebar.style.setProperty('--portion-'+id,String(weights[id]*100))
+}
+function endSideDrag(save){
+ if(!sideDrag)return
+ const {weights,group,grip,pointer}=sideDrag
+ sideDrag=null
+ if(pointer!=null&&grip.hasPointerCapture(pointer))grip.releasePointerCapture(pointer)
+ sidebar.classList.remove('wdResizing')
+ if(save&&weights){sidePrefs.ratios[group]=weights;saveState()}
+ queueSideLayout()
+}
+function beginSideDrag(grip,e){
+ const ids=sidePanels.filter(id=>{
+   const el=anchors.get(id).el
+   return el.parentElement===sidebar&&el.offsetHeight>0&&(id==='watch'||(id==='cnBook'?orderBook.open:!sidePrefs.signalsFolded))
+ })
+ const ordered=ids.slice().sort((a,b)=>anchors.get(a).el.getBoundingClientRect().top-anchors.get(b).el.getBoundingClientRect().top)
+ const above=ordered.find(id=>anchors.get(id).el.nextSibling===grip)
+ const below=ordered[ordered.indexOf(above)+1]
+ if(!above||!below||sideDrag||phoneLayout.matches)return false
+ const sizes=Object.fromEntries(ids.map(id=>[id,anchors.get(id).el.getBoundingClientRect().height]))
+ sideDrag={ids,group:ids.join('.'),above,below,sizes,ordered,grip,y:e.clientY,pointer:e.pointerId}
+ return true
+}
+for(const id of sidePanels.slice(0,-1)){
+ const grip=document.createElement('div')
+ grip.className='wdSideSplit'
+ grip.tabIndex=0
+ grip.setAttribute('role','separator')
+ grip.setAttribute('aria-orientation','horizontal')
+ grip.setAttribute('aria-label','调整侧栏高度')
+ grip.title='拖动调整高度，双击恢复默认比例'
+ splitters.set(id,grip)
+ grip.onpointerdown=e=>{
+   if(e.button!==0||!beginSideDrag(grip,e))return
+   grip.setPointerCapture(e.pointerId)
+   sidebar.classList.add('wdResizing')
+ }
+ grip.onpointermove=e=>{
+   if(sideDrag?.pointer===e.pointerId&&(sideDrag.weights||e.clientY!==sideDrag.y))applyWeights(e.clientY-sideDrag.y)
+ }
+ grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=e=>{
+   if(sideDrag?.pointer===e.pointerId)endSideDrag(e.type==='pointerup')
+ }
+ grip.ondblclick=()=>{endSideDrag(false);sidePrefs.ratios={};saveState();queueSideLayout()}
+ grip.onkeydown=e=>{
+   if(e.key==='Escape'){endSideDrag(false);return}
+   if(e.key==='Enter'){grip.ondblclick();return}
+   if(!['ArrowUp','ArrowDown'].includes(e.key)||!beginSideDrag(grip,e))return
+   e.preventDefault()
+   applyWeights(e.key==='ArrowDown'?12:-12)
+   endSideDrag(true)
+ }
+}
+foldSignal.onclick=()=>{
+ sidePrefs.signalsFolded=!sidePrefs.signalsFolded
+ signalPanel.scrollTop=0
+ saveState();queueSideLayout()
+}
+orderBook?.addEventListener('toggle',()=>{
+ if(!phoneLayout.matches&&orderBook.parentElement===sidebar){
+   sidePrefs.bookOpen=orderBook.open
+   saveState();queueSideLayout()
+ }
+})
+new ResizeObserver(queueSideLayout).observe(sidebar)
+const sideObserver=new MutationObserver(queueSideLayout)
+sideObserver.observe(sidebar,{childList:true})
+for(const id of sidePanels)sideObserver.observe(anchors.get(id).el,{attributes:true,attributeFilter:['hidden','class']})
+sideObserver.observe(document.body,{attributes:true,attributeFilter:['class']})
+
 // Create the dedicated Keyboard Mode panel content node.
 const keyContent=document.createElement('div')
 keyContent.id='keyFloatPanel'
@@ -261,8 +411,9 @@ function effectiveOpacity(id){
 function loadState(){
  try{
    const raw=JSON.parse(localStorage.getItem(storageKey))
+   loadSidePrefs(raw?.sideLayout)
    state=normalizeWidgets(raw,availableIds,{width:innerWidth,height:innerHeight})
- }catch{state={}}
+ }catch{state={};loadSidePrefs()}
  try{keyMode=localStorage.getItem(keyModeStorage)==='1'}catch{keyMode=false}
  try{
    const rawAlpha=localStorage.getItem(opacityStorage)
@@ -285,7 +436,7 @@ function loadState(){
  for(const s of Object.values(state))if(s.z>zTop)zTop=s.z
 }
 function saveState(){
- try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}
+ try{localStorage.setItem(storageKey,JSON.stringify({...state,sideLayout:sidePrefs}))}catch{}
  try{localStorage.setItem(keyModeStorage,keyMode?'1':'0')}catch{}
  try{localStorage.setItem(opacityStorage,String(globalOpacity))}catch{}
  try{localStorage.setItem(blurStorage,widgetBlur?'1':'0')}catch{}
@@ -339,6 +490,7 @@ function restoreAnchor(id){
  a.el.classList.remove('wdInFloat','wdInBottom','wdInRight','wdClosed')
  if(a.marker.parentNode)a.marker.parentNode.insertBefore(a.el,a.marker.nextSibling)
  else if(widgetMeta[id]?.sidebar)sidebar.append(a.el)
+ if(id==='cnBook')restoreBook()
  if(id==='eventBox'&&globalThis.dashboard?.events)globalThis.dashboard.events()
 }
 
@@ -1022,6 +1174,7 @@ function keepSignals(){
  globalThis.dashboard?.events?.()
 }
 function syncDocks(){
+ queueSideLayout()
  keepSignals()
  syncRightDock()
  syncBottomDock()
@@ -1133,7 +1286,7 @@ function dockWidget(id,zone=''){
        document.getElementById('ptTrade')?.click()
      }else{
        if(document.body.classList.contains('ptOrder'))document.getElementById('ptWatch')?.click()
-       if(id==='cnBook'&&anchors.get('cnBook'))anchors.get('cnBook').el.open=true
+       if(id==='cnBook')restoreBook()
      }
    }else{
      entry.dockZone='right'
@@ -1201,6 +1354,7 @@ function closeWidget(id,silent=false){
 }
 
 function resetAllWidgets(){
+ loadSidePrefs()
  for(const id of availableIds){
    if(id==='keyboard'){
      if(keyMode){
@@ -1788,7 +1942,7 @@ phoneLayout.addEventListener('change',()=>{
      shells.get(id)?.remove()
      shells.delete(id)
    }
- }else placeWidgets()
+ }else {placeWidgets();restoreBook()}
  syncDocks()
  renderDesk()
 })
@@ -1821,7 +1975,7 @@ globalThis.deskWidgets={
  renderDesk,
  syncModules:syncDocks,
  foldBottom,
- snapshot:()=>structuredClone({widgets:state,keyMode,opacity:globalOpacity,blur:widgetBlur,bottomHeight}),
+ snapshot:()=>structuredClone({widgets:state,sideLayout:sidePrefs,keyMode,opacity:globalOpacity,blur:widgetBlur,bottomHeight}),
  apply(snap,quick=false){
    if(!snap){
      if(quick)resetAllWidgets()
@@ -1830,6 +1984,7 @@ globalThis.deskWidgets={
    if(snap.opacity!=null)globalOpacity=clampOpacity(snap.opacity)
    if(typeof snap.blur==='boolean'){widgetBlur=snap.blur;document.body.classList.toggle('wdNoBlur',!widgetBlur)}
    if(snap.bottomHeight!=null)bottomHeight=clampBottomHeight(snap.bottomHeight,innerHeight)
+   loadSidePrefs(snap.sideLayout)
    const next=normalizeWidgets(snap.widgets||snap,availableIds,{width:innerWidth,height:innerHeight})
    for(const id of availableIds){
      if(id==='keyboard')continue
