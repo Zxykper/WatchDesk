@@ -178,14 +178,17 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.setInputFiles('#txt',{name:'test.txt',mimeType:'text/plain',buffer:Buffer.from(source)})
  await page.locator('#formulaFileList button').filter({hasText:'载入编辑器'}).click()
  await page.waitForFunction(()=>document.querySelector('#edLegend').textContent.includes('TEST'))
- for(const [width,height] of [[1920,1200],[1100,720],[1366,768]]){
+ for(const [width,height] of [[1920,1200],[1100,720],[1394,790],[1024,600],[721,660],[390,844],[1366,768]]){
    await page.setViewportSize({width,height})
    const metrics=await page.evaluate(()=>{
      const rect=id=>document.querySelector(id).getBoundingClientRect()
-     return [rect('#editor').width,rect('#codeBox').height,rect('#edChart').height,rect('#edLegend').bottom,rect('.edBottom').top]
+     return [rect('#editor').width,rect('#codeBox').height,rect('#edChart').height,rect('#edLegend').bottom,rect('.edBottom').top, ...['#editor','.edWork'].map(s=>{const el=document.querySelector(s);return el.scrollHeight-el.clientHeight})]
    })
-   const [w,code,preview,end,footer]=metrics
-   assert.ok(w>=Math.min(1080,width*.94)&&code>=130&&preview>=150&&end<=footer+1,metrics.join(','))
+   const [w,code,preview,end,footer,dialogOverflow,workOverflow]=metrics
+   assert.ok((width<=720||w>=Math.min(1080,width*.94))&&code>=2*preview&&preview>=80&&end<=footer+1,metrics.join(','))
+   assert.ok(dialogOverflow<=1&&workOverflow<=1,metrics.join(','))
+   await page.locator('#sourceBox textarea').press('Control+End')
+   await page.waitForFunction(()=>{const t=document.querySelector('#sourceBox textarea');return t.scrollTop>0&&Math.abs(t.scrollTop-document.querySelector('#gutter').scrollTop)<2})
  }
  await click('cancelEdit')
  const before=await page.evaluate(()=>stock.name)

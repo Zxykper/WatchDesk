@@ -576,7 +576,7 @@ body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field
 #sourceBox{position:relative;min-width:0;overflow:hidden}
 #editor #codeBox :is(textarea,pre,#gutter){font:14px/24px Consolas,"Microsoft YaHei",monospace;letter-spacing:0;font-variant-ligatures:none;tab-size:4;white-space:pre;overflow-wrap:normal;border:none;border-radius:0;margin:0;padding:10px;outline:none}
 #editor #codeBox :is(textarea,pre){position:absolute;inset:0;height:100%;width:100%;resize:none;background:none;color:var(--syntax)}
-#editor #codeBox textarea{color:transparent;caret-color:var(--syntax);-webkit-text-fill-color:transparent;overflow:auto;scrollbar-width:thin}
+#editor #codeBox textarea{color:transparent;caret-color:var(--syntax);-webkit-text-fill-color:transparent;overflow:auto;scrollbar-width:none}
 #codeBox textarea::selection{background:#5099d84d}
 #paint,#gutter{overflow:hidden;pointer-events:none}
 #editor #codeBox #gutter{color:var(--comment);font-size:12px;text-align:right;background:#8696ac0a;border-right:1px solid var(--rule);min-height:0}
@@ -592,17 +592,25 @@ body[data-theme=light] #editor{--code:#fff;--syntax:#24374d;--fn:#00796c;--field
 .edBottom{border-top:1px solid var(--rule);position:sticky;bottom:0;background:var(--surface);z-index:4}
 #editor #clear:not(:disabled){color:#f27887}
 /* Keep the preview above the footer while long formulas scroll inside the source pane. */
-@media(min-width:761px){
+@media(min-width:721px){
  #editor[open]{display:grid;height:min(94dvh,1080px);grid-template-rows:auto minmax(0,1fr) auto}
  #editor .edGrid{min-height:0;grid-template-rows:minmax(0,1fr)}
- #editor #shelf{overflow:auto}
- #editor .edWork{display:flex;flex-direction:column;overflow:auto}
+ #editor #shelf{overflow:auto;scrollbar-width:none}
+ #editor .edWork{display:flex;flex-direction:column;min-height:0;overflow:auto;scrollbar-width:none}
  #editor .edWork>*{flex:none}
- #editor #codeBox{flex:0 1 auto;height:100%}
- #editor #edChart{height:clamp(120px,27dvh,360px)}
- #editor #edLegend{max-height:58px;overflow:auto}
+ #editor #codeBox{flex:5 1 0;height:auto;resize:none}
+ #editor #edChart{flex:2 1 0;height:0;min-height:92px;max-height:210px;min-width:0}
+ #editor #edLegend{max-height:58px;overflow:auto;scrollbar-width:none}
 }
-@media(max-width:760px){
+@media(min-width:721px) and (max-height:720px), (min-width:721px) and (max-width:960px){
+ #editor #shelf{padding:10px;gap:6px}
+ #editor #shelf :is(button,select,input){padding-block:4px}
+ #editor :is(.edTop,.edBottom,.edWork){padding:6px 10px;gap:4px}
+ #editor .edBottom span{display:none}
+ #editor .edGrid{grid-template-columns:185px minmax(0,1fr)}
+ #editor #edChart{min-height:80px}
+}
+@media(max-width:720px){
  .edGrid{display:flex;flex-direction:column}
  #shelf{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:0}
  #shelf .edLabel,.edBottom span{display:none}
@@ -1582,7 +1590,7 @@ body[data-theme=light] .connected{color:#0b6e61}
 }
 
 #plot>#readings #legend:not(:empty){max-height:18px;overflow:hidden}
-#editor .edStatus{max-height:88px;overflow:auto}
+#editor .edStatus{max-height:88px;overflow:auto;scrollbar-width:none}
 #editor #validation{overflow-wrap:anywhere;line-height:1.55}
 
 #layers,#layerEdit{width:min(620px,95vw);max-height:88vh;overflow:auto}
@@ -9372,7 +9380,7 @@ body dialog#indicatorDialog[open]{
 }
 
 body dialog#editor[open]{
- height:min(92dvh,760px);
+ height:min(92dvh,1080px);
  max-height:92dvh;
 }
 body dialog#watchCenter[open]:not([data-max=true]){
@@ -11526,7 +11534,11 @@ body dialog#appearance[open]{max-height:min(94dvh,760px);overflow:auto;scroll-pa
  #editor .edBar :is(button,select){min-height:34px;padding:5px;white-space:normal}
  #editor .edBottom{position:static;padding:8px 8px max(8px,env(safe-area-inset-bottom));gap:4px}
  #editor .edBottom button{flex:1 1 auto;padding:6px 4px;min-height:34px}
- #editor #codeBox{height:clamp(170px,31dvh,330px)}
+ #editor .edWork{display:flex;flex-direction:column;scrollbar-width:none;gap:2px}
+ #editor .edWork>*{flex:none}
+ #editor #codeBox{flex:5 1 0;height:auto;min-height:144px;resize:none}
+ #editor #edChart{flex:2 1 0;height:0;min-height:82px;max-height:160px}
+ #editor #edLegend{flex-wrap:nowrap;white-space:nowrap;overflow:auto;scrollbar-width:none}
  #editor .edStatus{max-height:none}
  #editor .edTop button{min-height:32px;padding:4px}
 }
