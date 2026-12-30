@@ -14,7 +14,7 @@ const {chromium}=require('playwright-core'),{server}=require('../server'),assert
     const events=new EventTarget()
     window.chrome.webview=Object.assign(events,{postMessage(m){if(m.startsWith('frame:'))window.lastFrame=m;if(m.startsWith('watchdesk-ota:'))window.otaCalls.push(m)}})
     localStorage.setItem('watchdesk.lang',lang)
-    if(step!=='privacy')localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:1.9|disclaimer:1.0')
+    if(step!=='privacy')localStorage.setItem('watchdesk.privacy','terms:1.0|privacy:2.0|disclaimer:1.0')
     if(step==='chart')localStorage.setItem('watchdesk.entryMode.v1','guest')
    },{step,lang})
    await page.route('**/api/**',r=>r.fulfill({json:[]}))

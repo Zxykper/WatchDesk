@@ -190,7 +190,7 @@ sealed partial class Desk {
             }
             var notes=Encoding.UTF8.GetString(Convert.FromBase64String(parts[4]));
             releaseNotes=notes;
-            var size=(long.Parse(parts[3])/1048576.0).ToString("0.0")+" MiB";
+            var size=(long.Parse(parts[3])/1000000.0).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"MB";
             var mode=parts[2]=="lite"?T("增量包","Lite package"):T("完整包","Full package");
             var header="WatchDesk "+current+" → "+version+"   ·   "+mode+"   "+size;
             var text=header+"\r\n\r\n"+notes+"\r\n\r\n"+T("签名已验证。现在下载？\r\n是 · 下载    否 · 忽略此版本    取消 · 稍后","Signature verified. Download now?\r\nYes · Download    No · Skip this version    Cancel · Later");

@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-**v1.6.34**　工作台右下角更新提醒，登录后直接提供云同步。详见 [更新记录](docs/CHANGELOG.md)。
+**v1.6.35**　登录后自动加密同步两市自选、布局和模拟账户。两端都有修改时暂停，由用户选择保留的版本。详见 [更新记录](docs/CHANGELOG.md)。
 
 **启动安全模式**　Windows 完全退出后（包括托盘），按住 Shift 启动，或运行 `WatchDesk.exe --safe-mode`。本次启动使用系统标题栏，弹窗询问是否连接 GitHub 检查更新。选择否可继续阅读协议，稍后也可点击协议页的「检查更新」。下次正常启动恢复原有模式。
 
@@ -8,7 +8,7 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.6.34](https://img.shields.io/badge/version-1.6.34-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.6.35](https://img.shields.io/badge/version-1.6.35-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 
@@ -22,7 +22,7 @@ Windows x64 用户可前往 [GitHub Releases](https://github.com/Zxykper/WatchDe
 
 _截图使用模拟数据，仅用于展示界面。_
 
-配置 Google Web 客户端后可使用 Google 登录，同邮箱账号须手动绑定。首次进入可直接选择游客模式。点击顶栏人像打开账号中心，登录不会自动上传或覆盖本机资料。
+配置 Google Web 客户端后可使用 Google 登录，同邮箱账号须手动绑定。首次进入可直接选择游客模式。点击顶栏人像打开账号中心，登录后自动加密同步两市自选、布局和模拟账户。两端都有修改时暂停，由用户选择保留的版本。
 
 可选的[账号与云同步](docs/SYNC.md)可使用独立服务或在公网工作台接入 PostgreSQL。默认不连接云端，普通用户无需注册。部署者需自行配置 HTTPS、持久化存储、账号服务密钥和 Google Apps Script 或 Resend 发信服务。
 

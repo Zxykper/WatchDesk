@@ -1,4 +1,4 @@
-// Optional, manual, per-market cloud sync. Account credentials never enter browser storage.
+// Optional, automatic, per-market cloud sync. Account credentials never enter browser storage.
 function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const el=id=>document.getElementById('cloud'+id)
  const panel=el('Panel'),mode=el('Mode'),email=el('Email'),password=el('Password'),code=el('Code'),url=el('Url')
@@ -12,7 +12,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const schema=new Map(fields.map(f=>[f.key,f]))
  schema.set('wd5.layout',{name:'工作台布局',validate:v=>v&&[1,2,3,4].includes(v.size)&&Array.isArray(v.companions)&&Array.isArray(v.periods)&&Array.isArray(v.indicators)})
  schema.set('wd5.paperView',{name:'模拟盘',validate:v=>typeof v?.enabled==='boolean'})
- let session=null,preview=null,request=null,first=false,authStep='entry',lastLoginMode='otp'
+ let session=null,request=null,first=false,authStep='entry',lastLoginMode='otp'
  const preference='watchdesk.entryMode.v1'
  const native=window.watchDeskNativeNotifications&&window.chrome?.webview
  const defaultOrigin=location.protocol==='https:'?location.origin:'https://watchdesk-zkt4.onrender.com'
@@ -56,7 +56,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    finally{await deviceCommand('clear').catch(()=>{})}
  }
  async function resume(){
-   if(!canStay||!savedChoice()||choice()!=='account'||session||request)return
+   if(!window.deskPrivacy?.accepted||!canStay||!savedChoice()||choice()!=='account'||session||request)return
    const op=request=new AbortController()
    busy(true)
    try{
@@ -67,7 +67,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(!op.signal.aborted)status(e.publicMessage||'暂时无法恢复登录，本机资料仍可使用')
    }finally{if(request===op){request=null;busy(false)}}
  }
- const conflicts=new Set()
  function choice(){
    try{return window.localStorage.getItem(preference)}catch{return null}
  }
@@ -81,11 +80,14 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  function renderAccount(){
    const button=el('Open')
-   const state=!session?(choice()==='account'?'out':'guest'):conflicts.size?'conflict':'sync'
-   const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',sync:'已登录 · 云同步可用',conflict:'已登录 · 同步冲突'}[state]
+   const state=!session?(choice()==='account'?'out':'guest'):session.pending||session.refresh?'conflict':'sync'
+   const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',sync:'已登录 · 自动云同步',conflict:'已登录 · 同步冲突'}[state]
    button.dataset.account=state
-   button.title=i18n.t(title);button.setAttribute('aria-label',button.title)
-   el('State').textContent=conflicts.has('unknown')?'上传待核对，请先预览':conflicts.size?'数据冲突，请先预览':'云同步可用'
+   button.title=i18n.t(session?.refresh?'刷新后继续同步':title);button.setAttribute('aria-label',button.title)
+   el('Conflict').hidden=!session?.pending
+   el('Refresh').hidden=!session?.refresh
+   el('Items').textContent=session?.pending?[session.pending.issues.map(label).join(' · '),session.pending.error].filter(Boolean).join(' — '):''
+   el('State').textContent=i18n.t(session?.pending?'数据冲突，同步已暂停':session?.refresh?'刷新后继续同步':session?.message||'正在自动同步')
    el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
    if(el('Lifetime'))el('Lifetime').textContent=i18n.t(session&&savedChoice()?'已开启保持登录（最长 30 天）':'仅当前页面有效')
@@ -104,27 +106,16 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      renderAccount()
    }
  }
- function unconfirmed(auth){
-   if(session===auth){
-     conflicts.add('unknown')
-     reset()
-   }
-   warn('上传结果未知，请先预览云端版本再决定是否重试')
- }
- function conflict(){
-   conflicts.add('all');reset();warn('云端版本已变化，请先预览并核对')
- }
+ function unconfirmed(){warn('上传结果未知，将自动核对云端版本')}
+ function conflict(){warn('云端版本已变化，将重新核对')}
  function reset(){
-   preview=null
-   el('Preview').hidden=true;el('Items').replaceChildren()
-   el('Controls').hidden=!session
    status('')
    renderAccount()
  }
  function clear(){
    if(session)fetch(session.origin+'/api/watchdesk-sync',{method:'POST',credentials:'omit',redirect:'error',keepalive:true,
      headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',Authorization:'Bearer '+session.token},body:'{"action":"logout"}'}).catch(()=>{})
-   session=null;conflicts.clear()
+   stopSync();session=null
    el('Identity').textContent=''
    dismiss()
    showAuth(true)
@@ -141,7 +132,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function busy(on){
    for(const input of panel.querySelectorAll('.cloudBody :is(button,input,select)'))input.disabled=on
    if(googleFrame)googleFrame.style.pointerEvents=on?'none':''
-   if(!on&&conflicts.size)el('Push').disabled=true
    tick()
  }
  function action(id,fn){
@@ -194,7 +184,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    if(res.status===401){
      if(body.action==='resume'){markStay(false);if(native)void deviceCommand('clear').catch(()=>{});warn('保持登录已失效，请重新登录')}
      cancelGoogle()
-     if(session){session=null;conflicts.clear();el('Identity').textContent='';reset();showAuth(true)}
+     if(session){stopSync();session=null;el('Identity').textContent='';reset();showAuth(true)}
      warn('登录已失效，或邮箱、密码、验证码有误')
    }
    if(res.status===409){if(session)conflict();warn('请尝试登录或找回密码')}
@@ -268,7 +258,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    signal.throwIfAborted()
    markStay(!!reply.remembered&&!saveFailed)
    el('Stay').checked=false
-   session={origin,token:reply.token,cipher,linked:!!reply.googleLinked};remember('account')
+   const owner=await digest('WatchDesk/sync-base/'+origin+'/'+reply.key)
+   signal.throwIfAborted()
+   session={owner,origin,token:reply.token,cipher,linked:!!reply.googleLinked};remember('account')
    email.value=''
    clearTimeout(timer)
    showAuth(false)
@@ -276,8 +268,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('Identity').textContent=address
    if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId==='cn'?'A 股':'美股')
    reset()
+   schedule()
    if(saveFailed)return status('已登录，本次无法保存设备授权')
-   status('已登录，尚未上传资料')
+
  }
  // Keep v1 ciphertext and per-market revisions readable by existing clients.
  const slots=new Map(['cn','us'].flatMap(market=>Object.keys(groups).map(group=>[
@@ -333,94 +326,127 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      return JSON.parse(new TextDecoder().decode(plain))
    }catch{warn('校验失败或数据无效，未恢复')}
  }
- function ensure(){
-   if(!session)throw Error()
- }
- function current(before){
-   if(JSON.stringify(before)!==JSON.stringify(local())){reset();warn('本机数据已变化，请重新预览')}
- }
  async function readAll(signal){
    const {rows}=await api(session,{action:'pullAll'},signal)
    if(!Array.isArray(rows)||rows.length>slots.size||new Set(rows.map(r=>r.slot)).size!==rows.length||
      rows.some(r=>!slots.has(r.slot)||!Number.isSafeInteger(r.rev)||r.rev<1||typeof r.data!=='string'))throw Error()
    return rows.sort((a,b)=>a.slot.localeCompare(b.slot))
  }
- action('Pull',async signal=>{
-   ensure();reset()
-   const before=local(),rows=await readAll(signal),remote={}
-   let different=0
-   const same=document.createElement('details'),summary=document.createElement('summary')
-   same.append(summary)
-   for(const row of rows){
-     const {slot,rev,stamp}=row,items=await decrypt(row)
-     signal.throwIfAborted();check(slot,items)
-     remote[slot]={items,rev}
-     const heading=document.createElement('strong')
-     heading.textContent=label(slot)+' · '+i18n.t('云端版本')+' '+rev+' · '+new Date(stamp).toLocaleString()
-     const changed=Object.keys(items).some(k=>before[slot]?.[k]!==items[k])
-     if(changed)different++
-     const section=changed?el('Items'):same
-     section.append(heading)
-     for(const [k,v] of Object.entries(items)){
-       const old=before[slot]?.[k],detail=document.createElement('div')
-       const change=old===v?'相同':old==null?'新增项目':'将覆盖'
-       detail.textContent=i18n.t(schema.get(k).name)+' · '+i18n.t(change)+' · '+(new Blob([v]).size/1024).toFixed(1)+' KB'
-       section.append(detail)
-       if(k==='watchdesk.v2'||slots.get(slot).group.startsWith('paper')){
-         const describe=raw=>{
-           if(!raw)return '—'
-           const value=JSON.parse(raw)
-           if(Array.isArray(value))return String(value.length)
-           return [i18n.t('初始资金')+' '+value.seed,i18n.t('成交笔数')+' '+value.fills.length,
-             i18n.t('待成交')+' '+value.orders.filter(o=>o.status==='pending').length].join(' · ')
-         }
-         const info=document.createElement('div')
-         info.textContent=i18n.t('本机 → 云端')+' · '+describe(old)+' → '+describe(v)
-         section.append(info)
-       }
+ // A device stores only an account discriminator, revision and content digest.
+ const syncKey='watchdesk.syncBase.v1'
+ async function digest(text){
+   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(text)))))
+ }
+ function stopSync(){
+   clearTimeout(session?.timer)
+   session?.controller?.abort()
+ }
+ function schedule(delay=0){
+   const auth=session
+   if(!auth||auth.controller||auth.pending||auth.refresh)return
+   clearTimeout(auth.timer)
+   auth.timer=setTimeout(()=>runSync(auth),delay)
+ }
+ function wake(){
+   if(session){session.next=0;schedule()}
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
+ window.addEventListener('online',wake)
+ async function runSync(auth,choice){
+   if(auth!==session||auth.controller||auth.refresh)return
+   if(!choice&&(request||document.hidden)){schedule(4000);return}
+   const op=auth.controller=new AbortController()
+   const run=async()=>{
+     op.signal.throwIfAborted()
+     const before=local(),raw=JSON.stringify(before)
+     if(!choice&&raw===auth.last&&Date.now()<auth.next)return
+     const baseRaw=window.localStorage.getItem(syncKey),base=JSON.parse(baseRaw||'{}')
+     const latest=await readAll(op.signal)
+     const remote={},incoming=[],outgoing=[],issues=[],next={}
+     for(const row of latest){
+       const items=await decrypt(row)
+       check(row.slot,items)
+       remote[row.slot]={...row,items}
      }
+     const fingerprint=await digest(JSON.stringify([raw,baseRaw,latest.map(r=>[r.slot,r.rev,r.data])]))
+     const decision=auth.pending?.fingerprint===fingerprint?choice:null
+     for(const [slot,{group}] of slots){
+       const here=before[slot],there=remote[slot],rev=there?.rev||0
+       if(!here&&!there)continue
+       if(here)check(slot,here)
+       const prev=base[slot],foreign=prev&&prev.owner!==auth.owner
+       const hash=async items=>digest(JSON.stringify(groups[group].map(k=>items?.[k])))
+       const localHash=await hash(here)
+       let direction
+       if(!here)direction='take'
+       else if(there&&localHash===await hash(there.items))direction='same'
+       else if(foreign)direction='ask'
+       else if(!prev)direction=there?'ask':'keep'
+       else if(prev.rev===rev)direction=prev.hash===localHash?'same':'keep'
+       else direction=prev.hash===localHash&&rev>prev.rev?'take':'ask'
+       if(direction==='ask'){
+         if(!decision){issues.push(slot);continue}
+         direction=decision
+       }
+       if(direction==='take'&&there)incoming.push(there)
+       if(direction==='keep'){
+         const data=await encrypt(slot,{...there?.items,...here},rev+1)
+         outgoing.push({slot,rev,data})
+       }
+       next[slot]={owner:auth.owner,rev:rev+Number(direction==='keep'),hash:direction==='take'&&there?await hash({...here,...there.items}):localHash}
+     }
+     function guard(){
+       op.signal.throwIfAborted()
+       if(session!==auth||window.localStorage.getItem(syncKey)!==baseRaw||JSON.stringify(local())!==raw)throw Error()
+     }
+     guard()
+     if(issues.length){
+       auth.pending={fingerprint,issues,error:choice?i18n.t('数据已变化，请重新选择'):''}
+       renderAccount()
+       return
+     }
+     if(incoming.length){
+       for(const market of new Set(incoming.map(r=>slots.get(r.slot).market)))await snapshot(false,market)
+       const verify=await readAll(op.signal)
+       if(verify.length!==latest.length||verify.some((r,i)=>r.slot!==latest[i].slot||r.rev!==latest[i].rev||r.data!==latest[i].data))conflict()
+     }
+     guard()
+     if(outgoing.length)await api(auth,{action:'pushAll',rows:outgoing},op.signal)
+     guard()
+     const changes=applyRemote(incoming,remote,baseRaw,JSON.stringify({...base,...next}))
+     auth.refresh=changes.some(c=>c.name===appearanceEngine.themeKey||c.name.startsWith('cn:')===(marketId==='cn'))
+     auth.pending=null
+     auth.last=JSON.stringify(local())
+     auth.next=Date.now()+60000
+     auth.message='已自动同步'
+     renderAccount()
    }
-   current(before)
-   conflicts.clear();renderAccount()
-   preview={before,remote,rows}
-   if(!rows.length)return status('云端尚无此项目')
-   if(rows.length>different){
-     summary.textContent=i18n.t('相同项目')+' · '+(rows.length-different)
-     el('Items').append(same)
+   try{
+     if(navigator.locks)await navigator.locks.request(syncKey,{signal:op.signal},run)
+     else await run()
+   }catch(e){
+     if(session===auth&&!op.signal.aborted){
+       auth.message=e.publicMessage||'同步暂未完成，将自动重试'
+       if(auth.pending)auth.pending.error=i18n.t(e.publicMessage||'核对失败，请重试')
+       auth.next=0
+       auth.failed=true
+       renderAccount()
+     }
+   }finally{
+     auth.controller=null
+     if(session===auth){schedule(auth.failed?30000:4000);auth.failed=false}
    }
-   el('Restore').hidden=!different;el('Preview').hidden=false
-   status(i18n.t('两市云端预览')+' · '+i18n.t('有差异的项目')+' '+different+' / '+rows.length)
- })
- action('Push',async signal=>{
-   ensure()
-   if(conflicts.size)warn('请先预览云端版本')
-   const before=local(),keys=Object.keys(before)
-   if(!keys.length)warn('本机暂无此项目')
-   if(preview)current(preview.before)
-   for(const key of keys)check(key,before[key])
-   if(!confirm(i18n.t('确认上传两市数据并替换对应云端版本？')+'\n'+keys.map(label).join('\n')))return
-   const rows=[]
-   for(const slot of keys){
-     const prior=preview?.remote[slot],rev=prior?.rev||0
-     const data=await encrypt(slot,{...prior?.items,...before[slot]},rev+1)
-     signal.throwIfAborted()
-     rows.push({slot,rev,data})
-   }
-   current(before)
-   await api(session,{action:'pushAll',rows},signal)
-   conflicts.clear();reset();status(i18n.t('上传完成')+' · '+rows.length)
- })
- action('Restore',async signal=>{
-   ensure()
-   if(!preview||!confirm(i18n.t('确认覆盖本机预览项目并刷新？请先另行备份模拟账户。')+'\n'+preview.rows.map(r=>label(r.slot)).join('\n')))return
-   const {before,rows,remote}=preview
-   current(before)
-   for(const market of new Set(rows.map(r=>slots.get(r.slot).market)))await snapshot(false,market)
-   signal.throwIfAborted()
-   const latest=await readAll(signal)
-   signal.throwIfAborted();ensure()
-   if(latest.length!==rows.length||latest.some((r,i)=>r.slot!==rows[i].slot||r.rev!==rows[i].rev||r.data!==rows[i].data))conflict()
-   current(before)
+ }
+ for(const [id,choice] of [['Keep','keep'],['Take','take']]){
+   action(id,async()=>{
+     const auth=session
+     if(!auth?.pending||auth.controller)return
+     const message=choice==='keep'?'用本机版本替换冲突的云端数据？':'用云端版本替换冲突的本机数据？请先备份模拟账户。'
+     if(confirm(i18n.t(message)+'\n'+auth.pending.issues.map(label).join('\n')))await runSync(auth,choice)
+   })
+ }
+ el('Refresh').onclick=()=>location.reload()
+ function applyRemote(rows,remote,oldBase,newBase){
    const changes=[]
    for(const {slot} of rows){
      const {prefix}=slots.get(slot)
@@ -437,6 +463,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      const value=JSON.stringify(appearanceEngine.normalize(JSON.parse(remote[themeSlot.slot].items['wd7.appearance'])))
      if(old!==value)changes.push({name,value,old})
    }
+   if(oldBase!==newBase)changes.push({name:syncKey,old:oldBase,value:newBase})
    const written=[]
    try{
      for(const item of changes){window.localStorage.setItem(item.name,item.value);written.push(item)}
@@ -449,9 +476,9 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(failed)warn('警告：回滚失败，请核对本机数据')
      warn('存储空间不足，已取消恢复')
    }
-   if(remote[marketId+'/layout'])restoring()
-   clear();location.reload()
- })
+   if(rows.some(r=>r.slot===marketId+'/layout'))restoring()
+   return changes.filter(c=>c.name!==syncKey)
+ }
  action('Delete',async signal=>{
    if(!confirm(i18n.t('永久删除两个市场的云端数据和账号？本机数据保留。')))return
    if(!(await api(session,{action:'delete'},signal)).ok)throw Error()
@@ -645,7 +672,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    el('EmailChange').hidden=isReset
    el('DetailFields').hidden=isEntry
    el('Login').hidden=isEntry
-   el('AuthNote').hidden=isEntry
+   el('AuthNote').hidden=false
    const tabs=el('ModeTabs')
    if(tabs){
      tabs.hidden=!isLogin
@@ -703,14 +730,33 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  panel.addEventListener('close',()=>{
    if(first)remember('guest')
-   el('Later').parentElement.open=false
    dismiss()
  })
  window.addEventListener('pagehide',clear)
  window.addEventListener('pageshow',event=>{if(event.persisted)void resume()})
  window.addEventListener('online',()=>{if(!panel.open)void resume()})
  window.addEventListener('storage',event=>{
+   if(event.key===syncKey&&session&&event.newValue){
+     try{
+       const old=JSON.parse(event.oldValue||'{}'),updated=JSON.parse(event.newValue)
+       for(const [slot,record] of Object.entries(updated)){
+         if(JSON.stringify(record)===JSON.stringify(old[slot]))continue
+         if(record.owner!==session.owner){clear();return}
+       }
+     }catch{return}
+     wake()
+   }
    if(event.key===preference&&event.newValue==='guest'&&session)clear()
+   if(event.key===syncKey&&session&&event.newValue){
+     try{
+       const old=JSON.parse(event.oldValue||'{}'),updated=JSON.parse(event.newValue)
+       for(const [slot,record] of Object.entries(updated)){
+         if(JSON.stringify(record)===JSON.stringify(old[slot]))continue
+         if(record.owner!==session.owner){clear();return}
+       }
+     }catch{return}
+     wake()
+   }
    if(event.key===preference&&!session)renderAccount()
  })
  el('Open').onclick=()=>{
@@ -720,6 +766,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    panel.querySelector('.cloudBody').scrollTop=0
  }
  document.addEventListener('DOMContentLoaded',()=>{
+   if(!window.deskPrivacy?.accepted)return
    renderAccount()
    url.value=defaultOrigin
    if(choice()==='account'){void resume();return}
