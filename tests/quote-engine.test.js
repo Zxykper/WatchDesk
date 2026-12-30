@@ -457,3 +457,15 @@ test('concurrent repairs share a read but validate their own anchors',async()=>{
  assert.equal(b.recovered,1)
  assert.equal(c,changed)
 })
+
+test('misaligned minute gaps do not spend a repair request or start cooldown',async()=>{
+ const {recheckMinutes}=require('../src/quote-engine')
+ const item={name:'ALIGN',provider:'P',scale:1,periods:[{start:0,end:600,session:'regular'}],data:[{t:5},{t:120},{t:180}]}
+ let calls=0
+ const read=async()=>{calls++;return item}
+ await recheckMinutes(item,read,0)
+ assert.equal(calls,0)
+ item.data[0].t=0
+ await recheckMinutes(item,read,1)
+ assert.equal(calls,1)
+})

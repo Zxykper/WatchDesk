@@ -106,6 +106,8 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  }
  await page.setViewportSize({width:1280,height:800})
  await page.selectOption('#studyPeer',other)
+ await page.locator('#studyQuestionBar button').nth(3).click()
+ assert.match(await page.inputValue('#studyQuestion'),/收复前峰/)
  await page.locator('#studyQuestionBar button').last().click()
  assert.match(await page.inputValue('#studyQuestion'),/回撤/)
  await page.locator('#studyQuestionBar button').first().click()

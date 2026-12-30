@@ -1478,7 +1478,7 @@ function mountAI(){
    question.value=b.textContent;studyPreview();question.focus()
  }
  const reportFields=[['trend','趋势与指标'],['volume','量价关系'],['signals','历史信号'],['position','持仓观察'],['limits','风险与数据局限']]
- const reviewPrompt='仅依据用户提供的日线摘要作中文复盘，区分事实和推断，引用数据日期及数值。不得编造行情、新闻、持仓或未来表现，不给出交易建议。评价回撤和放量时引用实际样本窗口和数字，区分最大回撤与距高点跌幅，不将未收盘成交量视为全天数据。缺少数据请说明。没有持仓均价时 position 为空。仅返回 JSON，以下字段均为字符串，每项不超过 300 字：trend、volume、signals、position、limits。'
+ const reviewPrompt='仅依据用户提供的日线摘要作中文复盘，区分事实和推断，引用数据日期及数值。不得编造行情、新闻、持仓或未来表现，不给出交易建议。评价回撤和放量时引用实际样本窗口和数字，区分最大回撤与距高点跌幅，说明首次收复与末根相对前峰的差异，不推断样本外的恢复时间，不将未收盘成交量视为全天数据。缺少数据请说明。没有持仓均价时 position 为空。仅返回 JSON，以下字段均为字符串，每项不超过 300 字：trend、volume、signals、position、limits。'
  const reportIcons={
    answer:'M4 19h16M6 15l4-5 4 3 4-6',
    trend:'M3 17l6-6 4 4 8-8m-6 0h6v6',

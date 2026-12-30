@@ -35,3 +35,14 @@ test('drawdown follows chronological closes and excludes missing volume',()=>{
  assert.doesNotMatch(reviewSnapshot({data},false),/放量下跌/)
  assert.throws(()=>reviewSnapshot({data:data.reverse()},false))
 })
+
+test('first peak recovery remains visible after a second decline',()=>{
+ const data=Array.from({length:20},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:[10,5,8,10,11][i]||9}))
+ const snapshot=()=>reviewSnapshot({data},true)
+ assert.match(snapshot(),/首次收复回撤前峰 2026-01-04/)
+ assert.match(snapshot(),/末根相对回撤前峰 -10.00%/)
+ data[3].c=data[4].c=9
+ assert.match(snapshot(),/尚未收复/)
+ data.forEach(b=>b.c=10)
+ assert.doesNotMatch(snapshot(),/首次收复/)
+})

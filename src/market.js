@@ -327,6 +327,13 @@ function reviewEvidence(data){
  }
  const out=[{title:'近 20 根最大回撤',value:(-100*loss).toFixed(2)+'%',
    detail:loss?[from,to].map(i=>[bars[i].date,bars[i].c.toFixed(2)].join(' ')).join(' → '):'收盘价未回落'}]
+ if(loss){
+   const first=bars.findIndex((bar,i)=>i>to&&bar.c>=bars[from].c)
+   const gap=(bars.at(-1).c/bars[from].c-1)*100
+   out.push({title:'首次收复回撤前峰',value:first<0?'尚未收复':bars[first].date,
+     detail:first<0?'从谷底至末根仍低于前峰':'按谷底后的日线收盘价判断'})
+   out.push({title:'末根相对回撤前峰',value:(gap>0?'+':'')+gap.toFixed(2)+'%',detail:'末根可能未收盘'})
+ }
  if(volume&&loss){
    let falling=0,louder=0
    for(let i=from+1;i<=to;i++){

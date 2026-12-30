@@ -391,3 +391,17 @@ test('adaptive condition periods match independent fixed window calculations',()
  assert.deepEqual(run('EXIST(C>3,IF(C=1,0,2))'),[0,0,0,1,1,1,1])
  assert.throws(()=>run('UPNDAY(C,IF(C=1,0,2))'))
 })
+
+test('LAST and EXISTR use both offsets from the current bar only',()=>{
+ for(const fn of ['LAST','EXISTR']){
+   const x=run(fn+'(C>1,IF(C>2,2,1),IF(C>2,1,0))')
+   const expected=rows.map(({c},i)=>{
+     const end=i-(c>2?1:0)
+     if(end<1)return null
+     return Number(rows.slice(end-1,end+1)[fn==='LAST'?'every':'some'](r=>r.c>1))
+   })
+   assert.deepEqual(x,expected)
+   assert.equal(run(fn+'(C>0,REF(C,1),0)')[0],null)
+   assert.throws(()=>run(fn+'(C>1,1,C)'))
+ }
+})

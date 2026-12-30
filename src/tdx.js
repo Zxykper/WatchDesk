@@ -310,10 +310,13 @@ function extended(fn,args){
    })
  }
  if(fn==='LAST'||fn==='EXISTR'){
-   const from=constant(b),to=constant(c),sums=[0]
-   if(from&&from<to)throw Error(fn+' 起始偏移必须大于或等于结束偏移')
+   const sums=[0]
    return a.map((v,i)=>{
      sums.push(sums[i]+Number(!!v))
+     const from=b[i],to=c[i]
+     if(from==null||to==null)return null
+     if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to<0||from>10000||to>10000)throw Error(fn+' 周期无效，请使用整数')
+     if(from&&from<to)throw Error(fn+' 起始偏移必须大于或等于结束偏移')
      const start=from?i-from:0,end=i-to+1
      if(start<0||end<=start)return null
      const hits=sums[end]-sums[start]

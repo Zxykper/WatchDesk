@@ -60,8 +60,9 @@ const {restoreMinutes}=require('./market')
 // Never combine providers, rebuild a missing OHLCV or cross a session break.
 function hasMinuteGap(item){
  const step=(item.scale||1)*60
+ if(!Number.isSafeInteger(step)||step<=0)return false
  const bars=item.data.slice(-480)
- return bars.some((b,i)=>i&&b.t-bars[i-1].t>step&&
+ return bars.some((b,i)=>i&&b.t-bars[i-1].t>step&&(b.t-bars[i-1].t)%step===0&&
    item.periods.some(p=>p.session==='regular'&&p.start<=bars[i-1].t&&b.t<p.end))
 }
 const probes=new Map(),pendingProbes=new Map()
@@ -73,9 +74,10 @@ async function recheckMinutes(item,read,now=Date.now()){
    if(now-probes.get(key)<120000)return item
    task=Promise.resolve().then(read).finally(()=>pendingProbes.delete(key))
    pendingProbes.set(key,task)
+   if(probes.size>=200&&!probes.has(key))probes.delete(probes.keys().next().value)
+   probes.set(key,now)
  }
- if(probes.size>=200)probes.delete(probes.keys().next().value)
- probes.set(key,now)
+
  try{
    const other=await task
    if(other.provider!==item.provider)return item
