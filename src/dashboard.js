@@ -1047,7 +1047,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  $('#hideShortcuts').onclick=()=>{display.checked=false;saveBar('');$('#featuresBtn').focus()}
  $('#editShortcuts').onclick=()=>{open();editBar(true)}
  drawBar()
- const alias={alarmBtn:'条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警 突破新高 预警历史 盯盘报告',formula:'公式管理 导入指标 函数兼容库 导入前诊断',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
+ const alias={alarmBtn:'条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警 突破新高 预警历史 盯盘报告 消息中心 盘前简报',formula:'公式管理 导入指标 函数兼容库 导入前诊断',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
  const index=new Map()
  for(const [category,entries] of groups){
    for(const [id,title,desc] of entries){

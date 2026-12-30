@@ -15,6 +15,7 @@ const {once}=require('node:events')
      const cn=market==='cn',list=cn?['600519.SH','000001.SZ']:['AAPL','MSFT']
      await page.addInitScript(({cn,list})=>{
        localStorage.setItem((cn?'cn:':'')+'watchdesk.v2',JSON.stringify(list))
+       if(cn)localStorage.setItem('watchdesk.lang','en')
        localStorage.setItem('watchdesk.guide.1','seen')
      },{cn,list})
      if(native)await page.addInitScript(cn=>{
@@ -99,6 +100,8 @@ const {once}=require('node:events')
      await page.reload()
      await page.waitForFunction(()=>stocks.length===2)
      assert.equal(page.context().pages().length,1)
+     assert.deepEqual(errors,[])
+     await require('./pro-checks.cjs')(page,false)
      assert.deepEqual(errors,[])
      console.log(market,'linked windows passed')
      await page.close()

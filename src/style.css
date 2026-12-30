@@ -12386,3 +12386,36 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
  #plot canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
  body{box-sizing:border-box;padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
 }
+
+.drawPrefs,.inboxSummary{
+ display:flex;flex-wrap:wrap;gap:9px 16px;align-items:center;
+ padding:12px;margin:8px 0;border:1px solid var(--edge-ui);border-radius:8px;
+ font-size:13px;line-height:1.5;overflow-wrap:anywhere;
+}
+.drawPrefs label{display:flex;align-items:center;gap:6px}
+.drawPrefs small,.inboxSummary>span,.inboxSummary>strong{flex:1 0 100%;min-width:0}
+.drawPrefs small,.inboxSummary>span{color:var(--subtle-ui)}
+#historyList .unreadMessage{border-inline-start:3px solid var(--accent-ui)}
+#alarmBtn.hasUnread{position:relative}
+#alarmBtn.hasUnread:after{content:"";position:absolute;right:1px;top:1px;width:6px;height:6px;border-radius:50%;background:var(--accent-ui)}
+#inboxCount{color:var(--accent-ui)}
+@media(max-width:720px){
+ .drawPrefs label,.inboxSummary button,#saveRuntime{min-height:40px}
+}
+
+#alertPopup span{min-width:0;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
+#alertPopup button{flex:none}
+#alertPopup .openMessage{order:-1}
+@media(max-width:720px){
+ body #alertPopup:not([hidden]){
+  z-index:75;right:10px;left:10px;bottom:calc(66px + env(safe-area-inset-bottom,0px));
+  max-width:none;padding:10px;gap:6px;font-size:12px;
+ }
+ #alertPopup button{min-height:36px}
+}
+
+@media(max-width:960px){
+ body:has(#downloadOffer:not([hidden])) #alertPopup:not([hidden]){
+  bottom:auto;top:calc(56px + env(safe-area-inset-top,0px));z-index:81;
+ }
+}

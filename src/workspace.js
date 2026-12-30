@@ -472,7 +472,7 @@ function desktopAlerts(host,settings,save,render){
        body:settings.details?body:t('收到一条提醒，点击返回看盘页查看。')
      })
      failed=false
-     note.onclick=()=>{host.focus();note.close()}
+     note.onclick=()=>{host.focus();note.close();host.deskTools?.openInbox?.()}
      note.onerror=()=>{failed=true;sync()}
    }catch{failed=true}
    sync()
@@ -570,6 +570,7 @@ function refreshLinks(){
  if(changed){saveRules();syncMonitoring();if(panel.open)renderAlarms()}
 }
 function saveDrawings(){
+ sharedView=null
  assignLineIds()
  store('drawings',sketches)
  refreshLinks()
@@ -671,7 +672,13 @@ function moveShape(e){
    const snap=magnetic&&bar&&(part!=='whole'||item.tool==='flat'||item.tool==='text')
    item[side]={date,price:snap?snapPrice(price,bar,frame.y):price}
  }
- hover=null;draw();return true
+ hover=e.pointerType==='touch'&&phoneChart.matches?{x:e.offsetX,y:e.offsetY}:null
+ draw();return true
+}
+function cancelMove(){
+ if(!moving)return
+ Object.assign(moving.item,moving.initial)
+ moving=null;hover=null;scheduleDraw()
 }
 function finishShape(){
  if(!moving)return
@@ -820,6 +827,43 @@ function displayMagnet(){
 displayMagnet()
 magnet.onclick=()=>{magnetic=!magnetic;store('magnet',magnetic);displayMagnet();draw()}
 const manager=$('#objectManager')
+const shareLines=$('#shareLines'),spaceChoice=$('#chartSpace')
+shareLines.checked=read('shareLines',false)===true
+spaceChoice.value=String(read('chartSpace',0))
+if(!spaceChoice.value)spaceChoice.value='0'
+chartSpace=Number(spaceChoice.value)/100
+spaceChoice.onchange=()=>{
+ chartSpace=Number(spaceChoice.value)/100
+ store('chartSpace',Number(spaceChoice.value));draw()
+}
+let sharedView=null
+shareLines.onchange=()=>{store('shareLines',shareLines.checked);sharedView=null;draw()}
+function sharedDrawings(){
+ if(!shareLines.checked||replay||!stock.remote||!globalThis.dashboard)return []
+ if(sharedView?.rows===rows&&sharedView.scope===scope&&sharedView.length===rows.length&&sharedView.last===rows.at(-1)?.date)return sharedView.list
+ const list=[],dates=new Map()
+ const project=p=>{
+   if(!dates.has(p.date)){
+     const i=dashboard.matchTime(rows,mode,p.date)
+     dates.set(p.date,i<0?null:rows[i].date)
+   }
+   const date=dates.get(p.date)
+   return date?{...p,date}:null
+ }
+ for(const period of minuteMode()?[1,5,15,30,60]:['D','W','M']){
+   if(period===mode)continue
+   const source=scope.split('/')
+   source[2]=period
+   for(const line of sketches[source.join('/')]||[]){
+     if(line.hidden)continue
+     const a=project(line.a),b=project(line.b)
+     if(!a||!b||a.date===b.date&&line.a.date!==line.b.date)continue
+     list.push({...line,a,b})
+   }
+ }
+ sharedView={rows,scope,length:rows.length,last:rows.at(-1)?.date,list}
+ return list
+}
 function objects(){
  const list=$('#objectList'),items=sketches[key()]||[]
  const hits=patterns(rows),box=$('#patternList')
@@ -890,7 +934,7 @@ $('#objects').onclick=()=>{
 }
 $('#objectClose').onclick=()=>manager.close()
 function anchor(pt){
- if(!pt||!frame||pt.x<0||pt.y<0||pt.x>width||pt.y>frame.A)return null
+ if(!pt||!frame||pt.x<0||pt.y<0||pt.x>width*(1-chartSpace)||pt.y>frame.A)return null
  const i=Math.min(end-1,frame.start+frame.rawAt(pt.x))
  const price=frame.inverse(pt.y)
  return {date:rows[i].date,price:magnetic&&tool?snapPrice(price,rows[i],frame.y):price}
@@ -1249,11 +1293,12 @@ window.addEventListener('pagehide',()=>{
 function overlay(view){
  frame=view
  if(chosen&&replay&&[chosen.a,chosen.b].some(p=>locate(rows,p.date)<0))selectShape(null)
- if(scope!==key()){moving=null;scope=key();selectTool('')}
+ if(scope!==key()){cancelMove();sharedView=null;scope=key();selectTool('')}
  const list=sketches[scope]||[]
  $('#undoLine').disabled=!historyFor().can(false)&&!first
  $('#redoLine').disabled=!historyFor().can(true)||!!first
  if(view.A){
+ for(const drawing of sharedDrawings())paintShape(drawing,true)
  for(const drawing of list)paintShape(drawing)
  const cursor=tool&&anchor(hover)
  if(first)paintShape({tool,a:first,b:second||cursor||first,color:ink.value,offset:second&&cursor?gap(first,second,cursor):undefined},true)
@@ -2696,8 +2741,60 @@ function showAlarm(text){
  if(panel.open)$('#alarmError').textContent=text
 }
 $('#alertPopup button').onclick=()=>$('#alertPopup').hidden=true
+$('#alertPopup .openMessage').onclick=()=>{
+ openInbox()
+ if(panel.open)$('#alertPopup').hidden=true
+}
 const followups=read('alertReturns',{})
 const monitorBook=read('monitorDays',{})
+let unread=Math.max(0,Math.min(historyLog.length,Number(read('inboxUnread',0))||0))
+function showUnread(){
+ $('#inboxCount').textContent=unread?' · '+unread:''
+ $('#alarmBtn').classList.toggle('hasUnread',unread>0)
+}
+showUnread()
+function addMessage(entry){
+ historyLog.unshift(entry)
+ historyLog.length=Math.min(30,historyLog.length)
+ unread=Math.min(historyLog.length,unread+1)
+ store('alarms',historyLog);store('inboxUnread',unread);showUnread()
+}
+function openInbox(){
+ if(document.querySelector('dialog[open]:not(#alarmDialog)')||!rows?.length)return
+ if(!panel.open)$('#alarmBtn').click()
+ if(panel.open)alarmView('historyList')
+}
+if(window.watchDeskNativeNotifications)window.chrome?.webview?.addEventListener('message',e=>{
+ if(e.data==='watchdesk-open-inbox')openInbox()
+})
+function inboxSummary(){
+ const box=reportNode('div','')
+ box.className='inboxSummary'
+ const day=etStamp(Date.now()).slice(0,10)
+ const active=rules.filter(r=>r.active)
+ const totalActive=active.length+(globalThis.positionRisk?.active().length||0)+(globalThis.planAlerts?.active().length||0)
+ const last=Object.keys(monitorBook).filter(d=>d<day&&monitorBook[d].closed).sort().at(-1)
+ const prev=last&&monitorBook[last]
+ const line=reportNode('strong',i18n.t('盘前简报')+' · '+day+' · '+(cn?'CN':'US'))
+ const hints=reportNode('span',[
+   i18n.t('启用规则')+' '+totalActive,
+   i18n.t('冷却中')+' '+active.filter(r=>r.nextAlert>Date.now()).length,
+   i18n.t('今日触发')+' '+(monitorBook[day]?.total||0)
+ ].join(' · '))
+ box.append(line,hints)
+ if(prev)box.append(reportNode('span',last+' · '+i18n.t('上次收盘触发')+' '+prev.total+' · '+Object.keys(prev.symbols).slice(0,5).join(' ')))
+ const mark=reportNode('button',i18n.t('全部已读'))
+ mark.disabled=!unread
+ mark.onclick=()=>{
+   unread=0;store('inboxUnread',0);showUnread()
+   for(const el of $('#historyList').querySelectorAll('.unreadMessage'))el.classList.remove('unreadMessage')
+   mark.disabled=true
+ }
+ const reports=reportNode('button',i18n.t('盯盘报告'))
+ reports.onclick=()=>alarmView('monitorReports')
+ box.append(mark,reports)
+ return box
+}
 function updateReports(){
  const stamp=etStamp(Date.now()),day=stamp.slice(0,10)
  let dirty=false
@@ -2835,13 +2932,13 @@ function fire(r,text,bars=[],quote=ticks.get(r.name)){
  }catch{}
  const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+description(r)+' · '+text
  if(cn&&r.kind==='smart')globalThis.cnView?.smartEvent(r,text)
- historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
+ addMessage(entry)
  const c=r.smart
  const category=c?.type==='rapid'?'急涨急跌':c?.type==='line'?'画线预警':
    c?.tests?.length===1&&c.tests[0]==='high'?'突破新高':c?.tests?.length===1&&c.tests[0]==='volume'?'突然放量':
    Array.from(kind.options).filter(o=>o.value===r.kind).map(i18n.source)[0]||r.kind
  trackAlert(entry,r.name,category,alertSnapshotData(quote,bars))
- store('alarms',historyLog);saveRules();showAlarm(entry)
+ saveRules();showAlarm(entry)
  desktop.notify('观澜 · '+r.name,description(r)+' · '+text)
  if(panel.open)renderAlarms()
 }
@@ -3041,7 +3138,11 @@ async function runMatrix(force=false){
      const hits=$('#mxOnly').checked?added.filter(h=>row.matchesNow.some(m=>m.name===h.name&&h.signal.endsWith(m.side)&&m.periods.has(p))):added
      if(hits.length)notices.push(item.name+' '+tag(p)+' '+hits.map(h=>h.name+h.signal).join('、'))
    }
-   if(notices.length)desktop.notify('观澜 · '+notices.length+' 个新信号',notices.slice(0,4).join('；')+(notices.length>4?' 等':''))
+   if(notices.length){
+     addMessage(etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+i18n.t('信号矩阵')+' · '+notices.slice(0,4).join('；'))
+     if(panel.open)renderAlarms()
+     desktop.notify('观澜 · '+notices.length+' 个新信号',notices.slice(0,4).join('；')+(notices.length>4?' 等':''))
+   }
  }
  mxBusy=false;$('#mxRefresh').disabled=false
  clearTimeout(mxTimer);mxTimer=setTimeout(()=>runMatrix(),60000)
@@ -3162,6 +3263,7 @@ function alarmView(id){
  panel.scrollTop=0
  panel.classList.toggle('wideMatrix',id==='matrix')
  if(id==='monitorReports'){updateReports();paintReports()}
+ if(id==='historyList'||id==='ruleList')renderAlarms()
  alertFind.value='';alertStatus.value=''
  alertStatus.hidden=id!=='ruleList'
  alertFind.placeholder=id==='historyList'?'搜索触发时间或内容':'搜索股票或条件'
@@ -3222,8 +3324,9 @@ function renderAlarms(){
    $('#ruleList').append('还没有预警规则',create)
  }
  const stats=new Map()
- $('#historyList').replaceChildren(...historyLog.slice(0,30).map(text=>{
+ $('#historyList').replaceChildren(...historyLog.slice(0,30).map((text,index)=>{
    const el=document.createElement('article'),stamp=document.createElement('time'),body=document.createElement('strong')
+   if(index<unread)el.classList.add('unreadMessage')
    const parts=text.split(' · ')
    if(parts.length>1){
      const when=parts.shift()
@@ -3263,6 +3366,7 @@ function renderAlarms(){
    $('#historyList').prepend(rank)
  }
  if(!historyLog.length)$('#historyList').textContent='暂无触发记录 · 触发后会在这里保留最近 30 条提醒'
+ $('#historyList').prepend(inboxSummary())
  $('#ruleList').dataset.empty=String(!rules.length&&!riskNames.length&&!planned.length)
  filterAlerts()
 }
@@ -3507,17 +3611,22 @@ if(cn){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)monitorCN(true)})
  window.addEventListener('online',()=>monitorCN(true))
 }else setInterval(syncMonitoring,60000)
-setInterval(()=>{if(panel.open)renderAlarms()},10000)
+setInterval(()=>{
+ if(document.hidden||!panel.open||$('#historyList').contains(document.activeElement))return
+ if(!$('#ruleList').hidden||!$('#historyList').hidden)renderAlarms()
+},10000)
 if(!cn)setInterval(reloadDaily,300000)
 function riskAlert(name,text,category='持仓风险'){
  const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+name+' · '+category+' · '+text
- historyLog.unshift(entry);historyLog.length=Math.min(30,historyLog.length)
+ addMessage(entry)
  trackAlert(entry,name,category)
- store('alarms',historyLog);showAlarm(entry)
+ showAlarm(entry)
  desktop.notify('观澜 · '+name,category+' · '+text)
  if(panel.open)renderAlarms()
 }
 globalThis.deskTools={
+  get drawingTool(){return tool&&key()+tool},
+  get movingLine(){return !!moving},
   visibleMonitor(){
     if(!desktopWindows)return false
     for(const v of detached.values()){
@@ -3527,7 +3636,7 @@ globalThis.deskTools={
     }
     return false
   },
-  enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,resizeBoards,moveShape,finishShape,cnTick,livePrices,
+  openInbox,enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,resizeBoards,moveShape,cancelMove,finishShape,cnTick,livePrices,
   alertSnapshot(){
     return {
       rules:rules.map((r,i)=>{

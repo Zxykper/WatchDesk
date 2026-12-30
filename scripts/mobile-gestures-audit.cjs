@@ -15,6 +15,7 @@ const {once}=require('node:events')
      const cn=market==='cn',list=cn?['600519.SH','000001.SZ']:['AAPL','MSFT']
      await page.addInitScript(({cn,list})=>{
        localStorage.setItem((cn?'cn:':'')+'watchdesk.v2',JSON.stringify(list))
+       if(!cn)localStorage.setItem('watchdesk.lang','en')
        localStorage.setItem('watchdesk.guide.1','seen')
      },{cn,list})
      let reads=0
@@ -79,6 +80,7 @@ const {once}=require('node:events')
      await page.waitForTimeout(1100)
      assert.equal(reads-prior,1)
      assert.ok(await page.evaluate(()=>mobileConstrained()&&savingPower()))
+     await require('./pro-checks.cjs')(page,true)
      assert.deepEqual(errors,[])
      await page.close()
      console.log(market,'mobile chart gestures and recovery OK')

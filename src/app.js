@@ -948,7 +948,7 @@ function drawSessionAxis(g,data,pitch,w,bottom,baseline){
  }
  g.restore()
 }
-let showEvents=false,zoomCursor=false
+let showEvents=false,zoomCursor=false,chartSpace=0,precisionTouch=null
 let paintFrame=null,chartLayer=null
 function scheduleDraw(){
  if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;draw()})
@@ -1036,7 +1036,7 @@ function draw(){
  const axisPad=compactAxis?4:7
  const rise=contrast(up),fall=contrast(down)
  const funds=globalThis.capitalView?.layout(W,H)??{lane:0,extra:0}
- width=Math.max(1,W-axis-funds.lane);step=width/n
+ width=Math.max(1,W-axis-funds.lane);step=width*(1-chartSpace)/n
  const x=i=>(i+.5)*step
  const rawX=i=>x(view?(view.slots[start+i]??(i<0?-1:view.bars.length))-offset:i)
  const slotAt=px=>Math.max(0,Math.min(n-1,Math.floor(px/step)))
@@ -1089,7 +1089,7 @@ function draw(){
  if(barGuide.ariaPressed!==String(guide))barGuide.ariaPressed=String(guide)
  const vol=slots.find(s=>s.panel==='vol'&&!s.fold)
  const scaleV=vol&&volumeAxis(maxV,vol.top,vol.base)
- const signature=canCache&&JSON.stringify([guide,n,start,end,W,H,d,width,funds.extra,A,slots,themeName,rise,fall,marks])
+ const signature=canCache&&JSON.stringify([guide,chartSpace,n,start,end,W,H,d,width,funds.extra,A,slots,themeName,rise,fall,marks])
  const reuse=canCache&&chartLayer?.lines===lines&&chartLayer.rows===rows&&chartLayer.signature===signature
  if(!reuse){
    const prior=chartLayer?.canvas
@@ -1265,7 +1265,7 @@ function draw(){
  if(hover&&hover.y>=0&&hover.y<=A){const price=hi-(hover.y-topPad)*span/plotSpan,pct=r.c?(price/r.c-1)*100:0;const yy=Math.max(15,Math.min(A-16,hover.y));ctx.fillStyle='#314962';ctx.fillRect(width,yy-15,axis,31);label(fmt(price),width+axisPad,yy-3,'#fff');label((pct>=0?'+':'')+pct.toFixed(2)+'%',width+axisPad,yy+11,'#fff')}
  }
  ctx.setLineDash([4,4])
- if(hover&&A>120&&hover.y<A&&zoomCursor){
+ if(hover&&hover.x<width*(1-chartSpace)&&A>120&&hover.y<A&&(zoomCursor||precisionTouch||phoneChart.matches&&globalThis.deskTools?.movingLine)){
    const z=x(cursor),left=z>width/2?16:width-132,top=26
    const scale=cv.width/W
    ctx.save()
@@ -1275,6 +1275,10 @@ function draw(){
    ctx.fillStyle='#91a7c1';ctx.fillRect(left+53,top+48,1,12);ctx.fillRect(left+48,top+53,12,1)
    ctx.restore()
  }
+ if(hover&&chartSpace&&hover.x>=width*(1-chartSpace)){
+   line(0,hover.y,width,hover.y,'#8493aa')
+   return
+ }
  if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 const touchPts=new Map()
@@ -1283,11 +1287,12 @@ let holdTimer,heldCursor=false
 function releaseChartTouch(){
  clearTimeout(holdTimer)
  if(!touchPts.size&&!heldCursor)return
+ precisionTouch=null
  touchPts.clear()
  pinch=tapStart=drag=hover=null
  heldCursor=false
  lastTap.time=0
- globalThis.deskTools?.finishShape()
+ globalThis.deskTools?.cancelMove?.()
  scheduleDraw()
 }
 function phoneGesture(){
@@ -1312,16 +1317,23 @@ cv.onpointerdown=e=>{
    touchPts.set(e.pointerId,{x:e.clientX,y:e.clientY})
    if(touchPts.size>2)return
    if(touchPts.size===2){
+     precisionTouch=null
+     globalThis.deskTools?.cancelMove?.()
      heldCursor=false
      const [p1,p2]=[...touchPts.values()]
      const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y)||1
      const mid=(p1.x+p2.x)/2-cv.getBoundingClientRect().left
-     pinch={dist,count:Math.min(count,rows.length),end,ratio:Math.max(0,Math.min(1,mid/Math.max(1,width)))}
+     pinch={dist,count:Math.min(count,rows.length),end,ratio:Math.max(0,Math.min(1,mid/Math.max(1,width*(1-chartSpace))))}
      drag=null;hover=null;tapStart=null;lastTap.time=0
      return
    }
  }
  if(heldCursor){hover=null;heldCursor=false;scheduleDraw()}
+ if(e.pointerType==='touch'&&phoneChart.matches&&globalThis.deskTools?.drawingTool){
+   precisionTouch={id:e.pointerId,scope:deskTools.drawingTool}
+   cv.setPointerCapture(e.pointerId)
+   hover={x:e.offsetX,y:e.offsetY};tapStart=drag=null;scheduleDraw();return
+ }
  if(globalThis.deskTools?.point(e)){tapStart=null;return}
  cv.setPointerCapture(e.pointerId)
  drag={x:e.clientX,end}
@@ -1371,13 +1383,19 @@ cv.onpointermove=e=>{
  }
  if(globalThis.deskTools?.moveShape(e))return
  hover={x:e.offsetX,y:e.offsetY}
- if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/(width/Math.min(count,rows.length)))))
+ if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/(width*(1-chartSpace)/Math.min(count,rows.length)))))
  if(drag)globalThis.extendMinutes?.()
  scheduleDraw()
 }
 function endPointer(e){
  if(e.pointerType==='touch'&&!touchPts.has(e.pointerId))return
  clearTimeout(holdTimer)
+ if(precisionTouch?.id===e.pointerId){
+   const pending=precisionTouch
+   precisionTouch=hover=null
+   if(e.type==='pointerup'&&pending.scope===globalThis.deskTools?.drawingTool)deskTools.point(e)
+   scheduleDraw()
+ }
  let nextStock
  if(tapStart?.mobile&&!tapStart.held&&tapStart.swipe&&e.type==='pointerup'&&touchPts.size===1&&
     stock===tapStart.stock&&mode===tapStart.mode&&phoneGesture()){
@@ -1387,11 +1405,11 @@ function endPointer(e){
      lastTap.time=0
    }
    if(!nextStock&&drag&&Math.abs(dx)>=14){
-     end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round(dx/(width/Math.min(count,rows.length)))))
+     end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round(dx/(width*(1-chartSpace)/Math.min(count,rows.length)))))
      globalThis.extendMinutes?.();scheduleDraw()
    }
  }
- if(e.type==='pointercancel'){heldCursor=false;hover=null;lastTap.time=0;scheduleDraw()}
+ if(e.type==='pointercancel'){globalThis.deskTools?.cancelMove?.();heldCursor=false;hover=null;lastTap.time=0;scheduleDraw()}
  const isTapUp=e?.type==='pointerup'&&e.pointerType==='touch'&&tapStart&&!pinch&&!replay&&touchPts.size===1
  if(isTapUp){
    const now=Date.now()
@@ -1415,7 +1433,7 @@ cv.onlostpointercapture=endPointer
 cv.onpointerleave=()=>{if(!touchPts.size&&!heldCursor){hover=null;draw()}}
 cv.onwheel=e=>{
  e.preventDefault()
- const old=Math.min(count,rows.length),ratio=Math.min(e.offsetX/width,1)
+ const old=Math.min(count,rows.length),ratio=Math.min(e.offsetX/(width*(1-chartSpace)),1)
  count=Math.min(rows.length,400,Math.max(15,Math.round(old*(e.deltaY>0?1.16:.86))))
  if(projected?.rows===rows&&projected.mode===mode){
    end=market.zoomEnd(projected.slots,end,old,count,ratio)

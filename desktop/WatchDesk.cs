@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.23.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.24.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -106,7 +106,11 @@ sealed partial class Desk : Form {
         Controls.Add(view);Controls.Add(status);status.BringToFront();
         tray.Text=T(title,"WatchDesk");tray.Icon=Icon;
         tray.DoubleClick+=(s,e)=>RestoreDesk();
-        tray.BalloonTipClicked+=(s,e)=>RestoreDesk();
+        tray.BalloonTipClicked+=(s,e)=>{
+            RestoreDesk();
+            try{if(!view.IsDisposed && view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString("watchdesk-open-inbox");}
+            catch(InvalidOperationException){}
+        };
         var menu=new ContextMenuStrip();
         menu.Items.Add(T("打开观澜","Open WatchDesk"),null,(s,e)=>RestoreDesk());
         menu.Items.Add(T("隐藏到托盘","Hide to tray"),null,(s,e)=>Hide());

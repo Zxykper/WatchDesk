@@ -245,12 +245,15 @@ function quoteCoverage(){
    if(primary.size>=30)break
    primary.add(name)
  }
- for(const name of visible)if(primary.size<30)primary.add(name)
+ const limit=savingPower()?12:30
+ for(const name of visible){
+   if(primary.size>=limit)break
+   primary.add(name)
+ }
  for(const slot of visibleWatch){
-   if(primary.size>=30)break
+   if(primary.size>=limit)break
    if(slot.isConnected)primary.add(slot.dayTrend.name)
  }
- const limit=savingPower()?12:30
  let rotationStep=Math.max(0,limit-primary.size)
  for(let i=0;i<stocks.length&&primary.size<limit;i++){
    const item=stocks[(watchOffset+i)%stocks.length]
@@ -757,6 +760,15 @@ auditButton.onclick=async()=>{
  document.addEventListener('visibilitychange',()=>{clearTimeout(timer);due=0;sample()})
  sample()
  $('#runtimePanel').ontoggle=runtimeView
+ $('#saveRuntime').onclick=()=>{
+   const report={created:new Date().toISOString(),viewport:[innerWidth,innerHeight],
+     market:chinaMarket?'cn':'us',watchCount:stocks.length,online:navigator.onLine,
+     reducedLoad:!!savingPower(),units:{at:'ms',delay:'ms',heap:'MiB'},samples}
+   const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+   const a=document.createElement('a')
+   a.download='WatchDesk-runtime-'+Date.now()+'.json';a.href=url;a.click()
+   setTimeout(()=>URL.revokeObjectURL(url),30000)
+ }
  async function events(){
    const id=++eventId,log=$('#faultLog')
    log.textContent=t('正在加载…')
@@ -1973,7 +1985,8 @@ if(online){
    if(stock===demoStock){selection=0;queue.splice(0,queue.length,...missing);await start();return}
    const active=stock
    if(active.remote){lastResume=Date.now();await load(active.name,false,true,dailyRequest(active.name,true,false),true)}
-   await loadBatch(missing.filter(n=>n!==active.name&&savedNames.includes(n)))
+   const remaining=new Set(savedNames)
+   await loadBatch(missing.filter(n=>n!==active.name&&remaining.has(n)))
  }
  $('#bootRetry').onclick=()=>{if(navigator.onLine)recover();else boot('网络离线，连接后将自动重试',true)}
  let awaySince=0,resumeTimer,networkBack=false,lastStreamReset=0
