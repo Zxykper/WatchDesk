@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.26.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.27.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -239,11 +239,13 @@ sealed partial class Desk : Form {
                 }catch(Exception){child.Dispose();children.Remove(kind);}
                 finally{deferral.Complete();}
             };
+            web.ContentLoading+=(o,a)=>{embedded=false;generation="";};
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
             web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
             await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;window.watchDeskWindows=true;");
             // English chosen in Setup applies until the user picks a language in the app.
+            if(safeMode)await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskOtaSafe=true;");
             if(english)await web.AddScriptToExecuteOnDocumentCreatedAsync("try{if(!localStorage.getItem('watchdesk.lang'))localStorage.setItem('watchdesk.lang','en')}catch(e){}");
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{

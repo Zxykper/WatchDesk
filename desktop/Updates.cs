@@ -89,14 +89,21 @@ sealed partial class Desk {
     }
     async Task<string> RunWorker(string args,bool install){
         using(var p=Worker(args,install)){
+            var clock=Stopwatch.StartNew();long first=-1;
             var result=await p.StandardOutput.ReadLineAsync();
             while(result!=null&&result.StartsWith("PROGRESS|",StringComparison.Ordinal)){
                 var parts=result.Split('|');
                 long bytes=long.Parse(parts[1]),total=long.Parse(parts[2]);
                 int pct=(int)(100*bytes/total);
+                if(first<0){first=bytes;clock.Restart();}
+                if(bytes>first&&clock.ElapsedMilliseconds>=500){
+                    long speed=(long)((bytes-first)/clock.Elapsed.TotalSeconds);
+                    if(speed>0)rate=SizeText(speed)+"/s · ~"+((total-bytes)/speed)+" s";
+                }
                 SetProgress(T("正在下载","Downloading")+"   "+pct+"%   ·   "+SizeText(bytes)+" / "+SizeText(total),pct);
                 result=await p.StandardOutput.ReadLineAsync();
             }
+            rate="";
             if(result==null)throw new IOException();
             if(result.StartsWith("ERROR|",StringComparison.Ordinal))throw new InvalidDataException(result.Substring(6));
             return result;
@@ -105,6 +112,9 @@ sealed partial class Desk {
     void UpdateMessage(string msg){
         if(smoke||closing)return;
         try{
+            if(msg=="watchdesk-ota:embedded"&&!safeMode&&!OpenCenter){embedded=true;SendState();return;}
+            if(msg=="watchdesk-ota:catalog"&&embedded){RefreshCenter();return;}
+            if(msg.StartsWith("watchdesk-ota:action:",StringComparison.Ordinal)){WebAction(msg);return;}
             if(msg=="watchdesk-ota:ready"&&!scheduled&&!safeMode){
                 scheduled=true;
                 updateTimer.Tick+=(s,e)=>CheckUpdate(false);
@@ -130,7 +140,7 @@ sealed partial class Desk {
             if(manual)MessageBox.Show(this,T("正在检查或下载更新。","An update check or download is in progress."),Text);
             return;
         }
-        checking=true;ToggleActions();
+        releaseNotes=rate="";checking=true;ToggleActions();
         SetProgress(T("正在检查更新…","Checking for updates…"),0);
         bool download=false;
         string stage="disk";
@@ -140,7 +150,7 @@ sealed partial class Desk {
             if(info=="CURRENT"){
                 Badge("");
                 SetProgress(T("当前已是最新版本。","WatchDesk is up to date."),0);
-                if(manual&&!OpenCenter)MessageBox.Show(this,T("当前已是最新版本。","WatchDesk is up to date."),Text);
+                if(manual&&!OpenCenter&&!embedded)MessageBox.Show(this,T("当前已是最新版本。","WatchDesk is up to date."),Text);
                 return;
             }
             var parts=info.Split('|');
@@ -149,6 +159,7 @@ sealed partial class Desk {
                 Badge("");SetProgress(T("已忽略版本","Skipped version")+" "+version,0);return;
             }
             var notes=Encoding.UTF8.GetString(Convert.FromBase64String(parts[4]));
+            releaseNotes=notes;
             var size=(long.Parse(parts[3])/1048576.0).ToString("0.0")+" MiB";
             var mode=parts[2]=="lite"?T("增量包","Lite package"):T("完整包","Full package");
             var header="WatchDesk "+current+" → "+version+"   ·   "+mode+"   "+size;
@@ -163,7 +174,7 @@ sealed partial class Desk {
                 return;
             }
             download=true;
-            if(!automatic&&!OpenCenter){RestoreDesk();ShowCenter();}
+            if(!automatic&&!OpenCenter&&!embedded){RestoreDesk();ShowCenter();}
             SetProgress(header,0);
             var args=current+" "+version+" "+parts[1]+" "+parts[2];
             Text=T("正在下载并校验更新…","Downloading and verifying update…")+"  "+header;
@@ -186,7 +197,7 @@ sealed partial class Desk {
             if(!closing&&(manual||download))MessageBox.Show(OpenCenter?center:this,tip,Text);
         }finally{
             if(!closing)Text=WindowTitle;
-            checking=false;ToggleActions();RefreshCenter();
+            rate="";checking=false;ToggleActions();RefreshCenter();
         }
     }
 }

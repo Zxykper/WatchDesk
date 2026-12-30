@@ -85,13 +85,53 @@ sealed partial class Desk {
     static string[] Snapshots(){
         return Directory.Exists(Ota("snapshots"))?Directory.GetFiles(Ota("snapshots"),"*.dpapi").Where(x=>System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(x),@"^[0-9]{17}-[0-9]+\.[0-9]+\.[0-9]+\.dpapi$")).OrderByDescending(x=>x).ToArray():new string[0];
     }
-    void RemoveSnapshot(){
-        int index=snapshotChoice.SelectedIndex;
+    bool embedded;
+    string generation="",releaseNotes="",rate="";
+    BackupEntry[] webBackups=new BackupEntry[0];
+    void SendUpdate(string msg){
+        if(!embedded||closing||view.IsDisposed)return;
+        try{
+            var web=view.CoreWebView2;
+            if(web!=null&&web.Source.StartsWith("http://127.0.0.1:18765/",StringComparison.Ordinal))
+                web.PostWebMessageAsString("ota:"+msg);
+        }catch(InvalidOperationException){}
+    }
+    void SendState(){
+        if(embedded)SendUpdate("state:"+json.Serialize(new{current,checking,listing,status=lastStatus,percent=lastPercent,notes=releaseNotes,rate}));
+    }
+    void WebAction(string msg){
+        if(!embedded||closing||checking||listing)return;
+        var p=msg.Split(':');
+        int i;
+        if(p.Length!=5||p[3]!=generation||generation==""||!int.TryParse(p[4],out i)||i<0)return;
+        if(p[2]=="rollback"||p[2]=="delete"){
+            if(i<webBackups.Length)ManageBackup(p[2]=="rollback",webBackups[i]);
+        }else if(i<snapshotFiles.Length){
+            if(p[2]=="restore")RecoverData(i);
+            if(p[2]=="purge")RemoveSnapshot(i);
+        }
+    }
+    void PublishCatalog(Catalog report){
+        var files=Snapshots();
+        var labels=files.Select(f=>File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm:ss")+" · "+SizeText(new FileInfo(f).Length)).ToArray();
+        var token=Guid.NewGuid().ToString("N");
+        var packet=json.Serialize(new{
+            token,invalid=report.invalid,files=labels,
+            programs=SizeText(report.backups.Sum(b=>b.bytes)),
+            snapshots=SizeText(files.Sum(f=>new FileInfo(f).Length)),
+            backups=report.backups.Select(b=>new{b.from,b.to,b.older,b.protect,date=LocalDate(b.at),size=SizeText(b.bytes)}).ToArray(),
+            history=report.history.Take(100).Select(h=>new{h.from,h.to,date=LocalDate(h.at),action=EventName(h.op)}).ToArray()
+        });
+        generation=token;webBackups=report.backups;snapshotFiles=files;
+        SendUpdate("catalog:"+packet);
+    }
+    void RemoveSnapshot(int index=-1){
+        if(index<0)index=snapshotChoice.SelectedIndex;
         if(checking||listing||index<=0||index>=snapshotFiles.Length)return;
         var file=snapshotFiles[index];
         checking=true;ToggleActions();
         try{
-            if(!Confirm(T("永久删除此旧快照？现有资料不受影响。","Permanently delete this older snapshot? Current data stays intact.")+"\r\n"+snapshotChoice.Text))return;
+            if(!Confirm(T("永久删除此旧快照？现有资料不受影响。","Permanently delete this older snapshot? Current data stays intact.")+"\r\n"+File.GetLastWriteTime(file)))return;
             var files=Snapshots();
             if(!files.Contains(file)||files.First()==file||File.Exists(Ota("updating"))||File.Exists(Ota("pending")))throw new IOException();
             // Require a newer, readable, non-empty recovery point.
@@ -101,11 +141,12 @@ sealed partial class Desk {
         }catch(Exception){Alert(T("未删除。请检查最新快照是否可读、更新状态及目录权限。","Nothing deleted. Check newest snapshot, update status and folder permissions."));}
         finally{checking=false;ToggleActions();RefreshCenter();}
     }
-    async void RecoverData(){
+    async void RecoverData(int index=-1){
         if(checking||listing)return;
         checking=true;ToggleActions();
         try{
-            var file=snapshotFiles[snapshotChoice.SelectedIndex];
+            var file=snapshotFiles[index<0?snapshotChoice.SelectedIndex:index];
+            if(!Snapshots().Contains(file)||File.Exists(Ota("pending"))||File.Exists(Ota("updating")))throw new IOException();
             var data=json.Deserialize<Dictionary<string,string>>(ReadSnapshot(file));
             var valid=new HashSet<string>(DataKeys());
             if(data==null||data.Keys.Any(k=>!valid.Contains(k)))throw new IOException();
@@ -114,13 +155,14 @@ sealed partial class Desk {
             var result=await view.CoreWebView2.ExecuteScriptAsync("(()=>{let n=0;const s=window.localStorage;for(const [k,v] of Object.entries("+json.Serialize(data)+"))if(s.getItem(k)===null){s.setItem(k,v);n++}return n})()");
             int count;
             if(!int.TryParse(result,out count))throw new IOException();
-            MessageBox.Show(center,T("已补回记录数（重启后生效）","Records restored (restart to apply)")+"  "+count,center.Text);
+            MessageBox.Show(OpenCenter?center:this,T("已补回记录数（重启后生效）","Records restored (restart to apply)")+"  "+count,Text);
         }catch(Exception){Alert(T("无法完整恢复，请检查快照和可用空间。","Could not complete recovery. Check the snapshot and free space."));}
         finally{checking=false;ToggleActions();}
     }
     bool OpenCenter {get{return center!=null&&!center.IsDisposed;}}
     BackupEntry Selected {get{return backups.SelectedItems.Count==1?(BackupEntry)backups.SelectedItems[0].Tag:null;}}
     void ToggleActions(){
+        SendState();
         if(!OpenCenter)return;
         var row=Selected;
         bool enabled=!checking&&!listing;
@@ -132,7 +174,7 @@ sealed partial class Desk {
         restoreButton.Enabled=snapshotChoice.Enabled&&snapshotChoice.SelectedIndex>=0;
     }
     void SetProgress(string text,int percent){
-        lastStatus=text;lastPercent=percent;
+        lastStatus=text;lastPercent=percent;SendState();
         if(!OpenCenter)return;
         updateState.Text=text;
         meter.Value=Math.Min(100,Math.Max(0,percent));
@@ -141,7 +183,7 @@ sealed partial class Desk {
         if(!closing)MessageBox.Show(OpenCenter?center:this,text,T("更新管理中心","Update center"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
     }
     bool Confirm(string text){
-        return MessageBox.Show(center,text,center.Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+        return MessageBox.Show(OpenCenter?center:this,text,T("更新管理中心","Update center"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     }
     Button ActionButton(string label,EventHandler action){
         var b=new Button{Text=label,AutoSize=true,Height=32,Padding=new Padding(5,2,5,2)};
@@ -155,6 +197,7 @@ sealed partial class Desk {
     }
     void ShowCenter(){
         if(smoke||closing)return;
+        if(embedded&&!safeMode){SendUpdate("open");return;}
         if(OpenCenter){center.Activate();RefreshCenter();return;}
         center=new Form{Text=T("更新管理中心","Update center")+"  ·  WatchDesk "+current,
             Font=new Font("Microsoft YaHei UI",9),MinimumSize=new Size(720,540),ClientSize=new Size(790,595),
@@ -200,11 +243,14 @@ sealed partial class Desk {
         }
     }
     async void RefreshCenter(){
-        if(!OpenCenter||listing||closing)return;
+        if((!OpenCenter&&!embedded)||listing||closing||checking)return;
+        generation="";
         listing=true;ToggleActions();
         try{
             var report=json.Deserialize<Catalog>(await RunWorker("catalog "+current,false));
-            if(!OpenCenter||closing)return;
+            if(closing)return;
+            if(embedded){PublishCatalog(report);return;}
+            if(!OpenCenter)return;
             backups.Items.Clear();history.Items.Clear();
             foreach(var b in report.backups){
                 var state=b.protect?T("最近回退点 · 保留","Latest · protected"):b.older?T("回退前需验证","Verify before use"):T("仅保留","Archive");
@@ -221,12 +267,13 @@ sealed partial class Desk {
                 T("     加密快照","     Encrypted snapshots")+"  "+snapshots.Length+" · "+SizeText(snapshots.Sum(f=>new FileInfo(f).Length))+
                 (report.invalid>0?T("   未识别 ","   Unrecognized ")+report.invalid:"")+"\r\n"+
                 T("删除程序备份不会清除个人数据。仅显示可识别的备份。","Deleting a program backup leaves user data intact. Only recognized backups are listed.");
-        }catch(Exception){if(OpenCenter)capacity.Text=T("无法读取备份记录。","Could not read backups.");}
+        }catch(Exception){if(embedded)SendUpdate("catalog-error");if(OpenCenter)capacity.Text=T("无法读取备份记录。","Could not read backups.");}
         finally{listing=false;ToggleActions();}
     }
-    async void ManageBackup(bool rollback){
-        if(checking||listing||!OpenCenter||Selected==null)return;
-        var row=Selected;
+    async void ManageBackup(bool rollback,BackupEntry row=null){
+        if(checking||listing)return;
+        if(row==null&&OpenCenter)row=Selected;
+        if(row==null||(rollback?!row.older:row.protect))return;
         var prompt=rollback?
             T("回退后会重启。请先保存编辑。将验证旧版签名清单（必要时连接 GitHub），备份当前程序，并加密保存两市自选、布局、公式、策略、交易日志和模拟账户。旧版可能无法识别较新的数据。","Save edits first. Verify the older signed manifest (GitHub if needed), back up this version, encrypt watchlists, layouts, formulas, strategies, journals and paper accounts, then restart? Older versions may not understand newer data."):
             T("永久删除这个程序备份？部分旧版回退可能依赖其中的文件。个人数据和加密快照不会删除。","Permanently delete this program backup? Older versions may depend on its files. Personal data and encrypted snapshots will remain.");

@@ -242,47 +242,105 @@
    }else{
      const bridge=window.chrome?.webview
      if(bridge&&window.watchDeskNativeNotifications){
-       const about=document.getElementById('aboutDesk')
-       if(about){
-         const center=document.createElement('button'),check=document.createElement('button'),auto=document.createElement('button')
-         center.id='otaCenter';check.id='otaCheck';auto.id='otaAuto'
-         center.dataset.search=check.dataset.search=auto.dataset.search='OTA Windows update GitHub'
-         const label=(button,title,detail)=>{
-           const name=document.createElement('strong'),hint=document.createElement('small')
-           name.textContent=i18n.t(title);hint.textContent=i18n.t(detail)
-           button.replaceChildren(name,hint)
+       const byId=id=>document.getElementById(id)
+       const page=byId('otaPage')
+       if(page){
+         const t=s=>i18n.t(s),send=cmd=>bridge.postMessage('watchdesk-ota:'+cmd)
+         const center=byId('otaCenter'),check=byId('otaCheck'),auto=byId('otaAuto'),download=byId('otaDownload')
+         const safe=!!window.watchDeskOtaSafe
+         let view='history',catalog=null,busy=false
+         const node=(tag,text)=>{
+           const el=document.createElement(tag)
+           el.textContent=text
+           return el
          }
-         const download=document.createElement('button')
-         download.id='otaDownload'
-         download.dataset.search='OTA Windows update GitHub'
-         const showDownload=enabled=>{
-           download.setAttribute('aria-pressed',String(enabled))
-           label(download,'自动下载更新',enabled?'已开启 · 自动检查发现新版时下载，安装前确认':'已关闭 · 下载前询问')
+         function toggle(btn,on,title,detail){
+           btn.setAttribute('aria-pressed',String(on))
+           btn.replaceChildren(node('strong',t(title)),node('small',t(detail)))
          }
-         showDownload(false)
-         download.onclick=()=>bridge.postMessage(download.getAttribute('aria-pressed')==='true'?'watchdesk-ota:download-off':'watchdesk-ota:download-on')
-         label(check,'检查 Windows 更新','手动检查，下载和安装前分别确认')
-         const show=enabled=>{
-           auto.setAttribute('aria-pressed',String(enabled))
-           label(auto,'自动检查更新',enabled?'已开启 · 启动时及每 6 小时检查':'已关闭 · 仅手动检查')
+         function lock(value){
+           busy=value
+           for(const b of [center,check,...page.querySelectorAll('#otaRows button')])b.disabled=value
          }
-         show(true)
-         auto.onclick=()=>bridge.postMessage(auto.getAttribute('aria-pressed')==='true'?'watchdesk-ota:off':'watchdesk-ota:on')
-         check.onclick=()=>bridge.postMessage('watchdesk-ota:check')
-         bridge.addEventListener('message',e=>{
-           if(e.data==='ota:download-on'||e.data==='ota:download-off')showDownload(e.data==='ota:download-on')
-           if(typeof e.data==='string'&&/^ota:available:(?:\d+\.\d+\.\d+)?$/.test(e.data)){
-             const version=e.data.slice('ota:available:'.length)
-             for(const el of [document.getElementById('preferencesOpen'),about,center]){
-               if(el)el.classList.toggle('otaAvailable',!!version)
+         function render(){
+           const rows=byId('otaRows'),summary=byId('otaSummary')
+           rows.replaceChildren()
+           if(!catalog)return
+           const data=catalog[view]
+           const hint=view==='files'?t('只补回缺失记录，不覆盖已有资料。'):view==='backups'?t('回退前会验证签名并备份当前版本。'):t('最近 100 条记录')
+           summary.textContent=hint+(view==='history'?'':' · '+(view==='files'?catalog.snapshots:catalog.programs))+(catalog.invalid?' · '+t('未识别')+' '+catalog.invalid:'')
+           if(!data.length)rows.append(node('p',t('暂无记录')))
+           data.forEach((entry,i)=>{
+             const row=document.createElement('article'),info=document.createElement('div')
+             const file=view==='files',protectedItem=file?i===0:entry.protect
+             const versions=[entry.from,entry.to].filter(Boolean).join(' → ')
+             info.append(node('strong',file?entry:view==='history'?entry.action:'v'+entry.from),
+               node('small',file?'':view==='history'?[entry.date,versions].filter(Boolean).join(' · '):entry.date+' · '+entry.size))
+             if(protectedItem)info.append(node('small',t('最新备份已保护')))
+             row.append(info)
+             function action(label,op){
+               const token=catalog.token,b=node('button',t(label))
+               b.type='button';b.disabled=busy
+               b.onclick=()=>send('action:'+op+':'+token+':'+i)
+               row.append(b)
              }
-             center.querySelector('small').textContent=version?i18n.t('发现新版本')+' v'+version:i18n.t('下载进度、更新历史、程序备份与版本回退')
+             if(file)action('补回缺失数据','restore')
+             if(view==='backups'&&entry.older)action('回退','rollback')
+             if(view!=='history'&&!protectedItem)action('删除',file?'purge':'delete')
+             rows.append(row)
+           })
+         }
+         for(const tab of page.querySelectorAll('[data-view]'))tab.onclick=()=>{
+           view=tab.dataset.view
+           for(const b of page.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b===tab))
+           render()
+         }
+         byId('otaVersion').textContent=document.querySelector('.brandVer').textContent
+         const showDownload=on=>toggle(download,on,'自动下载更新',on?'已开启 · 自动检查发现新版时下载，安装前确认':'已关闭 · 下载前询问')
+         const show=on=>toggle(auto,on,'自动检查更新',on?'已开启 · 启动时及每 6 小时检查':'已关闭 · 仅手动检查')
+         show(true);showDownload(false)
+         auto.onclick=()=>send(auto.getAttribute('aria-pressed')==='true'?'off':'on')
+         download.onclick=()=>send(download.getAttribute('aria-pressed')==='true'?'download-off':'download-on')
+         check.onclick=()=>send('check')
+         center.onclick=()=>send(safe?'center':'catalog')
+         if(safe){
+           center.textContent=t('打开原生窗口')
+           byId('otaViews').hidden=true
+         }
+         page.addEventListener('ota-visible',()=>{if(!safe&&!busy)send('catalog')})
+         bridge.addEventListener('message',e=>{
+           const msg=e.data
+           if(typeof msg!=='string'||!msg.startsWith('ota:'))return
+           if(msg==='ota:open')page.dispatchEvent(new Event('ota-open'))
+           if(msg==='ota:download-on'||msg==='ota:download-off')showDownload(msg==='ota:download-on')
+           if(msg==='ota:on'||msg==='ota:off')show(msg==='ota:on')
+           if(/^ota:available:(?:\d+\.\d+\.\d+)?$/.test(msg)){
+             const version=msg.slice(14)
+             for(const el of [byId('preferencesOpen'),byId('otaNav'),byId('otaBadge')])el?.classList.toggle('otaAvailable',!!version)
+             byId('otaBadge').textContent=version?t('发现新版本')+' v'+version:''
            }
-           if(e.data==='ota:on'||e.data==='ota:off')show(e.data==='ota:on')
+           if(msg.startsWith('ota:state:')){
+             const s=JSON.parse(msg.slice(10))
+             lock(s.checking||s.listing)
+             byId('otaVersion').textContent='v'+s.current
+             if(s.status)byId('otaStatus').textContent=s.status
+             const meter=byId('otaMeter')
+             meter.hidden=!s.checking&&s.percent!==100
+             if(s.percent)meter.value=s.percent
+             else meter.removeAttribute('value')
+             byId('otaRate').textContent=s.rate
+             byId('otaNotes').hidden=!s.notes
+             byId('otaNotes').textContent=s.notes
+           }
+           if(msg.startsWith('ota:catalog:')){
+             catalog=JSON.parse(msg.slice(12))
+             render()
+           }
+           if(msg==='ota:catalog-error'){
+             catalog=null;render();byId('otaSummary').textContent=t('无法读取备份记录，请重试。')
+           }
          })
-         label(center,'更新管理中心','下载进度、更新历史、程序备份与版本回退')
-         center.onclick=()=>bridge.postMessage('watchdesk-ota:center')
-         about.after(center,check,auto,download)
+         if(!safe)send('embedded')
        }
        bridge.postMessage('watchdesk-ota:ready')
      }

@@ -1848,6 +1848,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
 
 ;(()=>{
  if(typeof document==='undefined')return
+ if(!window.watchDeskNativeNotifications||!window.chrome?.webview)$('#otaPage')?.remove()
  const panel=$('#preferences'),nav=$('#prefNav'),pages=[...panel.querySelectorAll('.prefPage')]
  const mobMenu=$('#prefMobMenu'),prefBack=$('#prefBack'),prefTitle=$('#prefTitle')
  if(!chinaMarket){$('#dailyIntegrity').remove();$('#prefManual').remove()}
@@ -1877,7 +1878,8 @@ $('#dataImport').onclick=()=>$('#upload').click()
    if(visible&&!cacheVisible)refreshCacheSettings()
    cacheVisible=visible
  }
- panel.addEventListener('close',()=>{cacheVisible=false;mobMode='menu';syncMobHeader()})
+ let otaVisible=false
+ panel.addEventListener('close',()=>{otaVisible=false;cacheVisible=false;mobMode='menu';syncMobHeader()})
  function filter(){
 
    const q=wdSearchKey(search.value)
@@ -1896,6 +1898,10 @@ $('#dataImport').onclick=()=>$('#upload').click()
      if(!page.hidden)count++
      nav.children[i].setAttribute('aria-pressed',String(!q&&i===selected))
    })
+   const ota=$('#otaPage')
+   const showing=panel.open&&ota&&!ota.hidden
+   if(showing&&!otaVisible)ota.dispatchEvent(new Event('ota-visible'))
+   otaVisible=showing
    if(q)mobMode='search'
    else if(mobMode==='search')mobMode='menu'
    syncMobHeader()
@@ -1921,6 +1927,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
    }
  }
  const prefMeta={
+   updates:['系统与帮助','下载进度、更新历史、程序备份与版本回退','cyan','M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5'],
    appearance:['界面与外观','语言、主题配色、涨跌色与副图','cyan','M12 3a9 9 0 1 0 0 18 2 2 0 0 0 2-2 1.8 1.8 0 0 1 1.8-1.8H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3zM7.5 11.5h.01M10.5 7.5h.01M15 8.5h.01'],
    desk:['界面与外观','分屏布局、快捷栏与键盘看盘','indigo','M3 4h18v16H3zM14 4v16M3 13h11'],
    data:['数据与交易','数据源、K 线完整性与本地备份','emerald','M4 6a8 3 0 1 0 16 0a8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0'],
@@ -1935,6 +1942,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
    const label=page.getAttribute('aria-label')
    const b=document.createElement('button')
    b.textContent=label
+   if(page.id==='otaPage')b.id='otaNav'
    b.onclick=()=>show(i)
    nav.append(b)
    if(mobMenu){
@@ -2024,7 +2032,17 @@ $('#dataImport').onclick=()=>$('#upload').click()
      button.disabled=$('#'+button.dataset.open).disabled
    }
  }
+ const updates=$('#otaPage')
+ function openUpdates(){
+   if(document.querySelector('dialog[open]:not(#preferences)'))return
+   refresh()
+   if(!panel.open)panel.showModal()
+   show(pages.indexOf(updates))
+   setMobMode(isMobPref()?'detail':'menu')
+ }
+ updates?.addEventListener('ota-open',openUpdates)
  $('#preferencesOpen').onclick=()=>{
+   if(updates&&$('#preferencesOpen').classList.contains('otaAvailable'))return openUpdates()
    refresh()
    panel.showModal()
    mobMode='menu'

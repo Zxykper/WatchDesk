@@ -300,7 +300,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.26'}catch{return '1.6.26'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.27'}catch{return '1.6.27'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env

@@ -4,16 +4,17 @@ const {server}=require('../server')
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
  try{
    server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
-   for(const [lang,desktop] of [['zh',true],['en',true],['zh',false]]){
+   for(const [lang,desktop,safe=false] of [['zh',true,true],['zh',true],['en',true],['zh',false]]){
      const page=await browser.newPage({viewport:{width:1100,height:700}})
+     page.setDefaultTimeout(4500)
      const errors=[]
      page.on('pageerror',e=>errors.push(e.message))
-     await page.addInitScript(({lang,desktop})=>{
+     await page.addInitScript(({lang,desktop,safe})=>{
        localStorage.setItem('watchdesk.guide.1','seen')
        localStorage.setItem('watchdesk.lang',lang)
        window.messages=[]
        if(desktop){
-         window.watchDeskNativeNotifications=true
+         window.watchDeskNativeNotifications=true;window.watchDeskOtaSafe=safe
          const bridge=new EventTarget()
          bridge.postMessage=s=>{
            messages.push(s)
@@ -22,31 +23,66 @@ const {server}=require('../server')
          }
          window.chrome.webview=bridge
        }
-     },{lang,desktop})
+     },{lang,desktop,safe})
      await page.route('**/api/**',r=>r.fulfill({json:[]}))
      await require('./acknowledge.cjs')(page)
      await page.goto('http://127.0.0.1:'+server.address().port+'/?market=us')
      assert.equal(await page.locator('#otaCheck').count(),Number(desktop))
      assert.equal(await page.locator('#otaCenter').count(),Number(desktop))
      if(desktop){
-       await page.evaluate(()=>document.getElementById('preferencesOpen').click())
-       await page.fill('#prefSearch','OTA')
-       await page.evaluate(()=>chrome.webview.dispatchEvent(new MessageEvent('message',{data:'ota:available:1.6.0'})))
-       assert.equal(await page.locator('.otaAvailable').count(),3)
-       assert.match(await page.innerText('#otaCenter'),/1\.6\.0/)
-       await page.evaluate(()=>chrome.webview.dispatchEvent(new MessageEvent('message',{data:'ota:available:'})))
-       assert.equal(await page.locator('.otaAvailable').count(),0)
-       assert.equal(await page.getAttribute('#otaDownload','aria-pressed'),'false')
-       await page.click('#otaDownload',{timeout:4000})
+       const post=data=>page.evaluate(data=>chrome.webview.dispatchEvent(new MessageEvent('message',{data})),data)
+       await page.click('#preferencesOpen')
+       assert.equal(await page.locator('#aboutDesk #otaCheck').count(),0)
+       assert.equal(await page.innerText('#otaNav'),lang==='zh'?'更新设置':'Update settings')
+       await page.click('#otaNav')
+       assert.ok(await page.isVisible('#otaCheck'))
+       await post('ota:available:1.7.0')
+       assert.match(await page.innerText('#otaBadge'),/1\.7\.0/)
+       assert.equal(await page.locator('#aboutDesk.otaAvailable').count(),0)
+       await post('ota:available:')
+       await page.click('#otaDownload')
        assert.equal(await page.getAttribute('#otaDownload','aria-pressed'),'true')
-       await page.click('#otaCenter')
-       assert.match(await page.innerText('#otaCenter'),lang==='zh'?/更新管理中心/:/Update center/)
-       await page.click('#otaAuto',{timeout:4000})
+       await page.click('#otaAuto')
        assert.equal(await page.getAttribute('#otaAuto','aria-pressed'),'false')
        await page.click('#otaCheck')
-       assert.match(await page.innerText('#otaCheck'),lang==='zh'?/检查 Windows 更新/:/Check for Windows updates/)
-       assert.deepEqual(await page.evaluate(()=>messages.filter(s=>s.startsWith('watchdesk-ota:'))),
-         ['watchdesk-ota:ready','watchdesk-ota:download-on','watchdesk-ota:center','watchdesk-ota:off','watchdesk-ota:check'])
+       await page.click('#otaCenter')
+       if(safe){
+         assert.ok(await page.evaluate(()=>messages.includes('watchdesk-ota:center')&&!messages.includes('watchdesk-ota:embedded')))
+       }else{
+         await post('ota:state:'+JSON.stringify({current:'1.6.27',checking:true,percent:42,rate:'1 MiB/s · ~12 s',status:'42%',notes:'<b>Notes</b>'}))
+         assert.equal(await page.locator('#otaMeter').getAttribute('value'),'42')
+         assert.equal(await page.locator('#otaNotes b').count(),0)
+         assert.ok(await page.isDisabled('#otaCheck'))
+         await post('ota:state:'+JSON.stringify({current:'1.6.27',checking:false,percent:0,status:lang==='zh'?'当前已是最新版本。':'Up to date.'}))
+         const entry={date:'2026-12-30 10:41',from:'1.6.26',to:'1.6.27',size:'1.5 MiB',older:true}
+         await post('ota:catalog:'+JSON.stringify({token:'test',backups:[{...entry,protect:true},entry],history:[{...entry,action:lang==='zh'?'升级成功':'Installed'}],files:['2026-12-30 · 78 KiB','2026-12-25 · 60 KiB'],snapshots:'138 KiB',programs:'3 MiB'}))
+         if(process.env.WD_CAPTURE&&lang==='zh'){
+           const html=await page.evaluate(()=>document.getElementById('preferences').outerHTML)
+           const css=require('fs').readFileSync('src/style.css','utf8')
+           require('fs').writeFileSync(process.env.WD_CAPTURE,'<!doctype html><meta charset=utf-8><style>'+css+'</style><body data-theme="night">'+html)
+         }
+         for(const [view,op] of [['backups','rollback'],['files','restore']]){
+           await page.click('[data-view="'+view+'"]')
+           const first=page.locator('#otaRows article').first()
+           assert.equal(await first.locator('button').count(),1)
+           await first.locator('button').click()
+           assert.ok(await page.evaluate(op=>messages.includes('watchdesk-ota:action:'+op+':test:0'),op))
+         }
+         for(const theme of ['light','night','carbon']){
+           await page.evaluate(t=>document.body.dataset.theme=t,theme)
+           for(const width of [320,390,720,721,1100,1440]){
+             await page.setViewportSize({width,height:620})
+             await post('ota:open')
+             for(const view of ['history','backups','files']){
+               await page.click('[data-view="'+view+'"]')
+               assert.ok(await page.evaluate(()=>[preferences,prefContent,otaPage,otaViews,otaRows].every(el=>el.clientWidth>0&&el.scrollWidth<=el.clientWidth+1)),[lang,width,theme,view].join(' '))
+             }
+           }
+         }
+         await page.fill('#prefSearch','OTA')
+         assert.ok(await page.isVisible('#otaCheck'))
+         assert.ok(await page.evaluate(()=>messages.includes('watchdesk-ota:catalog')&&messages.includes('watchdesk-ota:check')&&!messages.includes('watchdesk-ota:center')))
+       }
      }
      assert.deepEqual(errors,[])
      await page.close()

@@ -11634,7 +11634,8 @@ body dialog#healthCenter[open]{
 #watchGrid #list .row[hidden]{display:none}
 .wdBottomPane #watchModule.wdInBottom #list .watchBlock{display:contents}
 
-#preferencesOpen.otaAvailable,#aboutDesk.otaAvailable,#otaCenter.otaAvailable{position:relative}
+#preferencesOpen.otaAvailable,#otaNav.otaAvailable,#otaBadge.otaAvailable{position:relative}
+#otaBadge.otaAvailable::after{display:none}
 .otaAvailable::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#ed762c;box-shadow:0 0 0 1px var(--bg);pointer-events:none}
 
 #alarmDialog #smartOptions [hidden],#alarmDialog #historyList article[hidden]{display:none}
@@ -12550,3 +12551,43 @@ body #mobileNav button:focus-visible{outline-offset:-2px}
  #watchSidebar:has(>.wdSideSplit)>#eventBox{flex-grow:1}
  #watchSidebar:has(>.wdSideSplit)>:is(#cnBook,#eventBox){overflow:auto;min-height:68px}
 }
+
+/* Windows settings, scoped to the native WebView2 bridge. */
+#preferences #otaPage .prefCard{padding:0;background:transparent;border:0;box-shadow:none;overflow-wrap:anywhere}
+#otaPage [hidden]{display:none!important}
+#otaPage .otaHero,#otaPage .otaHead,#otaRows article{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px
+}
+#otaPage .otaHero{
+ padding:16px;border:1px solid var(--edge-ui);border-radius:10px;
+ background:linear-gradient(115deg,var(--wash-ui),transparent),var(--card-face)
+}
+#otaPage .otaHero>div,#otaRows article>div{display:grid;gap:3px;flex:1 1 148px;min-width:0}
+#otaPage #otaVersion{font:650 23px/1.3 system-ui;font-variant-numeric:tabular-nums}
+#otaPage small,#otaPage p{font-size:12px;line-height:1.55;color:var(--subtle-ui);white-space:normal}
+#otaPage #otaStatus{margin:10px 0;color:inherit;font-size:13px}
+#otaPage #otaBadge,#otaPage #otaRate{color:var(--accent-ui);font-size:12px}
+#otaPage #otaBadge:empty,#otaPage #otaRate:empty{display:none}
+#otaPage #otaNotes{white-space:pre-wrap;max-height:10em;overflow:auto;padding:10px;background:var(--surface-well);border-radius:8px}
+#otaPage progress{display:block;width:100%;height:10px;accent-color:var(--accent-ui)}
+#otaPage button{font-size:13px;min-height:34px;padding:6px 10px;white-space:normal;line-height:1.35;border-radius:var(--control-radius)}
+#otaPage button.otaSwitch{
+ width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;text-align:left;
+ padding:12px;margin-top:6px;color:inherit;background:var(--card-face);border:1px solid var(--edge-ui)
+}
+#otaPage .otaSwitch small{grid-column:1}
+#otaPage .otaSwitch:after{
+ content:'';grid-column:2;grid-row:1/3;align-self:center;width:36px;height:20px;border-radius:12px;
+ background:radial-gradient(circle at 10px 50%,white 7px,transparent 8px),#6b7889
+}
+#otaPage .otaSwitch[aria-pressed=true]:after{background:radial-gradient(circle at 26px 50%,white 7px,transparent 8px),#08776a}
+#otaPage .otaHead{margin:20px 0 10px}
+#otaPage .otaHead strong{font-size:15px}
+#otaPage #otaViews{display:flex;gap:4px;border-bottom:1px solid var(--edge-ui);padding-bottom:6px}
+#otaPage #otaViews button{flex:1;min-width:0;background:transparent;color:var(--subtle-ui);border-color:transparent}
+#otaPage #otaViews [aria-pressed=true]{background:var(--wash-ui);color:var(--accent-ui);border-color:var(--edge-ui);font-weight:650}
+#otaPage #otaSummary{margin:10px 0}
+#otaRows article{padding:10px 4px;border-bottom:1px solid var(--edge-ui);font-size:13px;font-variant-numeric:tabular-nums}
+#otaRows article small:empty{display:none}
+@media(max-width:720px){#otaPage button{min-height:40px}#otaPage #otaViews button{padding-inline:3px}}
+@media(forced-colors:active){#otaPage .otaSwitch:after{content:'−';text-align:center;border:1px solid}#otaPage .otaSwitch[aria-pressed=true]:after{content:'✓'}}
