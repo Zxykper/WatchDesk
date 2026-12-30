@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-**v1.6.31**　自选按日期复盘、同日排序、数据覆盖统计与动态 LONGCROSS。详见 [更新记录](docs/CHANGELOG.md)。
+**v1.6.32**　Windows 更新设置按钮简化为「检查更新」。详见 [更新记录](docs/CHANGELOG.md)。
 
 **启动安全模式**　Windows 完全退出后（包括托盘），按住 Shift 启动，或运行 `WatchDesk.exe --safe-mode`。本次启动使用系统标题栏，弹窗询问是否连接 GitHub 检查更新。选择否可继续阅读协议，稍后也可点击协议页的「检查更新」。下次正常启动恢复原有模式。
 
@@ -8,7 +8,7 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.6.31](https://img.shields.io/badge/version-1.6.31-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.6.32](https://img.shields.io/badge/version-1.6.32-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 
