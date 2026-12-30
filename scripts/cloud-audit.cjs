@@ -20,7 +20,7 @@ async function listen(s){
      const stock=market==='cn'?'600519.SH':'AAPL',other=market==='cn'?'000001.SZ':'MSFT'
      const url=app+'/?market='+market
      const start=async(width,lang)=>{
-       const p=await browser.newPage({viewport:{width,height:740}})
+       const p=await (await browser.newContext({viewport:{width,height:740}})).newPage()
        p.setDefaultTimeout(9000)
        p.on('pageerror',e=>errors.push(e.message))
        p.on('dialog',d=>d.accept())
@@ -227,8 +227,10 @@ async function listen(s){
      await phone.evaluate(()=>localStorage.setItem('watchdesk.paper.v1.2',JSON.stringify({seed:7777,orders:[],fills:[]})))
      await pull(phone)
      await phone.route(path,async r=>{await r.fetch();await r.abort('failed')},{times:1})
-     await phone.click('#cloudPush');await phone.waitForSelector('#cloudPush:enabled')
+     await phone.click('#cloudPush');await phone.waitForSelector('#cloudPull:enabled')
      assert.match(await phone.innerText('#cloudStatus'),/outcome unknown/)
+     assert.ok(await phone.isDisabled('#cloudPush'))
+     assert.ok(!await phone.isVisible('#cloudRestore'))
      await pull(phone)
      assert.match(await phone.innerText('#cloudItems'),/revision 1/i)
      await phone.context().setOffline(true)
@@ -240,12 +242,46 @@ async function listen(s){
      await pull(phone);await pull(desk)
      await push(desk)
      await phone.click('#cloudPush')
-     await phone.waitForSelector('#cloudPush:enabled')
+     await phone.waitForSelector('#cloudPull:enabled')
      assert.match(await phone.innerText('#cloudStatus'),/changed/)
      assert.equal(await phone.getAttribute('#cloudOpen','data-account'),'conflict')
+     assert.ok(await phone.isDisabled('#cloudPush'))
      await desk.evaluate(()=>localStorage.setItem('wd5.geometry','{"side":333}'))
      await pull(desk);await push(desk)
      await pull(phone)
+     // Turn sync off from another tab while restore is rechecking cloud revisions.
+     const sibling=await phone.context().newPage()
+     await sibling.route(app+'/sync-test',r=>r.fulfill({contentType:'text/html',body:'<title>sync test</title>'}))
+     await sibling.goto(app+'/sync-test')
+     const toggle=value=>sibling.evaluate(v=>localStorage.setItem('watchdesk.manualSync.v1',v),value)
+     const original=()=>phone.evaluate(()=>Object.fromEntries(Object.entries(window.localStorage).filter(([k])=>/watchdesk\.v2|watchdesk\.paper|wd5\.geometry|wd5\.layout/.test(k))))
+     const saved=await original()
+     let release,started
+     const gate=new Promise(resolve=>release=resolve),checking=new Promise(resolve=>started=resolve)
+     await phone.route(path,async r=>{const response=await r.fetch();started();await gate;await r.fulfill({response}).catch(()=>{})},{times:1})
+     await phone.click('#cloudRestore')
+     await Promise.race([checking,new Promise((_,reject)=>setTimeout(()=>reject(Error("No restore verification")),9000).unref())])
+     try{await toggle('off');await phone.waitForSelector('#cloudOpt:not(:checked)')}finally{release()}
+     assert.deepEqual(await original(),saved)
+     await toggle('on');await phone.waitForSelector('#cloudOpt:checked')
+     await sibling.close()
+     await pull(phone)
+     // Force a mid-write quota failure, then retry with the same verified preview.
+     await phone.evaluate(()=>{
+       const put=Storage.prototype.setItem
+       let count=0
+       Storage.prototype.setItem=function(k,v){
+         if(this===window.localStorage&&++count===2){
+           Storage.prototype.setItem=put
+           throw new DOMException('quota','QuotaExceededError')
+         }
+         return put.call(this,k,v)
+       }
+     })
+     await phone.click('#cloudRestore')
+     await phone.waitForSelector('#cloudRestore:enabled')
+     assert.match(await phone.innerText('#cloudStatus'),/Storage unavailable/)
+     assert.deepEqual(await original(),saved)
      await Promise.all([phone.waitForEvent('load'),phone.click('#cloudRestore')])
      await phone.waitForSelector('#preferencesOpen',{state:'attached'})
      assert.equal(await phone.evaluate(()=>localStorage.getItem('watchdesk.journal.v1')),'private-test')
@@ -296,7 +332,7 @@ async function listen(s){
      await pull(phone)
      await phone.click('#cloudDelete');await phone.waitForSelector('#cloudEmailContinue')
      assert.ok(await phone.isVisible('#cloudGoogle'))
-     await desk.close();await phone.close()
+     await desk.context().close();await phone.context().close()
      console.log(market,'cloud transfer, scope isolation, stale write rejection, deletion passed')
    }
    assert.deepEqual(errors,[])

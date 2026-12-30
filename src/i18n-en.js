@@ -2534,6 +2534,8 @@ i18n.start({
 "本机暂无此项目":"No local data for this item",
 "相同项目":"Matching items",
 "有差异的项目":"Different items",
+"上传待核对，请先预览":"Upload unconfirmed. Preview first.",
+"请先预览云端版本":"Preview the cloud copy first.",
 "上传完成":"Upload complete",
 "已登录，尚未开启同步":"Signed in. Sync is off.",
 "确认上传所选项目并替换对应云端版本？":"Upload the selected item and replace its cloud copy?",

@@ -89,7 +89,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',online:'已登录 · 账号中心',sync:'已登录 · 手动同步已开启',conflict:'已登录 · 同步冲突'}[state]
    button.dataset.account=state
    button.title=i18n.t(title);button.setAttribute('aria-label',button.title)
-   el('State').textContent=conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
+   el('State').textContent=conflicts.has('unknown')?'上传待核对，请先预览':conflicts.size?'数据冲突，请先预览':opt.checked?'手动同步已开启':'已登录，暂不同步'
    el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
    if(el('Lifetime'))el('Lifetime').textContent=i18n.t(session&&savedChoice()?'已开启保持登录（最长 30 天）':'仅当前页面有效')
@@ -107,6 +107,13 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      cancelGoogle()
      renderAccount()
    }
+ }
+ function unconfirmed(auth){
+   if(session===auth){
+     conflicts.add('unknown')
+     reset()
+   }
+   warn('上传结果未知，请先预览云端版本再决定是否重试')
  }
  function conflict(){
    conflicts.add('all');reset();warn('云端版本已变化，请先预览并核对')
@@ -139,12 +146,14 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  function busy(on){
    for(const input of panel.querySelectorAll('.cloudBody :is(button,input,select)'))input.disabled=on
    if(googleFrame)googleFrame.style.pointerEvents=on?'none':''
+   if(!on&&conflicts.size)el('Push').disabled=true
    tick()
  }
  function action(id,fn){
    el(id).onclick=async()=>{
      if(request)return
      const op=request=new AbortController()
+     op.sync=['Pull','Push','Restore'].includes(id)
      busy(true)
      try{await fn(op.signal)}
      catch(e){if(!op.signal.aborted)status(e.publicMessage||'同步失败，请检查网络、服务地址或容量限制')}
@@ -164,10 +173,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
      headers:{'Content-Type':'application/json','X-WatchDesk-Action':'sync-v1',...(auth.token?{Authorization:'Bearer '+auth.token}:{})},body:JSON.stringify(body)})}
    catch(e){
-     if(body.action==='pushAll')warn('上传结果未知，请先预览云端版本再决定是否重试')
+     if(body.action==='pushAll')unconfirmed(auth)
      if(body.action==='register')warn('请尝试登录或找回密码')
      throw e
    }
+   if(body.action==='pushAll'&&res.status>=500)unconfirmed(auth)
    if(!res.ok&&body.action.startsWith('google')&&res.status!==401&&res.status!==429){
      const reason=(await res.json()).error
      if(reason==='email_first')warn('请先用邮箱登录或注册，再从账号中心绑定 Google')
@@ -194,6 +204,13 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      warn('登录已失效，或邮箱、密码、验证码有误')
    }
    if(res.status===409){if(session)conflict();warn('请尝试登录或找回密码')}
+   if(body.action==='pushAll'&&res.ok){
+     if(Number(res.headers.get('content-length'))>9*1024*1024)unconfirmed(auth)
+     const ack=await res.json().catch(()=>null)
+     if(ack?.count!==body.rows.length)unconfirmed(auth)
+     signal.throwIfAborted()
+     return ack
+   }
    if(!res.ok||Number(res.headers.get('content-length'))>9*1024*1024)throw Error()
    const reply=await res.json()
    signal.throwIfAborted()
@@ -333,7 +350,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    const {rows}=await api(session,{action:'pullAll'},signal)
    if(!Array.isArray(rows)||rows.length>slots.size||new Set(rows.map(r=>r.slot)).size!==rows.length||
      rows.some(r=>!slots.has(r.slot)||!Number.isSafeInteger(r.rev)||r.rev<1||typeof r.data!=='string'))throw Error()
-   return rows
+   return rows.sort((a,b)=>a.slot.localeCompare(b.slot))
  }
  action('Pull',async signal=>{
    ensure();reset()
@@ -383,6 +400,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  })
  action('Push',async signal=>{
    ensure()
+   if(conflicts.size)warn('请先预览云端版本')
    const before=local(),keys=Object.keys(before)
    if(!keys.length)warn('本机暂无此项目')
    if(preview)current(preview.before)
@@ -396,8 +414,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      rows.push({slot,rev,data})
    }
    current(before)
-   const reply=await api(session,{action:'pushAll',rows},signal)
-   if(reply.count!==rows.length)throw Error()
+   await api(session,{action:'pushAll',rows},signal)
    conflicts.clear();reset();status(i18n.t('上传完成')+' · '+rows.length)
  })
  action('Restore',async signal=>{
@@ -408,6 +425,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    for(const market of new Set(rows.map(r=>slots.get(r.slot).market)))await snapshot(false,market)
    signal.throwIfAborted()
    const latest=await readAll(signal)
+   signal.throwIfAborted();ensure()
    if(latest.length!==rows.length||latest.some((r,i)=>r.slot!==rows[i].slot||r.rev!==rows[i].rev||r.data!==rows[i].data))conflict()
    current(before)
    const changes=[]
@@ -430,8 +448,12 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    try{
      for(const item of changes){window.localStorage.setItem(item.name,item.value);written.push(item)}
    }catch{
-     try{for(const {name,old} of written.reverse())old==null?window.localStorage.removeItem(name):window.localStorage.setItem(name,old)}
-     catch{warn('警告：回滚失败，请核对本机数据')}
+     let failed=false
+     for(const {name,old} of written.reverse()){
+       try{old==null?window.localStorage.removeItem(name):window.localStorage.setItem(name,old)}
+       catch{failed=true}
+     }
+     if(failed)warn('警告：回滚失败，请核对本机数据')
      warn('存储空间不足，已取消恢复')
    }
    if(remote[marketId+'/layout'])restoring()
@@ -701,7 +723,12 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  window.addEventListener('storage',event=>{
    if(event.key===preference&&event.newValue==='guest'&&session)clear()
    if(event.key===preference&&!session)renderAccount()
-   if(event.key===syncPreference&&session){opt.checked=syncEnabled();reset()}})
+   if(event.key===syncPreference&&session){
+     opt.checked=syncEnabled()
+     if(!opt.checked&&request?.sync)request.abort()
+     reset()
+   }
+ })
  el('Open').onclick=()=>{
    if(!url.value)url.value=defaultOrigin
    showAuth(!session)
