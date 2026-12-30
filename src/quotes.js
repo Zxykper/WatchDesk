@@ -1366,7 +1366,7 @@ function showUSProfile(){
  renderDiagnosis($('#usDiagnosis'),stock)
  const bars=stock.data,last=bars.at(-1),stats=$('#usStats'),ranges=$('#usRanges')
  $('#usTitle').textContent=stock.title&&stock.title!==stock.name?stock.title+' · '+stock.name:stock.name
- $('#usMeta').textContent=stock.venue+' / USD · '+last.date+' 日线'
+ $('#usMeta').textContent=(stock.venue||'—')+' / USD · '+last.date+' 日线'
  stats.replaceChildren()
  for(const [key,value] of [['开盘',last.o],['最高',last.h],['最低',last.l],['收盘',last.c],['前收',bars.at(-2)?.c],['成交量',last.v]]){
    const cell=document.createElement('div'),v=document.createElement('strong')
@@ -1410,15 +1410,16 @@ function details(){
  basis.disabled=!remote||forwardRequests.has(stock.data)
  $('#reload').disabled=!remote
  $('#remove').disabled=!remote
- const fullInfo=remote?stock.title+'   ·   '+stock.venue+(stock.index?'   /   指数':chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
- $('#company').textContent=remote&&!chinaMarket&&stock.title&&stock.title!==stock.name?stock.venue+' · USD':fullInfo
+ const venue=stock.venue||'—'
+ const fullInfo=remote?(stock.title||stock.name)+'   ·   '+venue+(stock.index?'   /   指数':chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
+ $('#company').textContent=remote&&!chinaMarket&&stock.title&&stock.title!==stock.name?venue+' · USD':fullInfo
  $('#company').title=$('#name').title=fullInfo
  if(chinaMarket&&remote){
    const id=document.createElement('small')
    id.textContent=stock.name
-   $('#name').textContent=stock.title
+   $('#name').textContent=stock.title||''
    $('#name').append(id)
-   $('#name').title=stock.title+' · '+stock.name+' · '+stock.venue
+   $('#name').title=[stock.title,stock.name,stock.venue].filter(Boolean).join(' · ')
  }else if(!chinaMarket){
    $('#profileOpen').hidden=!remote||!!replay
    if(remote){

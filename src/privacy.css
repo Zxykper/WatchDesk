@@ -19,8 +19,8 @@ html.privacyPending #privacyNotice::backdrop{background:transparent}
 #privacyNotice>div:first-child,#privacyNotice #privacyActions{padding:14px 20px;background:var(--pp-bg)}
 #privacyNotice>div:first-child{color:var(--pp-sub);font-size:12px;border-bottom:1px solid #8095b43d}
 #privacyNotice #privacyTitle{margin:0;color:var(--pp-ink);font-size:20px}
-#privacyNotice #privacyText{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px 22px;overflow-wrap:anywhere}
-#privacyNotice #privacyText strong{display:block;color:var(--pp-accent);font-weight:600}
+#privacyNotice #privacyText{min-height:0;scroll-padding-block:12px;overflow:auto;overscroll-behavior:contain;padding:16px 20px 22px;overflow-wrap:anywhere}
+#privacyNotice #privacyText strong{display:block;font-size:clamp(16px,2.5vw,19px);line-height:1.55;text-wrap:pretty;color:var(--pp-accent);font-weight:600}
 #privacyNotice #privacyText h3{font-size:15px;color:inherit;margin:18px 0 5px}
 #privacyNotice #privacyText p{margin:0;color:var(--pp-sub);font-size:14px;line-height:1.75}
 #privacyNotice #privacyStatus{padding:4px 18px;color:var(--pp-accent);font-size:13px}
@@ -111,3 +111,8 @@ html body #windowKeys button{min-width:0!important;min-height:0!important}
  #privacyNotice #privacyTitle:has(+ #privacyUpdate){min-height:30px}
  #privacyNotice #privacyUpdate{margin-top:-30px}
 }
+
+#privacyNotice{accent-color:var(--pp-accent)}
+#privacyNotice #privacyText:focus-visible{outline:1px solid var(--pp-accent);outline-offset:-2px}
+#privacyNotice #privacyActions button:disabled{opacity:1;color:var(--pp-sub);cursor:not-allowed}
+@media(forced-colors:active){#privacyNotice :focus-visible{outline-color:Highlight}}

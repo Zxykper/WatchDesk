@@ -2031,8 +2031,11 @@ body.ptActive #watchSidebar{min-height:0;overflow:hidden}
 #ticket #ptRatios button{min-width:0;border:1px solid var(--edge-ui);background:var(--hover-ui)}
 #ticket #ptRatios button:hover{border-color:var(--accent-ui)}
 #ptProtect,#ptBill{padding:9px}
-#ptStops{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:0;overflow:hidden;transition:max-height .18s}
-#ptProtect:has(#ptAttach:checked) #ptStops{max-height:300px}
+#ptStops{display:grid;grid-template-columns:1fr 1fr;gap:5px;block-size:0;overflow:hidden}
+#ptProtect:has(#ptAttach:checked) #ptStops{block-size:auto}
+@supports(interpolate-size:allow-keywords){
+ #ptStops{interpolate-size:allow-keywords;transition:block-size .18s}
+}
 #ptProtect:not(:has(#ptAttach:checked)) #ptStops{visibility:hidden}
 #ptStops label{display:grid;min-width:0;padding-top:7px}
 #ptStops input,#ptTag{width:100%;min-width:0}
@@ -2742,7 +2745,6 @@ body dialog[open]:not(#tour,#editor){max-height:min(88dvh,760px);overflow:auto}
 /* P1-3: Compact TP/SL Drawer & Aligned Rules Checkboxes */
 #ptProtect>.ptRow{gap:6px}
 #ptProtect #ptUnit{height:24px;padding:0 6px;font-size:11px;margin:0}
-#ptProtect:has(#ptAttach:checked) #ptStops{max-height:148px}
 #ptStops .ptAutoRow{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding-top:4px;font-size:12px}
 #ptSettings section label:has(input[type=checkbox]){justify-content:flex-start;gap:8px}
 
@@ -9864,6 +9866,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  body #chartToolbar #timeBar::-webkit-scrollbar,
  body #chartToolbar #periods::-webkit-scrollbar{display:none!important;height:0!important;width:0!important}
  body #chartToolbar #periods{
+  padding-inline-end:15px;
   display:flex!important;
   flex:none!important;
   flex-wrap:nowrap!important;
@@ -9891,7 +9894,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   border-right:1px solid var(--edge-ui)!important;
  }
  body #chartToolbar #periods button{
-  height:26px!important;
+  height:32px!important;
   padding:0 7px!important;
   font-size:12px!important;
   white-space:nowrap;
@@ -10273,7 +10276,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  #mobileNav button[aria-current="page"]{
   color:var(--accent-ui);
   font-weight:650;
-  background:transparent;
+  background:var(--wash-ui);
  }
  #mobileNav button[aria-current="page"]::before{
   content:"";
@@ -10908,8 +10911,8 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   overscroll-behavior:contain;
   display:flex!important;
   flex-direction:column!important;
-  gap:12px!important;
-  padding:8px 0 4px!important;
+  gap:15px!important;
+  padding:12px 12px 16px!important;
  }
  body #preferences:not([data-mob-pref="menu"]) #prefMobMenu{
   display:none!important;
@@ -10922,7 +10925,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   min-height:0!important;
   overflow-y:auto!important;
   overscroll-behavior:contain;
-  padding:8px 0 4px!important;
+  padding:12px!important;
  }
  body #preferences .prefMobGroup{
   display:flex;
@@ -10930,7 +10933,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   gap:5px;
  }
  body #preferences .prefMobGroupTitle{
-  font-size:11.5px;
+  font-size:12px;
   font-weight:600;
   color:var(--subtle-ui);
   padding:0 4px;
@@ -10938,6 +10941,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  }
  body #preferences .prefMobCard{
   display:flex;
+  box-shadow:0 2px 5px #00000008;
   flex-direction:column;
   border-radius:11px;
   border:1px solid var(--edge-ui);
@@ -11652,7 +11656,7 @@ body #historyList article{position:relative;min-width:0;grid-template-columns:mi
 #alarmDialog .alertReplay small:not(:empty),#highOptions small,#reportBody>small{display:block;white-space:normal}
 
 /* Shared keyboard focus and compact dialog controls. */
-body :is(button,select,input,summary,textarea,[tabindex]):focus-visible{
+body :is(button,select,input,summary,textarea,[tabindex]:not(dialog)):focus-visible{
  outline:2px solid var(--accent-ui);outline-offset:2px
 }
 body dialog .rvHead :is(.dlgClose,button.learnHelp){
@@ -12418,4 +12422,81 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
  body:has(#downloadOffer:not([hidden])) #alertPopup:not([hidden]){
   bottom:auto;top:calc(56px + env(safe-area-inset-top,0px));z-index:81;
  }
+}
+
+/* Shared workbench surfaces. Keep chart and market colours independent. */
+body{
+ --field-edge:#62758e;--field-hint:#9fb2c9;--card-face:#192537;
+ --dialog-shadow:0 18px 60px #02071466,0 2px 8px #02071426;
+ accent-color:var(--accent-ui);
+}
+body[data-theme=carbon]{--field-edge:#747580;--field-hint:#b3b4c1;--card-face:#222327}
+body[data-theme=light]{
+ --field-edge:#78879a;--field-hint:#526782;--card-face:white;
+ --dialog-shadow:0 18px 60px #12294726,0 2px 8px #12294712;
+}
+body ::selection{color:var(--panel-ui);background:var(--accent-ui)}
+body :is(input,textarea)::placeholder{color:var(--field-hint);opacity:1}
+body dialog:not(:fullscreen):not(#privacyNotice):not(#cloudPanel){
+ box-shadow:var(--dialog-shadow);
+}
+body dialog:focus-visible{outline:none}
+body dialog :is(.rvHead,.hubBar) :is(h2,h3){
+ font-weight:650;letter-spacing:.01em;line-height:1.35;
+}
+body dialog :is(.rvHead,.hubBar) :is(.dlgClose,.learnHelp,.learnHelpBtn){
+ border-radius:var(--control-radius);color:var(--subtle-ui);
+}
+body dialog :is(input:not([type]),input:is([type=text],[type=number],[type=search],[type=password],[type=email],[type=date],[type=time]),select,textarea):not(:disabled){
+ border-color:var(--field-edge);border-radius:var(--control-radius)
+}
+body dialog :is(input,select,textarea):focus-visible{
+ border-color:var(--accent-ui);outline:2px solid var(--accent-ui);outline-offset:1px
+}
+body dialog :is(input,select,textarea):user-invalid{border-color:var(--danger-ui)}
+body :is(#ohlc,#list,.quote,.quoteLine,#runtimeStats,#historyList time,td,input[type=number]){
+ font-variant-numeric:tabular-nums
+}
+body :is(#prefContent button[data-open],#preferences .prefMobCard,.drawPrefs,.inboxSummary,#healthCenter details){
+ background-color:var(--card-face);border-radius:10px
+}
+#preferences #prefNav button[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent-ui);font-weight:600}
+#preferences #prefContent button[data-open]{text-align:left;line-height:1.45;border:1px solid var(--edge-ui)}
+#preferences #prefContent button[data-open] small{color:var(--subtle-ui);line-height:1.5}
+#healthCenter details{padding-inline:10px;margin-block:6px}
+#healthCenter details>summary{font-weight:600;line-height:1.5}
+#healthCenter details[open]>summary{color:var(--accent-ui)}
+#healthCenter #runtimeStats{line-height:1.65}
+#objectManager .drawPrefs small,.inboxSummary>span{font-size:12px;line-height:1.55}
+#alarmDialog #alarmTabs button[aria-pressed=true]{font-weight:650}
+@media(hover:hover){
+ body dialog :is(.rvHead,.hubBar) .dlgClose:enabled:hover{background:var(--wash-ui);color:var(--accent-ui);border-color:currentColor}
+ #preferences #prefContent button[data-open]:hover{background:var(--wash-ui);border-color:var(--accent-ui)}
+}
+@media(max-width:720px){
+ body #preferences .prefMobCard{background:var(--card-face)}
+ body #preferences .prefMobGroup{flex:none}
+ body #preferences .prefMobCopy small{line-height:1.45;font-size:12px}
+ body #preferences #prefBack:not([hidden]){height:36px!important}
+ body dialog :is(.rvHead,.hubBar) :is(.dlgClose,button.learnHelp,button.learnHelpBtn){min-height:36px;min-width:36px}
+ body :is(#alarmDialog .alarmActions,#alarmDialog #alarmTabs,.inboxSummary,#healthCenter,#objectManager .drawPrefs) :is(button,select){min-height:38px}
+ body :is(#alarmDialog,#objectManager,#healthCenter) label:has(>input[type=checkbox]){min-height:34px;align-content:center}
+ body :is(#alarmDialog,#objectManager,#healthCenter) input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
+}
+@media(forced-colors:active){
+ body :is(button,input,textarea,a,select,summary,[tabindex]):focus-visible{outline:2px solid Highlight!important;outline-offset:-2px}
+}
+
+body #chartToolbar #periods button[aria-pressed=true]{
+ color:var(--accent-ui);background:var(--wash-ui);font-weight:650;border-color:var(--accent-ui)
+}
+body #watchGrid #list .row.active{box-shadow:inset 3px 0 var(--accent-ui)}
+body #watchGrid #list .row:focus-visible{outline-offset:-2px}
+body #watchGrid #list .row.active :is(b,strong){font-weight:650}
+body #chartToolbar #periods button:focus-visible,
+body #mobileNav button:focus-visible{outline-offset:-2px}
+@media(max-width:720px){
+ body #mobileNav button{background:transparent;color:var(--subtle-ui)}
+ body #mobileNav button[aria-current="page"]{color:var(--accent-ui);background:var(--wash-ui)}
+ body #mobileNav button:active{background:var(--hover-ui)}
 }
