@@ -410,3 +410,9 @@ test('BARSSINCEN retrieves old matches after a dynamic window expands',()=>{
  assert.deepEqual(run('BARSSINCEN(C=1,IF(C>2,5,1))'),[0,null,null,3,null,0,1])
  assert.throws(()=>run('BARSSINCEN(C=1,0)'))
 })
+
+test('dynamic LONGCROSS tests the preceding streak against the current threshold',()=>{
+ assert.deepEqual(run('LONGCROSS(C,3,IF(C=4,4,2))'),[0,0,0,0,0,0,1])
+ assert.deepEqual(run('LONGCROSS(C,3,REF(C,1))'),[null,0,0,1,0,0,1])
+ assert.throws(()=>run('LONGCROSS(C,3,IF(C=4,0,1))'))
+})

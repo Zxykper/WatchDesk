@@ -12594,3 +12594,6 @@ body #mobileNav button:focus-visible{outline-offset:-2px}
 
 #aiLab #aiReviewData [hidden]{display:none!important}
 #aiLab :is(#reviewScope,#batchPage){min-width:0;width:100%;max-width:100%;margin-bottom:8px}
+
+#batchLabel :is(label,select){min-width:0;max-width:100%}
+#batchStats{display:block;line-height:1.6;margin:6px 0;color:var(--subtle-ui);overflow-wrap:anywhere}

@@ -33,19 +33,30 @@ function volumeSignal(rows,{period,window,level,hold,confirmed}){
 function reviewDate(day){
  return typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().startsWith(day)
 }
-function reviewBatch(list,cn){
- const seen=new Set(),rows=[]
+function reviewGroups(list,cn){
+ const seen=new Set(),days=new Map()
+ let stale=0,invalid=0
  for(const item of list){
-   if(!item?.remote||item.stale||typeof item.name!=='string'||seen.has(item.name)||!(cn?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9.-]{0,12}$/).test(item.name))continue
-   const bars=Array.isArray(item.data)?item.data.slice(-21):null
-   if(!bars?.length||bars.some((b,i)=>!reviewDate(b?.date)||i&&b.date<=bars[i-1].date))continue
-   const score=market.trendScore(bars)
-   if(score==null)continue
+   if(!item?.remote||typeof item.name!=='string'||seen.has(item.name)||!(cn?/^\d{6}\.(SH|SZ|BJ)$/:/^[A-Z][A-Z0-9.-]{0,12}$/).test(item.name))continue
    seen.add(item.name)
-   const pct=n=>((bars.at(-1).c/bars.at(-1-n).c-1)*100).toFixed(2)+'%'
-   rows.push([item.name,bars.at(-1).date,bars.at(-1).c,pct(1),pct(5),pct(20),score].join(' · '))
+   if(item.stale){stale++;continue}
+   const bars=Array.isArray(item.data)?item.data.slice(-21):[]
+   if(bars.length!==21||bars.some((b,i)=>!reviewDate(b?.date)||i&&b.date<=bars[i-1].date)){invalid++;continue}
+   const score=market.trendScore(bars)
+   const {date,c}=bars.at(-1)
+   const changes=[1,5,20].map(n=>(c/bars.at(-1-n).c-1)*100)
+   if(score==null||!changes.every(Number.isFinite)){invalid++;continue}
+   if(!days.has(date))days.set(date,[])
+   const text=[item.name,date,c,...changes.map(v=>v.toFixed(2)+'%'),score].join(' · ')
+   days.get(date).push({score,change:changes[0],text})
  }
- return rows
+ return {days,stale,invalid,total:seen.size}
+}
+function reviewDay(groups,date,order){
+ const rows=(groups.days.get(date)||[]).slice()
+ if(order==='score'||order==='change')rows.sort((a,b)=>b[order]-a[order])
+ const up=rows.filter(r=>r.change>0).length,down=rows.filter(r=>r.change<0).length
+ return {rows:rows.map(r=>r.text),up,down,flat:rows.length-up-down}
 }
 function marketBrief(snapshot,cn){
  const {day,rows,stale}=snapshot||{}
@@ -406,7 +417,7 @@ function monitorDaily(data,src,config){
  catch(e){row.planError=e.message}
  return row
 }
-if(typeof module!=='undefined'){module.exports={packBars,unpackBars,researchPeriods,compareStudy,dateWindow,lossStats,monitorPrice,monitorDaily,reviewBatch,marketBrief,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
+if(typeof module!=='undefined'){module.exports={packBars,unpackBars,researchPeriods,compareStudy,dateWindow,lossStats,monitorPrice,monitorDaily,reviewGroups,reviewDay,marketBrief,reviewSnapshot,reviewCost,buildAIPlan,checkAI,validationSplit,parameterGrid,strength,forwardMove,byScore,multiResult,compareHits,scanCSV,cnUniverse,reusable,volumeSignal,screenPresets,condition,scan,entrySeries,simulate,benchmark,presets};return}
 // Transfer only fresh numeric buffers. The chart keeps its original bars for fallback and redraw.
 function packBars(bars,buffers){
  if(bars.length<500||bars.at(-1)?.tdxSecurity||bars.some(b=>b.tdxNet||b.tdxCash||b.tdxBalance||b.tdxFlow||b.tdxIndex||b.tdxReport||b.tdxIncome))return bars
@@ -1493,6 +1504,29 @@ function mountAI(){
  shelf.onclose=()=>$('#studySaved').replaceChildren()
  const scope=$('#reviewScope'),batchPage=$('#batchPage')
  let overviewRequest
+ const batchDate=$('#batchDate'),batchOrder=$('#batchOrder')
+ function loadBatch(){
+   review.groups=reviewGroups(stocks,chinaMarket)
+   batchDate.replaceChildren()
+   for(const date of [...review.groups.days.keys()].sort().reverse()){
+     batchDate.add(new Option(date+' · '+review.groups.days.get(date).length,date))
+   }
+   selectDay()
+ }
+ function selectDay(){
+   const {stale,invalid,total}=review.groups
+   const {rows,up,down,flat}=reviewDay(review.groups,batchDate.value,batchOrder.value)
+   review.rows=rows
+   $('#batchStats').textContent=[i18n.t('可用 / 自选')+' '+(total-stale-invalid)+' / '+total,
+     i18n.t('旧缓存')+' '+stale,i18n.t('不足或异常')+' '+invalid,
+     i18n.t('所选日涨 / 跌 / 平')+' '+[up,down,flat].join(' / ')].join(' · ')
+   batchPage.replaceChildren()
+   for(let i=0;i<rows.length;i+=10)batchPage.add(new Option((i+1)+'–'+Math.min(i+10,rows.length)+' / '+rows.length,String(i)))
+   batchPage.disabled=batchDate.disabled=batchOrder.disabled=!rows.length
+   batchPage.onchange()
+ }
+ batchDate.onchange=batchOrder.onchange=selectDay
+ $('#batchRefresh').onclick=loadBatch
  function scopeLayout(){
    const single=scope.value==='single'
    for(const el of [$('#studyMetrics'),$('#studyAsOf'),period.parentElement.parentElement,book.parentElement,$('#studyQuestionBar')])el.hidden=!single
@@ -1513,10 +1547,8 @@ function mountAI(){
    review.summary=''
    studyPreview()
    if(mode==='batch'){
-     if(!review.rows)review.rows=reviewBatch(stocks,chinaMarket)
-     batchPage.replaceChildren()
-     for(let i=0;i<review.rows.length;i+=10)batchPage.add(new Option((i+1)+'–'+Math.min(i+10,review.rows.length)+' / '+review.rows.length,String(i)))
-     batchPage.onchange()
+     batchOrder.value='watch'
+     loadBatch()
      return
    }
    hint.textContent='正在读取市场概览…'

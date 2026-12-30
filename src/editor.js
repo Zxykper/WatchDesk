@@ -138,7 +138,7 @@ const functions={
  DRAWLINE:['条件1,价格1,条件2,价格2,延长','两点连线，可能重绘'],DRAWBAND:['A,颜色1,B,颜色2','绘制色带'],
  DRAWNUMBER:['条件,位置,数值','数字标记'],DRAWKLINE:['H,O,L,C','绘制 K 线'],RGB:['R,G,B','色带颜色'],
  DRAWTEXT_FIX:["条件,X,Y,对齐,'文字'",'相对坐标固定文字'],
- EVERY:['条件,N','连续 N 根成立'],EXIST:['条件,N','最近 N 根内曾成立（支持动态周期）'],LONGCROSS:['A,B,N','连续低于后上穿'],
+ EVERY:['条件,N','连续 N 根成立'],EXIST:['条件,N','最近 N 根内曾成立（支持动态周期）'],LONGCROSS:['A,B,N','连续低于后上穿（支持动态周期）'],
  VALUEWHEN:['条件,X','上次成立时的数值'],BARSCOUNT:['X','首个有效值以来的周期数'],BARSLASTCOUNT:['条件','连续成立次数'],
  STD:['X,N','样本标准差'],STDP:['X,N','总体标准差'],VAR:['X,N','样本方差'],VARP:['X,N','总体方差'],WMA:['X,N','线性加权平均'],DMA:['X,A','动态移动平均，权重 0 至 1'],
  SQRT:['X','平方根'],POW:['X,Y','乘方'],LN:['X','自然对数'],LOG:['X','常用对数'],EXP:['X','指数函数'],INTPART:['X','截取整数部分'],ROUND:['X','四舍五入'],CEILING:['X','向上取整'],FLOOR:['X','向下取整'],SIGN:['X','符号'],

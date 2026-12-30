@@ -501,13 +501,14 @@ function calc(fn,args){
       return a.map((v,i)=>{if(v)value=b[i];return value})
     }
     if(fn==='LONGCROSS'){
-      const n=constant(c,1)
       let below=0
       return a.map((v,i)=>{
         const valid=v!=null&&b[i]!=null
+        const n=c[i]
+        if(n!=null&&(!Number.isInteger(n)||n<1||n>10000))throw Error(fn+' 周期无效，请使用整数')
         const hit=valid&&below>=n&&v>b[i]
         below=valid&&v<b[i]?below+1:0
-        return +hit
+        return n==null?null:+hit
       })
     }
     if(nArgs===1){

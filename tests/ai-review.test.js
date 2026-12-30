@@ -48,7 +48,8 @@ test('first peak recovery remains visible after a second decline',()=>{
 })
 
 test('trend score and batch use only 21 valid closes and public ticker data',()=>{
- const {reviewBatch}=require('../src/research')
+ const {reviewGroups,reviewDay}=require('../src/research')
+ const reviewBatch=(list,cn)=>reviewDay(reviewGroups(list,cn),'2026-01-21','watch').rows
  const data=Array.from({length:21},(_,i)=>({date:'2026-01-'+String(i+1).padStart(2,'0'),c:i+1}))
  const stock={name:'MSFT',remote:true,title:'private',data}
  assert.equal(market.trendScore(data),100)
@@ -69,4 +70,17 @@ test('market brief isolates market, filters unknown tickers and mismatched dates
  assert.match(marketBrief(snapshot,false),/旧缓存[\s\S]*SPY/)
  assert.doesNotMatch(marketBrief(snapshot,false),/private|000001|QQQ/)
  assert.equal(marketBrief({},false),'')
+})
+
+test('review groups split dates, preserve watch order and count excluded samples',()=>{
+ const {reviewGroups,reviewDay}=require('../src/research')
+ const stock=(name,c,month='01')=>({name,remote:true,data:Array.from({length:21},(_,i)=>({date:'2026-'+month+'-'+String(i+1).padStart(2,'0'),c:i===20?c:10}))})
+ const groups=reviewGroups([stock('ABC',9),stock('XYZ',11),stock('FLAT',10),stock('OLD',20,'02'),{...stock('STALE',3),stale:true},stock('BAD',null)],false)
+ assert.deepEqual([groups.total,groups.invalid,groups.stale],[6,1,1])
+ for(const order of ['score','change','watch']){
+   const {up,down,flat,rows}=reviewDay(groups,'2026-01-21',order)
+   assert.deepEqual([up,down,flat,rows.length],[1,1,1,3])
+   assert.equal(rows[0].split(' ')[0],order==='watch'?'ABC':'XYZ')
+ }
+ assert.equal(reviewDay(groups,'2026-02-21','watch').rows.length,1)
 })

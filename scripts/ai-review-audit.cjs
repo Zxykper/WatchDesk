@@ -38,6 +38,12 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.selectOption('#reviewScope','batch')
  const batch=await page.textContent('#aiReviewPreview')
  assert.ok(batch.includes(name)&&batch.includes(other),batch)
+ await page.fill('#studyQuestion','只问上一批')
+ await page.selectOption('#batchOrder','score')
+ assert.equal(await page.inputValue('#studyQuestion'),'')
+ await click('batchRefresh')
+ assert.match(await page.innerText('#batchStats'),/2 \/ 2/)
+ assert.doesNotMatch(await page.textContent('#aiReviewPreview'),/可用|不足或异常|上一批/)
  assert.doesNotMatch(batch,/88[.]25|private|123456/)
  assert.equal(await page.isVisible('#aiReviewBook'),false)
  await page.selectOption('#reviewScope','market')
@@ -110,12 +116,14 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.evaluate(()=>document.querySelector('#aiReviewOpen').click())
  for(const [width,height,theme] of [[1366,768,'night'],[1100,760,'light'],[860,700,'carbon'],[680,660,'light'],[390,844,'night'],[320,640,'carbon']]){
    await page.setViewportSize({width,height})
+   await page.selectOption('#reviewScope','batch')
    await page.evaluate(theme=>document.body.dataset.theme=theme,theme)
    const overflow=await page.evaluate(()=>['#aiLab','.aiBody','.aiGrid','#aiReviewData','.aiFoot'].filter(s=>{
      const el=document.querySelector(s);return el.scrollWidth>el.clientWidth+2
    }))
    assert.deepEqual(overflow,[],market+' '+width)
  }
+ await page.selectOption('#reviewScope','single')
  await page.setViewportSize({width:1280,height:800})
  await page.selectOption('#studyPeer',other)
  await page.locator('#studyQuestionBar button').nth(3).click()
