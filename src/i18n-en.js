@@ -2532,6 +2532,8 @@ i18n.start({
 "同步失败，请检查网络、服务地址或容量限制":"Sync failed. Check connectivity, service address and size limits.",
 "云端尚无此项目":"No cloud copy for this item",
 "本机暂无此项目":"No local data for this item",
+"相同项目":"Matching items",
+"有差异的项目":"Different items",
 "上传完成":"Upload complete",
 "已登录，尚未开启同步":"Signed in. Sync is off.",
 "确认上传所选项目并替换对应云端版本？":"Upload the selected item and replace its cloud copy?",

@@ -1997,6 +1997,26 @@ globalThis.deskWidgets={
    }
    HTMLDialogElement.prototype._wdMobFocusPatched=true
  }
+ // Mobile keyboards can shrink the visual viewport without changing dvh.
+ const viewport=window.visualViewport,account=document.getElementById('cloudPanel')
+ if(viewport&&account){
+   let frame=0
+   function adjustAccount(){
+     frame=0
+     const limited=mq.matches&&account.open&&viewport.scale===1&&innerHeight-viewport.height>90
+     account.toggleAttribute('data-keyboard',limited)
+     if(!limited)return
+     account.style.setProperty('--visible-top',viewport.offsetTop+'px')
+     account.style.setProperty('--visible-height',viewport.height+'px')
+     if(account.contains(document.activeElement)&&document.activeElement!==account)
+       document.activeElement.scrollIntoView({block:'nearest',inline:'nearest'})
+   }
+   function schedule(){
+     if(!frame&&(account.open||account.hasAttribute('data-keyboard')))frame=requestAnimationFrame(adjustAccount)
+   }
+   for(const type of ['resize','scroll'])viewport.addEventListener(type,schedule)
+   for(const type of ['focusin','close'])account.addEventListener(type,schedule)
+ }
  const standalone=window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator.standalone===true
  if(standalone){
    document.body.classList.add('pwaStandalone')
@@ -2007,7 +2027,9 @@ globalThis.deskWidgets={
  if(!window.chrome?.webview&&online){
    const loadedVer=(document.querySelector('.brandVer')?.textContent||'').replace(/[^\d.]/g,'').trim()
    const banner=document.getElementById('pwaUpdateBanner')
-   let lastCheck=0,checking=false
+   let lastCheck=0,checking=false,reconnect=false
+   const editing=()=>!!document.querySelector('dialog[open]')||document.body.classList.contains('replaying')||
+     document.activeElement?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)
    function showUpdateBanner(ver){
      if(!banner)return
      banner.textContent='发现新版本 v'+ver+' · 点击立即更新'
@@ -2015,9 +2037,11 @@ globalThis.deskWidgets={
      banner.onclick=()=>location.reload()
    }
    async function checkForUpdate(allowAutoReload){
-     if(checking||!loadedVer)return
+     if(checking||!loadedVer||document.hidden||navigator.onLine===false)return
      const now=Date.now()
-     if(now-lastCheck<45000)return
+     if(reconnect)allowAutoReload=false
+     if(!reconnect&&now-lastCheck<45000)return
+     reconnect=false
      lastCheck=now;checking=true
      try{
        navigator.serviceWorker?.getRegistration?.().then(r=>r?.update?.().catch(()=>{})).catch(()=>{})
@@ -2025,7 +2049,7 @@ globalThis.deskWidgets={
        if(!res.ok)return
        const {version}=await res.json()
        if(!version||version===loadedVer)return
-       const busy=!!document.querySelector('dialog[open]')||document.body.classList.contains('replaying')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)
+       const busy=editing()||document.hidden||navigator.onLine===false
        let tried=''
        try{tried=sessionStorage.getItem('wd.autoReloadVer')||''}catch{}
        if(allowAutoReload&&!busy&&tried!==version){
@@ -2034,8 +2058,9 @@ globalThis.deskWidgets={
          return
        }
        showUpdateBanner(version)
-     }catch{}finally{checking=false}
+     }catch{}finally{checking=false;if(reconnect)checkForUpdate(false)}
    }
+   window.addEventListener('online',()=>{reconnect=true;checkForUpdate(false)})
    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkForUpdate(true)})
    window.addEventListener('pageshow',e=>{if(e.persisted)checkForUpdate(true)})
    setInterval(()=>{if(document.visibilityState==='visible')checkForUpdate(false)},300000)

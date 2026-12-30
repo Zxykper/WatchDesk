@@ -400,3 +400,11 @@ test('forced CN minute polling respects source cooldown',async t=>{
  assert.equal(result.provider,'东方财富')
  assert.deepEqual(hits,['push2his.eastmoney.com'])
 })
+
+test('overlapping batches ignore unsolicited symbols and stale duplicates',async()=>{
+ const read=batchQuotes(async names=>names.includes('A')
+   ?[{name:'A',time:2},{name:'A',time:1},{name:'B',time:8}]
+   :[{name:'B',time:3},{name:'A',time:10}])
+ const [,rows]=await Promise.all([read(['A'],'s'),read(['B','A'],'s')])
+ assert.deepEqual(rows,[{name:'B',time:3},{name:'A',time:2}])
+})

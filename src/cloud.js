@@ -338,20 +338,24 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  action('Pull',async signal=>{
    ensure();reset()
    const before=local(),rows=await readAll(signal),remote={}
-   let different=false
+   let different=0
+   const same=document.createElement('details'),summary=document.createElement('summary')
+   same.append(summary)
    for(const row of rows){
      const {slot,rev,stamp}=row,items=await decrypt(row)
      signal.throwIfAborted();check(slot,items)
      remote[slot]={items,rev}
      const heading=document.createElement('strong')
      heading.textContent=label(slot)+' · '+i18n.t('云端版本')+' '+rev+' · '+new Date(stamp).toLocaleString()
-     el('Items').append(heading)
+     const changed=Object.keys(items).some(k=>before[slot]?.[k]!==items[k])
+     if(changed)different++
+     const section=changed?el('Items'):same
+     section.append(heading)
      for(const [k,v] of Object.entries(items)){
        const old=before[slot]?.[k],detail=document.createElement('div')
-       if(old!==v)different=true
        const change=old===v?'相同':old==null?'新增项目':'将覆盖'
        detail.textContent=i18n.t(schema.get(k).name)+' · '+i18n.t(change)+' · '+(new Blob([v]).size/1024).toFixed(1)+' KB'
-       el('Items').append(detail)
+       section.append(detail)
        if(k==='watchdesk.v2'||slots.get(slot).group.startsWith('paper')){
          const describe=raw=>{
            if(!raw)return '—'
@@ -362,7 +366,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
          }
          const info=document.createElement('div')
          info.textContent=i18n.t('本机 → 云端')+' · '+describe(old)+' → '+describe(v)
-         el('Items').append(info)
+         section.append(info)
        }
      }
    }
@@ -370,8 +374,12 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    conflicts.clear();renderAccount()
    preview={before,remote,rows}
    if(!rows.length)return status('云端尚无此项目')
+   if(rows.length>different){
+     summary.textContent=i18n.t('相同项目')+' · '+(rows.length-different)
+     el('Items').append(same)
+   }
    el('Restore').hidden=!different;el('Preview').hidden=false
-   status(i18n.t('两市云端预览')+' · '+rows.length)
+   status(i18n.t('两市云端预览')+' · '+i18n.t('有差异的项目')+' '+different+' / '+rows.length)
  })
  action('Push',async signal=>{
    ensure()

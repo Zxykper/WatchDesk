@@ -33,16 +33,22 @@ function batchQuotes(read){
    const added=unique.filter(name=>!inflight.has(key(name)))
    if(added.length){
      const batch=Promise.resolve().then(()=>read(added,source))
-       .then(rows=>new Map(rows.map(row=>[row.name,row])))
+       .then(rows=>{
+         const wanted=new Set(added),latest=new Map()
+         for(const row of rows){
+           if(!wanted.has(row?.name))continue
+           const old=latest.get(row.name)
+           if(!old||!Number.isFinite(old.time)||row.time>old.time)latest.set(row.name,row)
+         }
+         return latest
+       })
        .finally(()=>{for(const name of added)inflight.delete(key(name))})
      for(const name of added)inflight.set(key(name),batch)
    }
-   const groups=await Promise.allSettled([...new Set(unique.map(name=>inflight.get(key(name))))])
-   const found=new Map()
-   for(const group of groups)if(group.status==='fulfilled'){
-     for(const [name,tick] of group.value)found.set(name,tick)
-   }
-   const result=unique.map(name=>found.get(name)).filter(Boolean)
+   const tasks=unique.map(name=>inflight.get(key(name)))
+   const indexes=new Map([...new Set(tasks)].map((task,i)=>[task,i]))
+   const groups=await Promise.allSettled(indexes.keys())
+   const result=unique.map((name,i)=>groups[indexes.get(tasks[i])].value?.get(name)).filter(Boolean)
    if(!result.length)throw groups.find(g=>g.status==='rejected')?.reason||Error('未返回快照')
    return result
  }

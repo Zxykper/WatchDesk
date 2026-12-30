@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.18.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.19.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -198,6 +198,8 @@ sealed partial class Desk : Form {
                     if(!Array.Exists(Screen.AllScreens,s=>s.WorkingArea.Contains(x,y))){x=screen.X+60;y=screen.Y+60;}
                     child.Location=new Point(x,y);
                     child.ClientSize=bounds.HasSize?new Size(Math.Min(4096,(int)bounds.Width),Math.Min(2160,(int)bounds.Height)):new Size(880,620);
+                    FitMonitor(child);
+                    child.Shown+=(sender,args)=>FitMonitor(child);
                     var pane=new WebView2 {Dock=DockStyle.Fill};
                     child.Controls.Add(pane);
                     child.Show();
@@ -354,6 +356,12 @@ sealed partial class Desk : Form {
                 // Allow layout and the first compositor frame to settle after WM_NCCALCSIZE.
                 await Task.Delay(250);
                 Environment.ExitCode=7;
+                using(var testWindow=new Form()){
+                    var area=Screen.FromControl(this).WorkingArea;
+                    testWindow.Bounds=new Rectangle(area.Right-20,area.Bottom-20,area.Width+120,area.Height+120);
+                    FitMonitor(testWindow);
+                    if(!Screen.FromRectangle(testWindow.Bounds).WorkingArea.Contains(testWindow.Bounds))return;
+                }
                 if(!await ProbeInput())return;
                 if(!integrated){
                     var native=await view.CoreWebView2.ExecuteScriptAsync("!window.deskFrame||innerWidth<=720");
@@ -396,7 +404,22 @@ sealed partial class Desk : Form {
         base.OnResize(e);
         NotifyFrame();
     }
+    static void FitMonitor(Form window){
+        if(window.IsDisposed||window.WindowState!=FormWindowState.Normal)return;
+        var area=Screen.FromRectangle(window.Bounds).WorkingArea;
+        var width=Math.Min(area.Width,window.Width);
+        var height=Math.Min(area.Height,window.Height);
+        window.Bounds=new Rectangle(Math.Max(area.Left,Math.Min(window.Left,area.Right-width)),
+            Math.Max(area.Top,Math.Min(window.Top,area.Bottom-height)),width,height);
+    }
+    void RecoverScreens(){
+        if(closing||IsDisposed)return;
+        if(!full)FitMonitor(this);
+        foreach(Form window in Application.OpenForms)
+            if(window!=this&&!window.IsDisposed)FitMonitor(window);
+    }
     protected override void WndProc(ref Message m){
+        if(m.Msg==0x007E&&!closing&&IsHandleCreated)BeginInvoke(new Action(RecoverScreens)); // WM_DISPLAYCHANGE
         if(integrated&&!full&&m.Msg==0x83&&m.WParam!=IntPtr.Zero){
             // Maximized windows extend past the work area. Only those need a top inset.
             int left=Marshal.ReadInt32(m.LParam),top=Marshal.ReadInt32(m.LParam,4);

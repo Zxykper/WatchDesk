@@ -9421,6 +9421,8 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  display:none!important;
 }
 #pwaUpdateBanner:not([hidden]){
+ max-width:calc(100vw - 32px);
+ box-sizing:border-box;
  position:fixed;
  top:calc(52px + env(safe-area-inset-top));
  left:50%;
@@ -9438,7 +9440,8 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  color:var(--accent-ui);
  font-size:12.5px;
  font-weight:650;
- white-space:nowrap;
+ white-space:normal;
+ overflow-wrap:anywhere;
  box-shadow:0 8px 24px rgba(0,0,0,.42);
  cursor:pointer;
 }
@@ -12222,6 +12225,8 @@ body[data-theme=light] #cloudPanel .cloudSwitch:checked{
  border:1px solid color-mix(in srgb,var(--accent-ui) 34%,var(--edge-ui));border-radius:8px;
 }
 #cloudItems{overflow-wrap:anywhere;font-size:12px;display:flex;flex-direction:column;gap:4px}
+#cloudItems summary{cursor:pointer;padding:9px 0;color:var(--accent-ui)}
+#cloudItems details strong{display:block;margin-top:8px}
 #cloudItems>div{padding:4px 0;border-bottom:1px dashed var(--edge-ui)}
 #cloudItems>div:last-child{border-bottom:0}
 #cloudPanel #cloudRestore{width:100%;margin-top:6px;min-height:36px;font-size:13px}
@@ -12359,4 +12364,13 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
  body header.framed #brandLockup .brandName{display:none!important}
  html body>header.framed{padding-right:118px!important;gap:3px!important}
  body header.framed #windowKeys button{width:36px!important}
+}
+
+@media(max-width:720px){
+ #cloudPanel[open][data-keyboard]{
+  top:calc(var(--visible-top) + 6px);
+  bottom:auto;
+  margin-block:0;
+  max-height:calc(var(--visible-height) - 12px);
+ }
 }

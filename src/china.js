@@ -359,9 +359,10 @@ async function snapshots(names,sinaFirst=false,verify=false){
    const missing=names.filter(n=>!result.has(n)||delayedSnapshot(result.get(n),now))
    if(!missing.length)break
    try{
+     const requested=new Set(missing)
      for(const tick of await get(missing)){
        const prev=result.get(tick.name)
-       if(missing.includes(tick.name)&&tick.time<=now+300000&&(!prev||tick.time>prev.time))result.set(tick.name,tick)
+       if(requested.has(tick.name)&&tick.time<=now+300000&&(!prev||tick.time>prev.time))result.set(tick.name,tick)
      }
    }catch{}
  }

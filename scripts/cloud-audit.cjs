@@ -174,6 +174,11 @@ async function listen(s){
        }
      },{prefix,foreign})
      await push(desk)
+     await desk.click('#cloudPull')
+     await desk.waitForSelector('#cloudItems details summary')
+     assert.equal(await desk.isVisible('#cloudRestore'),false)
+     await desk.click('#cloudItems summary')
+     assert.ok(await desk.isVisible('#cloudItems details strong:first-of-type'))
      let usedCode=false
      const login=async()=>{
        await open(phone)
