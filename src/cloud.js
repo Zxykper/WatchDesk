@@ -10,8 +10,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    paper1:['watchdesk.paper.v1'],paper2:['watchdesk.paper.v1.2'],paper3:['watchdesk.paper.v1.3']
  }
  const schema=new Map(fields.map(f=>[f.key,f]))
- schema.set('wd5.layout',{name:'工作台布局',validate:v=>v&&[1,2,3,4].includes(v.size)&&Array.isArray(v.companions)&&Array.isArray(v.periods)&&Array.isArray(v.indicators)})
- schema.set('wd5.paperView',{name:'模拟盘',validate:v=>typeof v?.enabled==='boolean'})
  let session=null,request=null,first=false,authStep='entry',lastLoginMode='otp'
  const preference='watchdesk.entryMode.v1'
  const native=window.watchDeskNativeNotifications&&window.chrome?.webview
@@ -80,14 +78,12 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  function renderAccount(){
    const button=el('Open')
-   const state=!session?(choice()==='account'?'out':'guest'):session.pending||session.refresh?'conflict':'sync'
+   const state=!session?(choice()==='account'?'out':'guest'):session.refresh?'conflict':'sync'
    const title={guest:'游客模式 · 账号中心',out:'未登录 · 账号中心',sync:'已登录 · 自动云同步',conflict:'已登录 · 同步冲突'}[state]
    button.dataset.account=state
    button.title=i18n.t(session?.refresh?'刷新后继续同步':title);button.setAttribute('aria-label',button.title)
-   el('Conflict').hidden=!session?.pending
    el('Refresh').hidden=!session?.refresh
-   el('Items').textContent=session?.pending?[session.pending.issues.map(label).join(' · '),session.pending.error].filter(Boolean).join(' — '):''
-   el('State').textContent=i18n.t(session?.pending?'数据冲突，同步已暂停':session?.refresh?'刷新后继续同步':session?.message||'正在自动同步')
+   el('State').textContent=i18n.t(session?.refresh?'刷新后继续同步':session?.message||'正在自动同步')
    el('Link').textContent=session?.linked?'解除 Google 绑定':'绑定 Google 账号'
    el('Session').hidden=!session
    if(el('Lifetime'))el('Lifetime').textContent=i18n.t(session&&savedChoice()?'已开启保持登录（最长 30 天）':'仅当前页面有效')
@@ -276,10 +272,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  const slots=new Map(['cn','us'].flatMap(market=>Object.keys(groups).map(group=>[
    market+'/'+group,{market,group,prefix:market==='cn'?'cn:':''}
  ])))
- const label=slot=>{
-   const {market,group}=slots.get(slot)
-   return i18n.t(market==='cn'?'A 股':'美股')+' · '+i18n.t(schema.get(groups[group][0]).name)
- }
  function check(slot,items){
    const {market,group}=slots.get(slot)
    try{
@@ -343,7 +335,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  function schedule(delay=0){
    const auth=session
-   if(!auth||auth.controller||auth.pending||auth.refresh)return
+   if(!auth||auth.controller||auth.refresh)return
    clearTimeout(auth.timer)
    auth.timer=setTimeout(()=>runSync(auth),delay)
  }
@@ -352,24 +344,22 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()})
  window.addEventListener('online',wake)
- async function runSync(auth,choice){
+ async function runSync(auth){
    if(auth!==session||auth.controller||auth.refresh)return
-   if(!choice&&(request||document.hidden)){schedule(4000);return}
+   if(request||document.hidden){schedule(4000);return}
    const op=auth.controller=new AbortController()
    const run=async()=>{
      op.signal.throwIfAborted()
      const before=local(),raw=JSON.stringify(before)
-     if(!choice&&raw===auth.last&&Date.now()<auth.next)return
+     if(raw===auth.last&&Date.now()<auth.next)return
      const baseRaw=window.localStorage.getItem(syncKey),base=JSON.parse(baseRaw||'{}')
      const latest=await readAll(op.signal)
-     const remote={},incoming=[],outgoing=[],issues=[],next={}
+     const remote={},incoming=[],outgoing=[],next={}
      for(const row of latest){
        const items=await decrypt(row)
        check(row.slot,items)
        remote[row.slot]={...row,items}
      }
-     const fingerprint=await digest(JSON.stringify([raw,baseRaw,latest.map(r=>[r.slot,r.rev,r.data])]))
-     const decision=auth.pending?.fingerprint===fingerprint?choice:null
      for(const [slot,{group}] of slots){
        const here=before[slot],there=remote[slot],rev=there?.rev||0
        if(!here&&!there)continue
@@ -380,14 +370,11 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
        let direction
        if(!here)direction='take'
        else if(there&&localHash===await hash(there.items))direction='same'
-       else if(foreign)direction='ask'
-       else if(!prev)direction=there?'ask':'keep'
-       else if(prev.rev===rev)direction=prev.hash===localHash?'same':'keep'
-       else direction=prev.hash===localHash&&rev>prev.rev?'take':'ask'
-       if(direction==='ask'){
-         if(!decision){issues.push(slot);continue}
-         direction=decision
-       }
+       // Never send another account's local-only slots to this account.
+       else if(!there&&(foreign||prev?.rev>0))continue
+       else if(!there)direction='keep'
+       else if(foreign||!prev||prev.rev!==rev)direction='take'
+       else direction=prev.hash===localHash?'same':'keep'
        if(direction==='take'&&there)incoming.push(there)
        if(direction==='keep'){
          const data=await encrypt(slot,{...there?.items,...here},rev+1)
@@ -400,13 +387,18 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
        if(session!==auth||window.localStorage.getItem(syncKey)!==baseRaw||JSON.stringify(local())!==raw)throw Error()
      }
      guard()
-     if(issues.length){
-       auth.pending={fingerprint,issues,error:choice?i18n.t('数据已变化，请重新选择'):''}
-       renderAccount()
-       return
-     }
      if(incoming.length){
-       for(const market of new Set(incoming.map(r=>slots.get(r.slot).market)))await snapshot(false,market)
+       for(const market of new Set(incoming.map(r=>slots.get(r.slot).market))){
+         const backup={}
+         for(const {slot,items} of incoming){
+           if(slots.get(slot).market!==market)continue
+           for(const key of Object.keys(items)){
+             const value=before[slot]?.[key]
+             if(value!=null&&value!==items[key])backup[key]=value
+           }
+         }
+         if(Object.keys(backup).length)await snapshot(false,market,backup)
+       }
        const verify=await readAll(op.signal)
        if(verify.length!==latest.length||verify.some((r,i)=>r.slot!==latest[i].slot||r.rev!==latest[i].rev||r.data!==latest[i].data))conflict()
      }
@@ -415,7 +407,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      guard()
      const changes=applyRemote(incoming,remote,baseRaw,JSON.stringify({...base,...next}))
      auth.refresh=changes.some(c=>c.name===appearanceEngine.themeKey||c.name.startsWith('cn:')===(marketId==='cn'))
-     auth.pending=null
      auth.last=JSON.stringify(local())
      auth.next=Date.now()+60000
      auth.message='已自动同步'
@@ -427,7 +418,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
    }catch(e){
      if(session===auth&&!op.signal.aborted){
        auth.message=e.publicMessage||'同步暂未完成，将自动重试'
-       if(auth.pending)auth.pending.error=i18n.t(e.publicMessage||'核对失败，请重试')
        auth.next=0
        auth.failed=true
        renderAccount()
@@ -436,14 +426,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      auth.controller=null
      if(session===auth){schedule(auth.failed?30000:4000);auth.failed=false}
    }
- }
- for(const [id,choice] of [['Keep','keep'],['Take','take']]){
-   action(id,async()=>{
-     const auth=session
-     if(!auth?.pending||auth.controller)return
-     const message=choice==='keep'?'用本机版本替换冲突的云端数据？':'用云端版本替换冲突的本机数据？请先备份模拟账户。'
-     if(confirm(i18n.t(message)+'\n'+auth.pending.issues.map(label).join('\n')))await runSync(auth,choice)
-   })
  }
  el('Refresh').onclick=()=>location.reload()
  function applyRemote(rows,remote,oldBase,newBase){

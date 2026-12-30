@@ -3716,6 +3716,8 @@ function mountDeskBackup(){
    ['自选分组','wd5.lists',v=>strings(v.order)&&Array.isArray(v.groups)&&v.groups.every(g=>typeof g.name==='string'&&strings(g.names))],
    ['命名布局','wd5.workspaces.v1',v=>Array.isArray(v)&&v.every(x=>typeof x.name==='string'&&x.sidebar&&x.paper&&appearanceEngine.valid(x.appearance)&&validGeometry(x.geometry))],
    ['停靠与分屏','wd5.geometry',validGeometry],
+   ['工作台布局','wd5.layout',v=>v&&[1,2,3,4].includes(v.size)&&Array.isArray(v.companions)&&Array.isArray(v.periods)&&Array.isArray(v.indicators)],
+   ['模拟盘','wd5.paperView',v=>typeof v?.enabled==='boolean'],
    ['悬浮组件','watchdesk.widgets.v1',v=>v&&typeof v==='object'&&!Array.isArray(v)],
    ['侧栏模块','watchdesk.modules',v=>Array.isArray(v)&&v.every(x=>typeof x.id==='string')],
    ['快捷栏','watchdesk.shortcuts.v1',v=>strings(v.ids)],
@@ -3781,21 +3783,24 @@ function mountDeskBackup(){
      })
    }finally{db.close()}
  }
- async function snapshot(auto,target=marketId){
+ async function snapshot(auto,target=marketId,cloudBackup=null){
    const items={}
    for(const f of fields){
-     if(f.sensitive)continue
-     const raw=window.localStorage.getItem((target==='cn'?'cn:':'')+f.key)
+     if(f.sensitive&&(!cloudBackup||!f.key.startsWith('watchdesk.paper.v1')))continue
+     const raw=cloudBackup?cloudBackup[f.key]:window.localStorage.getItem((target==='cn'?'cn:':'')+f.key)
      if(raw!=null){
-       if(!f.validate(JSON.parse(raw)))throw Error()
+       if(f.sensitive)globalThis.validatePaperTransfer(JSON.parse(raw),target==='cn')
+       else if(!f.validate(JSON.parse(raw)))throw Error()
        items[f.key]=raw
      }
    }
    if(!Object.keys(items).length)return
-   const payload={format:'WatchDesk.preferences.1',market:target,created:Date.now(),items}
+   const payload={format:cloudBackup?'WatchDesk.transfer.1':'WatchDesk.preferences.1',market:target,created:Date.now(),items}
    const entry={payload,checksum:await checksum(payload)}
    await historyRows(rows=>{
-     if(auto&&rows.length&&new Date(rows[0].payload.created).toDateString()===new Date().toDateString())return rows
+     if(auto&&rows.some(({payload:p})=>p.format==='WatchDesk.preferences.1'&&new Date(p.created).toDateString()===new Date().toDateString()))return rows
+     // Network retries must not evict older snapshots with identical copies.
+     if(cloudBackup&&rows[0]?.payload.format===payload.format&&JSON.stringify(rows[0].payload.items)===JSON.stringify(items))return rows
      return [entry,...rows].slice(0,5)
    },target)
  }
@@ -3902,6 +3907,7 @@ function mountDeskBackup(){
      for(const {key} of chosen){
        localStorage.setItem(key,incoming.items[key]);written.push(key)
      }
+     if(written.includes('wd5.layout')||written.includes('wd5.paperView'))applyingCloudLayout=true
      if(written.includes('wd7.appearance'))appearanceEngine.saveTheme(JSON.parse(incoming.items['wd7.appearance']))
    }catch{
      try{

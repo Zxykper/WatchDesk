@@ -191,28 +191,24 @@ async function listen(s){
        await phone.click('#cloudLogin');await phone.waitForSelector('#cloudLogout:enabled');assert.equal(await phone.locator('#cloudOpt').count(),0)
        assert.ok(await phone.isVisible('#cloudBackup'))
      }
-     await login()
-     await phone.waitForSelector('#cloudTake')
-     await checkLayout(phone,'conflict')
      const original=()=>phone.evaluate(()=>Object.fromEntries(Object.entries(window.localStorage).filter(([k])=>/watchdesk.v2|watchdesk.paper|wd5.geometry|wd5.layout/.test(k))))
      const saved=await original()
-     await phone.route(endpoint+'/api/watchdesk-sync',async route=>{
+     const damage=async route=>{
+       if(route.request().postDataJSON().action!=='pullAll')return route.continue()
        const response=await route.fetch()
        const body=await response.json()
        body.rows[0].data='!'+body.rows[0].data.slice(1)
        await route.fulfill({response,json:body})
-     },{times:1})
-     const take=async()=>{
-       await phone.click('#cloudTake')
-       await phone.waitForSelector('#cloudTake:enabled')
-       assert.deepEqual(await original(),saved)
      }
-     await take()
-     // A stale choice must not replace a newer revision.
+     await phone.route(path,damage)
+     await login()
+     await phone.waitForFunction(()=>document.querySelector('#cloudState').textContent.includes('Invalid'))
+     await phone.unroute(path,damage)
+     assert.deepEqual(await original(),saved)
+     assert.equal(await phone.locator('#cloudConflict,#cloudKeep,#cloudTake').count(),0)
      await desk.evaluate(()=>localStorage.setItem('watchdesk.paper.v1',JSON.stringify({seed:456790,orders:[],fills:[]})))
      await wake(desk)
      await desk.waitForFunction(m=>JSON.parse(window.localStorage.getItem('watchdesk.syncBase.v1'))[m+'/paper1'].rev===2,market)
-     await take()
      await phone.evaluate(()=>{
        const put=Storage.prototype.setItem
        let count=0
@@ -224,8 +220,10 @@ async function listen(s){
          return put.call(this,k,v)
        }
      })
-     await take()
-     await phone.click('#cloudTake')
+     await wake(phone)
+     await phone.waitForFunction(()=>document.querySelector('#cloudState').textContent.includes('Storage unavailable'))
+     assert.deepEqual(await original(),saved)
+     await wake(phone)
      await phone.waitForSelector('#cloudRefresh')
      await Promise.all([phone.waitForEvent('load'),phone.click('#cloudRefresh')])
      await phone.waitForSelector('#preferencesOpen',{state:'attached'})
@@ -254,11 +252,18 @@ async function listen(s){
      await revision(desk,3)
      await phone.evaluate(()=>localStorage.setItem('watchdesk.paper.v1',JSON.stringify({seed:456792,orders:[],fills:[]})))
      await wake(phone)
-     await phone.click('#cloudKeep')
-     await revision(phone,4)
-     await wake(desk)
-     await desk.waitForSelector('#cloudRefresh')
-     assert.equal(await desk.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456792)
+     await revision(phone,3)
+     await phone.waitForSelector('#cloudRefresh')
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456791)
+     const backup=await phone.evaluate(m=>new Promise((resolve,reject)=>{
+       const db=indexedDB.open('WatchDesk.preferences.history')
+       db.onerror=reject
+       db.onsuccess=()=>{
+         const get=db.result.transaction('copies').objectStore('copies').get(m)
+         get.onsuccess=()=>{resolve(get.result[0].payload.items['watchdesk.paper.v1']);db.result.close()}
+       }
+     }),market)
+     assert.equal(JSON.parse(backup).seed,456792)
      assert.ok(!traffic.filter(s=>s.includes('"slot"')).some(s=>s.includes(secret)||s.includes('private-test')||s.includes('watchdesk.v2')||s.includes('456789')))
      assert.ok(!await phone.evaluate(s=>JSON.stringify(window.localStorage).includes(s),secret))
      await phone.click('#cloudClose')
@@ -269,7 +274,7 @@ async function listen(s){
      assert.ok(await phone.isVisible('#cloudEmailContinue'))
      assert.ok(await phone.isVisible('#cloudGoogle'))
      assert.ok(await phone.isVisible('#cloudGuestHint'))
-     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456792)
+     assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456791)
      await phone.locator('#cloudUrl').evaluate((input,url)=>{input.value=url},endpoint)
      await phone.fill('#cloudEmail',email)
      await phone.click('#cloudEmailContinue');await phone.waitForSelector('#cloudLogin')
