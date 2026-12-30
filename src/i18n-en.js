@@ -2540,6 +2540,7 @@ i18n.start({
 "较最近日收":"vs latest close",
 "多屏联动 · 迷你行情、置顶、K 线投屏、自选和模拟盘监视":"Multiple displays · mini quote, pin, chart, watchlist and paper monitor",
 "迷你行情":"Mini quote",
+"最新走势快滑切股，慢拖平移。长按查看十字线，轻点退出。":"At the latest bar, flick to switch stocks or drag slowly to pan. Hold for crosshairs and tap to exit.",
 "默认置顶，跟随主图切换":"On top by default · Follows the chart",
 "收回到主窗口所在屏幕":"Gather on main window’s display",
 "取消置顶":"Unpin",

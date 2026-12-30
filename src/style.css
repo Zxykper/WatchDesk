@@ -10238,7 +10238,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   align-items:center;
   height:auto!important;
   min-height:50px!important;
-  padding:4px 4px max(6px,calc(env(safe-area-inset-bottom) * 0.35))!important;
+  padding:4px 4px max(6px,env(safe-area-inset-bottom,0px))!important;
   gap:0!important;
   background:var(--panel-ui)!important;
   border-top:1px solid var(--outline-strong,var(--edge-ui))!important;
@@ -12380,4 +12380,9 @@ body header #cloudOpen:is([data-account=online],[data-account=sync],[data-accoun
 @media(max-width:720px){
  #qualityPanel #mobilePowerRow{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;line-height:1.5}
  #mobilePower{flex:none;width:18px;height:18px;accent-color:var(--accent-ui)}
+}
+
+@media(max-width:720px){
+ #plot canvas{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+ body{box-sizing:border-box;padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
 }

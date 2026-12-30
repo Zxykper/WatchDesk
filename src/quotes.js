@@ -158,7 +158,7 @@ mobilePower.onchange=()=>{
  try{window.localStorage.setItem('watchdesk.mobilePower.v1',mobilePower.checked?'on':'off')}catch{}
  if(!chinaMarket&&!document.hidden&&!replay&&navigator.onLine)subscribe()
 }
-function savingPower(){return mobilePower.checked&&matchMedia('(max-width:720px)').matches}
+function savingPower(){return (mobilePower.checked&&matchMedia('(max-width:720px)').matches)||globalThis.mobileConstrained?.()}
 function cnTradingWindow(){
  const now=etStamp(Date.now()),time=now.slice(11,16)
  return market.tradingDay(now.slice(0,10),true).open&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))
@@ -1132,7 +1132,7 @@ async function requestMinutes(interval,keep=false,more=false,target=stock,accept
  quoteStatus()
  $('#loadingBars').textContent=switching?'正在载入 '+target.name+' · '+interval+' 分钟线…':more?'加载更早行情…':keep?'同步中…':'正在载入 '+interval+' 分钟线…'
  try{
-   const snap=await api(minuteURL(target,interval,keep&&!more,more),undefined,target===stock?2:0)
+   const snap=await api(minuteURL(target,interval,keep&&!more,more),undefined,target===stock||phoneChart.matches?2:0)
    if(obsolete())return
    if(replay){$('#loadingBars').textContent='';return}
    if(snap.name&&snap.name!==target.name)throw Error('返回的分钟线代码不匹配')
@@ -1189,6 +1189,7 @@ extended.onclick=()=>{
  refresh()
 }
 function quotesVisible(){return !document.hidden||!!globalThis.deskTools?.visibleMonitor?.()}
+function mobileResumeEnabled(){return phoneChart.matches&&!window.watchDeskWindows}
 function catchUp(){
  if(replay)return
  if(navigator.onLine&&minuteMode()&&!wanted&&quotesVisible()&&!drag)requestMinutes(mode,true)
@@ -1208,6 +1209,7 @@ if(online){
  document.addEventListener('visibilitychange',refreshTickCells)
  window.addEventListener('offline',updateQuality)
  window.addEventListener('online',()=>{
+   if(mobileResumeEnabled())return
    if(chinaMarket&&stock.remote&&!replay)queueSnapshot()
    if(!chinaMarket&&feed?.readyState===2){subscribed='';subscribe()}
    updateQuality()
@@ -1218,7 +1220,7 @@ if(online){
    if(!chinaMarket&&feed?.readyState===2){subscribed='';subscribe()}
    if(qualityPanel.open)updateQuality()
  },5000)
- document.addEventListener('visibilitychange',catchUp)
+ document.addEventListener('visibilitychange',()=>{if(!mobileResumeEnabled())catchUp()})
 }
 
 function getTick(name){return ticks.get(name)}
@@ -1498,6 +1500,7 @@ async function loadChartNotices(item){
  finally{item.loadingNotices=false}
 }
 function commitStock(item,selectionOnly=false){
+ if(item!==stock)releaseChartTouch()
  stock=item
  if(showEvents)loadChartNotices(item)
  if(chinaMarket&&item.remote&&!ticks.has(item.name))queueSnapshot()
@@ -1973,7 +1976,49 @@ if(online){
    await loadBatch(missing.filter(n=>n!==active.name&&savedNames.includes(n)))
  }
  $('#bootRetry').onclick=()=>{if(navigator.onLine)recover();else boot('网络离线，连接后将自动重试',true)}
- window.addEventListener('online',recover)
+ let awaySince=0,resumeTimer,networkBack=false,lastStreamReset=0
+ function pausePhone(){
+   clearTimeout(resumeTimer)
+   if(mobileResumeEnabled()&&!awaySince)awaySince=Date.now()
+ }
+ function resumePhone(attempt=0){
+   if(!mobileResumeEnabled()||document.hidden||!navigator.onLine)return
+   clearTimeout(resumeTimer)
+   resumeTimer=setTimeout(()=>{
+     if(!mobileResumeEnabled()||document.hidden||!navigator.onLine||replay)return
+     if(drag||touchPts.size||wanted){
+       if(attempt<40)resumePhone(attempt+1)
+       return
+     }
+     const now=Date.now(),longPause=awaySince&&now-awaySince>=60000
+     const reconnecting=networkBack
+     networkBack=false;awaySince=0
+     if(starting){if(reconnecting)reconnect=true;return}
+     if(stock.remote){
+       if(chinaMarket){retrySnapshotAt=0;queueSnapshot()}
+       else if((longPause||reconnecting||feed?.readyState===2)&&now-lastStreamReset>5000){
+         lastStreamReset=now;subscribed='';subscribe()
+       }
+       catchUp()
+     }
+     updateQuality()
+     if(reconnecting||stock===demoStock){recover();return}
+     if(stock.remote&&!minuteMode()&&now-lastResume>=30000&&
+        (stock.stale||stock.localDaily||now-stock.fetched>=60000)){
+       lastResume=now
+       const active=stock
+       load(active.name,false,true,dailyRequest(active.name,true,false),true)
+     }
+   },450)
+ }
+ window.addEventListener('online',()=>{
+   if(!mobileResumeEnabled())return recover()
+   networkBack=true;resumePhone()
+ })
+ window.addEventListener('offline',pausePhone)
+ window.addEventListener('pagehide',pausePhone)
+ window.addEventListener('pageshow',e=>{if(e.persisted)resumePhone()})
+ document.addEventListener('visibilitychange',()=>document.hidden?pausePhone():resumePhone())
  if(window.watchDeskWindows&&window.chrome?.webview){
    let wakeTimer,wakePending=false,lastWake=0
    function resumeQuotes(){
@@ -2004,7 +2049,7 @@ if(online){
  // Resume the selected daily chart after sleep without refreshing the whole watchlist.
  let lastResume=0
  document.addEventListener('visibilitychange',()=>{
-   if(document.hidden||starting||replay||!navigator.onLine||!stock.remote||minuteMode()||wanted)return
+   if(mobileResumeEnabled()||document.hidden||starting||replay||!navigator.onLine||!stock.remote||minuteMode()||wanted)return
    const now=Date.now()
    if(now-lastResume<30000||(!stock.stale&&!stock.localDaily&&now-stock.fetched<300000))return
    lastResume=now
@@ -2028,8 +2073,8 @@ if(online){
      if(savingPower()&&++powerRound%3&&!globalThis.deskTools?.livePrices().length&&!globalThis.positionRisk?.names().length&&!globalThis.planAlerts?.active().length&&!globalThis.paperDesk?.names().length)return
      pollCN(includeViews=!includeViews)
    },5000)
-   document.addEventListener('visibilitychange',()=>pollCN(true))
-   window.addEventListener('online',()=>pollCN(true))
+   document.addEventListener('visibilitychange',()=>{if(!mobileResumeEnabled())pollCN(true)})
+   window.addEventListener('online',()=>{if(!mobileResumeEnabled())pollCN(true)})
  }
  window.addEventListener("DOMContentLoaded",()=>start().finally(()=>globalThis.deskTools?.restore()))
 }else{

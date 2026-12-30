@@ -1278,12 +1278,41 @@ function draw(){
  if(hover){line(x(cursor),0,x(cursor),bottom,'#8493aa');line(0,hover.y,width,hover.y,'#8493aa');ctx.fillStyle='#394960';const labelW=r.session?128:80,left=Math.max(0,Math.min(W-labelW,x(cursor)-labelW/2));ctx.fillRect(left,bottom,labelW,25);label(r.date,left+5,H-9,'white')}
 }
 const touchPts=new Map()
+const phoneChart=globalThis.matchMedia?.('(max-width:720px)')??{matches:false}
+let holdTimer,heldCursor=false
+function releaseChartTouch(){
+ clearTimeout(holdTimer)
+ if(!touchPts.size&&!heldCursor)return
+ touchPts.clear()
+ pinch=tapStart=drag=hover=null
+ heldCursor=false
+ lastTap.time=0
+ globalThis.deskTools?.finishShape()
+ scheduleDraw()
+}
+function phoneGesture(){
+ return phoneChart.matches&&document.body.dataset.mobTab==='chart'&&!replay&&
+   !document.body.classList.contains('mobDrawOpen')&&!document.querySelector('dialog[open]')
+}
+function nextWatch(delta){
+ const choices=Array.from(document.querySelectorAll('#list .row:not([hidden])')).map(r=>r.item).filter(s=>s?.remote)
+ const i=choices.indexOf(stock)
+ if(i<0||choices.length<2)return false
+ return choices[(i+delta+choices.length)%choices.length]
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseChartTouch()})
+globalThis.addEventListener?.('pagehide',releaseChartTouch)
+phoneChart.addEventListener?.('change',releaseChartTouch)
+cv.addEventListener?.('contextmenu',e=>{if(phoneChart.matches&&(touchPts.size||heldCursor))e.preventDefault()})
 let pinch=null,tapStart=null,lastTap={time:0,x:0,y:0}
 cv.onpointerdown=e=>{
  if(e.button!==0)return
  if(e.pointerType==='touch'){
+   clearTimeout(holdTimer)
    touchPts.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(touchPts.size>2)return
    if(touchPts.size===2){
+     heldCursor=false
      const [p1,p2]=[...touchPts.values()]
      const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y)||1
      const mid=(p1.x+p2.x)/2-cv.getBoundingClientRect().left
@@ -1292,14 +1321,30 @@ cv.onpointerdown=e=>{
      return
    }
  }
+ if(heldCursor){hover=null;heldCursor=false;scheduleDraw()}
  if(globalThis.deskTools?.point(e)){tapStart=null;return}
  cv.setPointerCapture(e.pointerId)
  drag={x:e.clientX,end}
  tapStart=e.pointerType==='touch'?{x:e.clientX,y:e.clientY,t:Date.now()}:null
+ if(tapStart&&phoneGesture()){
+   const start=tapStart
+   start.mobile=true
+   start.stock=stock
+   start.mode=mode
+   start.swipe=end===rows.length&&stock.remote&&e.offsetX<width&&e.clientX>18&&innerWidth-e.clientX>18
+   const x=e.offsetX,y=e.offsetY
+   holdTimer=setTimeout(()=>{
+     if(tapStart!==start||touchPts.size!==1||stock!==start.stock||mode!==start.mode||!phoneGesture())return
+     start.held=heldCursor=true
+     drag=null;lastTap.time=0
+     hover={x,y};scheduleDraw()
+   },380)
+ }
 }
 cv.onpointermove=e=>{
  if(e.pointerType==='touch'&&touchPts.has(e.pointerId)){
    touchPts.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(touchPts.size>2)return
    if(pinch&&touchPts.size===2){
      const [p1,p2]=[...touchPts.values()]
      const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y)||1
@@ -1315,6 +1360,15 @@ cv.onpointermove=e=>{
      return
    }
  }
+ if(e.pointerType==='touch'&&tapStart?.mobile&&!tapStart.held){
+   const dx=Math.abs(e.clientX-tapStart.x),dy=Math.abs(e.clientY-tapStart.y)
+   if(dx<9&&dy<9&&!tapStart.moved)return
+   clearTimeout(holdTimer)
+   tapStart.moved=true
+   const ms=Date.now()-tapStart.t
+   if(tapStart.swipe&&ms<280&&dx>=dy*1.8&&(ms<75||dx>=ms*.36))return
+   tapStart.swipe=false
+ }
  if(globalThis.deskTools?.moveShape(e))return
  hover={x:e.offsetX,y:e.offsetY}
  if(drag)end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round((e.clientX-drag.x)/(width/Math.min(count,rows.length)))))
@@ -1322,6 +1376,22 @@ cv.onpointermove=e=>{
  scheduleDraw()
 }
 function endPointer(e){
+ if(e.pointerType==='touch'&&!touchPts.has(e.pointerId))return
+ clearTimeout(holdTimer)
+ let nextStock
+ if(tapStart?.mobile&&!tapStart.held&&tapStart.swipe&&e.type==='pointerup'&&touchPts.size===1&&
+    stock===tapStart.stock&&mode===tapStart.mode&&phoneGesture()){
+   const dx=e.clientX-tapStart.x,dy=e.clientY-tapStart.y,ms=Date.now()-tapStart.t
+   if(ms<280&&Math.abs(dx)>=Math.max(70,Math.min(115,width*.25),ms*.42,Math.abs(dy)*2)){
+     nextStock=nextWatch(dx<0?1:-1)
+     lastTap.time=0
+   }
+   if(!nextStock&&drag&&Math.abs(dx)>=14){
+     end=Math.max(Math.min(count,rows.length),Math.min(rows.length,drag.end-Math.round(dx/(width/Math.min(count,rows.length)))))
+     globalThis.extendMinutes?.();scheduleDraw()
+   }
+ }
+ if(e.type==='pointercancel'){heldCursor=false;hover=null;lastTap.time=0;scheduleDraw()}
  const isTapUp=e?.type==='pointerup'&&e.pointerType==='touch'&&tapStart&&!pinch&&!replay&&touchPts.size===1
  if(isTapUp){
    const now=Date.now()
@@ -1337,11 +1407,12 @@ function endPointer(e){
  if(touchPts.size<2)pinch=null
  drag=null
  globalThis.deskTools?.finishShape()
+ if(nextStock)choose(nextStock)
 }
 cv.onpointerup=endPointer
 cv.onpointercancel=endPointer
 cv.onlostpointercapture=endPointer
-cv.onpointerleave=()=>{if(!touchPts.size){hover=null;draw()}}
+cv.onpointerleave=()=>{if(!touchPts.size&&!heldCursor){hover=null;draw()}}
 cv.onwheel=e=>{
  e.preventDefault()
  const old=Math.min(count,rows.length),ratio=Math.min(e.offsetX/width,1)
