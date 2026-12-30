@@ -367,7 +367,7 @@ function recalculate(){
      }
      const cacheKey='tdx:'+(code.includes('"')?libraryRevision+':':'')+code
      // Index, financial and turnover inputs can arrive after the OHLCV snapshot.
-     const external=/"|INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|GPJYVALUE|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|WD_\w+NET|FINANCE|HYBLOCK|INBLOCK|CAPITAL|AMO|\bTURN|WINNER|COST/i.test(code)
+     const external=/"|INDEX[COHLVA]|BETA|STKNAME|SETCODE|\bCODE\b|GPJYVALUE|FROMOPEN|DYNAINFO|NAMELIKE|NAMEINCLUDE|CODELIKE|DARKFLOW|LIGHTFLOW|WD_\w+NET|FINANCE|HYBLOCK|INBLOCK|BLOCKSETNUM|HORCALC|INSUM|INSORT|CAPITAL|AMO|\bTURN|WINNER|COST/i.test(code)
      let compiled=studyCache.get(cacheKey)??(studyCache.unchanged&&!external?studyCache.previous?.get(cacheKey):null)
      if(!compiled){
        const report={}
@@ -571,7 +571,8 @@ function drawSignal(ctx,l,j,px,py,project,top,bottom,look,placed){
  if(size)ctx.font=ctx.font.replace(/\d+px/,size+'px')
  const w=ctx.measureText(text).width
  const left=Math.max(2,Math.min(width-w-2,px-w/2))
- if(key){
+ if(l.above)py-=4+(size||15)/2
+ else if(key){
    const bullish=key==='金叉'
    const anchor=l.panel?.startsWith('sub')?py:project(bullish?rows[j].l:rows[j].h)
    py=Math.max(top+10,Math.min(bottom-10,anchor+(bullish?1:-1)*Math.max(15,6+(size||15)/2)))
@@ -594,10 +595,10 @@ function drawSignal(ctx,l,j,px,py,project,top,bottom,look,placed){
    placed.get(k).push(rect)
  }
  ctx.textBaseline='middle'
- if(!symbol){
+ if(!symbol&&!l.noFrame){
    ctx.fillStyle='#0c111be8'
    ctx.fillRect(left-2,py-height/2-1,w+4,height+2)
- }else{
+ }else if(symbol&&!l.noFrame){
    ctx.strokeStyle='#0c111b'
    ctx.lineWidth=2.5
    ctx.strokeText(text,left,py)
@@ -737,7 +738,7 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
      const value=l.values[j]
      if(!Number.isFinite(value))continue
      const px=x(j-start),py=project(value)
-     if(l.kind==='dots'){ctx.fillStyle=strokeColor;const r=l.thickness+1;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(['stick','bar','hist'].includes(l.kind)){
+     if(l.kind==='dots'||l.kind==='line'&&l.values[j-1]==null&&l.values[j+1]==null){ctx.fillStyle=strokeColor;const r=l.kind==='dots'?l.thickness+1:4;ctx.fillRect(px-r/2,py-r/2,r,r)}else if(['stick','bar','hist'].includes(l.kind)){
        const v=l.base?l.base[j]:0
        if(!Number.isFinite(v))continue
        const from=project(v),w=Math.min(step,Math.max(1,step*(l.size??7)/10))
@@ -825,7 +826,7 @@ function readingWidth(values){
  readingWidths.set(values,size)
  return size
 }
-const hasReading=l=>!['signal','stick','number','fixed','band','candle'].includes(l.kind)
+const hasReading=l=>!l.noText&&!['signal','stick','number','fixed','band','candle'].includes(l.kind)
 function indicatorReadings(group,index,stable=false){
  return group.filter(hasReading).map(l=>{
    const color=contrast(l.color)
@@ -1480,6 +1481,10 @@ $('#pane').onchange=()=>{drafts[editing]=draft.value;showPane(activePane())}
 const extraExamples={
  "sarPrice":["main","PSAR:SAR(4,2,20);"],
  "sarFlip":["sub","TURNING:SARTURN(4,2,20);"],
+ "liveMove":["sub","MOVE:DYNAINFO(14)*100;\nRANGEPC:DYNAINFO(13)*100;"],
+ "watchRank":["sub","RANKX:HORCALC('自选股',103,1,2);\nTOTALX:BLOCKSETNUM('自选股');"],
+ "equityFloat":["sub","EQUITYPC:FINANCE(36);\nFLOATYI:FINANCE(40)/100000000;"],
+ "pivotLine":["main","PLOYLINE(H>=HHV(H,10),H),COLORYELLOW,LINETHICK2;"],
  "boardTest":["sub","MAINBOARD:INBLOCK('主板');\nGROWTH:INBLOCK('创业板');\nSTAR:INBLOCK('科创板');\nBEIJING:INBLOCK('北交所');"],
  "balanceTest":["sub","DEBT:FINANCE(9);\nLIQUID:FINANCE(11)/FINANCE(15);"],
  "periodBreak": [

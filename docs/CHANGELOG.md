@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.6.33 · 通达信兼容性合并升级
+
+- A 股日线新增 17 个 DYNAINFO 快照字段、FROMOPEN 和逐日换手率。新增 FINANCE(2/36/40)，权益比与流通市值为估算。
+- 自选股与本机分组支持 BLOCKSETNUM、HORCALC、INSUM、INSORT 的限定用法。快照和当前分组只在图表末根显示。
+- 新增 PLOYLINE、POLYLINE、NOTEXT 前缀、DRAWABOVE、NOFRAME 和四个示例。下一步需与真实终端对照数值，补充历史板块成分。
+
 ## v1.6.32 · 更新设置
 
 - Windows 更新设置按钮简化为「检查更新」（Check for updates），保留平台标识和原有更新流程。

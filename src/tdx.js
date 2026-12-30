@@ -693,7 +693,7 @@ function tokenize(src){
     line+=word.split('\n').length-1
   }
   if(tokens.length>6000)throw Object.assign(Error('公式过长，请拆分使用'),{position:tokens[6000].pos,length:tokens[6000].word.length})
-  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['ZIG','ZIGA','PEAKBARS','TROUGHBARS','XMA','REFXV','ALIGNRIGHT','IFC','TOTALBARSCOUNT','REFDATE','BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
+  const risks=[...new Set(tokens.map(t=>t.word).filter(w=>['ZIG','ZIGA','PEAKBARS','TROUGHBARS','XMA','REFXV','ALIGNRIGHT','IFC','TOTALBARSCOUNT','REFDATE','BARSTATUS','PEAK','TROUGH','BARSNEXT','REFX','CONST','BACKSET','FILTERX','DRAWLINE','PLOYLINE','POLYLINE','ISLASTBAR','CURRBARSCOUNT'].includes(w)))]
   const info={tokens,escapes,risks,words:new Set(tokens.map(t=>t.word))}
   if(tokens.length<=1200){
     if(parsed.size>=32)parsed.delete(parsed.keys().next().value)
@@ -856,7 +856,53 @@ function financeTable(id){
  return Object.keys(financeSources).find(k=>financeSources[k].includes(id))||'tdxReport'
 }
 const flowKeys={WD_MAINNET:'net',WD_XLNET:'huge',WD_LNET:'large',WD_MNET:'medium',WD_SNET:'small'}
+// Only the visible last bar can consume current quotes and membership.
+function quoteValue(t,id){
+ const {prev,price,high,low}=t
+ const direct={3:prev,4:t.open,5:high,6:low,7:price,17:t.ratio,20:t.book?.bids?.[0]?.price,21:t.book?.asks?.[0]?.price,
+   22:t.inner,23:t.outer,58:t.book?.bids?.[0]?.lots,59:t.book?.asks?.[0]?.lots}
+ if(Object.hasOwn(direct,id))return direct[id]
+ if(id===10&&Number.isFinite(t.amountWan))return t.amountWan*10000
+ if(id===11&&t.amountWan>0&&Number.isFinite(t.amountWan)&&t.shares>0)return t.amountWan*10000/t.shares
+ if(prev>0&&price>0){
+   if(id===12)return price-prev
+   if(id===13&&high>=low&&low>0)return (high-low)/prev
+   if(id===14)return (price-prev)/prev
+ }
+}
+function blockMeasure(fn,args,members,security,date,budget){
+ if(!Array.isArray(members)||!members.length)throw Error('板块不可用，请使用自选股或 MY.分组名')
+ if(fn==='BLOCKSETNUM')return members.length
+ const index=members.findIndex(x=>x?.name===security.name)
+ const horizontal=fn==='HORCALC'
+ const type=horizontal?constant(args[2],0,2):constant(args[3],0,fn==='INSORT'?1:5)
+ const rank=horizontal?type===1:fn==='INSORT'
+ if(rank&&index<0)throw Error('当前股票不在所选分组')
+ const field=horizontal?constant(args[1],100,106):constant(args[2],1,4)
+ if(horizontal&&type===2&&constant(args[3])!==2)throw Error('HORCALC 平均值仅支持等权重 2')
+ const family=horizontal?'':String(args[1][0]).toUpperCase()
+ const output=({MA:[5,10,20,60],KDJ:['K','D','J'],MACD:['DIF','DEA','MACD']})[family]?.[field-1]
+ if(!horizontal&&(!output||args[1].some(v=>v!==args[1][0])))throw Error('横向指标仅支持 MA、KDJ、MACD 固定输出')
+ const values=members.map(item=>{
+   const data=item?.data,b=data?.at(-1)
+   if(!b||item.stale||item.localDaily||b.synthetic||b.estimated||b.placeholder||b.date!==date)throw Error('分组缺少同日行情，请先加载全部成分日线')
+   if(horizontal){
+     const prev=data.at(-2)?.c
+     return [b.h,b.o,b.l,b.c,Number.isFinite(b.v)?b.v/100:null,prev>0&&b.c>0?(b.c-prev)/prev:null,b.amount][field-100]
+   }
+   if((budget.left-=data.length)<0)throw Error('横向统计计算量过大，请缩小分组')
+   return periodSeries(data,{period:'DAY',family,field:output,n:output}).at(-1)
+ })
+ if(!values.every(Number.isFinite))throw Error('横向统计缺少成分数据或历史不足')
+ if(rank)return 1+values.filter(v=>!horizontal&&type===1?v<values[index]:v>values[index]).length
+ const sum=values.reduce((a,b)=>a+b,0)
+ if(horizontal)return type===2?sum/values.length:sum
+ if(type<2)return type===1?sum/values.length:sum
+ const extreme=values.reduce(type%2?(a,b)=>Math.min(a,b):(a,b)=>Math.max(a,b))
+ return type<4?extreme:values.indexOf(extreme)+1
+}
 function exchangeBlock(name,block){
+ block=block.replaceAll('Ａ','A')
  const sh=/^60[01539]\d{3}\.SH$/.test(name),sz=/^00[0123]\d{3}\.SZ$/.test(name)
  switch(block){
    case '创业板':return /^30[01]\d{3}\.SZ$/.test(name)
@@ -865,8 +911,10 @@ function exchangeBlock(name,block){
    case '沪市主板':case '上证主板':return sh
    case '深市主板':case '深证主板':return sz
    case '主板':case '沪深主板':return sh||sz
-   case '沪市A股':return name.endsWith('.SH')&&!name.startsWith('900')
-   case '深市A股':return name.endsWith('.SZ')&&!name.startsWith('200')
+   case '沪深A股':return exchangeBlock(name,'沪市A股')||exchangeBlock(name,'深市A股')
+   case '全部A股':return name.endsWith('.BJ')||exchangeBlock(name,'沪深A股')
+   case '上证A股':case '沪市A股':return name.endsWith('.SH')&&!name.startsWith('900')
+   case '深证A股':case '深市A股':return name.endsWith('.SZ')&&!name.startsWith('200')
  }
 }
 function referenceTables(source){
@@ -874,10 +922,11 @@ function referenceTables(source){
  const text=source.replace(/\{[^}]*\}|'[^'\n]*'/g,' ')
  for(const m of text.matchAll(/\bFINANCE\s*\(\s*(\d+)\s*\)/ig)){
    const id=Number(m[1])
-   if([1,7,46].includes(id))fields.add('tdxEquity')
+   if([1,7,40,46].includes(id))fields.add('tdxEquity')
+   if(id===36)fields.add('tdxBalance')
    if(Object.hasOwn(financeKeys,id))fields.add(financeTable(id))
  }
- if(/\bHYBLOCK\b/i.test(text)||/\bINBLOCK\s*\(\s*'\s*(?:行业[:：]|BK\d{4,6}\s*')/i.test(source.replace(/\{[^}]*\}/g,'')))fields.add('tdxReport')
+ if(/\bHYBLOCK\b/i.test(text)||/\bINBLOCK\s*\(\s*'\s*(?:HY\.|行业[:：]|BK\d{4,6}\s*')/i.test(source.replace(/\{[^}]*\}/g,'')))fields.add('tdxReport')
  if(/\bWD_(MAIN|XL|L|M|S)NET\b/i.test(text))fields.add('tdxNet')
  return fields
 }
@@ -1128,6 +1177,29 @@ globalThis.tdx=function(src,rows,notes){
     if(series.includes(null))warnings.add(name+' 存在缺失期，已保留空值')
     return series
   }
+  const budget={left:500000}
+  function currentOnly(label){
+    if(!cnDaily||notes?.analytical||notes?.screen||notes?.collectSignals||!instrument||instrument.name!==security.name||instrument.replay)throw Error(label+' 仅供 A 股日线图表末根使用')
+    warnings.add(label+' 仅显示末根，不用于历史信号')
+  }
+  function latest(label,value){
+    if(!Number.isFinite(value))throw Error(label+' 缺少有效数据')
+    const result=rows.map(()=>null)
+    result[result.length-1]=value
+    return result
+  }
+  function live(id){
+    const label=id==='FROMOPEN'?id:'DYNAINFO('+id+')'
+    currentOnly(label)
+    const t=instrument.tick
+    if(!t||t.name!==security.name||t.day!==rows.at(-1).date||t.stale||t.noTrades)throw Error(label+' 缺少同日有效快照')
+    if(id==='FROMOPEN'){
+      if(!Number.isFinite(t.time))throw Error('FROMOPEN 缺少快照时间')
+      const m=Math.floor(t.time/60000+480)%1440
+      return latest(label,Math.min(120,Math.max(0,m-570))+Math.min(120,Math.max(0,m-780)))
+    }
+    return latest(label,quoteValue(t,id))
+  }
   const chipCache=new Map()
   const sarCache=new Map(),periods=new Map(),rawPeriods=new WeakMap(),optional=new WeakSet()
   if(words.has('DRAWNULL'))optional.add(vars.get('DRAWNULL'))
@@ -1203,6 +1275,7 @@ globalThis.tdx=function(src,rows,notes){
       if(s==='STKNAME')warnings.add('证券名称为当前名称')
       return literal(s==='CODE'?security.name.slice(0,6):s==='STKNAME'?security.title:({SZ:0,SH:1,BJ:2})[security.name.slice(-2)])
     }
+    if(s==='FROMOPEN')return live(s)
     if(s==='HYBLOCK'&&rows.some(r=>r.tdxReport?.industry)){
       if(notes?.analytical)throw Error('行业分类仅供图表展示，未验证历史分类')
       return rows.map(r=>r.tdxReport?.industry??null)
@@ -1269,6 +1342,26 @@ globalThis.tdx=function(src,rows,notes){
     take(')')
     at=fnToken
     if(drawings.has(s))throw Error('绘图函数请单独使用，或用 A:='+s+'(...) 保存条件')
+    if(['BLOCKSETNUM','HORCALC','INSUM','INSORT'].includes(s)){
+      currentOnly(s)
+      if(args.length!==(s==='BLOCKSETNUM'?1:4)||typeof args[0][0]!=='string'||args[0].some(v=>v!==args[0][0]))throw Error(s+' 需要固定分组名和正确参数')
+      warnings.add('横向统计按不复权日线计算，成交量单位为手')
+      const members=instrument.members?.(args[0][0])
+      return latest(s,blockMeasure(s,args,members,security,rows.at(-1).date,budget))
+    }
+    if(s==='PLOYLINE'||s==='POLYLINE'){
+      if(notes?.collectSignals||notes?.screen)throw Error('折线依赖后续顶点，仅限图表')
+      if(args.length!==2)throw Error(s+' 需要条件与价格')
+      const path=rows.map(()=>null)
+      let last=-1
+      for(let j=0;j<rows.length;j++){
+        const v=args[1][j]
+        if(!args[0][j]||!Number.isFinite(v))continue
+        if(last>=0)for(let k=last+1;k<j;k++)path[k]=path[last]+(v-path[last])*(k-last)/(j-last)
+        path[j]=v;last=j
+      }
+      return path
+    }
     if(s==='COUNT'&&args[1]?.some(n=>n>rows.length)&&args[1].some(n=>n!==args[1][0]))warnings.add('COUNT 周期超过样本，检查是否误用成交量')
     if(s==='ZTPRICE'||s==='DTPRICE')warnings.add('限价按 0.01 取整，请核对涨跌幅及复权口径')
     if(chartOnly&&s==='CON2STR')return calc(s,args).map(value=>value??'—')
@@ -1286,7 +1379,12 @@ globalThis.tdx=function(src,rows,notes){
         if(args.length!==1)throw Error('DYNAINFO 需要一个参数')
         const id=constant(args[0])
         if(id===8)return rows.map(r=>r.v==null?null:r.v/100)
-        if(id!==15)throw Error('DYNAINFO 仅支持 8、15')
+        if(id===37){
+          warnings.add('换手率按逐日行情换手率换算，股本口径可能不同')
+          return fieldValues('DYNAINFO(37)',r=>Number.isFinite(r.turn)&&r.turn>=0?r.turn/100:null)
+        }
+        if([3,4,5,6,7,10,11,12,13,14,17,20,21,22,23,58,59].includes(id))return live(id)
+        if(id!==15)throw Error('未接入 DYNAINFO('+id+')')
       }else if(args.length!==3||constant(args[0])!==25||constant(args[1])!==1||constant(args[2])!==0)throw Error('仅支持 GPJYVALUE(25,1,0)')
       warnings.add('近五日竞价按 09:30 首笔分时近似，缺失留空')
       const opening=rows.map(r=>s==='DYNAINFO'?r.tdxOpen?.amount??null:r.tdxOpen?.lots??null)
@@ -1314,6 +1412,12 @@ globalThis.tdx=function(src,rows,notes){
       if(!security||!/^\d{6}\.(SH|SZ|BJ)$/.test(security.name))throw Error('INBLOCK 需要 A 股个股图表')
       const {name,title}=security,block=args[0][0].trim()
       if(args[0].some(v=>v!==args[0][0]))throw Error('INBLOCK 需要固定板块名称')
+      if(block==='自选股'||/^MY\./i.test(block)){
+        currentOnly(s)
+        const members=instrument.members?.(block)
+        if(!Array.isArray(members))throw Error('未找到指定自选分组')
+        return latest(s,+members.some(item=>item.name===name))
+      }
       const member=exchangeBlock(name,block)
       if(member!==undefined)return literal(+member)
       if(block==='ST板块'){
@@ -1322,7 +1426,7 @@ globalThis.tdx=function(src,rows,notes){
         return literal(title&&title!==name?+(/^(?:XD|XR|DR)?S?\*?ST/i.test(title)):null)
       }
       const code=/^BK\d{4,6}$/i.test(block)
-      if(code||/^行业[:：].+/.test(block)){
+      if(code||/^(?:行业[:：]|HY\.).+/i.test(block)){
         if(notes?.analytical||notes?.collectSignals)throw Error('行业分类仅供图表展示，未验证历史分类')
         warnings.add('行业按财报来源匹配，分类与通达信可能不同')
         const target=code?block.toUpperCase():block.slice(3).trim()
@@ -1361,6 +1465,23 @@ globalThis.tdx=function(src,rows,notes){
     if(s==='FINANCE'){
       if(args.length!==1)throw Error('FINANCE 需要一个字段编号')
       const id=constant(args[0]),key=financeKeys[id]
+      if(id===2){
+        if(!cnDaily)throw Error('FINANCE(2) 需要 A 股个股日线')
+        return literal(({SZ:0,SH:1,BJ:2})[security.name.slice(-2)])
+      }
+      if(id===36){
+        if(!cnDaily)throw Error('FINANCE(36) 需要 A 股个股日线')
+        warnings.add('股东权益比采用已公告权益与总资产之比，单位 %')
+        return fieldValues('FINANCE(36)',r=>{
+          const b=r.tdxBalance
+          return b?.assets>0&&Number.isFinite(b.equity)?100*b.equity/b.assets:null
+        })
+      }
+      if(id===40){
+        if(!cnDaily)throw Error('FINANCE(40) 需要 A 股个股日线')
+        warnings.add('流通市值按已公告流通股数与同日不复权收盘价估算，单位元')
+        return fieldValues('FINANCE(40)',r=>r.tdxEquity?.listed>0&&r.tdxEquity.rawClose>0?r.tdxEquity.listed*r.tdxEquity.rawClose:null)
+      }
       if(id===3||id===46){
         if(!cnDaily)throw Error('FINANCE('+id+') 需要 A 股个股日线')
         if(id===3)return literal(security.name.endsWith('.BJ')?2:/^30[01]/.test(security.name)?3:/^68[89]/.test(security.name)?4:/^(60|00)/.test(security.name)?1:9)
@@ -1575,6 +1696,8 @@ globalThis.tdx=function(src,rows,notes){
       else if(s==='LINESTICK')obj.lineStick=true
       else if(s==='CROSSDOT')obj.kind='crossdot'
       else if(s==='CIRCLEDOT')obj.kind='dots'
+      else if(s==='DRAWABOVE')obj.above=true
+      else if(s==='NOFRAME')obj.noFrame=true
       else if(s==='NODRAW'||s==='LINETHICK0')obj.kind='hidden'
       else throw Error('暂不支持样式 '+s)
     }
@@ -1586,7 +1709,7 @@ globalThis.tdx=function(src,rows,notes){
       if(name===';')continue
       let obj
       if(['DRAWBAND','DRAWKLINE','DRAWNUMBER','DRAWTEXT_FIX','DRAWNUMBER_FIX','DRAWGBK','PARTLINE','DRAWSL','DRAWRECTREL'].includes(name)&&peek()==='(')obj=graphic(name)
-      else if(['IF','DRAWLINE'].includes(name)&&peek()==='('){i--;obj={kind:'line',label:name==='IF'?'条件线':'连线',values:expr()}}
+      else if(['IF','DRAWLINE','PLOYLINE','POLYLINE'].includes(name)&&peek()==='('){i--;obj={kind:'line',label:name==='IF'?'条件线':'连线',values:expr()}}
       else if(drawings.has(name)&&peek()==='(')obj=drawing(name)
       else{
         if(!/^[A-Z_\u4e00-\u9fff【】▲▼◆★]/.test(name)||vars.has(name))throw Error('名称无效或重复 '+name)
@@ -1615,6 +1738,7 @@ globalThis.tdx=function(src,rows,notes){
         }
       }
       if(obj){
+        if(name.startsWith('NOTEXT'))obj.noText=true
         style(obj);out.push(obj)
         if(trace&&obj.kind==='hidden')trace.hidden.push({name,kind:'NODRAW',line:tokens[statementStart].line})
       }
@@ -1711,6 +1835,7 @@ globalThis.tdx.hasAuctionFallback=source=>{
 }
 globalThis.tdx.joinReferences=joinReferences
 globalThis.tdx.joinAuction=(bars,security,equity,points)=>{
+ const rawPrices=equity&&Array.isArray(security.data)?new Map(security.data.map(b=>[b.date,b.c])):null
  const events=(equity||[]).filter(r=>/^\d{4}-\d\d-\d\d$/.test(r.date)&&/^\d{4}-\d\d-\d\d$/.test(r.notice))
    .map(r=>({...r,from:r.date>r.notice?r.date:r.notice})).sort((a,b)=>a.from.localeCompare(b.from)||a.notice.localeCompare(b.notice))
  let k=0,disclosed
@@ -1731,7 +1856,7 @@ globalThis.tdx.joinAuction=(bars,security,equity,points)=>{
          disclosed={date:e.date,total,listed}
        }
      }
-     bar.tdxEquity=disclosed??null
+     bar.tdxEquity=disclosed?{...disclosed,rawClose:rawPrices?.get(bar.date)??null}:null
    }
    if(points){
      const p=opening.get(bar.date)

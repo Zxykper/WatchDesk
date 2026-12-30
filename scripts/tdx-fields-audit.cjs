@@ -26,18 +26,23 @@ let calls=0;await page.route('**/history?*',r=>{calls++;return r.fulfill({json:{
  await page.waitForSelector('#list .row:nth-child(2)')
  await click('formula')
  await click('tourSkip')
- for(const [route,row] of Object.entries({equity:{total:1000,listed:700,free:450},reports:{revenue:100,industry:'银行',board:'BK0475'},balance:{debtRatio:30,currentAssets:200,currentDebt:100},cash:{operatingCash:10},flow:{net:10000,large:0,huge:10000}})){
+ for(const [route,row] of Object.entries({equity:{total:1000,listed:700,free:450},reports:{revenue:100,industry:'银行',board:'BK0475'},balance:{assets:400,equity:100,debtRatio:30,currentAssets:200,currentDebt:100},cash:{operatingCash:10},flow:{net:10000,large:0,huge:10000}})){
    await page.route('**/'+route+'?*',r=>r.fulfill({json:{name,rows:[{date:route==='flow'?'2025-12-17':'2024-12-31',notice:'2025-01-02',...row}]}}))
  }
+ if(cn)await page.evaluate(()=>{
+   const time=Date.parse(rows.at(-1).date+'T14:00:00+08:00')
+   snapshotFailed=false
+   ticks.set(stock.name,{name:stock.name,time,price:11,prev:10,low:9,high:12})
+ })
  for(const width of [320,360,720,721,1366]){
    await page.setViewportSize({width,height:620})
-   for(const [key,label] of Object.entries({sarPrice:'PSAR',sarFlip:'TURNING',periodBreak:'上周高',moneyIndex:'MFI',...(cn?{balanceTest:'DEBT',boardTest:'MAINBOARD',costWindow:'近期',cashQuality:'现金营收比',orderFlow:'MAIN'}:{})})){
+   for(const [key,label] of Object.entries({pivotLine:'连线',sarPrice:'PSAR',sarFlip:'TURNING',periodBreak:'上周高',moneyIndex:'MFI',...(cn?{liveMove:'MOVE',watchRank:'RANKX',equityFloat:'EQUITYPC',balanceTest:'DEBT',boardTest:'MAINBOARD',costWindow:'近期',cashQuality:'现金营收比',orderFlow:'MAIN'}:{})})){
      if(width<=720)await page.click('#edTabs [data-section=samples]')
      const box=await page.locator('#moreSamples').boundingBox()
      await page.selectOption('#moreSamples',key)
      try{
        await page.waitForFunction(label=>document.querySelector('#validation').textContent.includes('✓')&&document.querySelector('#edLegend').textContent.includes(label),label)
-     }catch(e){console.error(width,key,await page.innerText('dialog[open]'));throw e}
+     }catch(e){console.error(width,key,await page.innerText('#validation'),await page.innerText('#error'),await page.innerText('#edLegend'));throw e}
 
      assert.ok(box&&box.x>=0&&box.x+box.width<=width,JSON.stringify(box))
    }

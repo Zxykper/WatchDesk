@@ -57,7 +57,16 @@ if(useFutu){
 // Coalesce daily reference requests across the editor, chart and watchlist.
 globalThis.formulaStock=bars=>{
  if(!chinaMarket||!stock.remote||stock.index||bars.at(-1)!==rows.at(-1))return
- return {name:stock.name,title:stock.title}
+ const t=ticks.get(stock.name)
+ const tick=t&&Number.isFinite(t.time)&&!stock.stale&&!snapshotFailed&&!quoteHolds.has(stock.name)?{...t,day:etStamp(t.time).slice(0,10)}:null
+ return {name:stock.name,title:stock.title,replay:!!replay||mode!=='D'||!!stock.localDaily,tick,
+   members(block){
+     const set=new Map(stocks.filter(x=>x.remote&&!x.index&&/^\d{6}\.(SH|SZ|BJ)$/.test(x.name)).map(x=>[x.name,x]))
+     if(block==='自选股')return [...set.values()]
+     if(!/^MY\./i.test(block)||typeof lists==='undefined')return
+     const group=lists.groups.find(g=>g.name.toUpperCase()===block.slice(3).toUpperCase())
+     if(group)return [...new Set(group.names)].map(name=>set.get(name)||{name})
+   }}
 }
 globalThis.formulaShares=bars=>{
  if(!chinaMarket||mode!=='D'||replay||stock.index||bars.at(-1)!==rows.at(-1))return
@@ -76,10 +85,10 @@ function referenceData(route){
 }
 function prepareAuction(item,bars,src){
  if(!src.startsWith('{"'))src=src.replace(/\{[^{}]*\}|'[^'\n]*'/g,' ')
- if(!bars.length||item.index||!/\b(?:INBLOCK|STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(1|3|7|46)\s*\)/i.test(src))return
+ if(!bars.length||item.index||!/\b(?:INBLOCK|STKNAME|SETCODE|CODE)\b|NAMELIKE|NAMEINCLUDE|CODELIKE|GPJYVALUE|DYNAINFO|PERIOD|FINANCE\s*\(\s*(1|2|3|7|36|40|46)\s*\)/i.test(src))return
  const last=bars.at(-1),name=item.name
  last.tdxSecurity={name,title:item.title}
- const equity=/FINANCE\s*\(\s*(1|7|46)\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxEquity')
+ const equity=/FINANCE\s*\(\s*(1|7|40|46)\s*\)/i.test(src)&&!Object.hasOwn(last,'tdxEquity')
  if(last.tdxRetryAt&&Date.now()>=last.tdxRetryAt){delete last.tdxOpen;delete last.tdxRetryAt}
  const auction=/GPJYVALUE|DYNAINFO\s*\(\s*15/i.test(src)&&!Object.hasOwn(last,'tdxOpen')
  if(!equity&&!auction)return
@@ -318,6 +327,9 @@ function queueSnapshot(){
    }finally{
      if(activeSnapshot?.id===id)activeSnapshot=null
      if(id===snapshotId)snapshotBusy=false
+   }
+   if(!replay&&mode==='D'&&/DYNAINFO|FROMOPEN|HORCALC|INSUM|INSORT|BLOCKSETNUM/i.test(JSON.stringify(formulas))){
+     recalculate();draw()
    }
    quoteStatus()
  },250)

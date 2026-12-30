@@ -59,6 +59,14 @@ VALUEWHEN VAR VAR2STR VARCAT VARCAT6 VARP VOL VOLINSTK VOLSTICK WEEK
 WEEKDAY WEEKOFYEAR WINNER WMA XMA YEAR ZDBLOCK ZDBLOCKNUM ZHBLOCK ZHBLOCKNUM
 ZIG ZIGA ZSBLOCK ZSBLOCKNUM ZSTJJ ZTPRICE`.split(/\s+/))
 const functions={
+ DRAWABOVE:['','文字与图标在指定位置上方'],NOFRAME:['','隐藏信号文字背景'],
+ FROMOPEN:['','以快照时间计算开盘分钟数，午休暂停'],
+ BLOCKSETNUM:['板块名称','仅自选股或 MY.分组名，图表末根'],
+ HORCALC:['板块,数据项,方式,权重','自选股或 MY.分组名，100–106，平均仅等权 2'],
+ INSUM:['板块,指标,输出,方式','分组内 MA、KDJ、MACD 输出统计，末根'],
+ INSORT:['板块,指标,输出,方式','分组内指标排名，0 降序，1 升序'],
+ PLOYLINE:['条件,价格','连接相邻条件点，历史可能重绘'],POLYLINE:['条件,价格','连接相邻条件点，历史可能重绘'],
+ NOTEXT:['','输出名前缀，隐藏图例读数'],
  ALIGNRIGHT:['X','有效序列右对齐'],REFXV:['X,N','向后引用并平滑'],XMA:['X,N','向未来偏移半个窗口，尾部留空'],
  IFC:['条件,A,B','按末根条件选择整条序列，两支均计算'],TFILT:['X,D1,M1,D2,M2','只保留日期与时间区间内的数据'],
  TTFILTER:['买开,卖平,卖开,买平,模式','多空配对，0 全部，1–4 指定方向'],
@@ -100,7 +108,7 @@ const functions={
  TOTALBARSCOUNT:["","样本总周期数，仅图表"],
  CURRBARSCOUNT:["","距末根的周期数，末根为 1，选股限竞价分支"],
 
- NAMELIKE:['名称前缀','当前 A 股名称匹配'],CODELIKE:['代码前缀','A 股代码匹配'],DYNAINFO:['编号','8 日成交量（手），15 近五日开盘竞价金额估算'],GPJYVALUE:['25,1,0','近五日 09:30 分时成交量（手）'],PERIOD:['','A 股日线为 5'],
+ NAMELIKE:['名称前缀','当前 A 股名称匹配'],CODELIKE:['代码前缀','A 股代码匹配'],DYNAINFO:['编号','快照字段限末根，8、15、37 按日线取值'],GPJYVALUE:['25,1,0','近五日 09:30 分时成交量（手）'],PERIOD:['','A 股日线为 5'],
  DARKFLOW:['','A 股日线暗盘资金（元），近 5 个交易日，盘后发布'],LIGHTFLOW:['','A 股日线明盘资金（元），近 5 个交易日，盘后发布'],
  BARSTATUS:['','首根 1、末根 2、其他 0'],DCLOSE:['','以当前周期收盘价近似'],BARSNEXT:['条件','到下次成立的周期数，仅图表'],REFX:['X,N','引用未来 N 周期，仅图表'],
  PEAK:['K,N,M','第 M 个波峰，历史会重绘'],TROUGH:['K,N,M','第 M 个波谷，历史会重绘'],
@@ -189,12 +197,15 @@ function inspectFormula(filename,bytes){
  if(tn6&&!/[:：]|(?:STICKLINE|DRAWICON|DRAWTEXT)\s*\(/i.test(source))throw Error('未知 TN6 格式')
  return {name,source,size:bytes.length}
 }
-const restricted=new Set('ZIG ZIGA PEAKBARS TROUGHBARS XMA REFXV ALIGNRIGHT IFC TOTALBARSCOUNT REFDATE BARSTATUS PEAK TROUGH BARSNEXT REFX CONST BACKSET FILTERX DRAWLINE ISLASTBAR CURRBARSCOUNT'.split(' '))
+const restricted=new Set('ZIG ZIGA PEAKBARS TROUGHBARS XMA REFXV ALIGNRIGHT IFC TOTALBARSCOUNT REFDATE BARSTATUS PEAK TROUGH BARSNEXT REFX CONST BACKSET FILTERX DRAWLINE PLOYLINE POLYLINE ISLASTBAR CURRBARSCOUNT'.split(' '))
 const basic=new Set('OPEN HIGH LOW CLOSE VOL O H L C V DRAWNULL COLORSTICK VOLSTICK LINESTICK CROSSDOT CIRCLEDOT POINTDOT DOTLINE NODRAW STICK LINETHICK AND OR NOT'.split(' '))
 // The official index includes punctuation and parameterized field numbers.
 // Keep syntax separate from callable functions and local extensions.
 const syntax=new Set('# + - * / < > <= >= = == != <> && | $ ( ) , : := " . ; {'.split(' '))
+const currentField=/^DYNAINFO\((3|4|5|6|7|10|11|12|13|14|17|20|21|22|23|58|59)\)$/
+const chartFields=new Set(['FROMOPEN','BLOCKSETNUM','HORCALC','INSUM','INSORT'])
 const financeHints={
+ 2:'交易所编号',36:'股东权益比估算 %',40:'不复权流通市值估算（元）',
  9:'资产负债率%',11:'流动资产',13:'无形资产',15:'流动负债',16:'少数股东权益',17:'资本公积金',18:'每股公积金估算',
  31:'未分配利润',32:'每股未分配利润估算',
  10:'总资产',12:'固定资产',19:'股东权益',22:'应收账款',24:'投资收益',25:'经营现金流量净额',26:'现金及现金等价物净增加额',
@@ -225,9 +236,12 @@ function catalog(){
    else if(['GNBLOCK','DYBLOCK','FGBLOCK','ZDBLOCK'].includes(name)){status='缺少数据';desc='识别字段，缺少板块信息时文字留空'}
    else if(['COSTEX','LWINNER','PWINNER'].includes(name))status='近似支持'
    else if(restricted.has(name))status='重绘风险'
+   else if(chartFields.has(name))status='依赖数据'
+   else if(name==='DYNAINFO(37)'){status='近似支持';desc='逐日换手率换算'}
+   else if(currentField.test(name)){status='依赖数据';desc='同日快照，仅图表末根'}
    else if(/^(FINANCE|DYNAINFO)\(/.test(name)){
      const ok=name.startsWith('FINANCE(')?Object.hasOwn(financeHints,name.slice(8,-1)):/^DYNAINFO\((8|15)\)$/.test(name)
-     status=!ok?'缺少数据':/^FINANCE\((7|18|26|29|32|33)\)$/.test(name)?'近似支持':'依赖数据'
+     status=!ok?'缺少数据':/^FINANCE\((7|18|26|29|32|33|36|40)\)$/.test(name)?'近似支持':'依赖数据'
      desc=ok?(financeHints[name.slice(8,-1)]||functions.DYNAINFO[1]):'尚未接入该字段'
    }else if(def||basic.has(name)){
      if(!def)desc='行情字段、运算符或绘图样式'
@@ -296,7 +310,7 @@ function inspectCompatibility(source){
    if(items.has(field)){items.get(field).locations.push(location);continue}
    let status=entry?.status||'未支持'
    if(name==='CURRBARSCOUNT'&&/GPJYVALUE|DYNAINFO/i.test(source))status='有限支持'
-   else if(status==='重绘风险'||['CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(field))status='仅图表'
+   else if(chartFields.has(field)||currentField.test(field)||status==='重绘风险'||['CAPITAL','TOTALCAPITAL','HYBLOCK'].includes(field))status='仅图表'
    else if(status==='依赖数据'||status==='近似支持')status='有限支持'
    items.set(field,{name:field,status,desc:entry?.desc||'暂未接入此函数',...location,locations:[location]})
  }
@@ -310,7 +324,7 @@ function dataHint(name,bars){
    if(id===37&&bars.some(b=>b.tdxReport?.date))return ''
    if(!bars.some(b=>Number.isFinite(b[table]?.[key])))return '样本缺少对应财报字段，请加载 A 股日线并核对公告日期'
  }
- if((id===1||id===7)&&!bars.some(b=>b.tdxEquity?.[id===1?'total':'listed']>0))return '样本缺少已公告的股本变动记录'
+ if((id===1||id===7||id===40)&&!bars.some(b=>b.tdxEquity?.[id===1?'total':'listed']>0))return '样本缺少已公告的股本变动记录'
  if(id===46&&!bars.some(b=>b.tdxFree>0))return '样本缺少已公告的自由流通股本'
  if(['GPJYVALUE','DYNAINFO(15)'].includes(name)&&!bars.some(b=>b.tdxOpen))return '样本缺少对应交易日的开盘竞价记录'
  if(['COST','WINNER','COSTEX','LWINNER','PWINNER'].includes(name)&&!bars.some(b=>Number.isFinite(b.turn)))return '筹码估算需要含换手率的不复权日线'
@@ -584,7 +598,7 @@ function validate(){
    if(mode==='D'&&typeof prepareReferences==='function'){
      const pending=prepareReferences(stock,snapshot,source)
      const active=()=>id===validationId&&modal.open&&current===snapshot&&source===draft.value
-     if(pending&&/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(1|7|46)\s*\)/i.test(source)){
+     if(pending&&/GPJYVALUE|DYNAINFO|FINANCE\s*\(\s*(1|7|40|46)\s*\)/i.test(source)){
        output=[]
        $('#apply').disabled=true
        $('#validation').textContent='正在加载公式所需的股本与竞价数据…'
@@ -663,17 +677,18 @@ function renderPreview(output){
    if(l.kind==='hidden')continue
    if(paintGraphic(c,l,start,start+bars.length,x,y,w,0,H,step))continue
    const col=contrast(l.color||panelColors[j%6])
-   if(!['signal','stick'].includes(l.kind)){
+   if(!l.noText&&!['signal','stick'].includes(l.kind)){
      const item=i18n.own(el('span',l.label+' '+fmt(l.values.at(-1))));item.style.color=col;legend.append(item)
    }
    c.setLineDash(l.dash||[])
    l.values.slice(start).forEach((v,i)=>{
      if(!Number.isFinite(v))return
      const k=i+start
+     if(l.kind==='line'&&l.values[k-1]==null&&l.values[k+1]==null){c.fillStyle=col;c.fillRect(x(i)-2,y(v)-2,4,4)}
      if(l.kind==='signal'){
        const key=crossLabel(l),{text,color,size:fontSize}=signalLook(l)
        if(!text)return
-       const py=key&&main?(key==='金叉'?y(bars[i].l)+15:y(bars[i].h)-6):main?mainLabelY(bars[i],y(v),y):y(v)
+       const py=l.above?y(v)-6:key&&main?(key==='金叉'?y(bars[i].l)+15:y(bars[i].h)-6):main?mainLabelY(bars[i],y(v),y):y(v)
        c.save()
        if(fontSize)c.font=c.font.replace(/\d+px/,fontSize+'px')
        const size=c.measureText(text).width

@@ -261,6 +261,7 @@ function quotes(names,body){
    if(!Number.isFinite(time)||!Number.isFinite(price)||!Number.isFinite(prev)||price<=0||prev<=0)continue
    const tick={name,time,price,prev}
    if(/^(XD|XR|DR)./i.test(fields[1]))tick.exCode=fields[1].slice(0,2).toUpperCase()
+   if(+fields[6]>0&&Number.isSafeInteger(+fields[6]))tick.shares=+fields[6]*100
    if(fields[6]==='0'&&Number(fields[5])===0)tick.noTrades=true
    const upper=Number(fields[47]),lower=Number(fields[48])
    if(!indexNames.has(name)&&Number.isFinite(upper)&&lower>0&&upper>prev&&lower<prev&&price<=upper&&price>=lower){
@@ -295,6 +296,7 @@ function sinaQuotes(names,text){
    if(!Number.isFinite(time)||![price,prev].every(v=>Number.isFinite(v)&&v>0))continue
    const tick={name,time,price,prev,provider:'新浪'}
    if(/^(XD|XR|DR)./i.test(f[0]))tick.exCode=f[0].slice(0,2).toUpperCase()
+   if(+f[8]>0&&Number.isSafeInteger(+f[8]))tick.shares=+f[8]
    if(+f[8]===0&&+f[1]===0)tick.noTrades=true
    if(!indexNames.has(name)){
      for(const [k,i] of [['open',1],['high',4],['low',5]])if(+f[i]>0)tick[k]=+f[i]
