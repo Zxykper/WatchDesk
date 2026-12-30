@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-**v1.6.21**　两市交易日历、行情延迟分布、自选分批刷新与手机低功耗模式。详见 [更新记录](docs/CHANGELOG.md)。
+**v1.6.22**　Windows 迷你行情、跨屏联动、置顶、窗口记忆与唤醒恢复。详见 [更新记录](docs/CHANGELOG.md)。
 
 **启动安全模式**　Windows 完全退出后（包括托盘），按住 Shift 启动，或运行 `WatchDesk.exe --safe-mode`。本次启动使用系统标题栏，弹窗询问是否连接 GitHub 检查更新。选择否可继续阅读协议，稍后也可点击协议页的「检查更新」。下次正常启动恢复原有模式。
 
@@ -8,7 +8,7 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.6.21](https://img.shields.io/badge/version-1.6.21-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.6.22](https://img.shields.io/badge/version-1.6.22-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 

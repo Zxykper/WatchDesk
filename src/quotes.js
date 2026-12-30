@@ -1188,9 +1188,10 @@ extended.onclick=()=>{
  withExtended=!withExtended
  refresh()
 }
+function quotesVisible(){return !document.hidden||!!globalThis.deskTools?.visibleMonitor?.()}
 function catchUp(){
  if(replay)return
- if(navigator.onLine&&minuteMode()&&!wanted&&!document.hidden&&!drag)requestMinutes(mode,true)
+ if(navigator.onLine&&minuteMode()&&!wanted&&quotesVisible()&&!drag)requestMinutes(mode,true)
 }
 if(online){
  if(!chinaMarket)setInterval(()=>{
@@ -1213,7 +1214,7 @@ if(online){
    catchUp()
  })
  setInterval(()=>{
-   if(document.hidden||!navigator.onLine||!stock.remote||replay)return
+   if(!quotesVisible()||!navigator.onLine||!stock.remote||replay)return
    if(!chinaMarket&&feed?.readyState===2){subscribed='';subscribe()}
    if(qualityPanel.open)updateQuality()
  },5000)
@@ -1968,11 +1969,38 @@ if(online){
    const missing=savedNames.filter(name=>!loaded.has(name))
    if(stock===demoStock){selection=0;queue.splice(0,queue.length,...missing);await start();return}
    const active=stock
-   if(active.remote)await load(active.name,false,true,dailyRequest(active.name,true,false),true)
+   if(active.remote){lastResume=Date.now();await load(active.name,false,true,dailyRequest(active.name,true,false),true)}
    await loadBatch(missing.filter(n=>n!==active.name&&savedNames.includes(n)))
  }
  $('#bootRetry').onclick=()=>{if(navigator.onLine)recover();else boot('网络离线，连接后将自动重试',true)}
  window.addEventListener('online',recover)
+ if(window.watchDeskWindows&&window.chrome?.webview){
+   let wakeTimer,wakePending=false,lastWake=0
+   function resumeQuotes(){
+     if(!wakePending||!quotesVisible()||!navigator.onLine)return
+     clearTimeout(wakeTimer)
+     wakeTimer=setTimeout(()=>{
+       if(!quotesVisible()||!navigator.onLine)return
+       wakePending=false
+       if(replay||Date.now()-lastWake<10000)return
+       lastWake=Date.now()
+       if(starting){reconnect=true;return}
+       if(chinaMarket){retrySnapshotAt=0;queueSnapshot()}
+       else{subscribed='';subscribe()}
+       if(minuteMode())catchUp()
+       else if(!wanted&&stock.remote&&Date.now()-lastResume>=10000){
+         lastResume=Date.now()
+         const active=stock
+         load(active.name,false,true,dailyRequest(active.name,true,false),true)
+       }
+     },900)
+   }
+   window.chrome.webview.addEventListener('message',e=>{
+     if(e.data==='deskpop:wake'){wakePending=true;resumeQuotes()}
+   })
+   document.addEventListener('visibilitychange',resumeQuotes)
+   window.addEventListener('online',resumeQuotes)
+ }
  // Resume the selected daily chart after sleep without refreshing the whole watchlist.
  let lastResume=0
  document.addEventListener('visibilitychange',()=>{
@@ -1985,7 +2013,7 @@ if(online){
  })
  if(chinaMarket){
    function pollCN(includeViews){
-     if(document.hidden||replay||!navigator.onLine)return
+     if(!quotesVisible()||replay||!navigator.onLine)return
      const trading=cnTradingWindow()
      if((stock.remote||globalThis.positionRisk?.names().length||globalThis.planAlerts?.active().length||globalThis.paperDesk?.names().length)&&!snapshotBusy&&Date.now()>=retrySnapshotAt&&(trading||snapshotFailed&&snapshotFailures<4))queueSnapshot()
      if(!trading)return

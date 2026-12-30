@@ -996,13 +996,38 @@ window.addEventListener('wd-theme',()=>{
  }
 })
 const windowMenu=$('#windowMenu')
+const desktopWindows=window.watchDeskWindows&&window.chrome?.webview
+const deskCommand=command=>desktopWindows?.postMessage('deskpop:'+command)
+if(desktopWindows){
+ const mini=document.createElement('button'),detail=document.createElement('small')
+ mini.dataset.pop='mini'
+ mini.textContent=i18n.t('迷你行情')+' ↗'
+ detail.textContent=i18n.t('默认置顶，跟随主图切换')
+ mini.append(detail)
+ const collect=document.createElement('button')
+ collect.textContent=i18n.t('收回到主窗口所在屏幕')
+ collect.onclick=()=>{windowMenu.close();deskCommand('collect')}
+ windowMenu.querySelector('.popGrid').append(mini,collect)
+ desktopWindows.addEventListener('message',({data})=>{
+   if(typeof data!=='string'||!data.startsWith('deskpop:'))return
+   if(data==='deskpop:display'||data==='deskpop:wake'){
+     for(const v of detached.values())if(!v.win.closed)deskCommand(v.type+':state')
+     return
+   }
+   const [,type,pinned,count]=data.split(':'),v=detached.get(type)
+   if(!v?.pin||v.win.closed)return
+   v.pin.textContent=i18n.t(pinned==='1'?'取消置顶':'置顶')
+   v.pin.setAttribute('aria-pressed',String(pinned==='1'))
+   v.next.hidden=Number(count)<2
+ })
+}
 $('#windowsOpen').onclick=()=>{
  const m=$('#moreTools');if(m)m.open=false
  $('#windowHint').textContent='每类可打开一个窗口，拖到副屏即可使用。刷新或关闭主窗口会关闭联动窗口。'
  windowMenu.showModal()
 }
 $('#windowClose').onclick=()=>windowMenu.close()
-const windowNames={chart:'K 线投屏',watch:'自选行情',market:'市场概览',paper:'模拟盘监视'}
+const windowNames={mini:'迷你行情',chart:'K 线投屏',watch:'自选行情',market:'市场概览',paper:'模拟盘监视'}
 function sendChart(){
  const view=detached.get('chart')
  if(!view?.canvas||view.paused||view.win.closed)return
@@ -1034,6 +1059,17 @@ function fillWindow(v){
  tr[data-id]{cursor:pointer}td button{margin:0;padding:0;border:0;text-align:left}td small{display:block}main{padding:12px 16px;overflow:auto}
  canvas:not([hidden]){display:block;width:100%;height:calc(100vh - 75px);object-fit:contain}p{padding:0 16px}input{width:155px}
  `)
+ if(desktopWindows)css.textContent+=`
+ header{gap:6px;flex-wrap:wrap;padding:8px 10px}header button,header input{margin:0;font-size:12px;padding:4px 7px}
+ header small{flex:1;min-width:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ header button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+ body.mini header{flex-wrap:nowrap}body.mini header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ body.mini main{padding:7px 11px;display:grid;gap:2px}
+ body.mini .quote{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+ body.mini .quote b{font-size:clamp(22px,7vw,36px)}
+ body.mini small{font-size:12px;line-height:1.4}
+ body.mini .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ `
  d.head.append(css)
  const head=make('header'),note=v.note=make('small'),main=make('main')
  head.append(make('strong',title),note)
@@ -1045,6 +1081,53 @@ function fillWindow(v){
      d.body.style.setProperty('--'+k,value)
  }
  theme();v.theme=theme
+ if(desktopWindows){
+   const pin=v.pin=make('button',i18n.t('置顶')),next=v.next=make('button',i18n.t('下一屏'))
+   next.hidden=true
+   pin.onclick=()=>deskCommand(type+':pin')
+   next.onclick=()=>deskCommand(type+':next')
+   head.append(pin,next)
+   deskCommand(type+':state')
+ }
+ if(type==='mini'){
+   d.body.className='mini'
+   note.remove()
+   const name=make('div'),quote=make('div'),price=make('b'),move=make('span'),source=make('small')
+   name.className='name';quote.className='quote'
+   quote.append(price,move);main.append(name,quote,source)
+   const arrows=[-1,1].map(step=>{
+     const b=make('button',step<0?'‹':'›')
+     b.title=i18n.t(step<0?'上一只':'下一只');b.setAttribute('aria-label',b.title)
+     b.onclick=()=>{
+       if(replay)return
+       const list=stocks.filter(s=>s.remote),index=list.findIndex(s=>s.name===stock.name)
+       if(list.length)choose(list[(Math.max(0,index)+step+list.length)%list.length])
+       v.update()
+     }
+     return b
+   })
+   head.append(...arrows)
+   v.update=()=>{
+     for(const b of arrows)b.disabled=!!replay||stocks.length<2
+     if(replay||!stock.remote||!stock.data?.length){
+       name.textContent=i18n.t(replay?'回放':'等待行情')
+       price.textContent='—';move.textContent=source.textContent=''
+       return
+     }
+     const tick=ticks.get(stock.name),row=centerRow(stock,tick,Date.now())
+     name.textContent=row.title+' · '+row.name
+     name.title=name.textContent
+     price.textContent=fmt(row.price)
+     const close=stock.data.at(-1).c
+     const relative=row.source==='快照'&&row.move==null&&close>0
+     const change=relative?(row.price/close-1)*100:row.move
+     move.textContent=change==null?'—':(change>0?'+':'')+fmt(change)+'%'
+     quote.style.color=change?contrast(change>0?up:down):''
+     source.textContent=i18n.t(row.source)+' · '+(row.source==='快照'?etStamp(tick.time):row.date)+' · '+i18n.t(chinaMarket?'北京时间':'美东时间')+(relative?' · '+i18n.t('较最近日收'):'')
+   }
+   v.update()
+   return
+ }
  if(type==='chart'){
    const lock=make('button','暂停联动')
    lock.onclick=()=>{v.paused=!v.paused;lock.textContent=v.paused?'恢复联动':'暂停联动';sendChart()}
@@ -1130,11 +1213,11 @@ function fillWindow(v){
 const popSession=Math.random().toString(36).slice(2)
 for(const btn of windowMenu.querySelectorAll('[data-pop]'))btn.onclick=()=>{
  const type=btn.dataset.pop,old=detached.get(type)
- if(old&&!old.win.closed){old.win.focus();windowMenu.close();return}
- const pos=read('pop.'+type,{})
+ if(old&&!old.win.closed){if(desktopWindows)deskCommand(type+':focus');else old.win.focus();windowMenu.close();return}
+ const pos=desktopWindows?{}:read('pop.'+type,{})
  const size=type==='chart'||type==='paper'?1050:620
  const features='popup=yes,width='+(pos.width||size)+',height='+(pos.height||700)+(Number.isFinite(pos.x)?',left='+pos.x+',top='+pos.y:'')
- const win=window.open('about:blank','watchdesk_'+type+'_'+popSession,features)
+ const win=window.open('about:blank','watchdesk_'+type+'_'+(desktopWindows?(chinaMarket?'cn_':'us_'):'')+popSession,features)
  if(!win){$('#windowHint').textContent='弹窗被拦截，请允许本地站点打开窗口后重试。';return}
  const view={win,type}
  detached.set(type,view)
@@ -1144,21 +1227,25 @@ for(const btn of windowMenu.querySelectorAll('[data-pop]'))btn.onclick=()=>{
    if(win.closed){clearInterval(timer);if(detached.get(type)===view)detached.delete(type);return}
    try{
      if(win.location.href!=='about:blank'||!win.document.body)return
-     if(!view.theme){fillWindow(view);next=Date.now()+(type==='market'?60000:2000)}
+     if(!view.theme){fillWindow(view);next=Date.now()+(type==='market'?60000:type==='mini'?500:2000)}
      const now=Date.now()
-     if(now>=next){
-       next=now+(type==='market'?60000:2000)
+     if(now>=next&&(!desktopWindows||!win.document.hidden)){
+       next=now+(type==='market'?60000:type==='mini'?500:2000)
        view.theme();view.update?.()
      }
+     if(desktopWindows)return
      const bounds={x:win.screenX,y:win.screenY,width:win.innerWidth,height:win.innerHeight}
      const value=JSON.stringify(bounds)
      if(bounds.width>200&&bounds.height>150&&last!==value){last=value;store('pop.'+type,bounds)}
-   }catch{clearInterval(timer);detached.delete(type);notice('独立窗口初始化失败，请重新打开')}
+   }catch{clearInterval(timer);if(detached.get(type)===view)detached.delete(type);try{win.close()}catch{}notice('独立窗口初始化失败，请重新打开')}
  }
- const timer=setInterval(sync,600)
+ const timer=view.timer=setInterval(sync,type==='mini'?500:600)
  sync()
 }
-window.addEventListener('pagehide',()=>{for(const v of detached.values())if(!v.win.closed)v.win.close()})
+window.addEventListener('pagehide',()=>{
+ for(const v of detached.values()){clearInterval(v.timer);if(!v.win.closed)v.win.close()}
+ detached.clear()
+})
 function overlay(view){
  frame=view
  if(chosen&&replay&&[chosen.a,chosen.b].some(p=>locate(rows,p.date)<0))selectShape(null)
@@ -3430,7 +3517,17 @@ function riskAlert(name,text,category='持仓风险'){
  desktop.notify('观澜 · '+name,category+' · '+text)
  if(panel.open)renderAlarms()
 }
-globalThis.deskTools={enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,resizeBoards,moveShape,finishShape,cnTick,livePrices,
+globalThis.deskTools={
+  visibleMonitor(){
+    if(!desktopWindows)return false
+    for(const v of detached.values()){
+      try{
+        if(!v.win.closed&&!v.win.document.hidden&&v.type!=='market'&&!v.paused)return true
+      }catch{}
+    }
+    return false
+  },
+  enableDesktop:desktop.toggle,notify:desktop.notify,riskAlert,refreshRisk:()=>saveRules(true),zoomBoard,redrawTiles,resizeBoards,moveShape,finishShape,cnTick,livePrices,
   alertSnapshot(){
     return {
       rules:rules.map((r,i)=>{

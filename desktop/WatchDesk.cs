@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.21.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.22.0")]
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -95,7 +95,8 @@ sealed partial class Desk : Form {
         Size=new Size(1240,820);
         StartPosition=FormStartPosition.CenterScreen;
         if(smoke){Opacity=0;ShowInTaskbar=false;Environment.ExitCode=1;}
-        else WindowState=FormWindowState.Maximized;
+        else if(safeMode||!RecallBounds(this,"main"))WindowState=FormWindowState.Maximized;
+        ResizeEnd+=(s,e)=>{if(!full&&!safeMode&&!smoke)SaveBounds(this,"main");};
         status.Dock=DockStyle.Fill;
         status.ForeColor=Color.FromArgb(100,222,203);
         status.Font=new Font("Microsoft YaHei UI",13);
@@ -187,9 +188,18 @@ sealed partial class Desk : Form {
             web.NewWindowRequested+=async (o,a)=>{
                 a.Handled=true;
                 if(closing||!a.IsUserInitiated||a.Uri!="about:blank"||
-                   !System.Text.RegularExpressions.Regex.IsMatch(a.Name??"", @"^watchdesk_(chart|watch|paper|market)_[a-z0-9]+$"))return;
+                   !System.Text.RegularExpressions.Regex.IsMatch(a.Name??"", @"^watchdesk_(chart|watch|paper|market|mini)_(cn|us)_[a-z0-9]{1,32}$"))return;
+                var parts=a.Name.Split('_');
+                string kind=parts[1],layoutKey=parts[2]+"-"+kind;
+                if(children.ContainsKey(kind)){BringChild(children[kind]);return;}
                 var deferral=a.GetDeferral();
                 var child=new Form {Text=T(title,"WatchDesk"),StartPosition=FormStartPosition.Manual,MinimumSize=new Size(420,300)};
+                children.Add(kind,child);
+                child.FormClosed+=(sender,args)=>{
+                    if(!safeMode)SaveBounds(child,layoutKey);
+                    children.Remove(kind);
+                };
+                child.ResizeEnd+=(sender,args)=>{if(!safeMode)SaveBounds(child,layoutKey);};
                 try {
                     var bounds=a.WindowFeatures;
                     var screen=Screen.FromControl(this).WorkingArea;
@@ -198,10 +208,18 @@ sealed partial class Desk : Form {
                     if(!Array.Exists(Screen.AllScreens,s=>s.WorkingArea.Contains(x,y))){x=screen.X+60;y=screen.Y+60;}
                     child.Location=new Point(x,y);
                     child.ClientSize=bounds.HasSize?new Size(Math.Min(4096,(int)bounds.Width),Math.Min(2160,(int)bounds.Height)):new Size(880,620);
+                    if(kind=="mini"){
+                        double scale=Math.Max(1,view.DeviceDpi/96.0);
+                        child.MinimumSize=new Size((int)(320*scale),(int)(174*scale));
+                        child.ClientSize=new Size((int)(364*scale),(int)(148*scale));
+                        child.TopMost=true;
+                    }
+                    if(!safeMode)RecallBounds(child,layoutKey);
                     FitMonitor(child);
                     child.Shown+=(sender,args)=>FitMonitor(child);
                     var pane=new WebView2 {Dock=DockStyle.Fill};
                     child.Controls.Add(pane);
+                    if(smoke){child.Opacity=0;child.ShowInTaskbar=false;}
                     child.Show();
                     await pane.EnsureCoreWebView2Async(env);
                     if(closing||child.IsDisposed){child.Dispose();return;}
@@ -214,19 +232,24 @@ sealed partial class Desk : Form {
                     target.WindowCloseRequested+=(sender,args)=>child.Close();
                     target.DocumentTitleChanged+=(sender,args)=>child.Text=target.DocumentTitle;
                     a.NewWindow=target;
-                }catch(Exception){child.Dispose();}
+                }catch(Exception){child.Dispose();children.Remove(kind);}
                 finally{deferral.Complete();}
             };
             web.NavigationStarting+=(o,a)=>a.Cancel=!a.Uri.StartsWith(origin,StringComparison.Ordinal);
             web.ContainsFullScreenElementChanged+=(o,a)=>Fullscreen(web.ContainsFullScreenElement);
             web.NavigationCompleted+=(o,a)=>{if(!closing&&!a.IsSuccess&&a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)Report(T("加载失败，请退出后重新启动观澜。","Loading failed. Exit and restart WatchDesk."));};
-            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;");
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.watchDeskNativeNotifications=true;window.watchDeskWindows=true;");
             // English chosen in Setup applies until the user picks a language in the app.
             if(english)await web.AddScriptToExecuteOnDocumentCreatedAsync("try{if(!localStorage.getItem('watchdesk.lang'))localStorage.setItem('watchdesk.lang','en')}catch(e){}");
             if(closing)return;
             web.WebMessageReceived+=(o,a)=>{
                 if(!a.Source.StartsWith(origin,StringComparison.Ordinal)||closing)return;
 
+                if(a.WebMessageAsJson.StartsWith("\"deskpop:",StringComparison.Ordinal)){
+                    string command=a.TryGetWebMessageAsString();
+                    BeginInvoke(new Action(()=>WindowCommand(command)));
+                    return;
+                }
                 switch(a.WebMessageAsJson){
                     case "\"frame:standard\"": Frame(false);if(smoke&&started)CheckFrame();return;
                     case "\"frame:ready\"": if(safeMode)return;Frame(true);if(smoke&&started)CheckFrame();return;
@@ -348,6 +371,43 @@ sealed partial class Desk : Form {
         }
         return true;
     }
+    // Isolated smoke only. Exercise a real WebView2 popup without accepting the agreement.
+    async Task<bool> ProbePopup(){
+        var web=view.CoreWebView2;
+        var pt=await web.ExecuteScriptAsync(@"(()=>{
+            const btn=document.createElement('button');
+            btn.textContent='test';
+            btn.style.cssText='position:fixed;top:56px;left:16px;z-index:2147483647';
+            btn.onclick=()=>{window.wdTest=window.open('about:blank','watchdesk_mini_cn_test','popup=yes');btn.remove()};
+            document.querySelector('dialog[open]').append(btn);
+            const r=btn.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}
+        })()");
+        foreach(string type in new[]{"mousePressed","mouseReleased"}){
+            var arg=pt.TrimEnd('}')+",\"type\":\""+type+"\",\"button\":\"left\",\"clickCount\":1}";
+            await web.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",arg);
+        }
+        Form child;
+        for(int i=0;i<60&&!children.ContainsKey("mini");i++)await Task.Delay(50);
+        if(!children.TryGetValue("mini",out child)||!child.TopMost)return false;
+        if(await web.ExecuteScriptAsync("!!window.wdTest&&!wdTest.closed")!="true")return false;
+        await web.ExecuteScriptAsync("chrome.webview.postMessage('deskpop:mini:pin')");
+        for(int i=0;i<20&&child.TopMost;i++)await Task.Delay(50);
+        if(child.TopMost)return false;
+        WindowCommand("deskpop:mini:next");
+        WindowCommand("deskpop:collect");
+        if(!Screen.FromControl(this).WorkingArea.Contains(child.Bounds))return false;
+        var expected=child.Bounds;
+        child.Close();
+        if(children.Count!=0)return false;
+        for(int i=0;i<20;i++){
+            if(await web.ExecuteScriptAsync("wdTest.closed")=="true")break;
+            if(i==19){Environment.ExitCode=42;return false;}
+            await Task.Delay(50);
+        }
+        using(var blank=new Form()){
+            return RecallBounds(blank,"cn-mini")&&blank.Bounds==expected&&!blank.TopMost&&!RecallBounds(blank,"us-mini");
+        }
+    }
     void CheckFrame(){
         if(!smoke||probing)return;
         probing=true;
@@ -363,6 +423,10 @@ sealed partial class Desk : Form {
                     if(!Screen.FromRectangle(testWindow.Bounds).WorkingArea.Contains(testWindow.Bounds))return;
                 }
                 if(!await ProbeInput())return;
+                if(!safeMode&&Environment.GetEnvironmentVariable("WD_TEST_POPUP")=="1"){
+                    Environment.ExitCode=41;
+                    if(!await ProbePopup())return;
+                }
                 if(!integrated){
                     var native=await view.CoreWebView2.ExecuteScriptAsync("!window.deskFrame||innerWidth<=720");
                     Environment.ExitCode=native=="true"&&FormBorderStyle==FormBorderStyle.Sizable?0:6;
@@ -404,6 +468,74 @@ sealed partial class Desk : Form {
         base.OnResize(e);
         NotifyFrame();
     }
+    readonly System.Collections.Generic.Dictionary<string,Form> children=new System.Collections.Generic.Dictionary<string,Form>();
+    string PlacementFile(string key){return Path.Combine(data,"window-v1-"+key+".txt");}
+    void SaveBounds(Form window,string key){
+        var r=window.WindowState==FormWindowState.Normal?window.Bounds:window.RestoreBounds;
+        if(r.Width<200||r.Height<120)return;
+        var screen=Screen.FromRectangle(r);
+        var area=screen.WorkingArea;
+        try{
+            File.WriteAllLines(PlacementFile(key),new[]{screen.DeviceName,(r.Left-area.Left).ToString(),
+                (r.Top-area.Top).ToString(),r.Width.ToString(),r.Height.ToString(),window.TopMost?"1":"0",
+                (window.WindowState==FormWindowState.Maximized||(window==this&&window.WindowState==FormWindowState.Minimized&&restored==FormWindowState.Maximized))?"1":"0"});
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    bool RecallBounds(Form window,string key){
+        string[] p;
+        try{p=File.ReadAllLines(PlacementFile(key));}
+        catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+        int x,y,w,h;
+        if(p.Length!=7||!int.TryParse(p[1],out x)||!int.TryParse(p[2],out y)||
+            !int.TryParse(p[3],out w)||!int.TryParse(p[4],out h)||w<200||h<120||w>32768||h>32768||
+            x< -32768||x>32768||y< -32768||y>32768)return false;
+        var screen=Array.Find(Screen.AllScreens,s=>s.DeviceName==p[0])??(window==this?Screen.PrimaryScreen:Screen.FromControl(this));
+        var area=screen.WorkingArea;
+        window.StartPosition=FormStartPosition.Manual;
+        window.Bounds=new Rectangle(area.Left+Math.Max(0,Math.Min(x,area.Width-w)),area.Top+Math.Max(0,Math.Min(y,area.Height-h)),
+            Math.Min(w,area.Width),Math.Min(h,area.Height));
+        if(window!=this)window.TopMost=p[5]=="1";
+        if(p[6]=="1")window.WindowState=FormWindowState.Maximized;
+        return true;
+    }
+    static void BringChild(Form child){
+        if(child.IsDisposed)return;
+        if(child.WindowState==FormWindowState.Minimized)child.WindowState=FormWindowState.Normal;
+        child.Activate();
+    }
+    static void MoveChild(Form child,Screen screen,int offset){
+        if(child.IsDisposed)return;
+        child.WindowState=FormWindowState.Normal;
+        var area=screen.WorkingArea;
+        child.Location=new Point(area.Left+offset,area.Top+offset);
+        FitMonitor(child);
+        BringChild(child);
+    }
+    void WindowCommand(string command){
+        if(closing)return;
+        if(command=="deskpop:collect"){
+            int offset=24;
+            foreach(var f in new System.Collections.Generic.List<Form>(children.Values)){
+                MoveChild(f,Screen.FromControl(this),offset);offset+=28;
+            }
+            return;
+        }
+        var parts=command.Split(':');
+        Form child;
+        if(parts.Length!=3||!children.TryGetValue(parts[1],out child)||child.IsDisposed)return;
+        switch(parts[2]){
+            case "pin":child.TopMost=!child.TopMost;break;
+            case "next":
+                var screens=Screen.AllScreens;
+                int index=Array.FindIndex(screens,s=>s.DeviceName==Screen.FromControl(child).DeviceName);
+                MoveChild(child,screens[(index+1)%screens.Length],32);
+                break;
+            case "focus":BringChild(child);break;
+            case "state":break;
+            default:return;
+        }
+        if(view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString("deskpop:"+parts[1]+":"+(child.TopMost?"1":"0")+":"+Screen.AllScreens.Length);
+    }
     static void FitMonitor(Form window){
         if(window.IsDisposed||window.WindowState!=FormWindowState.Normal)return;
         var area=Screen.FromRectangle(window.Bounds).WorkingArea;
@@ -419,7 +551,15 @@ sealed partial class Desk : Form {
             if(window!=this&&!window.IsDisposed)FitMonitor(window);
     }
     protected override void WndProc(ref Message m){
-        if(m.Msg==0x007E&&!closing&&IsHandleCreated)BeginInvoke(new Action(RecoverScreens)); // WM_DISPLAYCHANGE
+        if(!closing&&IsHandleCreated&&(m.Msg==0x007E||m.Msg==0x02E0|| // display or DPI changed
+            (m.Msg==0x218&&(m.WParam.ToInt32()==18||m.WParam.ToInt32()==7)))){
+            bool wake=m.Msg==0x218;
+            BeginInvoke(new Action(()=>{
+                if(closing)return;
+                RecoverScreens();
+                if(view.CoreWebView2!=null&&started)view.CoreWebView2.PostWebMessageAsString(wake?"deskpop:wake":"deskpop:display");
+            }));
+        }
         if(integrated&&!full&&m.Msg==0x83&&m.WParam!=IntPtr.Zero){
             // Maximized windows extend past the work area. Only those need a top inset.
             int left=Marshal.ReadInt32(m.LParam),top=Marshal.ReadInt32(m.LParam,4);
@@ -445,6 +585,8 @@ sealed partial class Desk : Form {
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
         closing=true;
+        if(!smoke&&!safeMode&&!full)SaveBounds(this,"main");
+        foreach(var child in new System.Collections.Generic.List<Form>(children.Values))if(!child.IsDisposed)child.Close();
         updateTimer.Dispose();
         if(listener!=null)listener.Unregister(null);
         tray.Visible=false;tray.Dispose();view.Dispose();
