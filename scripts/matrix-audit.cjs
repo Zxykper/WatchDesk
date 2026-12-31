@@ -8,7 +8,7 @@ server.listen(0,'127.0.0.1');await require('events').once(server,'listening')
 const base='http://127.0.0.1:'+server.address().port,problems=[]
 for(const market of ['us','cn']){
  const width=1366,height=768
- const page=await browser.newPage({viewport:{width,height}})
+ const page=await browser.newPage({viewport:{width,height},hasTouch:true})
  page.setDefaultTimeout(5000)
  page.on('pageerror',e=>{console.error(e.message);problems.push(market+' '+e.stack)})
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
@@ -45,6 +45,36 @@ for(const market of ['us','cn']){
    deskWidgets.updateMatrixTick(name)
  })
  await page.waitForFunction(()=>document.querySelector('#mmGrid').innerText.includes('+1.00%'))
+ const titles=()=>page.locator('#mmGrid strong').allTextContents()
+ const original=await titles()
+ await page.selectOption('#mmZoom','30')
+ await page.locator('#mmGrid canvas').first().hover()
+ await page.waitForFunction(()=>document.querySelectorAll('#mmGrid [data-cursor]').length>=2)
+ await page.click('#mmLink')
+ assert.equal(await page.locator('[data-cursor]').count(),0)
+ await page.click('#mmLink')
+ await page.click('#mmSwap')
+ await page.locator('#mmGrid strong').first().click()
+ await page.locator('#mmGrid strong').nth(1).click()
+ await page.waitForFunction(t=>document.querySelector('#mmGrid strong').textContent===t,original[1])
+ assert.deepEqual((await titles()).slice(0,2),[original[1],original[0]])
+ await page.evaluate(()=>{
+   const now=Date.now()
+   for(const [i,price] of [104,96].entries()){
+     const name=stocks[i].name
+     for(const [j,value] of [100,price,price].entries()){
+       ticks.set(name,{price:value,prev:100,time:now+j*1000})
+       deskWidgets.updateMatrixTick(name)
+     }
+   }
+ })
+ await page.waitForFunction(()=>document.querySelectorAll('#mmGrid [data-move]').length===2)
+ assert.equal(await page.locator('#mmSignals option').count(),3)
+ await page.selectOption('#mmSort','1')
+ await page.waitForFunction(()=>document.querySelector('#mmGrid .mmQuote').textContent.includes('+4.00%'))
+ await page.selectOption('#mmSignals','0')
+ assert.equal(await page.locator('#mmGrid canvas').count(),1)
+ await page.keyboard.press('Escape')
  await page.selectOption('#mmStudy','MA20')
  await page.selectOption('#mmPeriod','W')
  await page.waitForFunction(()=>document.querySelector('#mmGrid small').textContent.includes('2025'))
@@ -67,6 +97,15 @@ for(const market of ['us','cn']){
    await page.waitForTimeout(100)
    const overflow=await page.evaluate(()=>['#miniMatrix','#mmGrid','.mmTools'].map(s=>{const el=document.querySelector(s);return el.scrollWidth-el.clientWidth}))
    assert.ok(overflow.every(n=>n<=1),w+' '+overflow)
+   if(w===390){
+     await page.tap('#mmSwap')
+     await page.locator('#mmGrid strong').first().tap()
+     await page.locator('#mmGrid strong').nth(1).tap()
+     assert.equal(await page.getAttribute('#mmSwap','aria-pressed'),'false')
+     await page.locator('#mmGrid strong').first().tap()
+     assert.equal(await page.locator('#mmGrid canvas').count(),1)
+     await page.locator('#mmGrid strong').first().tap()
+   }
  }
  await page.click('#mmClose')
  await page.click('#wcMatrix')

@@ -23,6 +23,7 @@ async function fixture(t,file=':memory:',databaseUrl){
    if(reply.token)tokens[id]=reply.token
    return [r.status,reply]
  }
+ api.health=()=>fetch('http://127.0.0.1:'+server.address().port+'/api/watchdesk-sync/health').then(async r=>{await r.text();return r.status})
  api.close=close
  api.code=async(purpose,id='a')=>{
    now+=61000
@@ -206,7 +207,9 @@ test('two-market batch rolls back stale writes and reads legacy slots',async t=>
 test('Postgres integration preserves compare-and-set and account deletion',{skip:!process.env.WD_TEST_PG},async t=>{
  const databaseUrl=process.env.WD_TEST_PG
  assert.equal(new URL(databaseUrl).hostname,'127.0.0.1')
- const api=await fixture(t,undefined,databaseUrl)
+ const instances=await Promise.all(Array.from({length:4},()=>fixture(t,undefined,databaseUrl)))
+ assert.deepEqual(await Promise.all(instances.map(s=>s.health())),[200,200,200,200])
+ const [api]=instances
  await api.enroll()
  await batchCheck(api)
  for(const rev of [1,2]){

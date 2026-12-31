@@ -345,22 +345,135 @@ const matrix=document.getElementById('miniMatrix')
 const mmKey='watchdesk.matrix.v1'
 const matrixSlots=new Map()
 const miniEntry=id=>matrixSlots.get(id)||state[id]
+// Keep the cursor out of the chart renderer. Match exchange timestamps, never bar indices across symbols.
+let cursorFrame=0,swapIndex=-1
+function clearCursor(){
+ cancelAnimationFrame(cursorFrame);cursorFrame=0
+ for(const id of matrixSlots.keys()){
+   const v=minis.get(id)
+   if(v?.panel.hasAttribute('data-cursor')){
+     delete v.panel.dataset.cursor
+     v.info.textContent=v.caption
+   }
+ }
+}
+function linkCursor(view,event){
+ if(!event.isPrimary||!view.plot||mm('Link').ariaPressed!=='true'||mm('Swap').ariaPressed==='true')return
+ const x=event.clientX-view.canvas.getBoundingClientRect().left
+ cancelAnimationFrame(cursorFrame)
+ cursorFrame=requestAnimationFrame(()=>{
+   clearCursor()
+   if(!view.plot||!view.panel.isConnected)return
+   const {bars,width,time}=view.plot
+   if(x<0||x>width)return
+   const point=time?bars.reduce((a,b)=>Math.abs(b.fraction*width-x)<Math.abs(a.fraction*width-x)?b:a):bars[Math.min(bars.length-1,Math.floor(x/width*bars.length))]
+   for(const id of matrixSlots.keys()){
+     const v=minis.get(id),p=v?.plot
+     if(!p||v.offscreen||p.unit!==view.plot.unit)continue
+     const i=p.bars.findIndex(b=>b.date===point.date)
+     if(i<0)continue
+     const b=p.bars[i],style=v.panel.style
+     style.setProperty('--mx',v.canvas.offsetLeft+p.width*(p.time?b.fraction:(i+.5)/p.bars.length)+'px')
+     style.setProperty('--my',v.canvas.offsetTop+p.y(b.c)+'px')
+     style.setProperty('--mt',v.canvas.offsetTop+'px')
+     style.setProperty('--mh',v.canvas.clientHeight+'px')
+     v.panel.dataset.cursor='1'
+     v.info.textContent=b.date.slice(5,16)+' · '+fmt(b.c)
+   }
+ })
+}
+mm('Link').onclick=()=>{clearCursor();mm('Link').ariaPressed=String(mm('Link').ariaPressed!=='true')}
+function swapMode(on){
+ clearCursor()
+ swapIndex=-1
+ mm('Swap').ariaPressed=String(on)
+ mm('Swap').textContent=i18n.t(on?'点选两个标题':'交换位置')
+ mm('Grid').querySelector('[data-pick]')?.removeAttribute('data-pick')
+}
+mm('Swap').onclick=()=>swapMode(mm('Swap').ariaPressed!=='true')
+function pickCard(n,panel){
+ if(mm('Swap').ariaPressed!=='true'){showPage(zoom===n?-1:n);return}
+ if(swapIndex<0){
+   swapIndex=n;panel.dataset.pick='1'
+   mm('Swap').textContent=i18n.t('再选一个标题')
+   return
+ }
+ const scroll=mm('Grid').scrollTop
+ ;[cards[n],cards[swapIndex]]=[cards[swapIndex],cards[n]]
+ showPage()
+ mm('Grid').scrollTop=scroll
+}
+function dailyChange(t){
+ return t?.prev>0&&Number.isFinite(t.price)&&t.price>0?(t.price-t.prev)*100/t.prev:null
+}
+// Snapshot sorting keeps cards stable while users inspect quotes.
+mm('Sort').onchange=()=>{
+ const direction=Number(mm('Sort').value)
+ if(!direction)return
+ const scores=new Map(cards.map(c=>[c.symbol,dailyChange(ticks.get(c.symbol))]))
+ cards.sort((a,b)=>{
+   const x=scores.get(a.symbol),y=scores.get(b.symbol)
+   return x===null||y===null?Number(x===null)-Number(y===null):direction*(y-x)
+ })
+ mm('Sort').value=''
+ page=0;showPage()
+}
+mm('Zoom').onchange=()=>{clearCursor();renderMiniK();persistMatrix()}
+const levels=new Map(),signals=[]
+function resetSignals(){
+ levels.clear();signals.length=0
+ mm('Signals').length=1
+ mm('Signals').disabled=true
+ mm('Signals').options[0].text=i18n.t('矩阵异动')
+}
+function trackMove(name,tick,move){
+ const limit=Number(mm('Alert').value)
+ const recent=limit&&move!==null&&tick.time<=Date.now()+5000&&tick.time>=Date.now()-120000
+ if(!recent){levels.delete(name);return 0}
+ const level=Math.abs(move)>=limit?Math.sign(move):0
+ const prev=levels.get(name)
+ if(!prev||tick.time>prev.time){
+   levels.set(name,{level,time:tick.time})
+   if(level&&prev&&prev.level!==level&&tick.time-prev.time<=120000){
+     signals.unshift({name,label:name+' '+(level>0?'+':'')+move.toFixed(2)+'% · '+etStamp(tick.time).slice(11,19)})
+     signals.length=Math.min(30,signals.length)
+     const el=mm('Signals')
+     el.disabled=false
+     el.replaceChildren(i18n.own(new Option(signals[0].label,'')),...signals.map((s,i)=>i18n.own(new Option(s.label,String(i)))))
+   }
+ }
+ return level
+}
+mm('Signals').onchange=()=>{
+ if(!mm('Signals').value)return
+ const name=signals[Number(mm('Signals').value)]?.name
+ mm('Signals').value=''
+ const n=cards.findIndex(c=>c.symbol===name)
+ if(n>=0){page=Math.floor(n/Number(mm('Size').value));showPage(n)}
+}
+mm('Alert').onchange=()=>{resetSignals();renderMiniK();persistMatrix()}
 function matrixTick(view,name){
  if(!view?.quote||view.offscreen||!matrix.open||document.hidden)return
  const tick=!replay&&ticks.get(name)
- if(!tick){view.quote.hidden=true;return}
- const move=tick.prev>0?(tick.price/tick.prev-1)*100:null
+ if(!tick){view.quote.hidden=true;delete view.panel.dataset.move;return}
+ const move=dailyChange(tick)
+ const level=trackMove(name,tick,move)
+ if(level){
+   view.panel.dataset.move=String(level)
+   view.panel.style.setProperty('--mm-move',level>0?up:down)
+ }else delete view.panel.dataset.move
  const time=etStamp(tick.time)
  view.quote.hidden=false
  view.quote.style.color=move===null||!move?'':move>0?up:down
- view.quote.textContent=fmt(tick.price)+(move===null?'':'  '+(move>0?'+':'')+move.toFixed(2)+'%')+' · '+time.slice(5,16)
- view.quote.title=time
+ const line=fmt(tick.price)+(move===null?'':'  '+(move>0?'+':'')+move.toFixed(2)+'%')+' · '+time.slice(5,16)
+ if(view.quote.textContent!==line)view.quote.textContent=line
+ if(view.quote.title!==time)view.quote.title=time
 }
 function updateMatrixTick(name){
  if(!matrix.open)return
  for(const [id,entry] of matrixSlots)if(entry.symbol===name)matrixTick(minis.get(id),name)
 }
-let pool=[],cards=[],page=0,zoom=-1,sets=[],minuteTimer
+let matrixExpiry,pool=[],cards=[],page=0,zoom=-1,sets=[],minuteTimer
 const periods=['time','1m','5m','15m','30','60','120','W','M']
 const labels=['分时','1分','5分','15分','日线 · 30','日线 · 60','日线 · 120','周线','月线']
 function periodOptions(select){
@@ -373,7 +486,7 @@ function matrixList(){
  mm('Delete').disabled=true
 }
 function persistMatrix(){
- try{localStorage.setItem(mmKey,JSON.stringify({sets,size:mm('Size').value,period:mm('Period').value,study:mm('Study').value}));return true}
+ try{localStorage.setItem(mmKey,JSON.stringify({sets,zoom:mm('Zoom').value,alert:mm('Alert').value,size:mm('Size').value,period:mm('Period').value,study:mm('Study').value}));return true}
  catch{mm('Count').textContent=i18n.t('本地保存失败，请检查存储空间');return false}
 }
 function openMatrix(items){
@@ -382,30 +495,41 @@ function openMatrix(items){
  let prefs={}
  try{prefs=JSON.parse(localStorage.getItem(mmKey))||{}}catch{}
  sets=Array.isArray(prefs.sets)?prefs.sets.filter(s=>typeof s?.name==='string'&&Array.isArray(s.cards)).slice(0,20):[]
- for(const key of ['Size','Period','Study']){
+ for(const key of ['Size','Period','Study','Zoom','Alert']){
    const val=prefs[key.toLowerCase()]
    if(Array.from(mm(key).options).some(o=>o.value===val))mm(key).value=val
  }
  matrixList()
  matrix.showModal()
+ matrixExpiry=setInterval(()=>{
+   if(document.hidden)return
+   for(const [id,entry] of matrixSlots){
+     const v=minis.get(id)
+     if(v?.panel.dataset.move)matrixTick(v,entry.symbol)
+   }
+ },15000)
  loadCards()
 }
 function loadCards(){
+ resetSignals()
  const saved=sets[mm('Sets').value]
  mm('Delete').disabled=!saved
  cards=saved?saved.cards.filter(s=>typeof s?.symbol==='string').map(s=>({symbol:s.symbol,period:periods.includes(s.period)?s.period:'60'})):
    pool.map(s=>({symbol:s.name,period:mm('Period').value}))
+ if(saved)mm('Zoom').value=['30','60','120'].includes(saved.zoom)?saved.zoom:''
  if(saved)mm('Study').value=['MA20','EMA20','VOL'].includes(saved.study)?saved.study:''
  page=0
  showPage()
 }
 function clearPage(){
+ swapMode(false)
  for(const id of matrixSlots.keys())discardMini(id)
  matrixSlots.clear()
 }
 function showPage(focus=-1){
  clearPage()
  zoom=focus
+ mm('Swap').disabled=zoom>=0||cards.length<2
  const amount=Number(mm('Size').value),total=Math.max(1,Math.ceil(cards.length/amount))
  page=clamp(page,0,total-1)
  const first=page*amount,end=Math.min(cards.length,first+amount),grid=mm('Grid')
@@ -419,7 +543,13 @@ function showPage(focus=-1){
    const panel=miniPanel(id),title=panel.querySelector('strong')
    grid.append(panel)
    title.tabIndex=0;title.setAttribute('role','button')
-   const toggle=()=>showPage(zoom===n?-1:n)
+   const toggle=()=>pickCard(n,panel)
+   const view=minis.get(id)
+   view.name.textContent=cards[n].symbol
+   view.canvas.onpointermove=e=>linkCursor(view,e)
+   view.canvas.onpointerdown=e=>linkCursor(view,e)
+   view.canvas.onpointerleave=clearCursor
+   view.canvas.onpointercancel=clearCursor
    title.onclick=toggle
    title.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();toggle()}}
    panel.ondblclick=e=>{if(!e.target.closest('button,select,strong'))toggle()}
@@ -444,7 +574,7 @@ mm('Save').onclick=()=>{
  const index=sets.findIndex(s=>s.name===name)
  if(index>=0&&!confirm(i18n.t('覆盖同名组合？')))return
  if(index<0&&sets.length>=20){mm('Count').textContent=i18n.t('最多保存 20 个组合');return}
- const saved={name,study:mm('Study').value,cards:structuredClone([...matrixSlots.values()])}
+ const saved={name,zoom:mm('Zoom').value,study:mm('Study').value,cards:structuredClone([...matrixSlots.values()])}
  const old=sets
  sets=[saved,...sets.filter(s=>s.name!==name)]
  if(!persistMatrix()){sets=old;return}
@@ -459,8 +589,13 @@ mm('Delete').onclick=()=>{
 }
 mm('Close').onclick=()=>matrix.close()
 matrix.addEventListener('cancel',e=>{if(zoom>=0){e.preventDefault();showPage()}})
-matrix.addEventListener('close',()=>{clearPage();pool=[];cards=[];watchScrolled();renderMiniK(true)})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderMiniK(true)})
+matrix.addEventListener('close',()=>{clearInterval(matrixExpiry);clearPage();resetSignals();pool=[];cards=[];watchScrolled();renderMiniK(true)})
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+   clearTimeout(minuteTimer);minuteTimer=null
+   clearCursor()
+ }else renderMiniK(true)
+})
 
 // Submit only visible minute requests to the existing bounded quote scheduler.
 const minuteReads=new Map()
@@ -470,9 +605,14 @@ function miniMinutes(item,interval){
  if(!document.hidden&&navigator.onLine&&(!data||!data.fetched||now-data.fetched>=ttl)&&now-(minuteReads.get(key)||0)>ttl){
    minuteReads.set(key,now)
    if(minuteReads.size>100)minuteReads.delete(minuteReads.keys().next().value)
-   globalThis.deskTools?.fetchBars(item,false,interval).finally(()=>renderMiniK(true))
+   globalThis.deskTools?.fetchBars(item,false,interval).finally(()=>{
+     for(const v of minis.values())if(miniEntry(v.id)?.symbol===item.name)scheduleMini(v)
+   })
  }
- if(!minuteTimer)minuteTimer=setTimeout(()=>{minuteTimer=null;renderMiniK(true)},ttl)
+ if(!minuteTimer)minuteTimer=setTimeout(()=>{
+   minuteTimer=null
+   for(const v of minis.values())if(miniEntry(v.id)?.period?.endsWith('m'))scheduleMini(v)
+ },ttl)
  return data?market.intraday(data,interval,false):[]
 }
 const minis=new Map()
@@ -482,11 +622,16 @@ const matrixVisibility=new IntersectionObserver(entries=>{
    if(view?.panel!==e.target)continue
    view.offscreen=!e.isIntersecting
    if(view.offscreen)releaseMini(view)
+   else scheduleMini(view)
  }
- renderMiniK(true)
  watchScrolled()
 },{root:mm('Grid')})
-const miniResize=new ResizeObserver(()=>renderMiniK(true))
+const miniResize=new ResizeObserver(entries=>{
+ for(const {target} of entries){
+   const v=minis.get(target.dataset.view)
+   if(v?.canvas===target)scheduleMini(v)
+ }
+})
 function openMini(fromWatch=false){
  if(phoneLayout.matches||replay||!stock)return
  const id=miniIds.find(k=>!state[k]?.floating&&!state[k]?.dockZone)
@@ -552,10 +697,19 @@ function miniPanel(id){
    if(!matrixSlots.has(id))saveState()
    paintMini(view)
  }
+ view.canvas.dataset.view=id
  miniResize.observe(view.canvas)
  return panel
 }
+function scheduleMini(view){
+ if(view.frame||view.offscreen||document.hidden||miniFrame!==null)return
+ view.frame=requestAnimationFrame(()=>{
+   view.frame=0
+   if(minis.get(view.id)===view&&!miniFrame)paintMini(view)
+ })
+}
 function releaseMini(view){
+ cancelAnimationFrame(view.frame);view.frame=0;view.plot=null
  if(view.canvas.dayTrend)observeDayTrend.release(view.canvas)
  view.rows=[]
 }
@@ -567,6 +721,7 @@ function discardMini(id){
  miniResize.unobserve(view.canvas)
  view.panel.remove()
  minis.delete(id)
+ if(!minis.size){clearTimeout(minuteTimer);minuteTimer=null}
 }
 let miniFrame=null
 function renderMiniK(defer=false){
@@ -599,18 +754,20 @@ function paintMini(view){
    if(trend)observeDayTrend(miniCanvas,trend,rows=>{
      if(miniEntry(id)?.symbol!==trend||miniEntry(id)?.period!=='time'||replay)return
      view.rows=rows
-     renderMiniK(true)
+     scheduleMini(view)
    })
  }
  const width=miniCanvas.clientWidth,height=miniCanvas.clientHeight
- const scale=window.devicePixelRatio||1
+ const scale=Math.min(window.devicePixelRatio||1,savingPower()?1.5:2)
+ if(view.panel.dataset.cursor)clearCursor()
+ view.plot=null
  const ctx=miniCanvas.getContext('2d')
  resetChartSurface(miniCanvas,ctx,width,height,scale)
  miniName.textContent=miniName.title=(item?.title&&item.title!==item.name?item.title+' · ':'')+(entry.symbol||'')
  for(const button of mini.querySelectorAll('button'))button.disabled=!!replay
  const daily=!interval&&!time,aggregate=period==='W'||period==='M'
  const source=replay||!item?[]:time?view.rows:interval?(item.remote?miniMinutes(item,interval):[]):market.aggregate(displayData(item),aggregate?period:'D')
- const bars=time?source:source.slice(-(Number(period)||60))
+ const bars=time?source:source.slice(-(Number(matrixSlots.has(id)&&mm('Zoom').value)||Number(period)||60))
  const last=bars.at(-1)
  if(!last||!bars.every(b=>(time?[b.c,b.fraction]:[b.o,b.h,b.l,b.c]).every(Number.isFinite))){
    miniInfo.textContent=i18n.t(replay?'回放期间暂停迷你 K 线':time?'暂无分时':interval?'暂无分钟线数据':'暂无日线数据')
@@ -618,12 +775,13 @@ function paintMini(view){
  }
  const adjusted=item.remote&&basis.value==='adj'&&(!cn||(!item.index&&item.forward))
  const label=!daily||aggregate?labels[periods.indexOf(period)]:adjusted?'复权日线收盘':'日线收盘'
- miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
+ view.caption=miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
  if(width<60||height<24)return
  ctx.font='11px system-ui'
  const high=Math.max(...bars.map(b=>time?b.c:b.h)),low=Math.min(...bars.map(b=>time?b.c:b.l))
  const plot=width-Math.ceil(ctx.measureText(fmt(high)).width)-10
  const y=value=>high===low?height/2:8+(high-value)*(height-16)/(high-low)
+ if(matrixSlots.has(id)&&plot>0)view.plot={bars,width:plot,time,y,unit:Number(period)?'D':period}
  ctx.fillStyle=ctx.strokeStyle=getComputedStyle(miniInfo).color
  ctx.textAlign='right'
  ctx.textBaseline='middle'

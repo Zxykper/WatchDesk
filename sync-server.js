@@ -51,6 +51,8 @@ function postgres(connectionString){
  let schema
  async function ready(){
    if(!schema)schema=pool.query(`
+     -- The multi-statement query runs in one implicit transaction. Serialize cold starts.
+     SELECT pg_advisory_xact_lock(1464091475, 1);
      CREATE TABLE IF NOT EXISTS wd_sync_users(id bytea PRIMARY KEY);
      CREATE TABLE IF NOT EXISTS wd_email_accounts(email text PRIMARY KEY,owner bytea UNIQUE REFERENCES wd_sync_users(id) ON DELETE CASCADE,password text NOT NULL);
      CREATE TABLE IF NOT EXISTS wd_google_accounts(email text PRIMARY KEY REFERENCES wd_email_accounts(email) ON DELETE CASCADE,subject text UNIQUE NOT NULL);
