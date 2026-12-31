@@ -262,7 +262,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
    showAuth(false)
    panel.querySelector('.cloudBody').scrollTop=0
    el('Identity').textContent=address
-   if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId==='cn'?'A 股':'美股')
+   if(el('MarketTag'))el('MarketTag').textContent=i18n.t(marketId.startsWith('crypto:')?'虚拟货币':marketId==='cn'?'A 股':'美股')
    reset()
    schedule()
    if(saveFailed)return status('已登录，本次无法保存设备授权')
@@ -445,7 +445,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
      guard()
      if(incoming.length&&editing())return
      const changes=applyRemote(incoming,remote,baseRaw,JSON.stringify({...base,...next}))
-     const active=new Set(changes.filter(c=>c.name.startsWith('cn:')===(marketId==='cn')).map(c=>c.name.replace(/^cn:/,'')))
+     const active=new Set(changes.filter(c=>!marketId.startsWith('crypto:')&&c.name.startsWith('cn:')===(marketId==='cn')).map(c=>c.name.replace(/^cn:/,'')))
      if(changes.some(c=>c.name===appearanceEngine.themeKey))active.add('wd7.appearance')
      if(active.size){
        try{applyLive(active)}

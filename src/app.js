@@ -311,7 +311,14 @@ $('#layerTemplates').onclick=()=>{
 $('#layerAppend').onclick=()=>editLayer(formulas.layers?.length||0,{code:draft.value,name:entryName.value.trim().slice(0,30)},true)
 let formulas={main:'',sub:'',sub2:'',sub3:''}
 try{
- const saved=JSON.parse(localStorage.getItem('watchdesk.formulas.v3'))
+ let saved=JSON.parse(localStorage.getItem('watchdesk.formulas.v3'))
+ if(globalThis.cryptoMarket&&!saved){
+   const legacy=JSON.parse(window.localStorage.getItem('watchdesk.crypto.v1'))?.[spotVenue]
+   if(typeof legacy?.formula==='string'&&legacy.formula.length<=4000){
+     saved={[legacy.pane==='sub'?'sub':'main']:legacy.formula}
+     localStorage.setItem('watchdesk.formulas.v3',JSON.stringify(saved))
+   }
+ }
  if(saved&&validLayers(saved)){formulas.layers=saved.layers||[];formulas.primary=saved.primary}
  for(const k of paneKeys)if(typeof saved?.[k]==='string')formulas[k]=saved[k]
 }catch{}
@@ -758,10 +765,10 @@ function plotSeries(ctx,series,start,end,x,scale,A,limit,bottom){
 let withExtended=false
 const defaultCount=()=>typeof matchMedia==='function'&&matchMedia('(max-width:540px)').matches?62:105
 let stock=demoStock,mode='D',rows,lines,end,count=defaultCount(),hover,drag,step,width
-const fmt=x=>x==null?'—':x.toFixed(2)
+const fmt=x=>x==null?'—':globalThis.cryptoMarket&&x!==0&&Math.abs(x)<1?String(+x.toPrecision(6)):x.toFixed(2)
 let appliedStudyHeight
 function refresh(deferDraw=false,selectionOnly=false){
- rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
+ rows=replay?replay.all.slice(0,replay.position):stock.spotBars?stock.spotBars:Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  recalculate()
  if(document.body){
    const height=(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px'
@@ -886,8 +893,8 @@ function showReadings(r,index){
    updateLegend(-1)
    return
  }
- const stamp=r.date+(r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
- const volume=r.session&&!r.v?'—':volumeFormat.format(Math.round(r.v))
+ const stamp=r.date+(globalThis.cryptoMarket?' UTC':r.session?(globalThis.chinaMarket?' 北京时间':' ET · '+sessions[r.session]):'')
+ const volume=globalThis.cryptoMarket?fmt(r.v):r.session&&!r.v?'—':volumeFormat.format(Math.round(r.v))
  const values=[fmt(r.o),fmt(r.h),fmt(r.l),fmt(r.c),volume]
  const box=$('#ohlc')
  if(!quoteView||quoteView.time.parentNode!==box){
@@ -1088,7 +1095,7 @@ function draw(){
    legend.style.top=(top+1)+'px'
    const group=panel==='rsi'?[osc]:lines.filter(l=>l.panel===panel)
    const title=panel==='vol'?'VOL · '+volumeUnit(maxV)[1]:panel==='rsi'?'强弱':paneName(panel)
-   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':volumeFormat.format(Math.round(r.v))+' 股'):indicatorReadings(group,start+idx)
+   const readings=r.placeholder?'—':panel==='vol'?(r.session&&!r.v?'—':globalThis.cryptoMarket?fmt(r.v)+' '+stock.base:volumeFormat.format(Math.round(r.v))+' 股'):indicatorReadings(group,start+idx)
    setReadings(legend,'<span class="paneTitle">'+title+'</span>'+readings)
  })
  const ticksY=A<150?3:5
@@ -1142,7 +1149,9 @@ function draw(){
      }
      target.restore()
    }
-   if(A)data.forEach((t,i)=>{
+   if(A&&mode==='spotLine'){
+     data.forEach((bar,i)=>{if(i&&bar.t-data[i-1].t===300000)line(x(i-1),y(data[i-1].c),x(i),y(bar.c),themeName==='light'?'#08776f':'#55dfcb')})
+   }else if(A)data.forEach((t,i)=>{
      const col=t.c>=t.o?rise:fall,w=Math.max(1,globalThis.chinaMarket&&r.session?Math.min(24,step*.67):step*.67)
      if(t.estimated){
        const top=Math.min(y(t.o),y(t.c)),height=Math.max(2,Math.abs(y(t.o)-y(t.c)))

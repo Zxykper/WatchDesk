@@ -12789,3 +12789,10 @@ body dialog :is(#hubCats,#prefNav,#featureNav,#insightTabs,#alarmTabs,#edTabs,#l
 @media(max-width:365px),(min-width:721px) and (max-width:1150px){
  html[lang^=zh] body>header #switchMarket button{padding-inline:3px}
 }
+
+/* Reserve space for the third market even when paper trading expands the toolbar. */
+@media(min-width:721px) and (max-width:1440px){
+ body>header #brandLockup small{display:none!important}
+ body>header #switchMarket button{padding-inline:5px}
+}
+body>header #switchMarket button{font-weight:600}

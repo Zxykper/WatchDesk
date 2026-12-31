@@ -472,6 +472,7 @@ estimateDaily.onchange=()=>{
  draw()
 }
 function dailyView(){
+ if(globalThis.cryptoMarket)return null
  if(mode!=='D'||replay||!autoRepair.checked||!estimateDaily.checked||basis.value!=='close'||rows!==stock.data)return null
  return dayChecks.get(rows)?.view||null
 }
@@ -584,6 +585,7 @@ $('#gapDay').onchange=$('#gapSort').onchange=()=>{gapPage=0;renderGaps(shownGaps
 $('#gapPrev').onclick=()=>{gapPage--;renderGaps(shownGaps)}
 $('#gapNext').onclick=()=>{gapPage++;renderGaps(shownGaps)}
 function updateQuality(){
+ if(globalThis.cryptoMarket)return
  qualityBtn.hidden=!stock.remote||!!replay||!!globalThis.cnView?.active
  if(qualityBtn.hidden){if(qualityPanel.open)qualityPanel.close();return}
  checkDailyDisplay(stock)
@@ -1000,6 +1002,7 @@ qualityBtn.onclick=()=>{
 }
 $('#qualityClose').onclick=()=>qualityPanel.close()
 function quoteStatus(){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.hero();
  updateQuality()
  const selected=stock.remote
  $('#feedState').hidden=!selected
@@ -1057,6 +1060,7 @@ function queuePaint(){
 }
 let subscribeTimer
 function subscribe(){
+ if(globalThis.cryptoMarket)return
  if(chinaMarket)return
  if(!online||!window.EventSource)return
  const {base,extra}=quoteCoverage()
@@ -1131,6 +1135,7 @@ function updateTickCell(name){
  globalThis.dashboard?.paintTick(cell,item,tick)
 }
 function setPeriod(period){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.period(period);
  if(replay)return
  if(['1','5','15','30','60'].includes(period)){
    const snap=stock.minutes
@@ -1153,6 +1158,7 @@ function extendMinutes(){
  requestMinutes(mode,true,true)
 }
 async function requestMinutes(interval,keep=false,more=false,target=stock,acceptBars=null){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.period(interval);
  if(replay)return
  const previous=stock,switching=target!==previous,ticket=selection
  if(!target.remote)return
@@ -1221,10 +1227,11 @@ extended.onclick=()=>{
 function quotesVisible(){return !document.hidden||!!globalThis.deskTools?.visibleMonitor?.()}
 function mobileResumeEnabled(){return phoneChart.matches&&!window.watchDeskWindows}
 function catchUp(){
+ if(globalThis.cryptoMarket)return
  if(replay)return
  if(navigator.onLine&&minuteMode()&&!wanted&&quotesVisible()&&!drag)requestMinutes(mode,true)
 }
-if(online){
+if(online&&!globalThis.cryptoMarket){
  if(!chinaMarket)setInterval(()=>{
    if(stocks.length<=30||document.hidden||replay||!navigator.onLine||savingPower()||!market.quoteHealth(etStamp(Date.now()),false,0).regular)return
    watchOffset=(watchOffset+quoteCoverage().rotationStep)%stocks.length
@@ -1427,6 +1434,7 @@ if(!chinaMarket){
  }
 }
 function details(){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.hero();
  if(!stock.remote)$('#stockIdentity .exBadge')?.remove()
  globalThis.cnView?.sync()
  subscribe();quoteStatus()
@@ -1510,6 +1518,7 @@ function details(){
 let savedNames=[]
 let watchGeneration=0
 function receiveWatch(names){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.watch(names);
  const generation=++watchGeneration
  savedNames=[...new Set(names.filter(n=>symbol.test(n)))]
  const allowed=new Set(savedNames)
@@ -1531,9 +1540,11 @@ function receiveWatch(names){
 }
 
 function remember(){
+ if(globalThis.cryptoMarket)globalThis.spotDesk?.remember(savedNames)
  try{localStorage.setItem('watchdesk.v2',JSON.stringify(savedNames))}catch{}
 }
 function choose(item,selectionOnly=true){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.select(item?.name);
  if(replay)return
  const desired=wanted||(minuteMode()?mode:0)
  requestId++;wanted=0
@@ -1790,6 +1801,7 @@ async function dailyRequest(name,force,background){
  }
 }
 async function load(name,force=false,background=false,prepared,revalidate=false,repairOnly=false){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.load(name,background);
  const generation=watchGeneration
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
@@ -1950,6 +1962,7 @@ query.onkeydown=async e=>{
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#finder'))hide()})
 async function refreshQuality(){
+ if(globalThis.cryptoMarket)return globalThis.spotDesk?.refresh();
  if(refreshingQuality||replay||wanted||!stock.remote)return
  const target=stock,period=mode
  refreshingQuality=true
@@ -1984,7 +1997,7 @@ $('#remove').onclick=()=>{
  choose(stocks[0]||demoStock);remember()
  if(stock===demoStock)$('#bootText').textContent='自选为空，请搜索股票代码或名称'
 }
-if(online){
+if(online&&!globalThis.cryptoMarket){
  const {queue}=startupWatch
  savedNames=startupWatch.initial
  startupWatch.initial=startupWatch.queue=null
@@ -2143,7 +2156,7 @@ if(online){
    window.addEventListener('online',()=>{if(!mobileResumeEnabled())pollCN(true)})
  }
  window.addEventListener("DOMContentLoaded",()=>start().finally(()=>globalThis.deskTools?.restore()))
-}else{
+}else if(!globalThis.cryptoMarket){
  query.disabled=true
  query.placeholder='运行 Start-WatchDesk.cmd 启用搜索'
  notice('离线模式 · 运行 Start-WatchDesk.cmd 获取美股历史行情')
@@ -2176,6 +2189,7 @@ const observeDayTrend=(()=>{
    update()
  })
  async function read(name,day){
+   if(globalThis.cryptoMarket)return globalThis.spotDesk?.trend(name)??[]
    const result=await api((chinaMarket?'trend':'minutes')+'?q='+encodeURIComponent(name))
    if(result.name!==name)return []
    const regular=chinaMarket?[]:market.intraday(result,1,false)
@@ -2195,7 +2209,7 @@ const observeDayTrend=(()=>{
  }
  function update(){
    if(document.hidden||!visible.size)return
-   const day=etStamp(Date.now()).slice(0,10)
+   const day=globalThis.cryptoMarket?new Date().toISOString().slice(0,10):etStamp(Date.now()).slice(0,10)
    for(const slot of visible){
      if(!slot.isConnected){release(slot);continue}
      if(document.getElementById("miniMatrix")?.open&&!slot.closest("#mmGrid"))continue
@@ -2204,7 +2218,7 @@ const observeDayTrend=(()=>{
      if(slot.drawn!==hit?.version||slot.day!==day){
        slot.drawn=hit?.version;slot.day=day
        const rows=hit?.day===day?hit.rows:[]
-       slot.setAttribute('title',rows.length>1?(chinaMarket?'当日分时 · ':'常规分时 · 美东时间 ')+rows.at(-1).date:'暂无分时')
+       slot.setAttribute('title',rows.length>1?(globalThis.cryptoMarket?'UTC · ':chinaMarket?'当日分时 · ':'常规分时 · 美东时间 ')+rows.at(-1).date:'暂无分时')
        paint(rows)
      }
      if(!online||pending.size>=(savingPower()?1:3)||pending.has(name)||hit?.day===day&&Date.now()-hit.time<(savingPower()?180000:60000))continue

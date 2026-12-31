@@ -301,7 +301,7 @@ function centerRow(item,tick,now){
  const bars=item.data,last=bars.at(-1),prev=bars.at(-2)
  const fresh=Number.isFinite(tick?.price)&&tick.price>0&&tick.time<=now&&now-tick.time<=90000
  const price=fresh?tick.price:last.c,base=fresh?tick.prev:prev?.c
- const move=base>0?(price/base-1)*100:null
+ const move=fresh&&item.spot?tick.change:base>0?(price/base-1)*100:null
  let total=0
  if(bars.length>=6)for(let i=bars.length-6;i<bars.length-1;i++)total+=bars[i].v
  const avg=total/5
@@ -529,7 +529,7 @@ if(Array.isArray(prefs.indicators))defs.forEach((d,i)=>{
  const opt=prefs.indicators[i]
  if(opt&&opt[0]>=2&&opt[0]<=250){d[1]=opt[0];d[2]=!!opt[1]}
 })
-const tag=p=>({D:'日线',W:'周线',M:'月线'})[p]||p+' 分钟'
+const tag=p=>({spotLine:'分时',D:'日线',W:'周线',M:'月线'})[p]||p+' 分钟'
 function currentLayout(){
  return {size:+layout.value,periods:independent,companions,ink:ink.value,count,indicators:defs.map(d=>d.slice(1,3)),
    anchor:stock.remote&&!wanted&&end<rows.length?rows[end-1]?.date:null,name:stock.remote?stock.name:null,mode:wanted||mode,extended:withExtended,basis:basis.value}
@@ -542,7 +542,7 @@ function saveLayout(){
 let lastPrimary
 let lastLayout=''
 function key(){
- return (replay?'replay/':'')+[stock.remote?(globalThis.chinaMarket?'cn':'us'):stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
+ return (replay?'replay/':'')+[stock.remote?(globalThis.cryptoMarket?'crypto':globalThis.chinaMarket?'cn':'us'):stock.local?'csv':'demo',stock.name,mode,minuteMode()?withExtended:basis.value].join('/')
 }
 let chosen=null,moving=null
 let second=null,magnetic=read('magnet',false),pendingText=null
@@ -1091,7 +1091,7 @@ function sendChart(){
 function fillWindow(v){
  const {win:w,type}=v,d=w.document
  const make=(tag,text='')=>{const n=d.createElement(tag);n.textContent=text;return n}
- const title=windowNames[type]+' · '+(chinaMarket?'A 股':'美股')
+ const title=windowNames[type]+' · '+(globalThis.cryptoMarket?'虚拟货币':chinaMarket?'A 股':'美股')
  d.title=title+' · WatchDesk'
  i18n.observe(w)
  const css=make('style',`
@@ -1167,7 +1167,7 @@ function fillWindow(v){
      const change=relative?(row.price/close-1)*100:row.move
      move.textContent=change==null?'—':(change>0?'+':'')+fmt(change)+'%'
      quote.style.color=change?contrast(change>0?up:down):''
-     source.textContent=i18n.t(row.source)+' · '+(row.source==='快照'?etStamp(tick.time):row.date)+' · '+i18n.t(chinaMarket?'北京时间':'美东时间')+(relative?' · '+i18n.t('较最近日收'):'')
+     source.textContent=globalThis.cryptoMarket?i18n.t(row.source)+' · '+(row.source==='快照'?new Date(tick.time).toISOString().slice(0,19).replace('T',' '):row.date)+' UTC':i18n.t(row.source)+' · '+(row.source==='快照'?etStamp(tick.time):row.date)+' · '+i18n.t(chinaMarket?'北京时间':'美东时间')+(relative?' · '+i18n.t('较最近日收'):'')
    }
    v.update()
    return
@@ -1912,7 +1912,7 @@ function listItems(){
    if(!sort.length)rows.sort((a,b)=>Number(!!meta[b.name]?.star)-Number(!!meta[a.name]?.star))
    if(sort.length)rows.sort((a,b)=>centerCompare(a,b,sort))
    if(!rows.some(r=>r.name===active))active=rows[0]?.name||''
-   $('#wcCount').textContent=rows.length+' 只 · '+(cn?'A 股':'美股')
+   $('#wcCount').textContent=rows.length+' 只 · '+(globalThis.cryptoMarket?'虚拟货币':cn?'A 股':'美股')
    geometry()
    order.value=sort.length>1?'multi':sort.length?sort[0].join(':'):''
    if(reset)scroll.scrollTop=0
@@ -2017,11 +2017,12 @@ function listItems(){
        catch(e){localStorage.setItem('wd5.lists',JSON.stringify(lists));throw e}
        savedNames=names
        for(let i=stocks.length-1;i>=0;i--)if(stocks[i].remote&&selected.has(stocks[i].name))stocks.splice(i,1)
-       if(!stocks.length)stocks.push(demoStock)
+       if(globalThis.cryptoMarket)globalThis.spotDesk?.remember(names)
+       else if(!stocks.length)stocks.push(demoStock)
      }
    }catch{status('本地保存失败，请检查存储空间');return}
    Object.assign(lists,next)
-   if(deleting&&!stocks.includes(stock))choose(stocks[0])
+   if(deleting&&!stocks.includes(stock)&&stocks.length)choose(stocks[0])
    else {renderList();if(deleting)subscribe()}
    clear();status('已处理 '+n+' 只')
  }
@@ -3697,7 +3698,7 @@ globalThis.deskTools={
     requestedPeriod=prefs.mode
     build()
     requestedPeriod=null
-    const restored=stock.remote&&navigator.onLine&&[1,5,15,30,60].includes(prefs.mode)
+    const restored=globalThis.cryptoMarket?null:stock.remote&&navigator.onLine&&[1,5,15,30,60].includes(prefs.mode)
       ?requestMinutes(prefs.mode):setPeriod(['D','W','M'].includes(prefs.mode)?prefs.mode:'D')
     Promise.resolve(restored).then(()=>{
       if(!prefs.anchor||stock.name!==prefs.name||mode!==prefs.mode||replay)return
@@ -3711,7 +3712,7 @@ globalThis.deskTools={
 let applyingCloudLayout=false
 function mountDeskBackup(){
  const area=$('#backupItems'),status=$('#backupStatus'),file=$('#backupFile')
- const marketId=chinaMarket?'cn':'us'
+ const marketId=globalThis.cryptoMarket?'crypto:'+spotVenue:chinaMarket?'cn':'us'
  const strings=a=>Array.isArray(a)&&a.every(v=>typeof v==='string')
  const validGeometry=g=>g&&typeof g==='object'&&!Array.isArray(g)&&['side','x','y'].every(k=>g[k]==null||Number.isFinite(g[k]))
  const config=[
@@ -3762,7 +3763,7 @@ function mountDeskBackup(){
    $('#backupSave').hidden=!!data
    $('#backupApply').hidden=$('#backupCancel').hidden=!data
    const totalLabel=!total?'0 KB':total<1024?'< 1 KB':(total/1024).toFixed(1)+' KB'
-   status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(chinaMarket?'A 股':'美股')+' · '+totalLabel
+   status.textContent=(data?'待恢复 · '+new Date(data.created).toLocaleString():'本机已保存')+' · '+(globalThis.cryptoMarket?'虚拟货币':chinaMarket?'A 股':'美股')+' · '+totalLabel
  }
  // Keep history outside the localStorage quota. Serialize rotation across tabs.
  const autoKey='watchdesk.dailyCopy',copyError=()=>{status.textContent='快照不可用，请手动导出'}
@@ -3791,7 +3792,7 @@ function mountDeskBackup(){
    const items={}
    for(const f of fields){
      if(f.sensitive&&(!cloudBackup||!f.key.startsWith('watchdesk.paper.v1')))continue
-     const raw=cloudBackup?cloudBackup[f.key]:window.localStorage.getItem((target==='cn'?'cn:':'')+f.key)
+     const raw=cloudBackup?cloudBackup[f.key]:window.localStorage.getItem((target.startsWith('crypto:')?target+':':target==='cn'?'cn:':'')+f.key)
      if(raw!=null){
        if(f.sensitive)globalThis.validatePaperTransfer(JSON.parse(raw),target==='cn')
        else if(!f.validate(JSON.parse(raw)))throw Error()
@@ -3912,7 +3913,7 @@ function mountDeskBackup(){
      const payload={format:transfer.checked?'WatchDesk.transfer.1':'WatchDesk.preferences.1',market:marketId,created:Date.now(),items}
      const url=URL.createObjectURL(new Blob([JSON.stringify({payload,checksum:await checksum(payload)})],{type:'application/json'}))
      const a=document.createElement('a')
-     a.href=url;a.download='WatchDesk-'+marketId+'-'+payload.created+'.json';a.click()
+     a.href=url;a.download='WatchDesk-'+marketId.replace(':','-')+'-'+payload.created+'.json';a.click()
      setTimeout(()=>URL.revokeObjectURL(url),30000)
      status.textContent='已生成备份 · '+Object.keys(items).length+' 项，请妥善保管文件'
    }catch{status.textContent='无法生成备份，请检查所选数据与浏览器权限'}
@@ -4060,7 +4061,7 @@ mountDeskBackup()
    $('#deskSide').checked=!s.sidebar.sideOff
    $('#deskPaper').checked=s.paper.enabled
    globalThis.deskWidgets?.renderDesk?.()
-   $('#deskOverview').textContent=(cn?'A 股':'美股')+'  /  '+describe(s)
+   $('#deskOverview').textContent=(globalThis.cryptoMarket?'虚拟货币':cn?'A 股':'美股')+'  /  '+describe(s)
    $('#deskUndo').disabled=!undoDesk
    list.replaceChildren()
    if(!entries.length)list.textContent='还没有保存的布局。调整图表后，输入名称即可保存。'

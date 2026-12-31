@@ -1,6 +1,6 @@
 // Public spot feeds. Resolve every instrument against an exchange directory before constructing URLs.
 const venues=['binance','coinbase','kraken']
-const periods=[1,5,15,60,240,720,1440,10080]
+const periods=[1,5,15,30,60,240,720,1440,10080]
 const cache=new Map(),pending=new Map()
 let busy=0
 const bin='https://data-api.binance.vision/api/v3/',kr='https://api.kraken.com/0/public/'
@@ -103,9 +103,10 @@ async function history(venue,id,minutes){
    let data,step=minutes
    const symbol=encodeURIComponent(id)
    if(venue==='binance'){
-     const interval=['1m','5m','15m','1h','4h','12h','1d','1w'][periods.indexOf(minutes)]
+     const interval=['1m','5m','15m','30m','1h','4h','12h','1d','1w'][periods.indexOf(minutes)]
      data=await read(bin+'klines?symbol='+symbol+'&interval='+interval+'&limit=360')
    }else if(venue==='coinbase'){
+     if(minutes===30)step=15
      if(minutes===240||minutes===720)step=60
      if(minutes===10080)step=1440
      data=await read('https://api.exchange.coinbase.com/products/'+symbol+'/candles?granularity='+step*60)

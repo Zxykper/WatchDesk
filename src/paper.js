@@ -214,7 +214,7 @@ function sync(){
 function quote(name,daily=false){
  const tick=ticks.get(name),price=fresh(tick,Date.now())
  if(!daily)return {price,source:price?stamp(tick):'等待有效报价'}
- const item=[stock,...stocks].find(s=>s.remote&&!s.index&&s.name===name)
+ const item=[stock,...stocks].find(s=>s.remote&&!s.spot&&!s.index&&s.name===name)
  const bar=item?.data.at(-1)
  return {price:bar?.c,source:bar?bar.date+' 日线'+(item.stale?' · 旧缓存':''):'请先加载该股日线'}
 }
@@ -289,7 +289,7 @@ function selectStock(){
 function ticket(n,d,v,amount){
  if(replay)return
  const item=getItem(n)
- if(!item||item.index){toast('请先搜索并加载 '+n);return}
+ if(!item||item.spot||item.index){toast('请先搜索并加载 '+n);return}
  if(item!==stock){
    $('#calendarPeriods [data-mode="D"]').click()
    choose(item)
@@ -320,7 +320,7 @@ function calculate(a){
  const tp=level('#ptTp',1),sl=level('#ptSl',-1)
  const caps=cn&&t?.upper&&stamp(t).slice(0,10)===today()?t:null
  let error=''
- if(!stock.remote||stock.index||name!==stock.name)error='请选择可交易个股'
+ if(!stock.remote||stock.spot||stock.index||name!==stock.name)error='请选择可交易个股'
  else if(replay)error='回放中暂停模拟交易'
  else if(!buying&&!maximum)error=state.orders.some(o=>o.name===name&&o.status==='pending'&&o.trigger==='exit')?'保护单锁仓，请先到委托页撤单':pos?.frozen?'T+1 冻结，今日无可卖股份':pos?'可卖数量已被委托冻结':'暂无持仓，无法卖出'
  else if(!v||v<=0)error=daily()?'请先加载该股日线':marketOrder?'暂无有效报价，可选择日线练习':'请输入有效委托价'
@@ -572,7 +572,7 @@ let mapCache
 function overlay({start,end,x,y,width,A}){
  const layer=$('#ptLayer')
  if(enabled&&stock.name!==name){selectStock();render()}
- if(!enabled||!marks||replay||!stock.remote||stock.index||A<85||!Number.isInteger(mode)&&basis.value!=='close'){
+ if(!enabled||!marks||replay||!stock.remote||stock.spot||stock.index||A<85||!Number.isInteger(mode)&&basis.value!=='close'){
    layer.replaceChildren();lastFrame='';return
  }
  if(mapCache?.rows!==rows||mapCache.state!==state||mapCache.name!==name){
@@ -724,7 +724,7 @@ function practice(side){
 }
 $('#practiceOpen').onclick=()=>{
  pauseReplay()
- if(!stock.remote||stock.index)return alert('回放交易仅支持联网个股')
+ if(!stock.remote||stock.spot||stock.index)return alert('回放交易仅支持联网个股')
  read();practice();$('#practice').showModal()
 }
 $('#practiceClose').onclick=()=>$('#practice').close()

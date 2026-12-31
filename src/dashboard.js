@@ -257,10 +257,12 @@ const fields={symbol:'名称',live:'最新价',change:'涨幅',spark:'分时'}
 const cols=prefs.cols={live:true,change:true,spark:true,close:false}
 if(prefs.sort==='close')prefs.sort='live'
 function closeHint(item){
+ if(item.spot)return item.venue+' · UTC'
  const bar=item.data.at(-1)
  return '日收 '+fmt(bar.c)+' · '+bar.date
 }
 function moveOf(item,tick){
+ if(globalThis.cryptoMarket&&tick)return tick.change
  const base=tick?.prev??item.data.at(tick?-1:-2)?.c
  return base?((tick?.price??item.data.at(-1).c)/base-1)*100:null
 }
@@ -282,7 +284,7 @@ function tintRow(row,move,date,tick){
  row.classList.toggle('atLimit',!!limit)
 }
 function paintMove(cell,v){
- const text=v==null?'—':(v>0?'+':'')+fmt(v)+'%'
+ const text=v==null?'—':(v>0?'+':'')+(globalThis.cryptoMarket?v.toFixed(2):fmt(v))+'%'
  if(cell.textContent!==text)cell.textContent=text
  cell.style.color=watchColor(v)
 }
@@ -331,7 +333,7 @@ function paintTick(cell,item,tick){
  cell.style.color=stale?'var(--warn-ui,#eabd73)':contrast(tick.price>=(tick.prev??item.data.at(-1).c)?up:down)
  if(lastQuoteTime!==tick.time||!lastQuoteStamp){lastQuoteTime=tick.time;lastQuoteStamp=etStamp(tick.time)}
  const stamp=lastQuoteStamp
- const title=stamp+(globalThis.chinaMarket?' 北京时间 · 较昨收\n'+closeHint(item):' ET · 较最近日线收盘\n'+closeHint(item))
+ const title=globalThis.cryptoMarket?new Date(tick.time).toISOString()+' · '+item.venue:stamp+(globalThis.chinaMarket?' 北京时间 · 较昨收\n'+closeHint(item):' ET · 较最近日线收盘\n'+closeHint(item))
  if(cell.title!==title)cell.title=title
  if(cell.changeCell){
    const move=moveOf(item,tick)
@@ -2019,7 +2021,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
    for(const btn of panel.querySelectorAll('[data-theme-pick]')){
      btn.setAttribute('aria-pressed',String(btn.dataset.themePick===themeName))
    }
-   $('#prefMarket').textContent=chinaMarket?'A 股':'美股'
+   $('#prefMarket').textContent=globalThis.cryptoMarket?'虚拟货币':chinaMarket?'A 股':'美股'
    $('#prefFeed').textContent=chinaMarket?'日线优先 '+(feedPrefs.day==='tencent'?'腾讯':'东方财富')+' · 快照优先 '+(feedPrefs.tick==='sina'?'新浪':'腾讯'):(useFutu?'富途 OpenD':'Yahoo Finance')
    const noChart=$('#qualityBtn').hidden
    $('#prefQuality').textContent=noChart?'查看在线行情时可用':'查看报价时间、连接状态及分钟线显示选项'

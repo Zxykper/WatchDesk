@@ -300,7 +300,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.1'}catch{return '1.7.1'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.2'}catch{return '1.7.2'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
@@ -369,10 +369,14 @@ const server=http.createServer(async(req,res)=>{
       return res.end(faviconSvg)
     }
     const entry=['/','/index.html'].includes(url.pathname)
-    const route=entry&&url.searchParams.get('market')==='crypto'?'/coins.html':entry?(['us','cn'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
+    const route=entry?(['us','cn','crypto'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
     // The directory loads on demand after the privacy notice.
     if(Object.hasOwn(assets,route)){
-      const file=await fs.readFile(path.join(__dirname,'src',route))
+      let file=await fs.readFile(path.join(__dirname,'src',route))
+      if(route==='/index.html'&&url.searchParams.get('market')==='crypto'){
+        const spot=await fs.readFile(path.join(__dirname,'src','coins.html'),'utf8')
+        file=Buffer.from(file.toString().replace('<!-- spot tools -->',()=>spot))
+      }
       const mime=assets[route]
       const headers={'Content-Type':mime.startsWith('image/')?mime:mime+'; charset=utf-8'}
       if(route==='/sw.js')headers['Service-Worker-Allowed']='/'
