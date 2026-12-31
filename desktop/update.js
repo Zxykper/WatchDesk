@@ -10,8 +10,9 @@ const runtime='runtime/node.exe'
 const wait=ms=>new Promise(done=>setTimeout(done,ms))
 function check(ok){if(!ok)throw Error('Invalid update')}
 function version(v){
- check(typeof v==='string'&&/^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$/.test(v))
- return v.split('.').reduce((n,x)=>n*10000+Number(x),0)
+ check(typeof v==='string'&&/^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})(?:\.([1-9]\d?))?$/.test(v))
+ const [major,minor,patch,fix=0]=v.split('.').map(Number)
+ return ((major*10000+minor)*10000+patch)*100+fix
 }
 function manifest(raw,publicKey=key){
  check(raw.length<=65536)
@@ -70,14 +71,32 @@ async function request(url,headers={},get=fetch){
  }
  throw Error('Redirect limit')
 }
-async function latest(){
- const r=await request(base+'latest/download/watchdesk-update.json')
+async function releaseManifest(relative,get,publicKey,optional=false){
+ const r=await request(base+relative,{},get)
+ if(optional&&r.status===404){await r.body?.cancel();return null}
  if(r.status!==200)throw Error("Source unavailable")
  const chunks=[]
  let size=0
  for await(const b of r.body){size+=b.length;check(size<=65536);chunks.push(b)}
  const raw=Buffer.concat(chunks)
- return {raw,m:manifest(raw)}
+ return {raw,m:manifest(raw,publicKey)}
+}
+// Keep latest readable by older clients. Hotfix tags are consecutive prereleases.
+async function latest(current,get=fetch,publicKey=key){
+ version(current)
+ const stable=await releaseManifest('latest/download/watchdesk-update.json',get,publicKey)
+ const parts=current.split('.'),line=parts.slice(0,3).join('.')
+ if(stable.m.version!==line)return stable
+ let found=stable
+ const installed=Number(parts[3]||0)
+ for(let i=installed+1;i<=Math.min(installed+5,99);i++){
+   const target=line+'.'+i
+   const fix=await releaseManifest('download/v'+target+'/watchdesk-update.json',get,publicKey,true)
+   if(!fix)break
+   check(fix.m.version===target)
+   found=fix
+ }
+ return found
 }
 async function download(m,type,file,get=fetch,restart=false,progress=()=>{}){
  const f=m[type]
@@ -272,7 +291,7 @@ const backupPattern=/^backup-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 function events(work){
  try{return JSON.parse(fs.readFileSync(path.join(work,'history.json'))).filter(e=>
    Number.isSafeInteger(e.at)&&['download','install','rollback','recover','delete','failed'].includes(e.op)&&
-   [e.from,e.to].every(s=>/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s))).slice(0,100)}
+   [e.from,e.to].every(s=>/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:\.[1-9]\d?)?$/.test(s))).slice(0,100)}
  catch{return []}
 }
 function logEvent(work,op,from,to){
@@ -403,7 +422,7 @@ async function main(){
    return console.log('OK')
  }
  if(op==='check'){
-   const {raw,m}=await latest()
+   const {raw,m}=await latest(current)
    if(version(m.version)<=version(current))return console.log('CURRENT')
    const mode=kind(m,root)
    const id=digest(raw)
@@ -480,7 +499,7 @@ async function main(){
    if(stage)fs.rmSync(stage,{recursive:true,force:true})
  }
 }
-module.exports={packageResponse,failureCode,catalog,logEvent,prepareRollback,removeBackup,recover,launch,digest,manifest,kind,download,unpack,transaction,restore,version,request}
+module.exports={latest,packageResponse,failureCode,catalog,logEvent,prepareRollback,removeBackup,recover,launch,digest,manifest,kind,download,unpack,transaction,restore,version,request}
 if(require.main===module)main().catch(e=>{
  if(['check','download'].includes(process.argv[2]))console.log('ERROR|'+failureCode(e))
  process.exitCode=1

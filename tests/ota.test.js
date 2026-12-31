@@ -39,6 +39,30 @@ test('OTA authenticates exact release, checks platform, paths, key and numeric v
  assert.ok(version('1.10.0')>version('1.9.99'))
  for(const s of ['1.0','01.2.3','1.2.3-beta','1.2.3\n'])assert.throws(()=>version(s))
 })
+test('signed hotfixes are ordered, pinned to the current line and cannot replace a newer stable release',async t=>{
+ const {latest}=require('../desktop/update')
+ const {m}=fixture(t)
+ const reply=v=>new Response(envelope({...m,version:v}))
+ const calls=[]
+ const get=async url=>{
+   calls.push(url)
+   if(String(url).includes('/latest/'))return reply('2.0.0')
+   if(String(url).includes('/v2.0.0.1/'))return reply('2.0.0.1')
+   if(String(url).includes('/v2.0.0.2/'))return reply('2.0.0.2')
+   return new Response(null,{status:404})
+ }
+ assert.equal((await latest('1.9.9.4',get,publicKey)).m.version,'2.0.0')
+ assert.equal(calls.length,1)
+ assert.equal((await latest('2.0.0',get,publicKey)).m.version,'2.0.0.2')
+ assert.equal((await latest('2.0.0.1',get,publicKey)).m.version,'2.0.0.2')
+ assert.ok(version((await latest('2.0.0.2',get,publicKey)).m.version)<=version('2.0.0.2'))
+ assert.ok(version('2.0.0.10')>version('2.0.0.9'))
+ assert.ok(version('2.0.1')>version('2.0.0.99'))
+ for(const v of ['2.0.0.0','2.0.0.01','2.0.0.100','2.0.0.1.2'])assert.throws(()=>version(v))
+ for(const bad of [()=>reply('2.0.0.2'),()=>new Response('{}'),()=>new Response(null,{status:502})]){
+   await assert.rejects(latest('2.0.0',url=>String(url).includes('/latest/')?get(url):bad(),publicKey))
+ }
+})
 test('OTA restricts redirects to HTTPS GitHub asset hosts',async()=>{
  for(const to of ['http://github.com/','https://127.0.0.1/','https://github.com.invalid/','https://example.org/']){
    let calls=0

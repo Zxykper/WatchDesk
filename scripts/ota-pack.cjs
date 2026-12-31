@@ -2,7 +2,9 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const {gzipSync}=require('node:zlib')
 const {digest,manifest}=require('../desktop/update')
-const version=require('../package.json').version
+const revision=Number(process.argv[5]||0)
+if(!Number.isInteger(revision)||revision<0||revision>99)throw Error('Invalid hotfix')
+const version=require('../package.json').version+(revision?'.'+revision:'')
 const [root,out,notes]=process.argv.slice(2)
 const files=fs.readdirSync(root,{recursive:true,withFileTypes:true}).filter(e=>e.isFile()).map(e=>
  path.relative(root,path.join(e.parentPath,e.name)).replaceAll('\\','/')).sort()

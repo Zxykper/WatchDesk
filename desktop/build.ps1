@@ -1,4 +1,4 @@
-param([string]$Output, [string]$SdkCache)
+param([string]$Output, [string]$SdkCache, [ValidateRange(0,99)][int]$Hotfix=0)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
 if (!$Output) { $Output = Join-Path $project 'dist\WatchDesk' }
@@ -49,6 +49,22 @@ $stream = [IO.File]::Create($icon)
 try { [Drawing.Icon]::FromHandle($img.GetHicon()).Save($stream) }
 finally { $stream.Dispose();$g.Dispose();$img.Dispose();$pen.Dispose();$bg.Dispose() }
 $compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\WatchDesk.cs" "$PSScriptRoot\Updates.cs" "$PSScriptRoot\UpdateCenter.cs" /r:System.Security.dll /r:System.Web.Extensions.dll
+$sourcePath = "$PSScriptRoot\WatchDesk.cs"
+$manifestPath = "$PSScriptRoot\app.manifest"
+if ($Hotfix) {
+    $base = (Get-Content "$project\package.json" -Raw | ConvertFrom-Json).version
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    foreach ($file in @('WatchDesk.cs','app.manifest')) {
+        $body = [IO.File]::ReadAllText("$PSScriptRoot\$file").Replace("$base.0""","$base.$Hotfix""")
+        [IO.File]::WriteAllText("$Output\$file",$body,$utf8)
+    }
+    $sourcePath = "$Output\WatchDesk.cs"
+    $manifestPath = "$Output\app.manifest"
+    $serverPath = "$runtime\server.js"
+    $body = [IO.File]::ReadAllText($serverPath).Replace("'$base'","'$base.$Hotfix'")
+    [IO.File]::WriteAllText($serverPath,$body,$utf8)
+}
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/win32manifest:$manifestPath" "/out:$Output\WatchDesk.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$Output\Microsoft.Web.WebView2.Core.dll" "/r:$Output\Microsoft.Web.WebView2.WinForms.dll" $sourcePath "$PSScriptRoot\Updates.cs" "$PSScriptRoot\UpdateCenter.cs" /r:System.Security.dll /r:System.Web.Extensions.dll
 if ($LASTEXITCODE -ne 0) { throw 'Desktop compilation failed' }
+if ($Hotfix) { Remove-Item -LiteralPath $sourcePath,$manifestPath }
 Write-Output "$Output\WatchDesk.exe"

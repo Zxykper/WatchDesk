@@ -6,7 +6,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 sealed partial class Desk {
-    static readonly string current=typeof(Desk).Assembly.GetName().Version.ToString(3);
+    static readonly Version buildVersion=typeof(Desk).Assembly.GetName().Version;
+    static readonly string current=buildVersion.ToString(buildVersion.Revision>0?4:3);
     static readonly string updates=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WatchDesk","OTA");
     static readonly string probe=Environment.GetEnvironmentVariable("WD_OTA_PROBE");
     bool checking,scheduled;

@@ -376,7 +376,7 @@
            if(msg==='ota:open')page.dispatchEvent(new Event('ota-open'))
            if(msg==='ota:download-on'||msg==='ota:download-off')showDownload(msg==='ota:download-on')
            if(msg==='ota:on'||msg==='ota:off')show(msg==='ota:on')
-           if(/^ota:available:(?:\d+\.\d+\.\d+)?$/.test(msg)){
+           if(/^ota:available:(?:\d+\.\d+\.\d+(?:\.[1-9]\d?)?)?$/.test(msg)){
              const version=msg.slice(14)
              for(const el of [byId('preferencesOpen'),byId('otaNav'),byId('otaBadge')])el?.classList.toggle('otaAvailable',!!version)
              byId('otaBadge').textContent=version?t('发现新版本')+' v'+version:''

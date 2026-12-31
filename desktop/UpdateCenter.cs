@@ -83,7 +83,7 @@ sealed partial class Desk {
         return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser));
     }
     static string[] Snapshots(){
-        return Directory.Exists(Ota("snapshots"))?Directory.GetFiles(Ota("snapshots"),"*.dpapi").Where(x=>System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(x),@"^[0-9]{17}-[0-9]+\.[0-9]+\.[0-9]+\.dpapi$")).OrderByDescending(x=>x).ToArray():new string[0];
+        return Directory.Exists(Ota("snapshots"))?Directory.GetFiles(Ota("snapshots"),"*.dpapi").Where(x=>System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(x),@"^[0-9]{17}-[0-9]+\.[0-9]+\.[0-9]+(?:\.[1-9][0-9]?)?\.dpapi$")).OrderByDescending(x=>x).ToArray():new string[0];
     }
     bool embedded;
     string generation="",releaseNotes="",rate="";
