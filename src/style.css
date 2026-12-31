@@ -2640,7 +2640,11 @@ body:is(.focusMode,.replaying) #deskShortcuts{display:none}
 #paperDock{container-type:inline-size;container-name:paper}
 /* Keep actions reachable even when long balances exceed the compact layout. */
 @media(min-width:721px){
- #paperDock:not(.wdInRight) #ptSummary{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:thin}
+ #paperDock:not(.wdInRight) #ptBar,
+ #paperDock:not(.wdInRight) #ptSummary{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+ #paperDock:not(.wdInRight) #ptBar{height:auto;min-height:44px}
+ #paperDock:not(.wdInRight) #ptSummary{flex:0 1 auto;min-width:0;padding-block:2px}
+ #paperDock :is(#ptBar,#ptSummary)::-webkit-scrollbar{display:none}
  #paperDock:not(.wdInRight) #ptSummary strong{flex:none}
 }
 @container paper (max-width:1160px){

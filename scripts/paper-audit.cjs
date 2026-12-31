@@ -29,6 +29,14 @@ for(const market of ['cn','us']){
  await page.goto(url)
  await page.waitForSelector('#list .row')
  await click('paperOpen')
+ assert.equal(await page.locator('#watchSidebar #dataInfo').count(),cn?0:1)
+ if(cn)assert.equal(await page.locator('#qualityPanel #dataInfo').count(),1)
+ for(const width of [1024,1100,1280,1366]){
+   await page.setViewportSize({width,height:768})
+   await page.waitForTimeout(150)
+   const metrics=await page.locator('#ptBar,#ptSummary').evaluateAll(nodes=>nodes.map(n=>[getComputedStyle(n).scrollbarWidth,n.scrollHeight-n.clientHeight]))
+   assert.deepEqual(metrics,[['none',0],['none',0]],market+' '+width+' '+JSON.stringify(metrics))
+ }
  if(await page.getAttribute('#ptFold','aria-expanded')==='false')await click('ptFold')
  await page.waitForSelector('#ptLayer b[title*="模拟卖出"]')
  await page.locator('#ptTable button',{hasText:'止盈止损'}).click()

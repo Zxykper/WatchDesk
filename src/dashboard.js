@@ -1004,7 +1004,8 @@ $('#dataImport').onclick=()=>$('#upload').click()
      applyModules(value.modules)
    }
  }
- const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{}),dataInfo:'数据与时段说明',eventBox:'近期信号'}
+ if(chinaMarket)$('#qualityNote').after($('#dataInfo'))
+ const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{dataInfo:'数据与时段说明'}),eventBox:'近期信号'}
  const baseModules=Object.keys(moduleNames).map(id=>({id,visible:true}))
  let moduleState
  function applyModules(items){
