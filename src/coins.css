@@ -1,0 +1,72 @@
+:root{color-scheme:dark;--bg:#090f19;--panel:#121c2b;--edge:#2a394b;--ink:#e3ebf7;--muted:#a1b2c9;--accent:#63dfce;--up:#4cdabd;--down:#ff7889}
+:root[data-theme=carbon]{--bg:#101012;--panel:#1b1b1e;--edge:#38383c}
+:root[data-theme=light]{color-scheme:light;--bg:#f1f5fa;--panel:white;--edge:#d9e2ed;--ink:#152742;--muted:#526680;--accent:#007568;--up:#007565;--down:#bd3047}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.top{background:var(--panel);padding:9px 14px;border-bottom:1px solid var(--edge);gap:10px}
+.top b{color:var(--accent);font-size:19px}
+.top nav{gap:1px}
+#lang{margin-right:auto}
+#status,.meta,small,#readout,#breadth,thead,dialog p{color:var(--muted);font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,30vw,480px);gap:10px;padding:10px}
+main>section,dialog{min-width:0;border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);padding:14px}
+#detail,#markets{display:flex;flex-direction:column;gap:10px}
+#markets{max-height:calc(100dvh - 80px);min-height:465px}
+button,a,select,input,textarea{background:var(--bg);border:1px solid var(--edge);border-radius:6px;color:inherit;font:inherit;font-size:13px;padding:6px 10px;min-width:0;max-width:100%}
+button,a,select{cursor:pointer;text-decoration:none}
+nav a,.periods button,#tabs button,td button{background:transparent;border-color:transparent}
+button:hover:not(:disabled),a:hover,[aria-current],button[aria-pressed=true],tr:hover,tr.chosen{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent)}
+button:disabled{opacity:.46;cursor:default}
+.primary{background:var(--accent);color:var(--bg)}
+input:not([type=checkbox]){flex:1;min-width:95px}
+input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
+strong{font-size:clamp(17px,2vw,25px);overflow-wrap:anywhere}
+.quote{gap:10px}
+.meta{justify-content:space-between}
+#metrics{margin-right:auto}
+.periods,#alarm{border-top:1px solid var(--edge);padding-top:9px}
+#minus{margin-left:auto}
+#readout{min-height:20px}
+.plot{position:relative;min-height:280px;flex:1 0 43vh;background:var(--bg);border-radius:6px}
+#chart{position:absolute;width:100%;height:100%;touch-action:pan-y}
+#loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+#events,#error{color:var(--down)}
+#tabs{gap:1px}
+#tabs button{flex:auto;padding-inline:5px}
+.scroll{flex:auto;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+table{border-collapse:collapse;table-layout:fixed;width:100%;text-align:right;font-size:13px;overflow-wrap:anywhere}
+th{position:sticky;top:0;background:var(--panel);font-weight:500;padding:7px 0}
+th:first-child{width:39%;text-align:left}
+td{border-top:1px solid var(--edge);padding:4px 0}
+td:first-child{text-align:left}
+td button{padding:6px 0;text-align:left;overflow-wrap:anywhere;font-weight:600}
+tr{cursor:pointer}
+.pager{justify-content:space-between}
+dialog{width:min(460px,94vw)}
+dialog::backdrop{background:#02081599}
+textarea{width:100%;font:15px/1.6 monospace}
+.jump{display:none}
+@media(max-width:720px){
+ main{grid-template-columns:100%;padding:4px;gap:6px}
+ main>section{padding:9px}
+ .top{padding:7px;gap:5px}
+ #venue{order:2}
+ #status{order:3;flex:auto}
+ #refresh{order:4}
+ .jump{display:block}
+ #markets{max-height:none}
+ .scroll{max-height:62dvh}
+ .plot{flex-basis:38dvh;min-height:245px}
+ button,a,select,input{padding:8px 7px;min-height:38px}
+ input[type=checkbox]{min-height:0}
+ input:not([type=checkbox]),textarea{font-size:16px}
+ .periods{gap:2px}
+ .periods button{flex:auto}
+ #readout{min-height:36px}
+}
+
+html.deskNative:not(.deskFull) body .top{padding-top:40px}
+html.deskNative:not(.deskFull) #markets{max-height:calc(100dvh - 115px)}
+#readout,#metrics,#error{overflow-wrap:anywhere}

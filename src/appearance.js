@@ -24,7 +24,7 @@ function valid(p){
 if(typeof document==='undefined'){module.exports={normalize,resolve,valid};return}
 const media=window.matchMedia?.('(prefers-color-scheme: dark)')
 const market=new URLSearchParams(location.search).get('market')
-const key=(market==='cn'?'cn:':'')+'wd7.appearance'
+const key=(market==='cn'?'cn:':market==='crypto'?'crypto:':'')+'wd7.appearance'
 // Theme is device-wide. Rise/fall colors stay in each market's existing record.
 const themeKey='watchdesk.theme.v1'
 function shared(pref){
@@ -39,7 +39,7 @@ let saved
 try{
  const raw=window.localStorage.getItem(key)
  saved=JSON.parse(raw)
- if(!raw&&window.localStorage.getItem((market==='cn'?'cn:':'')+'watchdesk.v2')!==null)saved={theme:'night'}
+ if(!raw&&window.localStorage.getItem((market==='cn'?'cn:':market==='crypto'?'crypto:':'')+'watchdesk.v2')!==null)saved={theme:'night'}
  if(!raw&&market&&!saved&&window.deskPrivacy?.accepted){
    const options=normalize()
    const cn=market==='cn'
@@ -79,7 +79,7 @@ window.addEventListener('focus',resume)
 window.addEventListener('pagehide',()=>clearTimeout(timer))
 window.deskAppearance={normalize,resolve,valid,current,shell,watch,saved,key,themeKey,shared,saveTheme}
 shell(current(saved))
-if(!market){
+if(!market||market==='crypto'){
  const pref=normalize(saved)
  watch(pref,function update(theme){shell(theme);watch(pref,update)})
 }

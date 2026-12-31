@@ -13,7 +13,7 @@ const guideSuffix=new URLSearchParams(location.search).get('tour')==='1'?'&tour=
 let restoring=false
 try{
  const saved=localStorage.getItem('watchdesk.lastMarket')
- if(window.deskPrivacy?.accepted&&(saved==='us'||saved==='cn')){
+ if(window.deskPrivacy?.accepted&&(saved==='us'||saved==='cn'||saved==='crypto')){
    location.replace('/?market='+saved+guideSuffix)
    restoring=true
    document.documentElement.hidden=true
@@ -24,7 +24,7 @@ try{
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#18262d,transparent 65%),#0e1014;color:#eff3f8;font:15px "Segoe UI","Microsoft YaHei",sans-serif}
-main{width:min(680px,90vw);padding:42px 0}
+main{width:min(840px,90vw);padding:42px 0}
 header{display:flex;gap:10px;align-items:center;font-weight:650;font-size:18px}
 :root{--control-radius:6px}
 @media(max-width:720px){:root{--control-radius:8px}}
@@ -33,9 +33,9 @@ header button:is(:hover,:focus-visible){border-color:#59dbc7;outline:none}
 html[lang=en] .brandZh{display:none}
 header span{color:#97a7b5;font-size:14px;font-weight:500}
 h1{font-size:clamp(26px,5vw,34px);margin:36px 0 22px;letter-spacing:1px}
-nav{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 a{--accent:#59dbc7;display:block;background:linear-gradient(135deg,#1d242c,#171a21);border:1px solid #343d47;border-radius:16px;padding:24px;color:inherit;text-decoration:none;transition:border-color .18s,background .18s}
-a+a{--accent:#ff928c}
+a+a{--accent:#ff928c}a:last-child{--accent:#ebbe73}
 a:is(:hover,:focus-visible){border-color:var(--accent);background:#202933;outline:none}
 b{font:600 13px Consolas,monospace;letter-spacing:1px;color:var(--accent)}
 strong{display:block;font-size:25px;margin:20px 0 6px}
@@ -43,7 +43,7 @@ i{float:right;color:var(--accent);font:24px sans-serif}
 p{color:#adbac8;margin:0;font-size:14px}
 small{display:block;color:#b2c0cf;margin-top:26px;line-height:1.8;font-size:13px}
 kbd{display:inline-block;margin-left:8px;padding:1px 6px;font:600 11px Consolas,monospace;border:1px solid #415060;border-radius:4px;color:#cbd7e4;background:#141b23;vertical-align:middle}
-@media(max-width:550px){nav{grid-template-columns:1fr}a{padding:20px}strong{margin-top:10px}}
+@media(max-width:720px){nav{grid-template-columns:1fr}a{padding:20px}strong{margin-top:10px}}
 html[data-theme=light] body{background:radial-gradient(ellipse at 50% 0,#deefee,transparent 65%),#f3f6fa;color:#182b41}
 html[data-theme=light] :is(header span,p,small){color:#41546c}
 html[data-theme=light] :is(header button,kbd,a){background:white;color:#182b41;border-color:#bbcad7}
@@ -54,7 +54,7 @@ html body :is(header button,a):focus-visible{outline:2px solid currentColor;outl
 header button{min-height:36px}
 nav a{line-height:1.45;border-radius:12px}
 nav a b{font-variant-numeric:tabular-nums}
-@media(max-width:550px){
+@media(max-width:720px){
  main{padding-block:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-bottom))}
  header button{min-height:40px}
  nav{gap:12px}
@@ -67,8 +67,9 @@ nav a b{font-variant-numeric:tabular-nums}
 <nav aria-label="选择市场">
 <a href="/?market=us"><i aria-hidden="true">→</i><b>US · USD<kbd>1</kbd></b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
 <a href="/?market=cn"><i aria-hidden="true">→</i><b>CN · CNY<kbd>2</kbd></b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
+<a href="/?market=crypto"><i aria-hidden="true">→</i><b>24 / 7<kbd>3</kbd></b><strong>加密货币</strong><p>现货行情 · UTC</p></a>
 </nav>
-<small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 可快速进入。</small>
+<small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 / 3 可快速进入。</small>
 </main>
 <script>
 if(window.i18n){
@@ -85,6 +86,7 @@ if(guideSuffix)for(const link of document.querySelectorAll('nav a'))link.href+=g
 document.addEventListener('keydown',e=>{
  if(!window.deskPrivacy?.accepted||e.metaKey||e.ctrlKey||e.altKey)return
  if(e.key==='1')location.href='/?market=us'+guideSuffix
+ if(e.key==='3')location.href='/?market=crypto'+guideSuffix
  if(e.key==='2')location.href='/?market=cn'+guideSuffix
 })
 if(!restoring&&window.deskPrivacy?.accepted)window.chrome?.webview?.postMessage('watchdesk-ready')

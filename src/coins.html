@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121b29"><title>观澜 · 加密货币</title>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/i18n.js"></script><link rel="stylesheet" href="/privacy.css"><script src="/privacy.js"></script>
+<script src="/appearance.js"></script><link rel="stylesheet" href="/coins.css">
+</head><body>
+<div class="top row">
+<b>观澜</b>
+<nav class="row"><a href="/?market=us">美股</a><a href="/?market=cn">A 股</a><a aria-current="page">币市</a></nav>
+<button id="lang">EN</button>
+<select id="venue" aria-label="交易所"><option value="binance">Binance</option><option value="coinbase">Coinbase</option><option value="kraken">Kraken</option></select>
+<span id="status" role="status"></span><button id="refresh">刷新</button><a class="jump" href="#markets">找币 ↓</a>
+</div>
+<main>
+<section id="detail">
+<div class="row quote"><button id="star" aria-label="自选" disabled>☆</button><strong id="pair">—</strong><strong id="price">—</strong><b id="change"></b></div>
+<div class="row meta"><span id="metrics"></span><label title="直连交易所并发送当前交易对"><input type="checkbox" id="live">实时推送</label><span id="tick"></span></div>
+<div class="row periods" id="periods"></div>
+<div class="row"><button id="ma">MA20</button><button id="rsi">RSI14</button><button id="formula">公式</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button></div>
+<div id="readout"></div>
+<div class="plot"><canvas id="chart" aria-label="现货价格与成交量"></canvas><span id="loading" role="status"></span></div>
+<div class="row meta"><span id="asof"></span><span>行情可能延迟，仅供研究</span></div>
+<form class="row" id="alarm"><b>价格预警</b><select id="side" aria-label="方向"><option value="up">上穿</option><option value="down">下穿</option></select><input type="number" step="any" min="0" required id="threshold" placeholder="目标价" aria-label="目标价"><button class="primary" id="add" disabled>添加</button></form>
+<div id="rules" class="row"></div><small>预警与异动仅在当前交易所页面前台运行。实时推送将直连交易所。</small>
+<div id="events" role="log"></div>
+</section>
+<section id="markets">
+<div class="row"><input type="search" id="search" placeholder="搜索全部交易对" aria-label="搜索全部交易对"><select id="currency" aria-label="计价币"></select></div>
+<div class="row" id="tabs"><button value="amount">成交额</button><button value="up">涨幅</button><button value="down">跌幅</button><button value="watch">自选</button><button value="radar">异动</button></div>
+<div id="breadth"></div>
+<div class="scroll"><table><thead><tr><th scope="col">交易对</th><th scope="col">最新价</th><th scope="col" id="sortLabel">涨跌幅</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="row pager"><button id="prev">上一页</button><span id="pages"></span><button id="next">下一页</button></div>
+</section>
+</main>
+<dialog id="editor"><form method="dialog">
+<h2>公式</h2><textarea id="source" aria-label="公式" maxlength="4000" rows="7" spellcheck="false"></textarea>
+<p>仅绘制数值线，使用当前周期的实际成交柱。</p>
+<select id="pane" aria-label="位置"><option value="main">主图</option><option value="sub">副图</option></select>
+<p id="error" role="alert"></p><div class="row"><button value="cancel">取消</button><button id="clear" type="button">移除</button><button class="primary" type="button" id="apply">应用公式</button></div>
+</form></dialog>
+<script src="/market.js"></script><script src="/tdx.js"></script><script src="/coins.js"></script>
+</body></html>

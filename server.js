@@ -231,7 +231,7 @@ async function loadHistory(name,force,fetcher,dir) {
 }
 
 const faviconSvg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f1826"/><rect x=".75" y=".75" width="30.5" height="30.5" rx="6.25" fill="none" stroke="#58dacf" stroke-opacity=".35" stroke-width="1.5"/><path d="M5.5 22.5L12 11.5L17 18L26.5 6.5M14.5 25L26.5 13" fill="none" stroke="#58dacf" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-const assets={'/privacy.js':'text/javascript','/privacy.css':'text/css','/appearance.js':'text/javascript','/downloads.js':'text/javascript','/manifest.webmanifest':'application/manifest+json','/sw.js':'text/javascript','/apple-touch-icon.png':'image/png','/icon-192.png':'image/png','/icon-512.png':'image/png','/i18n.js':'text/javascript','/i18n-en.js':'text/javascript','/widgets.js':'text/javascript','/flowboard.js':'text/javascript','/pinyin-pro.js':'text/javascript','/insights.js':'text/javascript','/paper.js':'text/javascript','/sizing.js':'text/javascript','/journal.js':'text/javascript','/funds.js':'text/javascript','/strategy.js':'text/javascript','/plans.js':'text/javascript','/cnview.js':'text/javascript','/welcome.html':'text/html','/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/cloud.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
+const assets={'/coins.html':'text/html','/coins.js':'text/javascript','/coins.css':'text/css','/privacy.js':'text/javascript','/privacy.css':'text/css','/appearance.js':'text/javascript','/downloads.js':'text/javascript','/manifest.webmanifest':'application/manifest+json','/sw.js':'text/javascript','/apple-touch-icon.png':'image/png','/icon-192.png':'image/png','/icon-512.png':'image/png','/i18n.js':'text/javascript','/i18n-en.js':'text/javascript','/widgets.js':'text/javascript','/flowboard.js':'text/javascript','/pinyin-pro.js':'text/javascript','/insights.js':'text/javascript','/paper.js':'text/javascript','/sizing.js':'text/javascript','/journal.js':'text/javascript','/funds.js':'text/javascript','/strategy.js':'text/javascript','/plans.js':'text/javascript','/cnview.js':'text/javascript','/welcome.html':'text/html','/indicators.js':'text/javascript','/editor.js':'text/javascript','/dashboard.js':'text/javascript','/research.js':'text/javascript','/cloud.js':'text/javascript','/workspace.js':'text/javascript','/index.html':'text/html','/style.css':'text/css','/market.js':'text/javascript',
   '/signals.js':'text/javascript','/app.js':'text/javascript','/tdx.js':'text/javascript','/quotes.js':'text/javascript'}
 // Custom OpenAI endpoints only. Pin the checked public address to the TLS connection.
 const blockedAI=new (require('node:net').BlockList)()
@@ -300,7 +300,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.6.46'}catch{return '1.6.46'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.0'}catch{return '1.7.0'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
@@ -369,7 +369,7 @@ const server=http.createServer(async(req,res)=>{
       return res.end(faviconSvg)
     }
     const entry=['/','/index.html'].includes(url.pathname)
-    const route=entry?(['us','cn'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
+    const route=entry&&url.searchParams.get('market')==='crypto'?'/coins.html':entry?(['us','cn'].includes(url.searchParams.get('market'))?'/index.html':'/welcome.html'):url.pathname
     // The directory loads on demand after the privacy notice.
     if(Object.hasOwn(assets,route)){
       const file=await fs.readFile(path.join(__dirname,'src',route))
@@ -380,6 +380,13 @@ const server=http.createServer(async(req,res)=>{
       return res.end(file)
     }
     const q=(url.searchParams.get('q')||'').trim()
+    if(route==='/api/crypto/board'||route==='/api/crypto/bars'){
+      const feed=require('./src/crypto-feed'),venue=url.searchParams.get('venue')
+      try{
+        const data=route.endsWith('/board')?await feed.board(venue):await feed.history(venue,q,Number(url.searchParams.get('minutes')))
+        return send(200,data)
+      }catch(e){return send(e instanceof RangeError?400:502,{error:'Spot feed unavailable'})}
+    }
     if(route==='/api/version')return send(200,{version:pkgVersion})
     if(route==='/api/verify'&&ticker.test(q))return send(200,await verifyRead(q,()=>checkUS(q)))
     if(route==='/api/quote-events'){

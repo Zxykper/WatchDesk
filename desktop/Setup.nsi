@@ -11,7 +11,7 @@ RequestExecutionLevel user
 !endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WatchDesk"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-Name "WatchDesk 1.6.46"
+Name "WatchDesk 1.7.0"
 OutFile "${OUT}"
 Icon "${ICO}"
 UninstallIcon "${ICO}"
@@ -22,10 +22,10 @@ InstallDirRegKey HKCU "${KEY}" "InstallLocation"
 !else
  SetCompressor /SOLID lzma
 !endif
-VIProductVersion "1.6.46.0"
+VIProductVersion "1.7.0.0"
 VIAddVersionKey "ProductName" "WatchDesk"
 VIAddVersionKey "FileDescription" "WatchDesk Setup"
-VIAddVersionKey "FileVersion" "1.6.46"
+VIAddVersionKey "FileVersion" "1.7.0"
 VIAddVersionKey "LegalCopyright" "WatchDesk"
 !define MUI_ABORTWARNING
 ; Setup asks for the language on every run and preselects the previous choice. The uninstaller reuses it.
@@ -185,6 +185,10 @@ install:
  SetOutPath "$INSTDIR\runtime\src"
  File "${APP}\runtime\src\indicators.js"
  File "${APP}\runtime\src\app.js"
+ File "${APP}\runtime\src\coins.html"
+ File "${APP}\runtime\src\coins.js"
+ File "${APP}\runtime\src\coins.css"
+ File "${APP}\runtime\src\crypto-feed.js"
  File "${APP}\runtime\src\dashboard.js"
  File "${APP}\runtime\src\downloads.js"
  File "${APP}\runtime\src\editor.js"
@@ -233,7 +237,7 @@ install:
  SetOutPath "$INSTDIR"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  WriteRegStr HKCU "${KEY}" "DisplayName" "WatchDesk"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.6.46"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.7.0"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\WatchDesk.exe"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -271,6 +275,10 @@ Section "Uninstall"
  Delete "$INSTDIR\runtime\Node-LICENSE.txt"
  Delete "$INSTDIR\runtime\src\indicators.js"
  Delete "$INSTDIR\runtime\src\app.js"
+ Delete "$INSTDIR\runtime\src\coins.html"
+ Delete "$INSTDIR\runtime\src\coins.js"
+ Delete "$INSTDIR\runtime\src\coins.css"
+ Delete "$INSTDIR\runtime\src\crypto-feed.js"
  Delete "$INSTDIR\runtime\src\dashboard.js"
  Delete "$INSTDIR\runtime\src\downloads.js"
  Delete "$INSTDIR\runtime\src\editor.js"

@@ -1,0 +1,123 @@
+// Public spot feeds. Resolve every instrument against an exchange directory before constructing URLs.
+const venues=['binance','coinbase','kraken']
+const periods=[1,5,15,60,240,720,1440,10080]
+const cache=new Map(),pending=new Map()
+let busy=0
+const bin='https://data-api.binance.vision/api/v3/',kr='https://api.kraken.com/0/public/'
+const coin='https://api.coinbase.com/api/v3/brokerage/market/products'
+async function read(url){
+ const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)})
+ if(!r.ok)throw Error('upstream '+r.status)
+ const d=await r.json()
+ if(d.error?.length)throw Error('feed error')
+ return d.result||d
+}
+async function shared(key,ttl,load){
+ const hit=cache.get(key)
+ if(hit&&hit.expires>Date.now()){
+   if(hit.failed)throw Error('cooldown')
+   return hit.value
+ }
+ if(pending.has(key))return pending.get(key)
+ if(busy>=16)throw Error('busy')
+ busy++
+ const job=Promise.resolve().then(load).then(value=>{
+   cache.set(key,{expires:Date.now()+ttl,value})
+   return value
+ }).catch(e=>{cache.set(key,{expires:Date.now()+5000,failed:true});throw e}).finally(()=>{
+   busy--;pending.delete(key)
+   while(cache.size>220)cache.delete(cache.keys().next().value)
+ })
+ pending.set(key,job)
+ return job
+}
+const valid=s=>typeof s==='string'&&/^[\p{L}\p{N}._-]{1,40}$/u.test(s)
+function normalize(venue,source,directory){
+ const rows=[]
+ function add(id,base,quote,price,change,volume,amount,high,low,time){
+   if(![id,base,quote].every(valid)||!(+price>0&&Number.isFinite(+price)))return
+   rows.push({id,base,quote,price:+price,change:Number.isFinite(+change)&&change!=null?+change:null,
+     volume:+volume||0,amount:+amount||0,high:+high||null,low:+low||null,time:+time||null})
+ }
+ if(venue==='binance'){
+   const active=new Map(directory.symbols.filter(s=>s.status==='TRADING'&&s.isSpotTradingAllowed).map(s=>[s.symbol,s]))
+   for(const r of source){
+     const s=active.get(r.symbol)
+     if(s)add(s.symbol,s.baseAsset,s.quoteAsset,r.lastPrice,r.priceChangePercent,r.volume,r.quoteVolume,r.highPrice,r.lowPrice,r.closeTime)
+   }
+ }else if(venue==='coinbase'){
+   for(const s of source.products)if(s.product_type==='SPOT'&&!s.is_disabled&&!s.trading_disabled)
+     add(s.product_id,s.base_currency_id,s.quote_currency_id,s.price,s.price_percentage_change_24h,s.volume_24h,s.approximate_quote_24h_volume)
+ }else{
+   for(const [id,s] of Object.entries(directory)){
+     const r=source[id]
+     if(!r||s.status!=='online'||!s.wsname)continue
+     const [base,quote]=s.wsname.split('/')
+     add(id,base==='XBT'?'BTC':base,quote==='XBT'?'BTC':quote,r.c[0],+r.o>0?(+r.c[0]/r.o-1)*100:null,r.v[1],+r.v[1]*r.p[1],r.h[1],r.l[1])
+   }
+ }
+ return rows
+}
+async function board(venue){
+ if(!venues.includes(venue))throw RangeError()
+ return shared(venue,15000,async()=>{
+   const [source,directory]=await Promise.all([
+     read(venue==='binance'?bin+'ticker/24hr':venue==='coinbase'?coin+'?limit=1000&product_type=SPOT':kr+'Ticker'),
+     venue==='coinbase'?null:shared('dir:'+venue,3600000,()=>read(venue==='binance'?bin+'exchangeInfo?permissions=SPOT&showPermissionSets=false':kr+'AssetPairs'))
+   ])
+   if(venue==='coinbase'){
+     let next=source.pagination?.next_cursor
+     for(let n=0;next&&n<10;n++){
+       const more=await read(coin+'?limit=1000&product_type=SPOT&cursor='+encodeURIComponent(next))
+       source.products.push(...more.products)
+       next=more.pagination?.next_cursor
+     }
+   }
+   const rows=normalize(venue,source,directory)
+   if(!rows.length)throw Error('empty')
+   return {venue,rows,received:Date.now()}
+ })
+}
+function candles(venue,raw,minutes,step,now=Date.now()){
+ const data=new Map(),out=[]
+ for(const row of raw){
+   const [time,o,h,l,c,v]=venue==='coinbase'?[row[0],row[3],row[2],row[1],row[4],row[5]]:row
+   const t=+time*(venue==='binance'?1:1000)
+   if([time,o,h,l,c,v].some(x=>x==null||x==='')||(t-(step===10080?4*86400000:0))%(step*60000)!==0||![t,+o,+h,+l,+c,+v].every(Number.isFinite)||t<1||t>now||+l<=0||+l>Math.min(o,c)||+h<Math.max(o,c)||+v<0)continue
+   data.set(t,{t,o:+o,h:+h,l:+l,c:+c,v:+v})
+ }
+ const span=minutes*60000,offset=minutes===10080?4*86400000:0
+ for(const b of [...data.values()].sort((a,b)=>a.t-b.t)){
+   const t=Math.floor((b.t-offset)/span)*span+offset,prev=out.at(-1)
+   if(prev?.t===t){
+     prev.h=Math.max(prev.h,b.h);prev.l=Math.min(prev.l,b.l);prev.c=b.c;prev.v+=b.v;prev.count++
+   }else out.push({...b,t,date:new Date(t).toISOString().slice(0,minutes>=1440?10:16).replace('T',' '),count:1})
+ }
+ return out.filter(b=>b.count===Math.ceil(Math.min(span,now-b.t)/(step*60000))).slice(-360)
+}
+async function history(venue,id,minutes){
+ if(!valid(id)||!periods.includes(minutes))throw RangeError()
+ const listing=await board(venue)
+ if(!listing.rows.some(r=>r.id===id))throw RangeError()
+ return shared(venue+':'+id+':'+minutes,20000,async()=>{
+   let data,step=minutes
+   const symbol=encodeURIComponent(id)
+   if(venue==='binance'){
+     const interval=['1m','5m','15m','1h','4h','12h','1d','1w'][periods.indexOf(minutes)]
+     data=await read(bin+'klines?symbol='+symbol+'&interval='+interval+'&limit=360')
+   }else if(venue==='coinbase'){
+     if(minutes===240||minutes===720)step=60
+     if(minutes===10080)step=1440
+     data=await read('https://api.exchange.coinbase.com/products/'+symbol+'/candles?granularity='+step*60)
+   }else{
+     if(minutes===720)step=240
+     if(minutes===10080)step=1440
+     const r=await read(kr+'OHLC?pair='+symbol+'&interval='+step)
+     data=Object.values(r).find(Array.isArray).map(x=>[...x.slice(0,5),x[6]])
+   }
+   const bars=candles(venue,data,minutes,step)
+   if(!bars.length)throw Error('empty')
+   return {venue,id,minutes,bars,received:Date.now()}
+ })
+}
+module.exports={board,history,normalize,candles}

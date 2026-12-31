@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-**v1.6.46**　对齐手机周期栏与行情读数，统一二级菜单、搜索和选中状态，改善窄屏分类导航。详见 [更新记录](docs/CHANGELOG.md)。
+**v1.7.0**　新增[加密货币现货看盘](docs/GUIDE.md)，覆盖 Binance、Coinbase 和 Kraken。详见 [更新记录](docs/CHANGELOG.md)。
 
 **启动安全模式**　Windows 完全退出后（包括托盘），按住 Shift 启动，或运行 `WatchDesk.exe --safe-mode`。本次启动使用系统标题栏，弹窗询问是否连接 GitHub 检查更新。选择否可继续阅读协议，稍后也可点击协议页的「检查更新」。下次正常启动恢复原有模式。
 
@@ -8,7 +8,7 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.6.46](https://img.shields.io/badge/version-1.6.46-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
+![版本 1.7.0](https://img.shields.io/badge/version-1.7.0-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股与美股](https://img.shields.io/badge/markets-CN%20%2F%20US-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 
@@ -73,7 +73,7 @@ AI 投研助手先在本机计算指标。选择模型和对比股票，展开�
 | [src](src/) | 行情接口、图表、指标、选股和模拟盘源码 |
 | [desktop](desktop/) | Windows 桌面端与安装程序构建脚本 |
 | [docs](docs/) | 使用指南和版本记录 |
-| [examples](examples/) | 日线 CSV 和通达信公式示例 |
+| [examples](examples/) | 日线 CSV 和公式示例 |
 | [tests](tests/) | 自动化测试 |
 | [scripts](scripts/) | 浏览器检查和性能测试 |
 
