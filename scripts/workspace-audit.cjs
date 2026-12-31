@@ -52,7 +52,7 @@ await page.route('**/history?*',r=>r.fulfill({json:{name,title:cn?'贵州茅台'
  const el=document.querySelector(s)
  if(el.offsetWidth&&el.scrollWidth>el.clientWidth+2)info.push(s+'+'+(el.scrollWidth-el.clientWidth))
  }
- for(const s of ['#fullView','#ptFold','#guideOpen','#ptAccount','#shortcutRight']){
+ for(const s of ['#miniCurrent','#fullView','#ptFold','#guideOpen','#ptAccount','#shortcutRight']){
  const el=document.querySelector(s),r=el.getBoundingClientRect()
  if(el.offsetWidth&&(!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))||r.right>innerWidth))info.push(s+' clipped')
  }

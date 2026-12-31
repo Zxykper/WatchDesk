@@ -784,6 +784,7 @@ function refresh(deferDraw=false,selectionOnly=false){
 }
 const tickCells=new Map()
 function renderList(){
+ globalThis.deskWidgets?.renderMiniK?.(true)
  globalThis.deskTools?.syncTiles()
  tickCells.clear()
  globalThis.dashboard?.watch()

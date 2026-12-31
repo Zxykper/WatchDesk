@@ -1464,6 +1464,9 @@ body:not(.china) #tickerHero #quoteRow #company{max-width:300px}
 body:not(.focusMode) #chartToolbar #workbar #focusTools,body.replaying #chartToolbar #workbar :is(#focusTools,#appearanceBtn,#replay){display:none!important}
 body:has(#boards[data-size="1"]) #chartToolbar #workbar #linkTime{display:none!important}
 #chartToolbar #workbar #replay{margin-left:0}
+@media(max-width:1300px){#miniCurrent span{display:none}}
+@media(max-width:720px){#workbar #miniCurrent{display:none!important}}
+body.replaying #miniCurrent{display:none!important}
 #chartViewActions{display:flex;align-items:center;gap:2px;margin-left:auto;flex:none}
 @media(min-width:1221px){
  #chartToolbar #studyTools{padding-right:8px;border-right:1px solid var(--edge-ui)}
@@ -3089,6 +3092,7 @@ body[data-theme=light] #usStats strong{
 
 /* 6. Flagship Upgrade 2: Unified 1.65px Linear SVG Iconography */
 #workbar #replay,
+#workbar #miniCurrent,
 #workbar #fullView,
 #workbar #reset{
  display:inline-flex;
@@ -3096,6 +3100,7 @@ body[data-theme=light] #usStats strong{
  gap:4px;
 }
 #workbar #replay svg,
+#workbar #miniCurrent svg,
 #workbar #fullView svg,
 #workbar #reset svg{
  width:14px;
@@ -11336,13 +11341,13 @@ html[lang=en] #watchGrid.pairedQuotes .watchQuote .dailyRef:before{content:'C'}
 }
 
 /* Mini daily candles share the floating, right and bottom widget hosts. */
-#miniKPanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:5px 10px;gap:4px}
-#miniKPanel.wdInRight{flex:0 0 196px}
-#miniKPanel>div{display:flex;align-items:center;gap:4px}
-#miniKPanel strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-#miniKPanel :is(button,select){height:24px;padding:0 6px;font-size:12px}
-#miniKPanel canvas{display:block;position:static;width:100%;height:0;flex:1;min-height:0;pointer-events:none}
-#miniKPanel small{font-size:11px;color:var(--subtle-ui);font-variant-numeric:tabular-nums;text-align:right}
+.miniKPanel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding:5px 10px;gap:4px}
+.miniKPanel.wdInRight{flex:0 0 196px}
+.miniKPanel>div{display:flex;align-items:center;gap:4px}
+.miniKPanel strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.miniKPanel :is(button,select){height:24px;padding:0 6px;font-size:12px}
+.miniKPanel canvas{display:block;position:static;width:100%;height:0;flex:1;min-height:0;pointer-events:none}
+.miniKPanel small{font-size:11px;color:var(--subtle-ui);font-variant-numeric:tabular-nums;text-align:right}
 body #watchModule>h3 button[data-float="miniK"][hidden]{display:none}
 @media(max-width:720px){body #watchModule>h3 button[data-float="miniK"]{display:none!important}}
 

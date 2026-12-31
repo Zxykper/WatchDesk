@@ -55,6 +55,7 @@ async function run(browser,width){
  }
  if(width>720){
    const count=await page.evaluate(()=>{
+     window.pinnedMiniName=stock.name
      for(const id of ['watch','miniK','eventBox','alerts','cnBook'])deskWidgets.float(id)
      return document.querySelectorAll('.wdWidget').length
    })
@@ -78,7 +79,7 @@ async function run(browser,width){
      await new Promise(requestAnimationFrame)
      const elapsed=performance.now()-begin
      const label=document.querySelector('#miniKPanel strong')
-     if(label&&!label.textContent.includes(stock.name))throw Error('stale mini K')
+     if(label&&!label.textContent.includes(window.pinnedMiniName))throw Error('mini K followed main selection')
      return {costs,elapsed}
    },i)
    switches.push(...result.costs)

@@ -12,6 +12,10 @@ const widgetMeta={
  alerts:{title:'行情预警',dockable:false,sidebar:false,minW:260,minH:220,w:330,h:360,dx:642,dy:196},
  keyboard:{title:'键盘看盘',dockable:false,sidebar:false,minW:270,minH:240,w:336,h:528,dx:-354,dy:160}
 }
+// Bounded slots keep persisted IDs stable and prevent unbounded canvas allocation.
+const miniIds=Array.from({length:12},(_,i)=>i?'miniK'+(i+1):'miniK')
+for(const id of miniIds.slice(1))widgetMeta[id]=widgetMeta.miniK
+const isMini=id=>miniIds.includes(id)
 function clamp(n,lo,hi){
  return hi<lo?lo:Math.max(lo,Math.min(hi,n))
 }
@@ -97,6 +101,8 @@ function normalizeWidgets(raw,validIds,vp={width:1440,height:900}){
    },vp,meta)
    const dockZone=item.dockZone==='right'||item.dockZone==='bottom'?item.dockZone:''
    out[id]={
+     ...(isMini(id)?{period:['time','30','60','120'].includes(item.period)?item.period:'60',
+       symbol:typeof item.symbol==='string'&&item.symbol.length<=80?item.symbol:''}:{}),
      floating:!!item.floating,
      collapsed:!!item.collapsed,
      closed:!!item.closed,
@@ -332,60 +338,138 @@ alertContent.innerHTML=`
 `
 let alertTab='rules'
 
-// A single view of the committed selection. Never subscribe or load bars here.
-const mini=document.createElement('div')
-mini.id='miniKPanel'
-mini.innerHTML='<div><button type="button" title="上一只" aria-label="上一只">‹</button><strong></strong><button type="button" title="下一只" aria-label="下一只">›</button><select aria-label="日线根数"><option>30</option><option selected>60</option><option>120</option></select></div><canvas role="img" aria-label="迷你 K 线"></canvas><small></small>'
-const miniCanvas=mini.querySelector('canvas'),miniPeriod=mini.querySelector('select')
-const miniName=i18n.own(mini.querySelector('strong')),miniInfo=mini.querySelector('small')
-for(const [i,button] of mini.querySelectorAll('button').entries()){
- button.onclick=()=>{
-   if(replay)return
-   // Delegate to the visible rows to preserve group, filter, sorting and scan semantics.
-   const items=Array.from(document.querySelectorAll('#list .row')).filter(el=>!el.hidden&&el.style.display!=='none')
-   if(!items.length)return
-   const pos=items.findIndex(el=>el.item===stock)
-   items[pos<0?(i?0:items.length-1):(pos+(i?1:-1)+items.length)%items.length].click()
+// Each shell owns its selection. Share history and visible intraday reads with the watchlist.
+const minis=new Map()
+const miniResize=new ResizeObserver(()=>renderMiniK(true))
+function openMini(fromWatch=false){
+ if(phoneLayout.matches||replay||!stock)return
+ const id=miniIds.find(k=>!state[k]?.floating&&!state[k]?.dockZone)
+ if(!id)return
+ const entry=ensureEntry(id)
+ const used=new Set(miniIds.filter(k=>state[k]?.floating||state[k]?.dockZone).map(k=>state[k].symbol))
+ entry.symbol=fromWatch&&used.has(stock.name)?miniItems().find(item=>!used.has(item.name))?.name||stock.name:stock.name
+ entry.period='60'
+ entry.collapsed=false
+ const first=miniIds.indexOf(id)
+ if(first){
+   const cols=Math.max(1,Math.floor((innerWidth-40)/(entry.w+8)))
+   const rows=Math.max(1,Math.floor((innerHeight-HEADER_SAFE_TOP)/(entry.h+8)))
+   const shift=Math.floor(first/(cols*rows))*28
+   entry.x=18+first%cols*(entry.w+8)+shift
+   entry.y=HEADER_SAFE_TOP+34+Math.floor(first/cols)%rows*(entry.h+8)+shift
  }
+ mountFloating(id)
+}
+function miniItems(){
+ return Array.from(document.querySelectorAll('#list .row')).filter(el=>el.item&&!el.hidden&&el.style.display!=='none').map(el=>el.item)
+}
+function miniPanel(id){
+ if(minis.has(id))return minis.get(id).panel
+ const panel=document.createElement('div')
+ panel.id=id+'Panel'
+ panel.className='miniKPanel'
+ panel.innerHTML='<div><button type="button" title="上一只" aria-label="上一只">‹</button><strong></strong><button type="button" title="下一只" aria-label="下一只">›</button><select aria-label="迷你图周期"><option value="time">分时</option><option>30</option><option selected>60</option><option>120</option></select></div><canvas role="img" aria-label="迷你 K 线"></canvas><small></small>'
+ const view={id,panel,canvas:panel.querySelector('canvas'),period:panel.querySelector('select'),name:i18n.own(panel.querySelector('strong')),info:panel.querySelector('small'),rows:[]}
+ minis.set(id,view)
+ for(const [i,button] of panel.querySelectorAll('button').entries()){
+   button.onclick=()=>{
+     if(replay)return
+     const items=miniItems()
+     if(!items.length)return
+     const pos=items.findIndex(item=>item.name===state[id].symbol)
+     const next=pos<0?(i?0:items.length-1):(pos+(i?1:-1)+items.length)%items.length
+     state[id].symbol=items[next].name
+     saveState()
+     paintMini(view)
+   }
+ }
+ view.period.onchange=()=>{
+   state[id].period=view.period.value
+   saveState()
+   paintMini(view)
+ }
+ miniResize.observe(view.canvas)
+ return panel
+}
+function releaseMini(view){
+ if(view.canvas.dayTrend)observeDayTrend.release(view.canvas)
+ view.rows=[]
+}
+function discardMini(id){
+ const view=minis.get(id)
+ if(!view)return
+ releaseMini(view)
+ miniResize.unobserve(view.canvas)
+ view.panel.remove()
+ minis.delete(id)
 }
 let miniFrame=null
 function renderMiniK(defer=false){
- if(!mini.isConnected)return
+ if(!minis.size)return
  if(defer===true){
    if(miniFrame===null)miniFrame=requestAnimationFrame(()=>{miniFrame=null;renderMiniK()})
    return
  }
  if(miniFrame!==null){cancelAnimationFrame(miniFrame);miniFrame=null}
+ for(const view of minis.values())paintMini(view)
+}
+function paintMini(view){
+ const {id,panel:mini,canvas:miniCanvas,period:miniPeriod,name:miniName,info:miniInfo}=view
+ const entry=state[id]
+ if(!entry||!mini.isConnected){releaseMini(view);return}
+ if(!entry.symbol&&stock&&(stock!==demoStock||!location.protocol.startsWith('http')))entry.symbol=stock.name
+ const item=stocks.find(s=>s.name===entry.symbol)||(stock?.name===entry.symbol?stock:null)
+ miniPeriod.value=entry.period||'60'
+ const time=miniPeriod.value==='time'
+ const trend=time&&!replay&&item?.remote?item.name:null
+ if(miniCanvas.dayTrend?.name!==trend){
+   releaseMini(view)
+   if(trend)observeDayTrend(miniCanvas,trend,rows=>{
+     if(state[id]?.symbol!==trend||state[id]?.period!=='time'||replay)return
+     view.rows=rows
+     renderMiniK(true)
+   })
+ }
  const width=miniCanvas.clientWidth,height=miniCanvas.clientHeight
  const scale=window.devicePixelRatio||1
  const ctx=miniCanvas.getContext('2d')
  resetChartSurface(miniCanvas,ctx,width,height,scale)
- const waiting=stock===demoStock&&location.protocol.startsWith('http')
- miniName.textContent=miniName.title=waiting?'':(stock.title&&stock.title!==stock.name?stock.title+' · ':'')+stock.name
+ miniName.textContent=miniName.title=(item?.title&&item.title!==item.name?item.title+' · ':'')+(entry.symbol||'')
  for(const button of mini.querySelectorAll('button'))button.disabled=!!replay
- const bars=replay||waiting?[]:displayData(stock)?.slice(-Number(miniPeriod.value))||[]
+ const bars=replay||!item?[]:time?view.rows:displayData(item)?.slice(-Number(miniPeriod.value))||[]
  const last=bars.at(-1)
- if(!last||!bars.every(b=>[b.o,b.h,b.l,b.c].every(Number.isFinite))){
-   miniInfo.textContent=i18n.t(replay?'回放期间暂停迷你 K 线':'暂无日线数据')
+ if(!last||!bars.every(b=>(time?[b.c,b.fraction]:[b.o,b.h,b.l,b.c]).every(Number.isFinite))){
+   miniInfo.textContent=i18n.t(replay?'回放期间暂停迷你 K 线':time?'暂无分时':'暂无日线数据')
    return
  }
- const adjusted=stock.remote&&basis.value==='adj'&&(!cn||(!stock.index&&stock.forward))
- const label=adjusted?'复权日线收盘':'日线收盘'
+ const adjusted=item.remote&&basis.value==='adj'&&(!cn||(!item.index&&item.forward))
+ const label=time?'分时':adjusted?'复权日线收盘':'日线收盘'
  miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
  if(width<60||height<24)return
-
  ctx.font='11px system-ui'
- const high=Math.max(...bars.map(b=>b.h)),low=Math.min(...bars.map(b=>b.l))
+ const high=Math.max(...bars.map(b=>time?b.c:b.h)),low=Math.min(...bars.map(b=>time?b.c:b.l))
  const plot=width-Math.ceil(ctx.measureText(fmt(high)).width)-10
  const y=value=>high===low?height/2:8+(high-value)*(height-16)/(high-low)
- ctx.fillStyle=getComputedStyle(miniInfo).color
+ ctx.fillStyle=ctx.strokeStyle=getComputedStyle(miniInfo).color
  ctx.textAlign='right'
  ctx.textBaseline='middle'
- for(const price of new Set([high,low])){
-   ctx.globalAlpha=0.22
-   ctx.fillRect(0,y(price),plot,1)
+ const mid=(high+low)/2
+ for(const price of new Set([high,mid,low])){
+   ctx.globalAlpha=price===mid?0.55:0.22
+   ctx.setLineDash(price===mid?[4,4]:[])
+   ctx.beginPath();ctx.moveTo(0,y(price));ctx.lineTo(plot,y(price));ctx.stroke()
    ctx.globalAlpha=1
    ctx.fillText(fmt(price),width-1,y(price))
+ }
+ ctx.setLineDash([])
+ if(time){
+   ctx.strokeStyle=ctx.fillStyle=last.c>=(bars[0].prev??bars[0].c)?up:down
+   ctx.lineWidth=1.5
+   ctx.beginPath()
+   for(const b of bars)ctx.lineTo(b.fraction*plot,y(b.c))
+   ctx.stroke()
+   ctx.beginPath();ctx.arc(last.fraction*plot,y(last.c),2.5,0,2*Math.PI);ctx.fill()
+   return
  }
  const step=plot/bars.length,body=Math.min(16,Math.max(1,step*0.68))
  bars.forEach((b,index)=>{
@@ -395,11 +479,8 @@ function renderMiniK(defer=false){
    ctx.fillRect(x-body/2,y(Math.max(b.o,b.c)),body,Math.max(1,Math.abs(y(b.o)-y(b.c))))
  })
 }
-miniPeriod.onchange=renderMiniK
-new ResizeObserver(renderMiniK).observe(miniCanvas)
-
 function getContentNode(id){
- if(id==='miniK')return mini
+ if(isMini(id))return miniPanel(id)
  if(id==='keyboard')return keyContent
  if(id==='alerts')return alertContent
  return anchors.get(id)?.el||null
@@ -473,12 +554,13 @@ function makeIconBtn(act,label,svgPath,text=''){
  return b
 }
 function titleFor(id){
+ if(isMini(id)&&id!=='miniK')return i18n.t(widgetMeta[id].title)+' '+(miniIds.indexOf(id)+1)
  if(id==='watch')return (cn?'A 股自选':'美股自选')
  return widgetMeta[id].title
 }
 function isDockedInZone(id,zone){
  const st=state[id]
- if(phoneLayout.matches&&(anchors.has(id)||id==='miniK'))return false
+ if(phoneLayout.matches&&(anchors.has(id)||isMini(id)))return false
  return !!st&&!st.floating&&!st.closed&&st.dockZone===zone
 }
 function isNonNativeRightDocked(id){
@@ -1154,8 +1236,13 @@ function updateSidebarState(){
  document.body.classList.toggle('ticketOnly',onlyTicket)
  if(onlyTicket&&!document.body.classList.contains('ptOrder'))document.getElementById('ptTrade')?.click()
  // Keep float-button visibility synced.
+ document.getElementById("miniCurrent").disabled=miniIds.every(k=>state[k]?.floating||state[k]?.dockZone)
  for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){
    const id=btn.dataset.float
+   if(isMini(id)){
+     btn.disabled=miniIds.every(k=>state[k]?.floating||state[k]?.dockZone)
+     continue
+   }
    btn.hidden=!!state[id]?.floating||state[id]?.dockZone==='bottom'||isNonNativeRightDocked(id)
  }
  requestAnimationFrame(()=>{
@@ -1180,6 +1267,7 @@ function syncDocks(){
  syncBottomDock()
  settleTicket()
  updateSidebarState()
+ renderMiniK(true)
 }
 
 // The order form can live outside the sidebar. Its sidebar tab would then be empty,
@@ -1205,9 +1293,10 @@ function ensurePaperReady(){
 }
 
 function mountFloating(id){
- if(id==='miniK'&&phoneLayout.matches)return
+ if(isMini(id)&&phoneLayout.matches)return
  if(!availableIds.includes(id))return
  const entry=ensureEntry(id)
+ if(isMini(id)&&!entry.symbol&&stock&&stock!==demoStock)entry.symbol=stock.name
  entry.floating=true
  entry.closed=false
  entry.dockZone=''
@@ -1225,9 +1314,11 @@ function mountFloating(id){
    }
  }
  const body=shell.querySelector('.wdWidgetBody')
- if(id==='miniK'){
+ if(isMini(id)){
+   const mini=miniPanel(id)
    mini.classList.remove('wdInRight','wdInBottom')
    body.append(mini)
+   paintMini(minis.get(id))
  }else if(id==='keyboard'){
    keyContent.classList.remove('wdInRight','wdInBottom')
    if(keyContent.parentNode!==body)body.append(keyContent)
@@ -1341,7 +1432,8 @@ function closeWidget(id,silent=false){
    restoreAnchor(id)
    if(widgetMeta[id].sidebar)a.el.classList.add('wdClosed')
  }else{
-   const node=getContentNode(id)
+   if(isMini(id))discardMini(id)
+   const node=isMini(id)?null:getContentNode(id)
    node?.classList.remove('wdInFloat','wdInRight','wdInBottom')
    node?.remove()
  }
@@ -1371,7 +1463,8 @@ function resetAllWidgets(){
    if(!widgetMeta[id].dockable){
      const sh=shells.get(id)
      if(sh){sh.remove();shells.delete(id)}
-     const node=getContentNode(id)
+     if(isMini(id))discardMini(id)
+     const node=isMini(id)?null:getContentNode(id)
      node?.classList.remove('wdInFloat','wdInRight','wdInBottom')
      node?.remove()
      delete state[id]
@@ -1652,9 +1745,11 @@ for(const [id,head] of [['watch','#watchModule>h3'],['cnBook','#cnBook>summary']
 for(const btn of document.querySelectorAll('.wdFloatBtn[data-float]')){
  btn.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation()
-   mountFloating(btn.dataset.float)
+   if(isMini(btn.dataset.float))openMini(true)
+   else mountFloating(btn.dataset.float)
  })
 }
+document.getElementById('miniCurrent').onclick=()=>openMini()
 const alarmFloatBtn=document.getElementById('alarmFloatBtn')
 if(alarmFloatBtn)alarmFloatBtn.onclick=e=>{
  e.stopPropagation()
@@ -1772,6 +1867,7 @@ function renderPopover(){
  list.className='wdPopList'
  for(const id of availableIds){
    const meta=widgetMeta[id]
+   if(isMini(id)&&id!=='miniK'&&!state[id]?.floating&&!state[id]?.dockZone)continue
    const infoMeta=statusMetaFor(id)
    const row=document.createElement('div')
    row.className='wdPopRow'
@@ -1862,6 +1958,7 @@ function renderDesk(){
  box.replaceChildren()
  for(const id of availableIds){
    const meta=widgetMeta[id]
+   if(isMini(id)&&id!=='miniK'&&!state[id]?.floating&&!state[id]?.dockZone)continue
    const infoMeta=statusMetaFor(id)
    const row=document.createElement('div')
    row.className='wdDeskRow'
@@ -1935,8 +2032,7 @@ if(!phoneLayout.matches)placeWidgets()
 // pages and return to their saved places afterwards.
 phoneLayout.addEventListener('change',()=>{
  if(phoneLayout.matches){
-   shells.get('miniK')?.remove()
-   shells.delete('miniK')
+   for(const id of miniIds){discardMini(id);shells.get(id)?.remove();shells.delete(id)}
    for(const id of anchors.keys()){
      restoreAnchor(id)
      shells.get(id)?.remove()
@@ -1995,7 +2091,8 @@ globalThis.deskWidgets={
      else if(widgetMeta[id].dockable){dockWidget(id,'');delete state[id]}
      else{
        const sh=shells.get(id);if(sh){sh.remove();shells.delete(id)}
-       const node=getContentNode(id);node?.classList.remove('wdInFloat','wdInRight','wdInBottom');node?.remove()
+       if(isMini(id))discardMini(id)
+       const node=isMini(id)?null:getContentNode(id);node?.classList.remove('wdInFloat','wdInRight','wdInBottom');node?.remove()
        delete state[id]
      }
    }

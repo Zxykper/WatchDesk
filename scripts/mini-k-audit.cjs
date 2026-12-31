@@ -1,4 +1,4 @@
-// Exercise a single shared daily chart in both markets, without live data.
+// Exercise independent daily and intraday widgets in both markets, without live data.
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const {server}=require('../server')
 ;(async()=>{
@@ -14,7 +14,15 @@ for(const market of ['us','cn']){
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
  await page.route('**/history?*',r=>r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:'Sample',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:320},(_,i)=>{const c=100+12*Math.sin(i/9);return {date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:c-1,h:c+2,l:c-2,c,v:1e6}})}}))
  await page.addInitScript(()=>window.localStorage.setItem('watchdesk.featureGuide.1.paperDock','seen'))
+ if(market==='us')await page.addInitScript(()=>window.localStorage.setItem('watchdesk.lang','en'))
  await require('./acknowledge.cjs')(page)
+ await page.route(/\/(minutes|trend)\?/,r=>{
+   const name=new URL(r.request().url()).searchParams.get('q')
+   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(Date.now())
+   const start=Date.UTC(2025,10,3,14,30)/1000
+   return r.fulfill({json:market==='cn'?{name,day,prev:99,points:[{time:'09:30',price:100},{time:'10:00',price:102}]}:
+     {name,periods:[{start,end:start+23400,session:'regular'}],data:[100,102].map((c,i)=>({t:start+i*60,o:c,h:c,l:c,c,v:100}))}})
+ })
  await page.goto(base+'/?market='+market)
  await page.click('#tourSkip')
  await page.waitForFunction(()=>stock.remote)
@@ -28,8 +36,21 @@ for(const market of ['us','cn']){
    assert.equal(await chart.count(),1)
    assert.ok((await page.locator('#miniKPanel small').innerText()).includes(await page.evaluate(()=>stock.data.at(-1).date)))
  }
+ // Check the price actually painted on the center guide.
+ await page.evaluate(()=>{
+   const fill=CanvasRenderingContext2D.prototype.fillText
+   window.centerLabels=[]
+   CanvasRenderingContext2D.prototype.fillText=function(text,x,y,...rest){
+     if(this.canvas.closest('#miniKPanel')&&Math.abs(y-this.canvas.clientHeight/2)<1)window.centerLabels.push(text)
+     return fill.call(this,text,x,y,...rest)
+   }
+ })
  await page.click('[data-float="miniK"]')
  await check()
+ assert.ok(await page.evaluate(()=>{
+   const bars=displayData(stock).slice(-60)
+   return window.centerLabels.includes(fmt((Math.max(...bars.map(b=>b.h))+Math.min(...bars.map(b=>b.l)))/2))
+ }))
  const shell=page.locator('.wdWidget[data-widget="miniK"]')
  const fold=shell.locator('[data-wact="fold"]')
  await fold.click()
@@ -47,8 +68,21 @@ for(const market of ['us','cn']){
  const initial=await page.evaluate(()=>stock.name)
  await page.waitForFunction(()=>document.querySelectorAll('#list .row').length>1)
  await page.click('#miniKPanel button:last-of-type')
- await page.waitForFunction(first=>stock.name!==first,initial)
- assert.ok((await page.locator('#miniKPanel strong').innerText()).includes(await page.evaluate(()=>stock.name)))
+ const second=await page.locator('#miniKPanel strong').innerText()
+ assert.ok(!second.includes(initial))
+ assert.equal(await page.evaluate(()=>stock.name),initial)
+ await page.click('#miniCurrent')
+ await page.waitForSelector('#miniK2Panel canvas')
+ assert.ok((await page.innerText('#miniK2Panel strong')).includes(initial))
+ assert.equal(await page.innerText('#miniKPanel strong'),second)
+ await page.selectOption('#miniK2Panel select','time')
+ await page.waitForFunction(()=>document.querySelector('#miniK2Panel small').textContent.includes('102'))
+ assert.equal(await page.inputValue('#miniKPanel select'),'60')
+ assert.equal(await page.evaluate(()=>stock.name),initial)
+ await page.click('[data-float="miniK"]')
+ assert.equal(await page.locator('.miniKPanel').count(),3)
+ await page.evaluate(()=>deskWidgets.close('miniK3'))
+ await page.evaluate(()=>deskWidgets.close('miniK2'))
  await page.selectOption('#miniKPanel select','30')
  await page.evaluate(()=>startReplay())
  assert.match(await page.locator('#miniKPanel small').innerText(),/回放|replay/i)
@@ -66,15 +100,32 @@ for(const market of ['us','cn']){
    await check()
    assert.equal(await page.locator((zone==='right'?'#wdRightDock':'#wdBottomBody')+' #miniKPanel').count(),1)
  }
+ await page.click('#miniCurrent')
+ await page.selectOption('#miniK2Panel select','time')
  await page.reload()
  await page.waitForFunction(()=>stock.remote)
  await check()
+ await page.waitForFunction(()=>document.querySelector('#miniK2Panel small')?.textContent.includes('102'))
+ assert.equal(await page.innerText('#miniKPanel strong'),second)
+ assert.equal(await page.inputValue('#miniKPanel select'),'30')
  await page.setViewportSize({width:390,height:800})
+ assert.ok(!await page.isVisible('#miniCurrent'))
  await chart.waitFor({state:'hidden'})
+ assert.equal(await page.locator('.miniKPanel').count(),0)
  await page.setViewportSize({width,height})
  await check()
  await page.evaluate(()=>deskWidgets.close('miniK'))
  assert.equal(await chart.count(),0)
+ await page.evaluate(()=>{
+   deskWidgets.reset()
+   for(let i=0;i<14;i++)document.querySelector('#miniCurrent').click()
+ })
+ assert.equal(await page.locator('.miniKPanel').count(),12)
+ assert.ok(await page.isDisabled('#miniCurrent'))
+ await page.evaluate(()=>deskWidgets.close('miniK7'))
+ assert.ok(await page.isEnabled('#miniCurrent'))
+ await page.evaluate(()=>deskWidgets.reset())
+ assert.equal(await page.locator('.miniKPanel').count(),0)
  await page.close()
 }
 assert.deepEqual(problems,[])
