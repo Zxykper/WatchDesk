@@ -1603,11 +1603,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
      if(!host.open||launching||!auto.checked||readFlag(l.id)||readFlag('hint.'+l.id))return
      writeFlag('hint.'+l.id,'seen')
      btn.classList.add('learnHint')
-     const tip=node('span','点 ? 查看教程')
-     tip.className='learnBubble'
-     btn.append(tip)
-     const hide=()=>{btn.classList.remove('learnHint');tip.remove();host.removeEventListener('pointerdown',hide)}
-     btn.addEventListener('pointerdown',hide,{once:true})
+     const hide=()=>{btn.classList.remove('learnHint');host.removeEventListener('pointerdown',hide)}
      host.addEventListener('pointerdown',hide,{once:true})
      setTimeout(hide,3200)
    }).observe(host,{attributes:true,attributeFilter:['open']})
@@ -2081,4 +2077,18 @@ $('#dataImport').onclick=()=>$('#upload').click()
  document.addEventListener('close',e=>{
    if(panel.open&&e.target instanceof HTMLDialogElement)refresh()
  },true)
+
+ // Reveal clipped categories without moving the dialog or the chart underneath it.
+ for(const strip of document.querySelectorAll('#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs')){
+  const reveal=event=>{
+    const button=event.target.closest('button')
+    if(!button||!button.isConnected||strip.scrollWidth<=strip.clientWidth)return
+    if(event.type==='focusin'&&!button.matches(':focus-visible'))return
+    const edge=strip.getBoundingClientRect(),rect=button.getBoundingClientRect()
+    const offset=rect.left<edge.left?rect.left-edge.left:Math.max(0,rect.right-edge.right)
+    if(offset)strip.scrollLeft+=offset
+  }
+  strip.addEventListener('click',reveal)
+  strip.addEventListener('focusin',reveal)
+ }
 })()

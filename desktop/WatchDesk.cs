@@ -10,7 +10,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.45.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.46.0")]
 
 // Native first frame: no web runtime, network or minimum display duration.
 sealed class StartupScreen : Label {

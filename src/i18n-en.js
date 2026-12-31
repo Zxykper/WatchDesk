@@ -496,6 +496,8 @@ i18n.start({
  "自动": "Auto",
  "异动": "Alerts",
  "复权": "Adj.",
+ "添加": "Add",
+ "搜功能、拼音或首字母": "Search features",
  "矩阵布局": "Grid layout",
  "统一周期": "Shared interval",
  "均线": "Moving average",

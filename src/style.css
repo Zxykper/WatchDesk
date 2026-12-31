@@ -2780,7 +2780,7 @@ body[data-theme=light] #ticket #ptRatios button:disabled{opacity:.6;color:#64748
 #finder #hits{z-index:45}
 body[data-theme=light] button.on small,
 body[data-theme=light] dialog button.on small,
-body[data-theme=light] #hubCats button.on small{color:rgba(255,255,255,.9)!important}
+
 .ledgerGrid strong{color:var(--text-ui,inherit)}
 body[data-theme=light] :is(button,select,input):disabled{opacity:.72;color:#5b6f86}
 body[data-theme=light] label:has(:disabled){color:#5b6f86;opacity:.82}
@@ -4584,23 +4584,6 @@ body[data-theme=light] #reviewDesk .rvHeat{
 }
 
 /* 2. Strict Active Tab Underline Parity Across #alarmTabs, #rvTabs, #labTabs, #jTabs (All 3 Themes) */
-body :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=false],
-body[data-theme] :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=false]{
- color:var(--subtle-ui)!important;
- background:transparent!important;
- border-color:transparent!important;
- border-bottom:2px solid transparent!important;
- font-weight:500;
-}
-body :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=true],
-body[data-theme] :is(#alarmTabs,#rvTabs,#labTabs,#jTabs) button[aria-pressed=true]{
- color:var(--accent-ui)!important;
- background:transparent!important;
- border-color:transparent!important;
- border-bottom:2px solid var(--accent-ui)!important;
- font-weight:650;
-}
-
 /* 3. #alarmDialog Zero-Clip Form & #matrix Recessed Resonance Capsule */
 #alarmDialog #alarmCreate{
  gap:6px;
@@ -5980,7 +5963,7 @@ button.learnHint{color:var(--accent-ui);border-color:currentColor;box-shadow:0 0
 #learnMeter::-webkit-progress-value{background:var(--accent-ui);border-radius:6px}
 
 button.learnHint{position:relative}
-.learnBubble{position:absolute;right:0;top:calc(100% + 7px);padding:5px 9px;border-radius:6px;font:12px/1.4 system-ui;white-space:nowrap;background:var(--accent-ui);color:#0b1821;pointer-events:none;z-index:8}
+button.learnHint::after{content:"";position:absolute;right:2px;top:2px;width:6px;height:6px;border-radius:50%;background:var(--accent-ui);pointer-events:none}
 
 #guideOpen.learnNew{position:relative}
 #guideOpen.learnNew::after{content:"";position:absolute;width:6px;height:6px;right:0;top:0;border-radius:50%;background:var(--accent-ui)}
@@ -6578,26 +6561,6 @@ button.learnHelp:hover{
  color:var(--accent-ui);
  border-color:var(--accent-ui);
  background:var(--wash-ui);
-}
-
-/* 2. Reposition coachmark bubble cleanly below ? with caret so it never covers header buttons */
-.learnBubble{
- right:-6px;
- top:calc(100% + 9px);
- transform:none;
- box-shadow:0 8px 22px rgba(0,0,0,.36);
- z-index:25;
-}
-.learnBubble::before{
- content:"";
- position:absolute;
- top:-5px;
- right:12px;
- width:9px;
- height:9px;
- background:var(--accent-ui);
- transform:rotate(45deg);
- border-radius:1px;
 }
 
 /* 3. Fix #aiDest clean single-line URL pill (full URL in title tooltip), #aiLab short-screen fit & action polish */
@@ -9854,7 +9817,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   align-items:center!important;
   height:36px!important;
   min-height:36px!important;
-  padding:0 8px!important;
+  padding:0 10px!important;
   gap:6px!important;
   overflow:hidden!important;
  }
@@ -11061,7 +11024,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   flex-wrap:nowrap!important;
   overflow-x:auto!important;
   scrollbar-width:none!important;
-  gap:14px!important;
+  gap:4px!important;
  }
  body #lab #labTabs::-webkit-scrollbar{display:none!important;height:0!important}
  body #lab #labTabs button{
@@ -12723,7 +12686,7 @@ body #chartToolbar{background:var(--panel-ui);border-block:1px solid var(--edge-
 body #chartToolbar #periods button:not(.on):not([aria-pressed=true]){color:var(--subtle-ui)}
 body #chartToolbar #periods button:is(.on,[aria-pressed=true]){
  background:transparent!important;color:var(--accent-ui)!important;border-color:transparent!important;
- box-shadow:inset 0 -3px var(--accent-ui)!important;border-radius:0;font-weight:700
+ box-shadow:none!important;border-radius:0;font-weight:700
 }
 body #chartToolbar #periods button:focus-visible{outline:2px solid var(--accent-ui);outline-offset:-2px}
 body #watchGrid #list .row.active{background-color:var(--wash-ui);box-shadow:inset 3px 0 var(--accent-ui)}
@@ -12758,4 +12721,66 @@ body #watchGrid #list .row{font-variant-numeric:tabular-nums}
 }
 @media(forced-colors:active){
  body #chartToolbar #periods button:is(.on,[aria-pressed=true]),body #mobileNav button[aria-current=page],body header #switchMarket button[aria-pressed=true]{border:2px solid Highlight!important;color:ButtonText!important}
+}
+
+/* Shared alignment for the quote, timeframe and OHLC strip. */
+body #chartToolbar #periods button{position:relative}
+body #chartToolbar #periods button:is(.on,[aria-pressed=true])::after{
+ content:"";position:absolute;bottom:0;inset-inline:0;margin:auto;width:min(2em,90%);height:3px;background:currentColor;border-radius:2px;pointer-events:none
+}
+@media(max-width:720px){
+ body #chartToolbar #timeBar #periods{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important}
+ body #chartToolbar #periods #calendarPeriods button:first-child{justify-content:flex-start;text-align:left;border-inline-start:0!important;padding-inline-start:0!important}
+ body #chartToolbar #periods #calendarPeriods button:first-child::after{margin-inline-start:0}
+ body #plot>#readings{left:4px;right:4px;padding-inline:5px!important;box-shadow:none!important}
+ body #chartToolbar #timeBar{border-radius:0!important;box-shadow:none!important}
+}
+/* Section navigation keeps its own scrolling and button semantics. */
+body dialog :is(#hubViews,#edTabs,#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs,#cloudModeTabs){
+ gap:4px;scroll-padding-inline:5px;overscroll-behavior-inline:contain
+}
+body dialog :is(#hubViews,#edTabs,#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs,#cloudModeTabs) button{
+ border-radius:6px!important;border:1px solid transparent!important;box-shadow:none!important;
+ background:transparent!important;color:var(--subtle-ui)!important;font-weight:550;scroll-margin-inline:4px
+}
+body dialog :is(#hubViews,#edTabs,#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs,#cloudModeTabs,#hubCats,#prefNav,#featureNav) button:is(.on,.active,[aria-current=page],[aria-pressed=true],[aria-selected=true]){
+ background:var(--wash-ui)!important;color:var(--accent-ui)!important;border-color:color-mix(in srgb,var(--accent-ui) 52%,transparent)!important;
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-ui) 28%,transparent)!important;font-weight:700
+}
+body dialog #hubCats button.on small{color:inherit!important}
+body #indicatorDialog #hubList .hubItem button.hubAdd{
+ color:var(--accent-ui);background:var(--wash-ui);border-radius:6px;padding:6px 9px;min-height:32px;font-weight:650
+}
+body #indicatorDialog #hubList .hubItem{border-bottom:1px solid var(--edge-ui);padding-block:5px}
+body #indicatorDialog #hubList .hubItem button:nth-child(2) b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body #indicatorDialog #hubList .hubItem button:nth-child(2) span{color:var(--subtle-ui)}
+body dialog #hubCats button:focus-visible{outline-offset:-2px}
+body dialog :is(.rvHead,.hubBar,.marketHead,.labRow) h3{font-weight:700;line-height:1.3;letter-spacing:.01em}
+body dialog :is(.rvHead,.hubBar,.marketHead,.labRow) :is(.dlgClose,.learnHelp){border-radius:7px!important;align-self:center}
+body dialog :is(#featureQuery,#prefSearch,#hubQuery,#alarmSearch,#wcSearch,#libSearch,#monSearch,#flowSearch,#peerSearch){
+ padding-inline-start:32px!important;border-radius:7px!important;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 20 20' fill='none' stroke='%23758ba2' stroke-width='2'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m13 13 5 5'/%3E%3C/svg%3E")!important;
+ background-repeat:no-repeat!important;background-position:9px center!important
+}
+body dialog :is(#hubCats,#prefNav,#featureNav,#insightTabs,#alarmTabs,#edTabs,#labTabs,#jTabs,#rvTabs,#hubViews,.ptTabs) button:focus-visible{
+ outline:2px solid var(--accent-ui)!important;outline-offset:-2px
+}
+@media(hover:hover){
+ body dialog :is(#hubViews,#edTabs,#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs,#cloudModeTabs,#hubCats,#prefNav,#featureNav) button:enabled:hover{
+ background:var(--hover-ui)!important;color:var(--accent-ui)!important
+ }
+}
+@media(max-width:720px){
+ body dialog :is(#insightTabs,#alarmTabs,#jTabs,#rvTabs,#labTabs,#hubCats){overflow-x:auto;scroll-snap-type:x proximity}
+ body dialog :is(#insightTabs,#alarmTabs,#jTabs,#rvTabs,#labTabs,#hubCats) button{scroll-snap-align:start;min-height:34px}
+ body dialog#indicatorDialog #hubCats button{padding:6px 9px;border-radius:6px;min-height:34px}
+ body dialog#indicatorDialog #hubViews{gap:4px;background:transparent;border:0;padding:0}
+ body dialog#indicatorDialog #hubViews button{min-height:36px}
+}
+@media(forced-colors:active){
+ body dialog :is(#hubViews,#edTabs,#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs,#cloudModeTabs,#hubCats,#prefNav,#featureNav) button:is(.on,.active,[aria-pressed=true],[aria-selected=true]){border-color:Highlight!important;text-decoration:underline}
+}
+@media(max-width:720px){
+ body #lab #labControls .labToolbar>label,body #lab #labControls #strategy{min-width:0;max-width:100%;box-sizing:border-box}
+ body #lab #labControls #strategy{overflow:hidden;text-overflow:ellipsis}
 }

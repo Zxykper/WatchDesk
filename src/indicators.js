@@ -604,8 +604,15 @@ function render(){
  cats.replaceChildren()
  for(const name of ['全部指标','我的收藏','最近使用','已添加',...groups]){
    const count=name==='已添加'?active.length:name==='我的收藏'?stars.length:name==='最近使用'?recent.length:name==='全部指标'?catalog.length:catalog.filter(d=>d.group===name).length
-   const b=button(name,()=>chooseCategory(name),name==='已添加'?'通过指标中心添加的扩展指标；默认 MA / EMA / RSI 请在「基础指标设置」中调整':'')
-   b.append(el('small',count));b.classList.toggle('on',category===name);cats.append(b)
+   const b=button(name,()=>{
+     const keyboard=b.matches(':focus-visible')
+     chooseCategory(name)
+     // Rendering replaces the category buttons, so reveal the new selection.
+     const tab=cats.querySelector('button.on')
+     if(keyboard)tab?.focus({preventScroll:true})
+     tab?.scrollIntoView({block:'nearest',inline:'nearest'})
+   },name==='已添加'?'通过指标中心添加的扩展指标；默认 MA / EMA / RSI 请在「基础指标设置」中调整':'')
+   b.append(el('small',count));b.classList.toggle('on',category===name);b.setAttribute('aria-pressed',String(category===name));cats.append(b)
  }
  list.replaceChildren()
  const items=results()
@@ -641,7 +648,11 @@ function render(){
      row.append(button(x.hidden?'显示':'隐藏',()=>{x.hidden=!x.hidden;update(x);render()}),button('删除',()=>{
        active.splice(index,1);update();chooseCategory('已添加')
      },'删除 '+d.id))
-   }else row.append(button('＋',()=>{pick(d,-1);apply()},'添加 '+d.id))
+   }else{
+     const add=button('添加',()=>{pick(d,-1);apply()},'添加 '+d.id)
+     add.className='hubAdd'
+     row.append(add)
+   }
    list.append(row)
  }
 }
