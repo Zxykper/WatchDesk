@@ -33,6 +33,7 @@ function start(name){
  state.rules=state.rules.filter(r=>r&&typeof r.id==='string'&&Number.isFinite(r.value))
  if(!Number.isInteger(state.period)||!intervals[state.period])state.period=7
  rows=[];byId.clear();history=[];moves.clear();page=received=0;tab='amount'
+ $('notice').hidden=true;$('exchange').textContent=$('venue').selectedOptions[0].textContent;showPage('chart')
  $('events').replaceChildren();$('search').value='';$('currency').replaceChildren()
  $('status').textContent=t('加载行情中')
  select(state.id);render();refresh()
@@ -53,7 +54,7 @@ function quote(){
  $('change').style.color=$('price').style.color=color(r?.change)
  $('star').textContent=state.watch.includes(state.id)?'★':'☆'
  $('star').setAttribute('aria-pressed',String(state.watch.includes(state.id)))
- $('metrics').textContent=r?[(venue==='kraken'?'UTC 00:00':'24h'),'24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].join('  ·  '):''
+ $('metrics').textContent=r?[venue==='kraken'?'UTC 00:00':'','24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].filter(Boolean).join('  ·  '):''
 }
 function render(){
  const query=$('search').value.trim().toUpperCase().replace(/[-/ ]/g,'')
@@ -63,6 +64,8 @@ function render(){
  const rank=r=>query||tab==='watch'?(r.base===query?1:0):tab==='radar'?Math.abs(moves.get(r.id)):tab==='amount'?r.amount:tab==='up'?r.change:-r.change
  list.sort((a,b)=>rank(b)-rank(a))
  const radar=tab==='radar'&&!query
+ if(mobile.matches&&document.body.classList.contains('listing'))showPage(tab==='watch'&&!query?'watch':'market')
+ $('count').textContent=list.length
  $('currency').disabled=!!query||tab==='watch'
  $('breadth').textContent=radar?t('近一分钟涨跌幅 ≥ 1%'):query||tab==='watch'?String(list.length):
    state.quote+'   ↑ '+group.filter(r=>r.change>0).length+'   ↓ '+group.filter(r=>r.change<0).length+'   ·  24h ≈ '+compact(group.reduce((s,r)=>s+r.amount,0))
@@ -82,7 +85,7 @@ function render(){
    if(state.id===r.id)tr.className='chosen'
    tr.onclick=()=>{
      if(r.id!==state.id){select(r.id);render()}
-     if(matchMedia('(max-width:720px)').matches)$('detail').scrollIntoView()
+     if(mobile.matches){showPage('chart');$('detail').scrollTop=0}
    }
    fragment.append(tr)
  }
@@ -110,6 +113,7 @@ function check(r){
    baseline.set(rule,r.price)
    if(rule.side==='up'?last<rule.value&&r.price>=rule.value:last>rule.value&&r.price<=rule.value){
      $('events').prepend(node('div',clock(Date.now())+' · '+pair(r)+' '+t(rule.side==='up'?'上穿':'下穿')+' '+fmt(rule.value)))
+     $('notice').textContent=$('events').firstChild.textContent;$('notice').hidden=$('alerts').open
      if($('events').childElementCount>5)$('events').lastChild.remove()
    }
  }
@@ -226,13 +230,18 @@ function stop(){
 }
 function controls(){
  for(const name of ['ma','rsi','formula'])$(name).setAttribute('aria-pressed',String(!!state[name]))
- for(const [i,b] of [...$('periods').children].entries())b.setAttribute('aria-pressed',String(i===state.period))
+ for(const b of $('periods').children){
+   const active=Number(b.dataset.period)===state.period
+   b.setAttribute('aria-pressed',String(active))
+   if(active&&b.parentElement.scrollWidth>b.parentElement.clientWidth)b.scrollIntoView({inline:'nearest',block:'nearest'})
+ }
 }
-intervals.forEach((label,i)=>{
- const b=node('button',i?label:t('分时')+' 24h')
+for(const i of [7,8,0,1,2,3,4,5,6]){
+ const b=node('button',i===7?t('日线'):i===8?t('周线'):i===0?t('分时'):intervals[i])
+ b.dataset.period=i
  b.onclick=()=>{state.period=i;select(state.id)}
  $('periods').append(b)
-})
+}
 function evaluate(source){
  const outputs=tdx(source,bars,{analytical:true})
  if(!outputs.length||outputs.some(x=>x.kind!=='line'||!x.values.some(Number.isFinite)))throw Error(t('需要有效的数值线'))
@@ -249,7 +258,7 @@ function studies(){
 }
 $('formula').onclick=()=>{
  $('source').value=state.formula||'FAST:MA(C,5);\nSLOW:MA(C,30);'
- $('pane').value=state.pane||'main';$('error').textContent='';$('editor').showModal()
+ $('pane').value=state.pane||'main';$('error').textContent='';$('editor').showModal();if(mobile.matches)$('editor').focus()
 }
 $('apply').onclick=()=>{
  const source=$('source').value.trim()
@@ -264,7 +273,7 @@ function draw(pointer){
  canvas.width=w*ratio;canvas.height=h*ratio;ctx.scale(ratio,ratio)
  $('readout').textContent=''
  if(!bars.length||!w||!h)return
- const css=getComputedStyle(document.documentElement),ink=k=>css.getPropertyValue('--'+k).trim()
+ const css=getComputedStyle(document.body),ink=k=>css.getPropertyValue('--'+k).trim()
  const data=(state.period?bars:bars.filter(b=>b.t>bars.at(-1).t-86400000)).slice(-zoom),n=data.length,right=w-Math.min(92,w*.25),dx=right/n,x=i=>(i+.5)*dx
  const at=pointer==null?n-1:Math.max(0,Math.min(n-1,Math.floor(pointer/dx)))
  const b=data[at],closes=bars.map(b=>b.c),vol=Math.max(1,...data.map(b=>b.v))
@@ -285,7 +294,9 @@ function draw(pointer){
    const y=v=>hi===lo?(end+top)/2:end-(v-lo)/(hi-lo)*(end-top)
    for(const frac of hi===lo?[0]:[0,.5,1]){
      const value=lo+(hi-lo)*frac
-     line(0,y(value),right,y(value),ink('edge'));ctx.fillStyle=ink('muted')
+     line(0,y(value),right,y(value),ink('edge'))
+     if(frac===0)for(let k=1;k<=4;k++)line(right*k/5,top,right*k/5,end,ink('edge'))
+     ctx.fillStyle=ink('muted')
      ctx.fillText(fmt(value),right+4,y(value)+3,w-right-6)
    }
    if(prices)data.forEach((b,i)=>{
@@ -313,7 +324,12 @@ function draw(pointer){
      }
    })
  }
- $('readout').textContent=b.date+' UTC   O '+fmt(b.o)+'  H '+fmt(b.h)+'  L '+fmt(b.l)+'  C '+fmt(b.c)+'  V '+compact(b.v)
+ const labels=i18n.lang==='en'?['O','H','L','C','V']:[t('开'),t('高'),t('低'),t('收'),t('量')]
+ $('readout').replaceChildren(node('span',b.date+' UTC'))
+ ;[fmt(b.o),fmt(b.h),fmt(b.l),fmt(b.c),compact(b.v)].forEach((v,i)=>{
+   const item=node('span',labels[i]+' ')
+   item.append(node('b',v));$('readout').append(item)
+ })
  pane(main,13,base,true)
  if(sub.length)pane(sub,base+17,bottom*.82,false)
  if(pointer!=null)line(x(at),0,x(at),bottom,ink('muted'))
@@ -327,13 +343,54 @@ for(const id of ['plus','minus'])$(id).onclick=()=>{
  zoom=Math.min(state.period?360:288,Math.max(20,Math.round(zoom*(id==='plus'?.75:1.4))))
  draw()
 }
+const mobile=matchMedia('(max-width:720px)')
+const navButtons=[...$('mobileNav').children]
+function showPage(view){
+ document.body.classList.toggle('listing',view!=='chart')
+ for(const b of navButtons){
+   if(b.dataset.mobtab===view)b.setAttribute('aria-current','page')
+   else b.removeAttribute('aria-current')
+ }
+}
+function openPanel(name){
+ const dialog=$(name)
+ $('target').textContent=$('pair').textContent
+ $('venueChoice').value=venue
+ dialog.showModal()
+ if(mobile.matches)dialog.focus()
+}
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close()
+for(const b of $('switchMarket').children){
+ if(b.dataset.market!=='crypto')b.onclick=()=>location.replace('/?market='+b.dataset.market)
+}
+for(const b of navButtons)b.onclick=()=>{
+ const view=b.dataset.mobtab
+ if(view==='alarm'||view==='more')return openPanel(view==='alarm'?'alerts':'more')
+ if(view!=='chart'){
+   tab=view==='watch'?'watch':'amount'
+   $('search').value='';resetPage()
+ }
+ showPage(view)
+}
+$('find').onclick=()=>{
+ if(mobile.matches)showPage('market')
+ $('search').focus();$('search').select()
+}
+$('openAlerts').onclick=$('notice').onclick=()=>openPanel('alerts')
+$('openMore').onclick=()=>openPanel('more')
+$('venueChoice').replaceChildren(...[...$('venue').options].map(o=>o.cloneNode(true)))
+$('venueChoice').onchange=()=>{start($('venueChoice').value);$('more').close()}
+$('reload').onclick=()=>{refresh();$('more').close()}
+$('alerts').onclose=()=>{$('notice').hidden=true}
+function applyTheme(){document.body.dataset.theme=document.documentElement.dataset.theme||'night'}
+applyTheme()
 $('venue').onchange=()=>start($('venue').value)
 $('refresh').onclick=refresh
 $('lang').textContent=i18n.lang==='en'?'ZH':'EN'
 $('lang').onclick=()=>i18n.set(i18n.lang==='en'?'zh':'en')
 start(venues.includes(prefs.venue)?prefs.venue:'binance')
 new ResizeObserver(()=>draw()).observe(canvas)
-new MutationObserver(()=>draw()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+new MutationObserver(()=>{applyTheme();draw()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
 setInterval(refresh,21000)
 document.addEventListener('visibilitychange',()=>document.hidden?stop():refresh())
 window.addEventListener('pagehide',stop)

@@ -500,7 +500,7 @@ i18n.start({
  "搜功能、拼音或首字母": "Search features",
  "观澜 · 加密货币": "WatchDesk · Crypto",
  "加密货币": "Crypto",
- "币市": "Crypto",
+ "虚拟货币": "Crypto",
  "现货行情 · UTC": "Spot markets · UTC",
  "交易所": "Exchange",
  "找币 ↓": "Pairs ↓",

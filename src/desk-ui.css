@@ -1,0 +1,17 @@
+/* Shared market themes and selection states */
+body{--edge-ui:#8499b52f;--hover-ui:#8ba6cc17;--subtle-ui:#afc0d6;--accent-ui:#60dfca;--wash-ui:#2bb8a31c;--panel-ui:#121b29;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#164246;--primary-text:#6cf0da;--primary-border:#2d7d74;color-scheme:dark}
+body[data-theme=carbon]{--edge-ui:#ffffff26;--hover-ui:#ffffff0e;--subtle-ui:#bec1ce;--panel-ui:#19191c;--legend-muted:#aeb3c0;--quiet:#bec1ce;--warn-ui:#eabd73;--danger-ui:#ff8495;--primary-bg:#1b3b3a;--primary-text:#6cf0da;--primary-border:#2e766e}
+body[data-theme=light]{--edge-ui:#374f7124;--hover-ui:#42658d0e;--subtle-ui:#445973;--accent-ui:#0b6e63;--wash-ui:#0b6e6314;--panel-ui:#f3f6fa;--warn-ui:#8a4b00;--danger-ui:#b5283f;--primary-bg:#0b7569;--primary-text:#ffffff;--primary-border:#085a51;color-scheme:light}
+body{--desk-selected:#56dfcc;--desk-ink:#092524}
+body[data-theme=light]{--desk-selected:#086e65;--desk-ink:#fff}
+body header #switchMarket button[aria-pressed=true]{
+ background:var(--desk-selected)!important;color:var(--desk-ink)!important;border-color:transparent;box-shadow:none!important;font-weight:700
+}
+body #chartToolbar #periods button:is(.on,[aria-pressed=true]){
+ background:transparent!important;color:var(--accent-ui)!important;border-color:transparent!important;
+ box-shadow:none!important;border-radius:0;font-weight:700
+}
+body #chartToolbar #periods button{position:relative}
+body #chartToolbar #periods button:is(.on,[aria-pressed=true])::after{
+ content:"";position:absolute;bottom:0;inset-inline:0;margin:auto;width:min(2em,90%);height:3px;background:currentColor;border-radius:2px;pointer-events:none
+}
