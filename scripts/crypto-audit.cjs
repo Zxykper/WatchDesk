@@ -10,24 +10,24 @@ const {server}=require('../server')
      page.setDefaultTimeout(5500)
      page.on('pageerror',e=>errors.push(e.message))
      await require('./acknowledge.cjs')(page)
-     const list=['BTCUSDT','ETHUSDT']
+     const list=['BTCUSD','ETHUSD']
      await page.addInitScript(({lang,list})=>{
        localStorage.setItem('watchdesk.lang',lang)
        if(!localStorage.getItem('watchdesk.crypto.v1')){
-         localStorage.setItem('watchdesk.crypto.v1',JSON.stringify({venue:'binance',binance:{watch:list,formula:'FAST:MA(C,5);'}}))
+         localStorage.setItem('watchdesk.crypto.v1',JSON.stringify({venue:'binance',binance:{watch:list.map(n=>n+"T"),formula:'FAST:MA(C,5);'}}))
          localStorage.setItem('watchdesk.v2','["AAPL"]')
        }
        window.WebSocket=class{constructor(){window.mock=this}close(){}}
      },{lang,list})
      await page.route('**/api/crypto/**',route=>{
-       const u=new URL(route.request().url()),venue=u.searchParams.get('venue'),quote=venue==='binance'?'USDT':'USD'
-       const rows=['BTC','ETH','SOL'].map((base,i)=>({base,quote,id:base+quote,price:100+i,change:i?1:-1,amount:12345678}))
+       const u=new URL(route.request().url()),venue=u.searchParams.get('venue'),quote='USD'
+       const rows=['BTC','ETH','SOL'].map((base,i)=>({base,quote,id:base+quote,rate:1,sourceId:base+"USDT",sourceQuote:"USDT",expires:Date.now()+60000,price:100+i,change:i?1:-1,amount:12345678}))
        const minutes=+u.searchParams.get('minutes')
        const bars=Array.from({length:330},(_,i)=>{
          const t=Date.UTC(2026,0,1)+i*minutes*60000
          return {date:new Date(t).toISOString().slice(0,minutes>=1440?10:16).replace('T',' '),t,o:100,h:110,l:90,c:101,v:50}
        })
-       return route.fulfill({json:{venue,received:Date.now(),rows,bars,minutes,id:u.searchParams.get('q')}})
+       return route.fulfill({json:{venue,received:Date.now(),rows,bars,minutes,sourceId:u.searchParams.get('q')+'T',id:u.searchParams.get('q')}})
      })
      await page.goto(base+'/?market=crypto')
      await page.click('#tourSkip')
@@ -41,6 +41,12 @@ const {server}=require('../server')
        await page.waitForSelector('#'+target+'[open]')
        await close()
      }
+     await page.click('#paperOpen')
+     await page.click('#ptMarket')
+     await page.fill('#ptQty','0.125')
+     await page.click('#ptSend')
+     await page.waitForFunction(()=>JSON.parse(window.localStorage.getItem('crypto:binance:watchdesk.paper.v1.USD'))?.fills[0]?.qty===.125)
+     await page.click('#paperOpen')
      await page.click('#cnMarket')
      await page.fill('#spot-threshold','101');await page.click('#spot-add')
      await page.check('#spot-live')
@@ -57,14 +63,14 @@ const {server}=require('../server')
      await page.mouse.click(...point)
      await page.waitForFunction(()=>localStorage.getItem('wd5.drawings')?.includes('flat'))
      await page.click('#cursorTool')
-     await page.fill('#query','SOLUSDT');await page.press('#query','Enter')
-     await page.waitForFunction(()=>stock.name==='SOLUSDT')
+     await page.fill('#query','SOLUSD');await page.press('#query','Enter')
+     await page.waitForFunction(()=>stock.name==='SOLUSD')
      await page.click('#spot-star')
      assert.equal(await page.evaluate(()=>stocks.length),3)
      await page.click('#spot-star')
      assert.equal(await page.evaluate(()=>stocks.length),2)
-     await page.fill('#query','BTCUSDT');await page.press('#query','Enter')
-     await page.waitForFunction(()=>stock.name==='BTCUSDT')
+     await page.fill('#query','BTCUSD');await page.press('#query','Enter')
+     await page.waitForFunction(()=>stock.name==='BTCUSD')
      assert.equal(await page.evaluate(()=>window.localStorage.getItem('watchdesk.v2')),'["AAPL"]')
      for(const width of [320,390,720,721,1024,1440]){
        await page.setViewportSize({width,height:800})
@@ -79,6 +85,12 @@ const {server}=require('../server')
      }
      await page.setViewportSize({width:390,height:844})
      await page.waitForFunction(()=>document.body.dataset.mobTab==='chart'&&cv.clientHeight>100)
+     await page.click('[data-mobtab=paper]')
+     await page.click('#ptSell')
+     await page.click('#ptMarket')
+     await page.fill('#ptQty','0.025')
+     await page.click('#ptSend')
+     await page.waitForFunction(()=>JSON.parse(window.localStorage.getItem('crypto:binance:watchdesk.paper.v1.USD')).fills.length===2)
      await page.click('[data-mobtab=watch]')
      await page.waitForSelector('#list .row')
      await page.click('[data-mobtab=chart]')

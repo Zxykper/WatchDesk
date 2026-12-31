@@ -31,7 +31,7 @@ function save(){
 const el=id=>document.getElementById(id)
 const mobile=matchMedia('(max-width:720px)')
 venue=$('venue').value=spotVenue
-state=prefs[venue]={period:7,quote:venue==='binance'?'USDT':'USD',...prefs[venue]}
+state=prefs[venue]={period:7,...prefs[venue],quote:'USD'}
 prefs.venue=venue
 state.watch=Array.isArray(state.watch)?[...new Set(state.watch.filter(n=>symbol.test(n)))]:[]
 state.rules=Array.isArray(state.rules)?state.rules.filter(r=>r&&typeof r.id==='string'&&Number.isFinite(r.value)):[]
@@ -47,14 +47,14 @@ const periods=['spotLine',1,5,15,60,240,720,'D','W',30,'M']
 let desired=periods[state.period]??'D',sequence=0,ready=false,selecting=false
 const pending=new Map(),cache=new Map()
 async function candles(id,scale){
- const key=id+':'+scale
+ const key=id+':'+scale+':'+byId.get(id)?.sourceId
  if(!byId.has(id))throw Error()
  const hit=cache.get(key)
  if(hit&&Date.now()-hit.received<20000)return hit
  if(!pending.has(key)){
    const job=new AbortController()
    pending.set(key,request('bars?q='+encodeURIComponent(id)+'&minutes='+scale,job).then(data=>{
-     if(data.id!==id||data.venue!==venue||data.minutes!==scale||!data.bars?.length)throw Error()
+     if(data.sourceId!==byId.get(id)?.sourceId||data.id!==id||data.venue!==venue||data.minutes!==scale||!data.bars?.length)throw Error()
      cache.set(key,data)
      if(cache.size>80)cache.delete(cache.keys().next().value)
      return data
@@ -65,7 +65,7 @@ async function candles(id,scale){
 function itemFor(id,data){
  const r=byId.get(id)
  const item=stocks.find(s=>s.name===id)||(stock.spot&&stock.name===id?stock:{})
- return Object.assign(item,{name:id,title:pair(r),base:r.base,venue:exchange,remote:true,spot:true,data:data.bars,fetched:data.received,status:exchange})
+ return Object.assign(item,{name:id,title:pair(r),base:r.base,quote:r.quote,venue:exchange,remote:true,spot:true,data:data.bars,fetched:data.received,status:exchange})
 }
 function quote(){
  const r=byId.get(stock.name)
@@ -73,19 +73,20 @@ function quote(){
  const price=el('tickPrice'),change=el('tickMove')
  price.textContent=fmt(r.price);change.textContent=pct(r.change)
  change.style.color=price.style.color=color(r.change)
- el('tickTime').textContent=clock(lastTick||received)
- el('source').textContent=exchange+' · UTC'
+ el('tickTime').textContent=clock(Math.max(lastTick,received))
+ el('source').textContent=exchange+' · '+t('美元折算')+' · UTC'
  el('feedState').textContent=t(lastTick?'推送已连接':'快照')
  el('feedState').className=lastTick?'connected':'waiting'
  el('feedSummary').title=t('交易所与实时行情')
  el('feedState').hidden=false
- $('metrics').textContent=[pair(r),'24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].filter(Boolean).join(' · ')
+ $('metrics').textContent=[pair(r),r.sourceQuote+'/USD × '+fmt(r.rate),stock.historyQuote?t('K 线')+' '+stock.historyQuote+' → USD':'','24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].filter(Boolean).join(' · ')
  $('target').textContent=pair(r);$('add').disabled=false
  $('star').textContent=savedNames.includes(stock.name)?'★':'☆'
  $('star').setAttribute('aria-pressed',String(savedNames.includes(stock.name)))
 }
 function hero(){
  if(!stock.spotBars)return
+ globalThis.paperDesk?.selectSpot()
  el('name').textContent=stock.title
  const badge=node('small',exchange)
  el('name').append(badge)
@@ -102,7 +103,7 @@ function hero(){
  quote()
 }
 function updateTick(r,time){
- ticks.set(r.id,{name:r.id,price:r.price,prev:r.change!=null&&r.change>-100?r.price/(1+r.change/100):null,change:r.change,time})
+ ticks.set(r.id,{name:r.id,unit:r.quote,venue,expires:r.expires,price:r.price,prev:r.change!=null&&r.change>-100?r.price/(1+r.change/100):null,change:r.change,time})
  updateTickCell(r.id)
  if(savedNames.includes(r.id))deskTools.ticked(ticks.get(r.id))
 }
@@ -123,9 +124,11 @@ async function show(id,period,background=false){
    const [daily,series]=await Promise.all([candles(id,1440),candles(id,scale)])
    if(ticket!==sequence||replay||document.hidden)return
    const item=itemFor(id,daily)
+   updateTick(byId.get(id),id===state.id?Math.max(lastTick,received):received)
    const anchor=background&&stock===item&&end<item.spotBars?.length?item.spotBars[end-1]?.date:null
    if(state.id!==id){disconnect();$('threshold').value=''}
    state.id=id;state.period=periods.indexOf(period);desired=period
+   item.historyQuote=series.quote
    item.spotBars=period==='M'?market.aggregate(daily.bars,'M'):period==='spotLine'?series.bars.filter(b=>b.t>series.bars.at(-1).t-86400000):series.bars
    keep(item)
    mode=period
@@ -198,7 +201,7 @@ function openPanel(){
 }
 function render(){
  if(!$('panel').open)return
- const query=$('search').value.trim().toUpperCase().replace(/[-/ ]/g,'')
+ const query=$('search').value.trim().toUpperCase().replace(/[-/ ]/g,'').replace(/(?<=.)USD[TC]$/,'USD')
  const group=rows.filter(r=>r.quote===state.quote)
  const list=rows.filter(r=>query?(r.base+r.quote).toUpperCase().includes(query)||r.id.includes(query):
    tab==='watch'?state.watch.includes(r.id):r.quote===state.quote&&(tab==='amount'||(tab==='radar'?Math.abs(moves.get(r.id))>=1:tab==='up'?r.change>0:r.change<0)))
@@ -206,7 +209,6 @@ function render(){
  list.sort((a,b)=>rank(b)-rank(a))
  const radar=tab==='radar'&&!query
  $('count').textContent=list.length
- $('currency').disabled=!!query||tab==='watch'
  $('breadth').textContent=radar?t('近一分钟涨跌幅 ≥ 1%'):query||tab==='watch'?String(list.length):
    state.quote+'   ↑ '+group.filter(r=>r.change>0).length+'   ↓ '+group.filter(r=>r.change<0).length+'   ·  24h ≈ '+compact(group.reduce((s,r)=>s+r.amount,0))
  $('sortLabel').textContent=radar?'≈ 60s':venue==='kraken'?'UTC 0h':'24h %'
@@ -237,7 +239,6 @@ function render(){
 }
 function resetPage(){page=0;$('list').parentNode.parentNode.scrollTop=0;render()}
 $('search').oninput=resetPage
-$('currency').onchange=()=>{state.quote=$('currency').value;save();resetPage()}
 $('prev').onclick=()=>{page--;render();$('panel').querySelector('.spotScroll').scrollTop=0}
 $('next').onclick=()=>{page++;render();$('panel').querySelector('.spotScroll').scrollTop=0}
 for(const button of $('tabs').children)button.onclick=()=>{tab=button.value;$('search').value='';resetPage()}
@@ -282,10 +283,27 @@ async function poll(){
    const data=await request('board?spot=1',job)
    if(job.signal.aborted)return
    const first=!current(),old=current()
-   rows=data.rows;byId=new Map(rows.map(r=>[r.id,r]))
-   const currencies=[...new Set(rows.map(r=>r.quote))].sort()
-   if(!currencies.includes(state.quote))state.quote=currencies[0]
-   $('currency').replaceChildren(...currencies.map(s=>new Option(s,s,false,s===state.quote)))
+   rows=data.rows.filter(r=>r.quote==='USD'&&r.rate>0)
+   if(!rows.length)throw Error()
+   byId=new Map(rows.map(r=>[r.id,r]))
+   for(const name of ticks.keys())if(!byId.has(name))ticks.delete(name)
+   if(first){
+     const aliases=new Map()
+     for(const r of rows){
+       aliases.set(r.sourceId,r.id)
+       for(const q of ['USDT','USDC'])aliases.set((venue==='kraken'&&r.base==='BTC'?'XBT':r.base)+(venue==='coinbase'?'-':'')+q,r.id)
+     }
+     const canonical=n=>aliases.get(n)||n
+     state.id=canonical(state.id)
+     const names=[...new Set(savedNames.map(canonical))]
+     if(JSON.stringify(names)!==JSON.stringify(savedNames)){
+       state.legacyWatch??=savedNames.slice()
+       deskTools.migrateSpotGroups(canonical)
+       savedNames=names;rememberWatch()
+     }
+   }
+   if(old?.sourceId!==current()?.sourceId)disconnect()
+
    if(!first&&current()&&lastTick>data.received)Object.assign(current(),{price:old.price,change:old.change})
    if(data.received>received){
      received=data.received
@@ -299,8 +317,8 @@ async function poll(){
      history.push({time:received,prices:new Map(rows.map(r=>[r.id,r.price]))})
    }
    $('status').textContent=t('快照')+' '+clock(received)
-   for(const id of new Set([...savedNames,state.id]))if(byId.has(id))updateTick(byId.get(id),id===state.id?lastTick||received:received)
-   fill();renderRules()
+   for(const id of new Set([...savedNames,...paperDesk.tracked(),state.id]))if(byId.has(id))updateTick(byId.get(id),id===state.id?Math.max(lastTick,received):received)
+   paperDesk.check();fill();renderRules()
    if(ready&&!current()){
      disconnect();notice(t('交易对已下架或暂无行情'));$('add').disabled=true
    }else if(first||!current())select(current()?.id||rows.find(r=>r.base==='BTC'&&r.quote===state.quote)?.id||rows[0].id)
@@ -324,7 +342,7 @@ function disconnect(){
 function connect(){
  const r=current()
  if(!r||!$('live').checked||socket||retry||document.hidden)return
- const ws=socket=new WebSocket(venue==='binance'?'wss://data-stream.binance.vision/ws/'+encodeURIComponent(r.id.toLowerCase())+'@ticker':
+ const ws=socket=new WebSocket(venue==='binance'?'wss://data-stream.binance.vision/ws/'+encodeURIComponent(r.sourceId.toLowerCase())+'@ticker':
    venue==='coinbase'?'wss://ws-feed.exchange.coinbase.com':'wss://ws.kraken.com/v2')
  const fail=()=>{
    if(socket!==ws)return
@@ -334,24 +352,25 @@ function connect(){
  ws.onclose=fail
  ws.onopen=()=>{
    if(ws!==socket)return
-   if(venue==='coinbase')ws.send(JSON.stringify({type:'subscribe',product_ids:[r.id],channels:['ticker']}))
-   if(venue==='kraken')ws.send(JSON.stringify({method:'subscribe',params:{channel:'ticker',symbol:[pair(r)]}}))
+   if(venue==='coinbase')ws.send(JSON.stringify({type:'subscribe',product_ids:[r.sourceId],channels:['ticker']}))
+   if(venue==='kraken')ws.send(JSON.stringify({method:'subscribe',params:{channel:'ticker',symbol:[r.base+'/'+r.sourceQuote]}}))
  }
  ws.onmessage=e=>{
    if(ws!==socket||current()?.id!==r.id)return
    let msg
    try{msg=JSON.parse(e.data)}catch{return}
    if(msg.success===false||msg.type==='error')return fail()
-   if(venue==='kraken'&&msg.data?.[0]?.symbol!==pair(r))return
-   if(venue==='coinbase'&&msg.product_id!==r.id)return
-   if(venue==='binance'&&msg.s&&msg.s!==r.id)return
-   const price=Number(venue==='binance'?msg.c:venue==='coinbase'?msg.price:msg.channel==='ticker'?msg.data?.[0]?.last:null)
+   if(venue==='kraken'&&msg.data?.[0]?.symbol!==r.base+'/'+r.sourceQuote)return
+   if(venue==='coinbase'&&msg.product_id!==r.sourceId)return
+   if(venue==='binance'&&msg.s&&msg.s!==r.sourceId)return
+   const price=Number(venue==='binance'?msg.c:venue==='coinbase'?msg.price:msg.channel==='ticker'?msg.data?.[0]?.last:null)*current().rate
    if(!(price>0&&Number.isFinite(price)))return
    const row=current()
+   if(row.sourceId!==r.sourceId||Date.now()>=Math.min(received+60000,row.expires))return fail()
    if(Number.isFinite(row.change)&&row.price>0)row.change=(1+row.change/100)*price/row.price*100-100
-   if(venue==='binance'&&Number.isFinite(+msg.P))row.change=+msg.P
+
    row.price=price;lastTick=Date.now()
-   updateTick(current(),lastTick);check(current());quote();$('tick').textContent='● '+clock(lastTick)
+   updateTick(current(),lastTick);paperDesk.check();check(current());quote();$('tick').textContent='● '+clock(lastTick)
  }
  retry=setTimeout(function stale(){
    if(ws!==socket)return
@@ -391,7 +410,7 @@ for(const [p,label] of [['spotLine',t('分时')],['240','4h'],['720','12h']]){
  else el('minutes').append(b)
 }
 function search(){
- const q=query.value.trim().toUpperCase().replace(/[-/ ]/g,'')
+ const q=query.value.trim().toUpperCase().replace(/[-/ ]/g,'').replace(/(?<=.)USD[TC]$/,'USD')
  hits.replaceChildren()
  if(!q){hide();return}
  const result=rows.filter(r=>(r.base+r.quote).toUpperCase().includes(q)||r.id.toUpperCase().includes(q))
@@ -411,16 +430,9 @@ query.onkeydown=e=>{
  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();hits.querySelector('button')?.click()}
  if(e.key==='Escape')hide()
 }
-// Keep the stock toolbar discoverable without sending spot orders into equity accounts.
-for(const button of [el('paperOpen'),el('ptTrade'),document.querySelector('[data-mobtab="paper"]')]){
- button.addEventListener('click',e=>{
-   e.preventDefault();e.stopImmediatePropagation()
-   alert(t('虚拟货币仅提供行情研究，暂不支持模拟交易。'))
- },true)
-}
 document.title=t('观澜 · 加密货币')
 document.querySelector('#watchModule .wdInlineTitle').textContent=t('虚拟货币')+' · '+t('自选')
-window.spotDesk={hero,select,period,watch,remember,refresh:poll,trend,
+window.spotDesk={asset:id=>byId.get(id),hero,select,period,watch,remember,refresh:poll,trend,
  async api(route){
    const url=new URL(route,location.origin),id=url.searchParams.get('q')
    if(url.pathname==='/history'&&byId.has(id))return itemFor(id,await candles(id,1440))

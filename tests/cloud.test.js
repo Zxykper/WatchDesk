@@ -197,6 +197,14 @@ async function batchCheck(api){
  const delta=(await api('pullAll',{known:{'cn/watch':1,'us/layout':1},delta:true}))[1]
  assert.deepEqual(delta.slots,['cn/watch','us/layout'])
  assert.deepEqual(delta.rows.map(r=>r.slot),['us/layout'])
+ const wallet='crypto:binance/paper1-USD'
+ const pushSpot=rows=>api('pushAll',{rows,spot:true})
+ assert.equal((await send([row(wallet)]))[0],400)
+ assert.equal((await pushSpot([row(wallet+'T')]))[0],400)
+ assert.equal((await pushSpot([row(wallet),row('crypto:kraken/watch')]))[0],200)
+ assert.equal((await pushSpot([row(wallet,1),row('us/layout',1)]))[0],409)
+ assert.equal((await api('pullAll',{spot:true}))[1].rows.find(r=>r.slot===wallet).rev,1)
+ assert.deepEqual(await read(),[['cn/watch',1],['us/layout',2]])
  assert.equal((await api('pull'))[1].rev,1)
 }
 test('two-market batch rolls back stale writes and reads legacy slots',async t=>{

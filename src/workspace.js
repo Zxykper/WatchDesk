@@ -3629,6 +3629,13 @@ function riskAlert(name,text,category='持仓风险'){
  if(panel.open)renderAlarms()
 }
 globalThis.deskTools={
+ migrateSpotGroups(canonical){
+   if(!globalThis.cryptoMarket)return
+   const migrate=names=>[...new Set(names.map(canonical))]
+   if(Array.isArray(lists.order))lists.order=migrate(lists.order)
+   for(const group of lists.groups)if(Array.isArray(group.names))group.names=migrate(group.names)
+   store('lists',lists)
+ },
   fetchBars,
   get drawingTool(){return tool&&key()+tool},
   get movingLine(){return !!moving},
@@ -3730,9 +3737,14 @@ function mountDeskBackup(){
    ['策略库','wd.strategy.19',v=>Array.isArray(v)&&v.every(x=>{globalThis.strategyKit.validate(x);return true})]
  ]
  const transfer=$('#transferMode'),daily=$('#dailyCopy'),copies=$('#copyList')
+ const paperFields=target=>(target.startsWith('crypto:')?['USD']:['']).flatMap(unit=>
+   ['模拟账户 1','模拟账户 2','模拟账户 3'].map((name,i)=>{
+     const key='watchdesk.paper.v1'+(i?'.'+(i+1):'')+(unit?'.'+unit:'')
+     return [i18n.t(name)+(unit?' · '+unit:''),key,v=>globalThis.validatePaperTransfer(v,target==='cn',target,key)]
+   }))
  const privateItems=[
    ['交易日志','watchdesk.journal.v1',v=>Array.isArray(v)&&!!globalThis.journalAccount(v,chinaMarket)],
-   ...['模拟账户 1','模拟账户 2','模拟账户 3'].map((name,i)=>[name,'watchdesk.paper.v1'+(i?'.'+(i+1):''),v=>globalThis.validatePaperTransfer(v)])
+   ...paperFields(marketId)
  ]
  const fields=config.concat(privateItems).map(([name,key,validate],i)=>{
    const label=document.createElement('label'),check=document.createElement('input'),caption=document.createElement('span')
@@ -3790,11 +3802,12 @@ function mountDeskBackup(){
  }
  async function snapshot(auto,target=marketId,cloudBackup=null){
    const items={}
-   for(const f of fields){
+   const selected=cloudBackup?[...fields.filter(f=>!f.sensitive),...paperFields(target).map(([,key])=>({key,sensitive:true}))]:fields
+   for(const f of selected){
      if(f.sensitive&&(!cloudBackup||!f.key.startsWith('watchdesk.paper.v1')))continue
      const raw=cloudBackup?cloudBackup[f.key]:window.localStorage.getItem((target.startsWith('crypto:')?target+':':target==='cn'?'cn:':'')+f.key)
      if(raw!=null){
-       if(f.sensitive)globalThis.validatePaperTransfer(JSON.parse(raw),target==='cn')
+       if(f.sensitive)globalThis.validatePaperTransfer(JSON.parse(raw),target==='cn',target,f.key)
        else if(!f.validate(JSON.parse(raw)))throw Error()
        items[f.key]=raw
      }

@@ -179,23 +179,28 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
      if(!user)return send(401)
      if(action==='logout')return send(200,{ok:true})
      if(action==='delete'){await drop.run(user);return send(200,{ok:true})}
+     // Pre-1.7.3 clients reject unknown slots, even when they do not request them.
+     const spot=body.spot===true
+     const visible=row=>spot||!row.slot.startsWith('crypto:')
+     const allowedSlot=s=>/^(cn|us)\/(watch|layout|paper[123])$/.test(s)||
+       spot&&/^crypto:(binance|coinbase|kraken)\/(watch|layout|paper[123]-USD)$/.test(s)
      if(action==='pullAll'){
        const known=body.known
        if(known&&typeof known==='object'&&!Array.isArray(known)){
-         const revisions=await db.revisions(user)
+         const revisions=(await db.revisions(user)).filter(visible)
          if(revisions.length===Object.keys(known).length&&revisions.every(r=>known[r.slot]===r.rev))
            return send(200,{unchanged:true})
          if(body.delta===true){
-           const all=await db.all(user)
+           const all=(await db.all(user)).filter(visible)
            return send(200,{slots:all.map(r=>r.slot),rows:all.filter(r=>known[r.slot]!==r.rev)})
          }
        }
-       return send(200,{rows:await db.all(user)})
+       return send(200,{rows:(await db.all(user)).filter(visible)})
      }
      if(action==='pushAll'){
        const rows=body.rows
-       if(!Array.isArray(rows)||!rows.length||rows.length>10||rows.some(r=>
-         typeof r?.slot!=='string'||!/^(cn|us)\/(watch|layout|paper[123])$/.test(r.slot)||
+       if(!Array.isArray(rows)||!rows.length||rows.length>(spot?25:10)||rows.some(r=>
+         typeof r?.slot!=='string'||!allowedSlot(r.slot)||
          !Number.isSafeInteger(r.rev)||r.rev<0||r.rev>=2147483647||typeof r.data!=='string'||
          r.data.length<40||r.data.length%4||/[^A-Za-z0-9+/=]/.test(r.data)
        )||new Set(rows.map(r=>r.slot)).size!==rows.length)return send(400)
@@ -204,7 +209,7 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
        const stamp=Date.now()
        return await db.batch(user,rows,stamp)?send(200,{count:rows.length,stamp}):send(409)
      }
-     if(typeof slot!=='string'||!/^(cn|us)\/(watch|layout|paper[123])$/.test(slot))return send(400)
+     if(typeof slot!=='string'||!allowedSlot(slot))return send(400)
      if(action==='pull')return send(200,await read.get(user,slot)||{rev:0})
      if(action!=='push'||!Number.isSafeInteger(rev)||rev<0||typeof data!=='string'||data.length<40||data.length%4||/[^A-Za-z0-9+/=]/.test(data))return send(400)
      const stamp=Date.now()

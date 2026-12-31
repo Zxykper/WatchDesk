@@ -160,6 +160,8 @@ async function listen(s){
      const prefix=market==='cn'?'':'cn:'
      const foreign=market==='cn'?'TSLA':'600000.SH'
      await desk.evaluate(({prefix,foreign})=>{
+       window.localStorage.setItem('crypto:binance:watchdesk.v2','["BTCUSD"]')
+       window.localStorage.setItem('crypto:binance:watchdesk.paper.v1.USD',JSON.stringify({seed:44556,spot:'binance',unit:'USD',orders:[],fills:[]}))
        window.localStorage.setItem(prefix+'watchdesk.v2',JSON.stringify([foreign]))
        window.localStorage.setItem(prefix+'wd5.layout',JSON.stringify({size:1,companions:[],periods:[],indicators:[]}))
        for(const key of ['watchdesk.paper.v1','watchdesk.paper.v1.2','watchdesk.paper.v1.3']){
@@ -168,7 +170,7 @@ async function listen(s){
      },{prefix,foreign})
      const wake=p=>p.evaluate(()=>window.dispatchEvent(new Event('online')))
      await wake(desk)
-     await desk.waitForFunction(m=>Object.keys(JSON.parse(window.localStorage.getItem('watchdesk.syncBase.v1'))).filter(k=>!k.startsWith(m+'/')).length===5,market)
+     await desk.waitForFunction(m=>Object.keys(JSON.parse(window.localStorage.getItem('watchdesk.syncBase.v1'))).filter(k=>!k.startsWith(m+'/')).length===7,market)
      let usedCode=false
      const login=async()=>{
        await open(phone)
@@ -235,6 +237,8 @@ async function listen(s){
      assert.equal(await phone.evaluate(p=>JSON.parse(window.localStorage.getItem(p+'watchdesk.v2'))[0],prefix),foreign)
      assert.equal(await phone.evaluate(p=>JSON.parse(window.localStorage.getItem(p+'watchdesk.paper.v1.3')).seed,prefix),15321)
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1.2')).seed),7777)
+     assert.equal(await phone.evaluate(()=>JSON.parse(window.localStorage.getItem('crypto:binance:watchdesk.paper.v1.USD')).seed),44556)
+     assert.equal(await phone.evaluate(()=>window.localStorage.getItem('crypto:binance:watchdesk.v2')),'["BTCUSD"]')
      await phone.reload();await login()
      // Lose the acknowledgement after a real commit. Reconnect must read, not replay.
      let dropped=false

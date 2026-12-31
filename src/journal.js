@@ -28,26 +28,28 @@ function executions(events){
  }
  return results
 }
-function account(records,cn){
+function account(records,cn,spot=false){
+ const tolerance=spot?1e-10:epsilon
  const positions=new Map(),events=[]
- const format=cn?/^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ|92\d{4}\.BJ)$/:/^[A-Z][A-Z0-9]{0,8}(-[A-Z]{1,2})?$/
+ const format=spot?/^[\p{L}\p{N}._-]{1,40}$/u:cn?/^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ|92\d{4}\.BJ)$/:/^[A-Z][A-Z0-9]{0,8}(-[A-Z]{1,2})?$/
  for(const t of records.map((t,index)=>({...t,index})).sort((a,b)=>a.time.localeCompare(b.time))){
    const {name,time,side,price,qty,fee}=t
    if(typeof name!=='string'||!format.test(name))throw Error(cn?'请输入 A 股代码，如 600519.SH':'请输入美股代码，如 AAPL')
    if(typeof time!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(time)||!Number.isFinite(Date.parse(time+'Z'))||new Date(time+'Z').toISOString().slice(0,16)!==time)throw Error('请检查成交时间')
-   if(!['buy','sell'].includes(side)||![qty,price,fee].every(n=>Number.isFinite(n)&&n<=1e12)||qty<1e-6||price<1e-6||fee<0||cn&&!Number.isInteger(qty))throw Error('请检查成交价、数量和税费，A 股数量须为整数股')
+   if(!['buy','sell'].includes(side)||![qty,price,fee].every(n=>Number.isFinite(n)&&n<=1e12)||qty<(spot?1e-8:1e-6)||price<(spot?1e-14:1e-6)||fee<0||cn&&!Number.isInteger(qty))throw Error('请检查成交价、数量和税费，A 股数量须为整数股')
    if(typeof t.tag!=='string'||t.tag.length>32||typeof t.note!=='string'||t.note.length>300)throw Error('标签或笔记格式不正确')
    const p=positions.get(name)||{name,qty:0,cost:0}
    let basis=0,pnl=null
    if(side==='buy'){
      p.cost+=qty*price+fee;p.qty+=qty
    }else{
-     if(qty>p.qty+epsilon)throw Error(name+' 在 '+time.replace('T',' ')+' 可卖数量不足，请先补录买入')
-     basis=Math.abs(qty-p.qty)<epsilon?p.cost:p.cost*qty/p.qty
+     if(qty>p.qty+tolerance)throw Error(name+' 在 '+time.replace('T',' ')+' 可卖数量不足，请先补录买入')
+     basis=Math.abs(qty-p.qty)<tolerance?p.cost:p.cost*qty/p.qty
      pnl=qty*price-fee-basis
      p.qty-=qty;p.cost-=basis
-     if(p.qty<epsilon){p.qty=0;p.cost=0}
+     if(p.qty<tolerance){p.qty=0;p.cost=0}
    }
+   if(spot)p.qty=+p.qty.toFixed(8)
    p.date=time.slice(0,10)
    positions.set(name,p)
    events.push({...t,pnl,basis})

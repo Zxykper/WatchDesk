@@ -14,7 +14,7 @@ async function read(url){
 }
 async function shared(key,ttl,load){
  const hit=cache.get(key)
- if(hit&&hit.expires>Date.now()){
+ if(hit&&hit.expires>Date.now()&&(!hit.value?.validUntil||hit.value.validUntil>Date.now())){
    if(hit.failed)throw Error('cooldown')
    return hit.value
  }
@@ -35,7 +35,7 @@ const valid=s=>typeof s==='string'&&/^[\p{L}\p{N}._-]{1,40}$/u.test(s)
 function normalize(venue,source,directory){
  const rows=[]
  function add(id,base,quote,price,change,volume,amount,high,low,time){
-   if(![id,base,quote].every(valid)||!(+price>0&&Number.isFinite(+price)))return
+   if(!['USDT','USDC'].includes(quote)||![id,base,quote].every(valid)||!(+price>0&&Number.isFinite(+price)))return
    rows.push({id,base,quote,price:+price,change:Number.isFinite(+change)&&change!=null?+change:null,
      volume:+volume||0,amount:+amount||0,high:+high||null,low:+low||null,time:+time||null})
  }
@@ -58,12 +58,50 @@ function normalize(venue,source,directory){
  }
  return rows
 }
+// Kraken quotes both stablecoins against fiat USD. Share the same FX series across venues.
+async function fxSeries(unit,minutes){
+ const step=minutes===720?240:minutes===10080?1440:minutes
+ return shared('fx:'+unit+':'+minutes,minutes===5?15000:20000,async()=>{
+   const raw=await read(kr+'OHLC?pair='+unit+'USD&interval='+step)
+   const data=Object.values(raw).find(Array.isArray)
+   const series=candles('kraken',data.map(x=>[...x.slice(0,5),x[6]]),minutes,step)
+   if(minutes===5&&series.length)series.validUntil=series.at(-1).t+300000
+   return series
+ })
+}
+async function fxQuote(unit){
+ const bars=await fxSeries(unit,5),last=bars.at(-1)
+ if(!last||Date.now()-last.t>=300000)throw Error('stale FX')
+ return {rate:last.c,open:bars.find(b=>b.t===Math.floor(last.t/86400000)*86400000)?.o,prior:bars.find(b=>b.t===last.t-86400000)?.c,expires:last.t+300000}
+}
+function dollars(rows,rates,venue){
+ const selected=new Map()
+ for(const r of rows){
+   const fx=rates[r.quote]
+   if(!(fx?.rate>0)||!Number.isFinite(fx.rate)||selected.get(r.base)?.sourceQuote==='USDT')continue
+   const prior=venue==='kraken'?fx.open:fx.prior
+   const price=r.price*fx.rate
+   if(!Number.isFinite(price)||price<=0)continue
+   selected.set(r.base,{...r,id:r.base+'USD',sourceId:r.id,sourceQuote:r.quote,quote:'USD',rate:fx.rate,expires:fx.expires,
+     price,amount:r.amount*fx.rate,high:null,low:null,
+     change:r.change!=null&&prior>0?((1+r.change/100)*fx.rate/prior-1)*100:null})
+ }
+ return [...selected.values()]
+}
+function translated(bars,fx){
+ const rates=new Map(fx.map(b=>[b.t,b.c]))
+ return bars.filter(b=>rates.has(b.t)).map(b=>{
+   const k=rates.get(b.t)
+   return {...b,o:b.o*k,h:b.h*k,l:b.l*k,c:b.c*k}
+ })
+}
 async function board(venue){
  if(!venues.includes(venue))throw RangeError()
  return shared(venue,15000,async()=>{
-   const [source,directory]=await Promise.all([
+   const [source,directory,usdt,usdc]=await Promise.all([
      read(venue==='binance'?bin+'ticker/24hr':venue==='coinbase'?coin+'?limit=1000&product_type=SPOT':kr+'Ticker'),
-     venue==='coinbase'?null:shared('dir:'+venue,3600000,()=>read(venue==='binance'?bin+'exchangeInfo?permissions=SPOT&showPermissionSets=false':kr+'AssetPairs'))
+     venue==='coinbase'?null:shared('dir:'+venue,3600000,()=>read(venue==='binance'?bin+'exchangeInfo?permissions=SPOT&showPermissionSets=false':kr+'AssetPairs')),
+     fxQuote('USDT').catch(()=>null),fxQuote('USDC').catch(()=>null)
    ])
    if(venue==='coinbase'){
      let next=source.pagination?.next_cursor
@@ -73,9 +111,12 @@ async function board(venue){
        next=more.pagination?.next_cursor
      }
    }
-   const rows=normalize(venue,source,directory)
+   const instruments=normalize(venue,source,directory)
+   const rows=dollars(instruments,{USDT:usdt,USDC:usdc},venue)
+   const reserve=new Map(instruments.filter(r=>r.quote==='USDC').map(r=>[r.base,r.id]))
+   for(const r of rows)if(r.sourceQuote==='USDT'&&reserve.has(r.base))r.reserve=reserve.get(r.base)
    if(!rows.length)throw Error('empty')
-   return {venue,rows,received:Date.now()}
+   return {venue,rows,received:Date.now(),validUntil:Math.min(...rows.map(r=>r.expires))}
  })
 }
 function candles(venue,raw,minutes,step,now=Date.now()){
@@ -98,10 +139,18 @@ function candles(venue,raw,minutes,step,now=Date.now()){
 async function history(venue,id,minutes){
  if(!valid(id)||!periods.includes(minutes))throw RangeError()
  const listing=await board(venue)
- if(!listing.rows.some(r=>r.id===id))throw RangeError()
- return shared(venue+':'+id+':'+minutes,20000,async()=>{
+ const row=listing.rows.find(r=>r.id===id)
+ if(!row)throw RangeError()
+ try{return await series(venue,id,minutes,row,row.sourceId,row.sourceQuote)}
+ catch(error){
+   if(!row.reserve)throw error
+   return series(venue,id,minutes,row,row.reserve,'USDC')
+ }
+}
+function series(venue,id,minutes,row,instrument,quote){
+ return shared(venue+':'+row.sourceId+':'+instrument+':'+minutes,20000,async()=>{
    let data,step=minutes
-   const symbol=encodeURIComponent(id)
+   const symbol=encodeURIComponent(instrument)
    if(venue==='binance'){
      const interval=['1m','5m','15m','30m','1h','4h','12h','1d','1w'][periods.indexOf(minutes)]
      data=await read(bin+'klines?symbol='+symbol+'&interval='+interval+'&limit=360')
@@ -116,9 +165,9 @@ async function history(venue,id,minutes){
      const r=await read(kr+'OHLC?pair='+symbol+'&interval='+step)
      data=Object.values(r).find(Array.isArray).map(x=>[...x.slice(0,5),x[6]])
    }
-   const bars=candles(venue,data,minutes,step)
+   const bars=translated(candles(venue,data,minutes,step),await fxSeries(quote,minutes))
    if(!bars.length)throw Error('empty')
-   return {venue,id,minutes,bars,received:Date.now()}
+   return {venue,id,sourceId:row.sourceId,instrument,quote,minutes,bars,received:Date.now()}
  })
 }
-module.exports={board,history,normalize,candles}
+module.exports={board,history,normalize,candles,dollars,translated}

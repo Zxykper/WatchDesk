@@ -174,7 +174,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
    }
    if(res.status===400&&!session)warn((await res.json()).error==='password_policy'?'密码须为 8 至 128 位，包含英文字母和数字':'请填写有效邮箱')
    if(res.status===404)warn('该邮箱尚未注册')
-   if(res.status===413)warn('两市数据超过同步容量，请使用本地备份迁移')
+   if(res.status===413)warn('各市场数据超过同步容量，请使用本地备份迁移')
    if(res.status===429)warn('同步请求过多，请稍后重试')
    if(res.status===403&&body.action==='delete')warn('请退出后重新验证身份再注销账号')
    if(res.status===401){
@@ -269,8 +269,16 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
 
  }
  // Keep v1 ciphertext and per-market revisions readable by existing clients.
- const slots=new Map(['cn','us'].flatMap(market=>Object.keys(groups).map(group=>[
-   market+'/'+group,{market,group,prefix:market==='cn'?'cn:':''}
+ const equityGroups=Object.keys(groups),spotGroups=['watch','layout']
+ for(const unit of ['USD'])for(const i of [1,2,3]){
+   const name='paper'+i+'-'+unit
+   spotGroups.push(name)
+   groups[name]=[groups['paper'+i][0]+'.'+unit]
+ }
+ const markets=['cn','us','crypto:binance','crypto:coinbase','crypto:kraken']
+ const prefixFor=market=>market==='us'?'':market+':'
+ const slots=new Map(markets.flatMap(market=>(market.startsWith('crypto:')?spotGroups:equityGroups).map(group=>[
+   market+'/'+group,{market,group,prefix:prefixFor(market)}
  ])))
  function check(slot,items){
    const {market,group}=slots.get(slot)
@@ -279,7 +287,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
      for(const [k,v] of Object.entries(items)){
        if(!groups[group].includes(k)||typeof v!=='string')throw Error()
        const parsed=JSON.parse(v)
-       if(group.startsWith('paper'))globalThis.validatePaperTransfer(parsed,market==='cn')
+       if(group.startsWith('paper'))globalThis.validatePaperTransfer(parsed,market==='cn',market,k)
        else if(!schema.get(k).validate(parsed))throw Error()
      }
    }catch{warn('校验失败或数据无效，未恢复')}
@@ -320,7 +328,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
  }
  async function readAll(signal,known){
    const cache=session.cache
-   const reply=await api(session,{action:'pullAll',known,delta:!!known},signal)
+   const reply=await api(session,{action:'pullAll',spot:true,known,delta:!!known},signal)
    if(known&&reply.unchanged===true)return null
    let rows=reply.rows
    if(known&&reply.slots!==undefined){
@@ -441,11 +449,12 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
        if(verify.length!==latest.length||verify.some((r,i)=>r.slot!==latest[i].slot||r.rev!==latest[i].rev||r.data!==latest[i].data))conflict()
      }
      guard()
-     if(outgoing.length)await api(auth,{action:'pushAll',rows:outgoing},op.signal)
+     if(outgoing.length)await api(auth,{action:'pushAll',spot:true,rows:outgoing},op.signal)
      guard()
      if(incoming.length&&editing())return
      const changes=applyRemote(incoming,remote,baseRaw,JSON.stringify({...base,...next}))
-     const active=new Set(changes.filter(c=>!marketId.startsWith('crypto:')&&c.name.startsWith('cn:')===(marketId==='cn')).map(c=>c.name.replace(/^cn:/,'')))
+     const prefix=prefixFor(marketId)
+     const active=new Set(changes.filter(c=>prefix?c.name.startsWith(prefix):!c.name.includes(':')).map(c=>c.name.slice(prefix.length)))
      if(changes.some(c=>c.name===appearanceEngine.themeKey))active.add('wd7.appearance')
      if(active.size){
        try{applyLive(active)}
@@ -513,7 +522,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
    return changes.filter(c=>c.name!==syncKey)
  }
  action('Delete',async signal=>{
-   if(!confirm(i18n.t('永久删除两个市场的云端数据和账号？本机数据保留。')))return
+   if(!confirm(i18n.t('永久删除所有市场的云端数据和账号？本机数据保留。')))return
    if(!(await api(session,{action:'delete'},signal)).ok)throw Error()
    if(savedChoice())void forgetDevice()
    remember('guest');clear();status('已注销，保留本机数据')
