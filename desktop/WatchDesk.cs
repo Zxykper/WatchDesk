@@ -10,7 +10,76 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 [assembly:System.Reflection.AssemblyTitle("WatchDesk")]
 [assembly:System.Reflection.AssemblyProduct("观澜 WatchDesk")]
-[assembly:System.Reflection.AssemblyVersion("1.6.38.0")]
+[assembly:System.Reflection.AssemblyVersion("1.6.39.0")]
+
+// Native first frame: no web runtime, network or minimum display duration.
+sealed class StartupScreen : Label {
+    readonly System.Windows.Forms.Timer frames = new System.Windows.Forms.Timer { Interval=32 };
+    readonly Stopwatch elapsed = new Stopwatch();
+    public bool English {get;set;}
+    public StartupScreen(){
+        AutoSize=false;
+        DoubleBuffered=true;
+        ResizeRedraw=true;
+        AccessibleRole=AccessibleRole.StatusBar;
+        frames.Tick+=(s,e)=>Invalidate(RingBounds(5));
+    }
+    Rectangle RingBounds(int padding){
+        int r=(int)Math.Round((17+padding)*DeviceDpi/96.0);
+        return new Rectangle(Width/2-r,Height/2-r,2*r,2*r);
+    }
+    void UpdateAnimation(){
+        bool run=Visible&&IsHandleCreated&&String.IsNullOrEmpty(Text)&&SystemInformation.IsMenuAnimationEnabled;
+        if(run)elapsed.Start();else elapsed.Stop();
+        frames.Enabled=run;
+    }
+    protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);UpdateAnimation();}
+    protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);UpdateAnimation();}
+    protected override void OnTextChanged(EventArgs e){
+        base.OnTextChanged(e);
+        if(!String.IsNullOrEmpty(Text))AccessibleName=Text;
+        UpdateAnimation();
+        Invalidate();
+    }
+    protected override void Dispose(bool disposing){
+        if(disposing)frames.Dispose();
+        base.Dispose(disposing);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        if(!String.IsNullOrEmpty(Text)){base.OnPaint(e);return;}
+        var g=e.Graphics;
+        float scale=DeviceDpi/96f;
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var ring=RingBounds(0);
+        using(var pen=new Pen(Color.FromArgb(52,255,255,255),2.2f*scale)){
+            g.DrawEllipse(pen,ring);
+            float angle=(elapsed.ElapsedMilliseconds%1100)*360f/1100-90;
+            pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+            for(int i=0;i<48;i++){
+                pen.Color=Color.FromArgb(12+i*5,103,224,210);
+                g.DrawArc(pen,ring,angle+i*4,4.2f);
+            }
+        }
+        int y=Height-(int)Math.Round(42*scale);
+        if(e.ClipRectangle.Bottom<y-22*scale)return;
+        string brand=English?"WatchDesk":"观澜  WatchDesk";
+        var flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
+        using(var font=new Font("Microsoft YaHei UI",15*scale,FontStyle.Bold,GraphicsUnit.Pixel))
+        using(var stroke=new Pen(Color.FromArgb(88,218,207),3)){
+            var size=TextRenderer.MeasureText(g,brand,font,Size.Empty,flags);
+            float left=(Width-size.Width-34*scale)/2;
+            stroke.StartCap=stroke.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+            stroke.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
+            var state=g.Save();
+            g.TranslateTransform(left,y-11*scale);
+            g.ScaleTransform(.85f*scale,.85f*scale);
+            g.DrawLines(stroke,new[]{new Point(2,20),new Point(10,8),new Point(16,16),new Point(26,3)});
+            g.DrawLine(stroke,13,23,26,10);
+            g.Restore(state);
+            TextRenderer.DrawText(g,brand,font,new Point((int)(left+34*scale),y-size.Height/2),Color.FromArgb(226,230,235),flags);
+        }
+    }
+}
 
 sealed partial class Desk : Form {
     // Keep the sealed device grant outside user exports and OTA snapshots.
@@ -38,7 +107,7 @@ sealed partial class Desk : Form {
     static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int val,int len);
     readonly WebView2 view = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
-    readonly Label status = new Label();
+    readonly StartupScreen status = new StartupScreen();
     readonly string data;
     readonly bool smoke, safeMode;
     readonly bool english;
@@ -90,7 +159,7 @@ sealed partial class Desk : Form {
         try{english=File.ReadAllText(LanguageFile).Trim()=="en";}catch(IOException){}catch(UnauthorizedAccessException){}
         Text=WindowTitle;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        BackColor=Color.FromArgb(17,21,30);
+        BackColor=Color.FromArgb(33,34,38);
         MinimumSize=new Size(780,560);
         Size=new Size(1240,820);
         StartPosition=FormStartPosition.CenterScreen;
@@ -101,7 +170,8 @@ sealed partial class Desk : Form {
         status.ForeColor=Color.FromArgb(100,222,203);
         status.Font=new Font("Microsoft YaHei UI",13);
         status.TextAlign=ContentAlignment.MiddleCenter;
-        status.Text=T("观澜   /   WatchDesk\r\n\r\n正在启动本机行情服务…","WatchDesk\r\n\r\nStarting the local quote service…");
+        status.English=english;
+        status.AccessibleName=T("正在启动本机行情服务…","Starting the local quote service…");
         view.Dock=DockStyle.Fill;view.DefaultBackgroundColor=BackColor;
         Controls.Add(view);Controls.Add(status);status.BringToFront();
         tray.Text=T(title,"WatchDesk");tray.Icon=Icon;
@@ -167,7 +237,7 @@ sealed partial class Desk : Form {
             string origin="http://127.0.0.1:"+port+"/";
             host.Exited+=(o,a)=>{if(!closing&&IsHandleCreated)BeginInvoke(new Action(()=>Report(T("本机服务已停止，请重新启动观澜。","The local service stopped. Restart WatchDesk."))));};
             host.EnableRaisingEvents=true;
-            status.Text=T("观澜   /   WatchDesk\r\n\r\n正在载入工作区…","WatchDesk\r\n\r\nLoading the workspace…");
+            status.AccessibleName=T("正在载入工作区…","Loading the workspace…");
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"Profile"));
             if(closing)return;
             await view.EnsureCoreWebView2Async(env);
