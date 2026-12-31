@@ -381,12 +381,14 @@ function observe(win) {
 
   const observer = new win.MutationObserver(changes => {
     for (const change of changes) {
+      // Rapid selections may replace several generations of markup in one turn.
+      if (!change.target.isConnected) continue
       if (change.type === 'characterData') {
         translateText(change.target)
       } else if (change.type === 'attributes') {
         translateAttribute(change.target, change.attributeName)
       } else {
-        for (const node of change.addedNodes) translateTree(node)
+        for (const node of change.addedNodes) if (node.parentNode === change.target) translateTree(node)
       }
     }
   })

@@ -759,13 +759,22 @@ let withExtended=false
 const defaultCount=()=>typeof matchMedia==='function'&&matchMedia('(max-width:540px)').matches?62:105
 let stock=demoStock,mode='D',rows,lines,end,count=defaultCount(),hover,drag,step,width
 const fmt=x=>x==null?'—':x.toFixed(2)
+let appliedStudyHeight
 function refresh(deferDraw=false,selectionOnly=false){
  rows=replay?replay.all.slice(0,replay.position):Number.isInteger(mode)?market.intraday(stock.minutes,mode,withExtended):market.aggregate(typeof displayData==='function'?displayData(stock):stock.data,mode);end=rows.length;hover=null
  recalculate()
- if(document.body)document.documentElement.style.setProperty('--studyHeight',(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px')
- $('#name').textContent=stock.name
- $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
- $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
+ if(document.body){
+   const height=(340+90*paneKeys.slice(1).filter(k=>formulas[k]).length)+'px'
+   if(height!==appliedStudyHeight){
+     document.documentElement.style.setProperty('--studyHeight',height)
+     appliedStudyHeight=height
+   }
+ }
+ if(!stock.remote||typeof details!=='function'){
+   $('#name').textContent=stock.name
+   $('#source').textContent=stock.local?'本地文件 · 离线':'模拟数据 · 非实时'
+   $('#note').textContent='DEMO 为模拟数据。导入的 CSV 只在当前页面保留。'
+ }
  if(typeof details==='function')details()
  const waiting=stock===demoStock&&!!globalThis.location?.protocol.startsWith('http')
  $('#dailyBoot').hidden=!waiting
@@ -774,7 +783,8 @@ function refresh(deferDraw=false,selectionOnly=false){
    $('#source').textContent=navigator.onLine?'等待数据':'网络离线'
    $('#company').textContent=$('#name').title=$('#company').title=$('#note').textContent=''
  }
- globalThis.deskWidgets?.renderMiniK?.(selectionOnly===true)
+ // Pinned charts do not follow main-chart selection. List changes invalidate them in renderList.
+ if(selectionOnly===true)globalThis.deskWidgets?.checkMiniBasis?.()
  if(selectionOnly&&globalThis.dashboard?.selectRow?.(stock))globalThis.deskTools?.syncTiles()
  else renderList()
  if(deferDraw!==true){

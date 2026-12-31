@@ -97,6 +97,14 @@ for(const market of ['us','cn']){
    await page.waitForTimeout(100)
    const overflow=await page.evaluate(()=>['#miniMatrix','#mmGrid','.mmTools'].map(s=>{const el=document.querySelector(s);return el.scrollWidth-el.clientWidth}))
    assert.ok(overflow.every(n=>n<=1),w+' '+overflow)
+   if(w===320||w===721||w===1366){
+     const grid=page.locator('#mmGrid')
+     const before=(await grid.boundingBox()).height
+     await page.click('#mmFold')
+     assert.ok((await grid.boundingBox()).height>before)
+     assert.equal(await page.getAttribute('#mmFold','aria-expanded'),'false')
+     await page.click('#mmFold')
+   }
    if(w===390){
      await page.tap('#mmSwap')
      await page.locator('#mmGrid strong').first().tap()

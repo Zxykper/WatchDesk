@@ -10309,7 +10309,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
  body dialog select{
   font-size:16px!important;
  }
- body dialog[open]{
+ body dialog[open]:not(#miniMatrix){
   width:min(96vw,520px)!important;
   max-width:96vw!important;
   max-height:86dvh!important;
@@ -12610,12 +12610,12 @@ body #mobileNav button:focus-visible{outline-offset:-2px}
 /* Only the current page owns chart surfaces. */
 body dialog#miniMatrix[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;width:min(96vw,1920px);height:94dvh;max-height:96dvh;max-width:100vw;padding:12px;gap:9px;overflow:hidden;background:var(--surface)}
 #miniMatrix :is(.mmHead,.mmTools,.mmFoot){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-#miniMatrix .mmFoot{justify-content:center}
+#miniMatrix .mmFoot{grid-row:4;justify-content:center}
 #miniMatrix :is(button,select){margin:0;min-width:0;font-size:12px}
 #mmCount,#mmPage{color:var(--subtle-ui);font-size:12px;font-variant-numeric:tabular-nums}
-#miniMatrix #mmClose{margin-left:auto}
-#mmSets{margin-left:auto!important;max-width:180px}
-#mmGrid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-auto-rows:minmax(150px,1fr);gap:8px;overflow:auto;min-height:0;overscroll-behavior:contain}
+#miniMatrix #mmFold{margin-left:auto}
+#miniMatrix #mmTools[hidden]{display:none}
+#mmGrid{grid-row:3;display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-auto-rows:minmax(150px,1fr);gap:8px;overflow:auto;min-height:0;overscroll-behavior:contain}
 #mmGrid .miniKPanel{background:var(--surface-well);border:1px solid var(--edge-ui);border-radius:9px;padding:7px;overflow:hidden}
 #mmGrid .miniKPanel strong{cursor:zoom-in}
 #mmGrid .miniKPanel:only-child strong{cursor:zoom-out}
@@ -12650,7 +12650,61 @@ body dialog#miniMatrix[open]{display:grid;grid-template-rows:auto auto minmax(0,
 #mmGrid [data-cursor]::before{left:var(--mx);top:var(--mt);height:var(--mh);border-left:1px dashed currentColor}
 #mmGrid [data-cursor]::after{top:var(--my);inset-inline:6px;border-top:1px dashed currentColor}
 #mmGrid .miniKPanel[data-move]{border-color:var(--mm-move);box-shadow:inset 3px 0 var(--mm-move)}
-#miniMatrix .mmTools [aria-pressed=true],#mmGrid .miniKPanel[data-pick],#mmSignals:enabled{outline:1px solid var(--accent);outline-offset:-2px;color:var(--accent)}
+#miniMatrix .mmTools [aria-pressed=true],#mmGrid .miniKPanel[data-pick],#mmSignals:enabled{border-color:var(--accent-ui);background:var(--wash-ui);color:var(--accent-ui)}
 #miniMatrix .mmTools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;overflow:auto;max-height:36dvh;padding:1px}
 #miniMatrix .mmTools :is(button,select){width:100%;padding-inline:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:720px){#miniMatrix .mmTools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Keyboard, touch and quote feedback across the workbench. */
+body :is(dialog, #chartToolbar, #mobileNav, #watchGrid, #ticker) :is(button,select,input,textarea,summary,a,[tabindex]):focus-visible{
+ outline:2px solid var(--accent-ui);outline-offset:-2px;scroll-margin-block:8px
+}
+body :is(dialog, #chartToolbar, #mobileNav, #watchGrid) :is(button,select,summary){touch-action:manipulation}
+body dialog :is(.dlgClose,.learnHelpBtn):enabled:active,body #mobileNav button:active{background:var(--wash-ui);color:var(--accent-ui)}
+body :is(#ticker,#watchGrid,.mmQuote,#mmCount,#mmPage,#stockReturns){font-variant-numeric:tabular-nums}
+body dialog :is(.dlgClose,.learnHelpBtn){flex-shrink:0}
+@media(hover:hover){
+ body dialog .dlgClose:enabled:hover{border-color:var(--accent-ui);background:var(--wash-ui);color:var(--accent-ui)}
+ #mmGrid .miniKPanel strong:hover{color:var(--accent-ui)}
+}
+@media(prefers-contrast:more){
+ body :is(dialog,#chartToolbar,#watchGrid,#mobileNav) :is(input,select,button):enabled{border-color:currentColor}
+ body dialog :is(small,summary){color:inherit}
+}
+@media(forced-colors:active){
+ body #miniMatrix [aria-pressed=true],body #mmGrid [data-pick]{border:2px solid Highlight}
+}
+#miniMatrix .mmHead{min-width:0;gap:6px}
+#miniMatrix #mmTitle{font-size:15px;font-weight:650}
+#miniMatrix .mmFoot{border-top:1px solid var(--edge-ui);padding-top:7px}
+#miniMatrix .mmFoot button,#miniMatrix #mmFold,#miniMatrix #mmTools :is(select,button){min-height:32px;border-radius:7px}
+#miniMatrix #mmTools{background:var(--surface-well);border:1px solid var(--edge-ui);border-radius:10px;padding:6px}
+#miniMatrix #mmTools :is(select,button){font-variant-numeric:tabular-nums}
+#miniMatrix #mmTools select{padding-inline-start:7px}
+#mmGrid .miniKPanel strong:focus-visible{border-radius:4px}
+#mmGrid .mmQuote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+@media(min-width:721px) and (max-width:960px){
+ #miniMatrix #mmTools{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #mmGrid:not([data-zoom=true]){grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(200px,1fr)}
+}
+@media(max-width:720px){
+ #miniMatrix #mmTitle{font-size:14px}
+ #miniMatrix #mmTools{padding:4px}
+ #miniMatrix #mmTools :is(button,select),#miniMatrix #mmFold,#miniMatrix #mmClose{min-height:36px}
+ #miniMatrix #mmFold{padding-inline:6px}
+ #miniMatrix #mmGrid .miniKPanel :is(button,select){min-height:32px}
+ #miniMatrix #mmGrid .miniKPanel small{font-size:11px}
+ #miniMatrix #mmGrid .miniKPanel strong{min-height:26px}
+}
+@media(max-height:480px){
+ #miniMatrix #mmTools{max-height:27dvh}
+ #miniMatrix .mmFoot{padding-top:3px}
+}
+
+@media(max-width:720px){
+ body dialog#miniMatrix[open]{padding-inline:max(7px,env(safe-area-inset-left)) max(7px,env(safe-area-inset-right))}
+ #miniMatrix #mmGrid .miniKPanel select{max-width:none;flex:1 1 0;padding-inline:2px}
+ #miniMatrix #mmGrid .miniKPanel button{flex:0 0 29px}
+ #miniMatrix #mmGrid .miniKPanel>div{gap:3px}
+ #miniMatrix #mmGrid .miniKPanel small{line-height:1.3}
+}

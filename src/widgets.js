@@ -364,6 +364,7 @@ function linkCursor(view,event){
  cursorFrame=requestAnimationFrame(()=>{
    clearCursor()
    if(!view.plot||!view.panel.isConnected)return
+   const positions=[]
    const {bars,width,time}=view.plot
    if(x<0||x>width)return
    const point=time?bars.reduce((a,b)=>Math.abs(b.fraction*width-x)<Math.abs(a.fraction*width-x)?b:a):bars[Math.min(bars.length-1,Math.floor(x/width*bars.length))]
@@ -372,11 +373,14 @@ function linkCursor(view,event){
      if(!p||v.offscreen||p.unit!==view.plot.unit)continue
      const i=p.bars.findIndex(b=>b.date===point.date)
      if(i<0)continue
-     const b=p.bars[i],style=v.panel.style
-     style.setProperty('--mx',v.canvas.offsetLeft+p.width*(p.time?b.fraction:(i+.5)/p.bars.length)+'px')
-     style.setProperty('--my',v.canvas.offsetTop+p.y(b.c)+'px')
-     style.setProperty('--mt',v.canvas.offsetTop+'px')
-     style.setProperty('--mh',v.canvas.clientHeight+'px')
+     positions.push({v,p,i,b:p.bars[i],left:v.canvas.offsetLeft,top:v.canvas.offsetTop,height:v.canvas.clientHeight})
+   }
+   for(const {v,p,i,b,left,top,height} of positions){
+     const style=v.panel.style
+     style.setProperty('--mx',left+p.width*(p.time?b.fraction:(i+.5)/p.bars.length)+'px')
+     style.setProperty('--my',top+p.y(b.c)+'px')
+     style.setProperty('--mt',top+'px')
+     style.setProperty('--mh',height+'px')
      v.panel.dataset.cursor='1'
      v.info.textContent=b.date.slice(5,16)+' · '+fmt(b.c)
    }
@@ -424,7 +428,7 @@ function resetSignals(){
  levels.clear();signals.length=0
  mm('Signals').length=1
  mm('Signals').disabled=true
- mm('Signals').options[0].text=i18n.t('矩阵异动')
+ mm('Signals').options[0].text=i18n.t('异动')
 }
 function trackMove(name,tick,move){
  const limit=Number(mm('Alert').value)
@@ -465,7 +469,8 @@ function matrixTick(view,name){
  const time=etStamp(tick.time)
  view.quote.hidden=false
  view.quote.style.color=move===null||!move?'':move>0?up:down
- const line=fmt(tick.price)+(move===null?'':'  '+(move>0?'+':'')+move.toFixed(2)+'%')+' · '+time.slice(5,16)
+ const stamp=phoneLayout.matches&&time.slice(0,10)===etStamp(Date.now()).slice(0,10)?time.slice(11,16):time.slice(5,16)
+ const line=fmt(tick.price)+(move===null?'':'  '+(move>0?'+':'')+move.toFixed(2)+'%')+' · '+stamp
  if(view.quote.textContent!==line)view.quote.textContent=line
  if(view.quote.title!==time)view.quote.title=time
 }
@@ -476,8 +481,16 @@ function updateMatrixTick(name){
 let matrixExpiry,pool=[],cards=[],page=0,zoom=-1,sets=[],minuteTimer
 const periods=['time','1m','5m','15m','30','60','120','W','M']
 const labels=['分时','1分','5分','15分','日线 · 30','日线 · 60','日线 · 120','周线','月线']
-function periodOptions(select){
- select.replaceChildren(...periods.map((v,i)=>new Option(i18n.t(labels[i]),v)))
+function periodOptions(select,compact=true){
+ select.replaceChildren(...periods.map((v,i)=>{
+   const option=new Option(i18n.t(labels[i]),v)
+   if(compact){
+     option.title=i18n.t(labels[i])
+     if(Number(v))option.text=v+(i18n.lang==='en'?'D':'日')
+     else if(i18n.lang==='en')option.text=({time:'Day',W:'1W',M:'1M'})[v]||v
+   }
+   return option
+ }))
  select.value='60'
 }
 periodOptions(mm('Period'))
@@ -587,6 +600,13 @@ mm('Delete').onclick=()=>{
  if(!persistMatrix()){sets=old;return}
  matrixList();loadCards()
 }
+mm('Fold').onclick=()=>{
+ const hide=!mm('Tools').hidden
+ mm('Tools').hidden=hide
+ mm('Fold').setAttribute('aria-expanded',String(!hide))
+ mm('Fold').textContent=i18n.t(hide?'展开工具':'收起工具')
+ if(hide)swapMode(false)
+}
 mm('Close').onclick=()=>matrix.close()
 matrix.addEventListener('cancel',e=>{if(zoom>=0){e.preventDefault();showPage()}})
 matrix.addEventListener('close',()=>{clearInterval(matrixExpiry);clearPage();resetSignals();pool=[];cards=[];watchScrolled();renderMiniK(true)})
@@ -661,7 +681,7 @@ function miniPanel(id){
  panel.className='miniKPanel'
  panel.innerHTML='<div><button type="button" title="上一只" aria-label="上一只">‹</button><strong></strong><button type="button" title="下一只" aria-label="下一只">›</button><select aria-label="迷你图周期"><option value="time">分时</option><option>30</option><option selected>60</option><option>120</option></select></div><canvas role="img" aria-label="迷你 K 线"></canvas><small></small>'
  const view={id,panel,canvas:panel.querySelector('canvas'),period:panel.querySelector('select'),name:i18n.own(panel.querySelector('strong')),info:panel.querySelector('small'),rows:[]}
- periodOptions(view.period)
+ periodOptions(view.period,matrixSlots.has(id))
  if(matrixSlots.has(id)){
    view.quote=i18n.own(document.createElement('span'))
    view.quote.className='mmQuote';view.quote.hidden=true;view.canvas.before(view.quote)
@@ -723,7 +743,10 @@ function discardMini(id){
  minis.delete(id)
  if(!minis.size){clearTimeout(minuteTimer);minuteTimer=null}
 }
-let miniFrame=null
+let miniFrame=null,paintedBasis
+function checkMiniBasis(){
+ if(minis.size&&paintedBasis!==basis.value)renderMiniK(true)
+}
 function renderMiniK(defer=false){
  if(!minis.size||document.hidden)return
  if(defer===true){
@@ -731,6 +754,7 @@ function renderMiniK(defer=false){
    return
  }
  if(miniFrame!==null){cancelAnimationFrame(miniFrame);miniFrame=null}
+ paintedBasis=basis.value
  for(const view of minis.values())paintMini(view)
 }
 function paintMini(view){
@@ -741,10 +765,11 @@ function paintMini(view){
  if(!entry.symbol&&stock&&(stock!==demoStock||!location.protocol.startsWith('http')))entry.symbol=stock.name
  const item=stocks.find(s=>s.name===entry.symbol)||pool.find(s=>s.name===entry.symbol)||(stock?.name===entry.symbol?stock:null)
  matrixTick(view,entry.symbol)
- miniPeriod.value=entry.period||'60'
+ if(miniPeriod.value!==(entry.period||'60'))miniPeriod.value=entry.period||'60'
  const period=miniPeriod.value,time=period==='time',interval=period.endsWith('m')?parseInt(period):0
  if(view.study){
-   view.study.textContent=entry.study||i18n.t('指标')
+   const studyLabel=entry.study||i18n.t('指标')
+   if(view.study.textContent!==studyLabel)view.study.textContent=studyLabel
    view.study.hidden=time
  }
  if(!miniCanvas.clientWidth||!miniCanvas.clientHeight){releaseMini(view);return}
@@ -763,8 +788,9 @@ function paintMini(view){
  view.plot=null
  const ctx=miniCanvas.getContext('2d')
  resetChartSurface(miniCanvas,ctx,width,height,scale)
- miniName.textContent=miniName.title=(item?.title&&item.title!==item.name?item.title+' · ':'')+(entry.symbol||'')
- for(const button of mini.querySelectorAll('button'))button.disabled=!!replay
+ const title=(item?.title&&item.title!==item.name?item.title+' · ':'')+(entry.symbol||'')
+ if(miniName.textContent!==title)miniName.textContent=miniName.title=title
+ for(const button of mini.querySelectorAll('button'))if(button.disabled!==!!replay)button.disabled=!!replay
  const daily=!interval&&!time,aggregate=period==='W'||period==='M'
  const source=replay||!item?[]:time?view.rows:interval?(item.remote?miniMinutes(item,interval):[]):market.aggregate(displayData(item),aggregate?period:'D')
  const bars=time?source:source.slice(-(Number(matrixSlots.has(id)&&mm('Zoom').value)||Number(period)||60))
@@ -775,7 +801,10 @@ function paintMini(view){
  }
  const adjusted=item.remote&&basis.value==='adj'&&(!cn||(!item.index&&item.forward))
  const label=!daily||aggregate?labels[periods.indexOf(period)]:adjusted?'复权日线收盘':'日线收盘'
- view.caption=miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
+ const fullCaption=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
+ if(miniInfo.title!==fullCaption)miniInfo.title=fullCaption
+ view.caption=matrixSlots.has(id)&&width<205?last.date.slice(5,16)+' · '+(adjusted&&daily?i18n.t('复权')+' ':'')+fmt(last.c):fullCaption
+ if(miniInfo.textContent!==view.caption)miniInfo.textContent=view.caption
  if(width<60||height<24)return
  ctx.font='11px system-ui'
  const high=Math.max(...bars.map(b=>time?b.c:b.h)),low=Math.min(...bars.map(b=>time?b.c:b.l))
@@ -2401,7 +2430,7 @@ syncDocks()
 renderDesk()
 
 globalThis.deskWidgets={
- renderMiniK,
+ renderMiniK,checkMiniBasis,
  matrix:openMatrix,updateMatrixTick,
  miniSymbols:()=>[...minis.values()].filter(v=>!v.offscreen&&v.canvas.clientWidth&&v.canvas.clientHeight&&(!matrix.open||matrixSlots.has(v.id))).map(v=>miniEntry(v.id)?.symbol).filter(Boolean),
  float:mountFloating,

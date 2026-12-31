@@ -757,8 +757,14 @@
  radarSettings()
  function scan(list){
    if(paused||replay||document.hidden)return
-   const tracked=new Map([stock,...stocks].filter(s=>s.remote).map(s=>[s.name,s]))
-   const watchedNow=new Map([...tracked].slice(0,30).filter(([,s])=>!s.index).map(([name,s])=>[name,s.title]))
+   const tracked=new Map()
+   if(stock.remote)tracked.set(stock.name,stock)
+   for(const s of stocks){
+     if(tracked.size===30)break
+     if(s.remote)tracked.set(s.name,s)
+   }
+   const watchedNow=new Map()
+   for(const [name,s] of tracked)if(!s.index)watchedNow.set(name,s.title)
    for(const key of samples.keys())if(!watchedNow.has(key))samples.delete(key)
    for(const t of list){
      if(!watchedNow.has(t.name)||Math.abs(Date.now()-t.time)>90000)continue

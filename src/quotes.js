@@ -1232,11 +1232,17 @@ if(online){
  },60000)
  setInterval(()=>{if(!chinaMarket||!globalThis.cnView?.active&&cnTradingWindow())catchUp()},chinaMarket?15000:60000)
  let badgeDay=etStamp(Date.now()).slice(0,10)
- setInterval(()=>{
-   const today=etStamp(Date.now()).slice(0,10)
-   if(chinaMarket&&today!==badgeDay){badgeDay=today;renderList()}
-   if(!wanted&&!document.hidden)quoteStatus();refreshTickCells()},15000)
- document.addEventListener('visibilitychange',refreshTickCells)
+ function refreshBadges(){
+   if(document.hidden)return
+   if(chinaMarket){
+     const today=etStamp(Date.now()).slice(0,10)
+     if(today!==badgeDay){badgeDay=today;renderList()}
+   }
+   if(!wanted)quoteStatus()
+   refreshTickCells()
+ }
+ setInterval(refreshBadges,15000)
+ document.addEventListener('visibilitychange',refreshBadges)
  window.addEventListener('offline',updateQuality)
  window.addEventListener('online',()=>{
    if(mobileResumeEnabled())return
@@ -1477,7 +1483,7 @@ function details(){
  }
  if(!remote){basis.selectedIndex=0;basis.hidden=true;return}
  basis.hidden=minuteMode()||!!stock.index
- const time=new Date(stock.fetched).toLocaleString('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York'}).slice(0,16)
+ const time=etStamp(stock.fetched).slice(0,16)
  if(chinaMarket){
    if(globalThis.cnView?.active){
      $('#source').textContent='腾讯 · 分时'
