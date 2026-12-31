@@ -12800,3 +12800,93 @@ body dialog :is(#hubCats,#prefNav,#featureNav,#insightTabs,#alarmTabs,#edTabs,#l
  body>header #switchMarket button{padding-inline:5px}
 }
 body>header #switchMarket button{font-weight:600}
+
+/* === v1.7.5 Global UI Audit & Polish === */
+/* 1. Market Center: unified flush table header bar across Dark, Carbon & Light themes */
+#marketPanel #marketColumns{
+ background:var(--surface-well);
+ border:1px solid var(--edge-ui);
+ border-radius:8px;
+ padding:2px 6px;
+ gap:2px;
+}
+body[data-theme=light] #marketPanel #marketColumns{
+ background:#eef3f8;
+ border-color:#d4dde8;
+}
+#marketPanel #marketColumns button,
+body[data-theme=light] #marketPanel #marketColumns button{
+ background:transparent!important;
+ border:0!important;
+ border-radius:4px!important;
+ box-shadow:none!important;
+ color:var(--subtle-ui);
+ font-weight:600;
+ padding:6px 4px;
+}
+#marketPanel #marketColumns button:not(:disabled):hover{
+ color:var(--accent-ui);
+ background:var(--hover-ui)!important;
+}
+#marketPanel #marketColumns button.col-range:disabled{
+ opacity:.82;
+ cursor:default;
+}
+
+/* 2. Help (?) tutorial hint dot: clean corner placement without touching the glyph */
+button.learnHint{
+ box-shadow:0 0 0 2px var(--wash-ui);
+}
+button.learnHint::after{
+ right:3px;
+ top:3px;
+ width:5px;
+ height:5px;
+}
+
+/* 3. Settings Center search input: neutral border at rest, accent only on focus */
+body #preferences #prefSearch{
+ border-color:var(--outline-strong,var(--edge-ui))!important;
+ box-shadow:none!important;
+}
+body[data-theme=light] #preferences #prefSearch{
+ border-color:#cbd5e2!important;
+ background:#ffffff!important;
+}
+body #preferences #prefSearch:focus{
+ border-color:var(--accent-ui)!important;
+ box-shadow:0 0 0 2px color-mix(in srgb,var(--accent-ui) 20%,transparent)!important;
+}
+
+/* 4. Mobile Market Center horizontal tabs: subtle right-edge fade scroll cue */
+@media(max-width:720px){
+ body #marketPanel #insightTabs{
+  padding-inline-end:22px;
+  -webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 22px),transparent 100%);
+  mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 22px),transparent 100%);
+ }
+}
+
+/* 5. Account Center mobile alignment: left-align subtitle with heading, center guest link */
+#cloudPanel #cloudAuthNote{
+ text-align:left;
+ margin:2px 0 12px;
+}
+@media(max-width:720px){
+ #cloudPanel .cloudGuestHint{
+  justify-content:center;
+  text-align:center;
+  margin-top:14px;
+ }
+ #cloudPanel #cloudAuth #cloudGuestHint #cloudContinue{
+  min-height:36px;
+  padding:4px 8px;
+ }
+}
+
+/* 6. Hide floating pre-download prompt behind open modal dialogs */
+body:has(dialog[open]) #downloadOffer:not([hidden]){
+ opacity:0;
+ pointer-events:none;
+ transition:opacity .15s ease;
+}

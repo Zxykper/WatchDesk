@@ -365,7 +365,7 @@ function preview(a=accountView()){
    document.body.style.setProperty('--paper-'+k,c)
    document.body.style.setProperty('--pt-'+k+'-ink',priceInk(c))
  }
- $('#ptName').textContent=stock.title||name;$('#ptCode').textContent=spot?stock.venue+' · '+unit:name
+ $('#ptName').textContent=stock.title||name;$('#ptCode').textContent=spot?[stock.venue,unit].filter(Boolean).join(' · '):name
  const lastPx=q.price||quote(name,true).price,prevPx=t?.prev||stock.data.at(-2)?.c
  $('#ptLast').textContent=money(lastPx)
  $('#ptLast').style.color=prevPx&&lastPx&&lastPx!==prevPx?contrast(lastPx>prevPx?up:down):'var(--subtle-ui)'

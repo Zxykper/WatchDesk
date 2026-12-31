@@ -2443,7 +2443,7 @@ function resetTargets(){
  origin=stock
  candidates=stocks.filter(s=>s.remote)
  scopeGroup=listItems().filter(s=>s.remote)
- scopeSelect.options[0].text=stock.title+' · '+stock.name
+ scopeSelect.options[0].text=[stock.title,stock.name].filter(Boolean).join(' · ')
  i18n.own(scopeSelect.options[1]).text=i18n.t('当前分组')+' · '+(currentGroup()?.name||i18n.t('全部自选'))+'（'+scopeGroup.length+'）'
  scopeSelect.options[2].text='全部自选（'+candidates.length+'）'
  scopeSelect.value='one';$('#followGroup').checked=false;$('#followChoice').hidden=true
@@ -2452,7 +2452,7 @@ function resetTargets(){
    const label=document.createElement('label'),input=document.createElement('input')
    input.type='checkbox';input.value=s.name;input.checked=s===stock
    const text=document.createElement('span')
-   text.textContent=s.title+' · '+s.name
+   text.textContent=[s.title,s.name].filter(Boolean).join(' · ')
    label.append(input,text)
    return label
  }))
@@ -2568,7 +2568,7 @@ function targetSummary(){
  $('#alarmManual').hidden=scopeSelect.value!=='manual'
  $('#followChoice').hidden=scopeSelect.value!=='group'||!currentGroup()
  if($('#followChoice').hidden)$('#followGroup').checked=false
- $('#alarmContext').textContent=scopeSelect.value==='one'?origin.title+' · '+origin.name+' · 北京时间':'仅包含打开时已加载的自选 · 不随分组变动'
+ $('#alarmContext').textContent=scopeSelect.value==='one'?[origin.title,origin.name,'北京时间'].filter(Boolean).join(' · '):'仅包含打开时已加载的自选 · 不随分组变动'
  if($('#followGroup').checked)$('#alarmContext').textContent='跟随「'+currentGroup().name+'」 · 每 5 秒同步已加载成员'
  $('#alarmCount').textContent=names.length+' 个品种 × '+n+(live?' 个快照条件':' 个周期')+' · 最多新增 '+names.length*n+' 条'+(price&&names.length>1?' · 共用同一目标价':'')
  if(names.length>cnSymbolMax)$('#alarmCount').textContent+=' · 最多 30 个品种，请改为手动多选'
@@ -3383,7 +3383,7 @@ $('#alarmBtn').onclick=()=>{
    const preferred=cnPeriods.includes(mode)?mode:15
    checks.forEach((box,i)=>box.checked=cnPeriods[i]===preferred)
  }
- $('#alarmContext').textContent=cn?stock.title+' · '+stock.name+' · 北京时间':stock.name+' · '+tag(mode)+(withExtended&&minuteMode()?' · 含盘前盘后':'')
+ $('#alarmContext').textContent=cn?[stock.title,stock.name,'北京时间'].filter(Boolean).join(' · '):stock.name+' · '+tag(mode)+(withExtended&&minuteMode()?' · 含盘前盘后':'')
  $('#level').value=fmt(ticks.get(stock.name)?.price??rows.at(-1).c)
  $('#alarmError').textContent=stock.remote?'':cn?'请先选择联网 A 股或指数':'请先选择联网美股或 ETF'
  $('#addAlarm').disabled=!stock.remote

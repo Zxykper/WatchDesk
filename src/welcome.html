@@ -51,7 +51,8 @@ html[data-theme=light] a{--accent:#006959}
 html[data-theme=light] a+a{--accent:#af342b}
 html[data-theme=light] a:is(:hover,:focus-visible){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 html body :is(header button,a):focus-visible{outline:2px solid currentColor;outline-offset:3px}
-header button{min-height:36px}
+header button{min-height:36px;display:inline-flex;align-items:center;gap:6px}
+header button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 nav a{line-height:1.45;border-radius:12px}
 nav a b{font-variant-numeric:tabular-nums}
 @media(max-width:720px){
@@ -67,14 +68,14 @@ nav a b{font-variant-numeric:tabular-nums}
 <nav aria-label="选择市场">
 <a href="/?market=us"><i aria-hidden="true">→</i><b>US · USD<kbd>1</kbd></b><strong>美股</strong><p>美国上市股票与 ETF · 纽约时间</p></a>
 <a href="/?market=cn"><i aria-hidden="true">→</i><b>CN · CNY<kbd>2</kbd></b><strong>A 股</strong><p>上海、深圳、北京 · 北京时间</p></a>
-<a href="/?market=crypto"><i aria-hidden="true">→</i><b>24 / 7<kbd>3</kbd></b><strong>加密货币</strong><p>现货行情 · UTC</p></a>
+<a href="/?market=crypto"><i aria-hidden="true">→</i><b>24 / 7<kbd>3</kbd></b><strong>虚拟货币</strong><p>现货行情 · UTC</p></a>
 </nav>
 <small>自选股和图表设置按市场独立保存。下次启动将自动进入上次使用的市场，按数字键 1 / 2 / 3 可快速进入。</small>
 </main>
 <script>
 if(window.i18n){
  const button=document.querySelector('#language'),next=i18n.lang==='en'?'zh':'en'
- button.textContent=next==='en'?'English':'简体中文'
+ button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>'+(next==='en'?'English':'简体中文')+'</span>'
  button.lang=next==='en'?'en':'zh-CN'
  button.hidden=false
  button.onclick=()=>i18n.set(next)

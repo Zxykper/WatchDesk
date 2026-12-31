@@ -328,9 +328,9 @@ async function poll(){
    if(!job.signal.aborted){
      $('status').textContent=t('行情不可用，请切换交易所')+(received?' · '+clock(received):'')
      el('feedState').className='waiting'
-     el('feedState').textContent=t('行情不可用，请切换交易所')
-     el('source').textContent=t('行情不可用，请切换交易所')
-     if(!ready){el('bootText').textContent=el('source').textContent;el('bootRetry').hidden=false}
+     el('feedState').textContent=t('行情不可用')
+     el('source').textContent=t('请切换交易所')
+     if(!ready){el('bootText').textContent=t('行情不可用，请切换交易所');el('bootRetry').hidden=false}
    }
  }finally{if(boardJob===job)boardJob=null}
 }
