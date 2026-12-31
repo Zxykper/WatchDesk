@@ -12708,3 +12708,54 @@ body dialog :is(.dlgClose,.learnHelpBtn){flex-shrink:0}
  #miniMatrix #mmGrid .miniKPanel>div{gap:3px}
  #miniMatrix #mmGrid .miniKPanel small{line-height:1.3}
 }
+
+/* WatchDesk trading surfaces: market, period and page use distinct active states. */
+body{--desk-selected:#56dfcc;--desk-ink:#092524}
+body[data-theme=light]{--desk-selected:#086e65;--desk-ink:#fff}
+body header #switchMarket button[aria-pressed=true]{
+ background:var(--desk-selected)!important;color:var(--desk-ink)!important;border-color:transparent;box-shadow:none!important;font-weight:700
+}
+body header #switchMarket button[aria-pressed=true]:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+body #tickerHero #heroMain #name{font-weight:700;letter-spacing:.01em}
+body #tickerHero #heroMain #name small{font-variant-numeric:tabular-nums;color:var(--subtle-ui);font-weight:500}
+body #tickerHero #heroMain #tickPrice{font-weight:700;letter-spacing:-.025em}
+body #chartToolbar{background:var(--panel-ui);border-block:1px solid var(--edge-ui)}
+body #chartToolbar #periods button:not(.on):not([aria-pressed=true]){color:var(--subtle-ui)}
+body #chartToolbar #periods button:is(.on,[aria-pressed=true]){
+ background:transparent!important;color:var(--accent-ui)!important;border-color:transparent!important;
+ box-shadow:inset 0 -3px var(--accent-ui)!important;border-radius:0;font-weight:700
+}
+body #chartToolbar #periods button:focus-visible{outline:2px solid var(--accent-ui);outline-offset:-2px}
+body #watchGrid #list .row.active{background-color:var(--wash-ui);box-shadow:inset 3px 0 var(--accent-ui)}
+body #watchGrid #list .row.active strong{color:var(--accent-ui)}
+body #watchGrid #list .row{font-variant-numeric:tabular-nums}
+@media(hover:hover){
+ body #chartToolbar #periods button:not(.on):hover,body #watchGrid #list .row:not(.active):hover{background-color:var(--hover-ui);color:var(--accent-ui)}
+}
+@media(max-width:720px){
+ body header :is(#mobSearchBtn,#cloudOpen,#preferencesOpen):not(:hover):not(:focus-visible){background:transparent;box-shadow:none;border-color:transparent}
+ body #mobileNav button[aria-current=page]::before{display:none}
+ body #mobileNav button[aria-current=page]{background:var(--wash-ui);color:var(--accent-ui);border-radius:8px;font-weight:700}
+ body #mobileNav button[aria-current=page] svg{stroke-width:2.15}
+ body #chartToolbar #mobChartBtns button{border-radius:6px;background:var(--hover-ui);border:1px solid var(--edge-ui)}
+ @supports(width:1cqw){
+  body #chartToolbar #timeBar{container-type:inline-size;scroll-snap-type:x mandatory;mask-image:none;-webkit-mask-image:none}
+  body #chartToolbar #periods{padding-inline:0!important;gap:0}
+  body #chartToolbar #periods :is(#minutes,#calendarPeriods){gap:0;margin:0!important;padding:0!important;border:none!important}
+  body #chartToolbar #periods button{width:25cqw;min-width:0;padding-inline:0!important;scroll-snap-align:start}
+  @container(min-width:215px){body #chartToolbar #periods button{width:20cqw}}
+  @container(min-width:270px){body #chartToolbar #periods button{width:calc(100cqw / 6)}}
+  @container(min-width:360px){body #chartToolbar #periods button{width:calc(100cqw / 8)}}
+  @container(min-width:405px){body #chartToolbar #periods button{width:calc(100cqw / 9)}}
+  html[lang=en] body #chartToolbar #periods button{width:calc(100cqw / 3)}
+  @container(max-width:163px){html[lang=en] body #chartToolbar #periods button{width:50cqw}}
+  @container(min-width:232px){html[lang=en] body #chartToolbar #periods button{width:25cqw}}
+  @container(min-width:290px){html[lang=en] body #chartToolbar #periods button{width:20cqw}}
+  @container(min-width:348px){html[lang=en] body #chartToolbar #periods button{width:calc(100cqw / 6)}}
+  @container(min-width:464px){html[lang=en] body #chartToolbar #periods button{width:calc(100cqw / 8)}}
+  @container(min-width:522px){html[lang=en] body #chartToolbar #periods button{width:calc(100cqw / 9)}}
+ }
+}
+@media(forced-colors:active){
+ body #chartToolbar #periods button:is(.on,[aria-pressed=true]),body #mobileNav button[aria-current=page],body header #switchMarket button[aria-pressed=true]{border:2px solid Highlight!important;color:ButtonText!important}
+}

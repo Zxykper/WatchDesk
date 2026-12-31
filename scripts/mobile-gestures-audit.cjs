@@ -33,6 +33,13 @@ const {once}=require('node:events')
      await page.goto('http://127.0.0.1:'+server.address().port+'/?market='+market)
      await page.waitForFunction(()=>stocks.length===2)
      await page.waitForFunction(()=>stock.remote&&document.body.dataset.mobTab==='chart'&&cv.clientHeight>100)
+     const header=await page.evaluate(()=>{
+       const buttons=[...document.querySelectorAll('#periods button')].filter(b=>b.offsetWidth)
+       return {title:document.querySelector('#name').textContent,code:stock.name,
+         clipped:buttons.filter(b=>b.scrollWidth>b.clientWidth+1).map(b=>b.textContent)}
+     })
+     assert.equal(header.title,header.code)
+     assert.deepEqual(header.clipped,[])
      const cdp=await page.context().newCDPSession(page)
      const y=await page.evaluate(()=>cv.getBoundingClientRect().top+cv.clientHeight*.35)
      const touch=(type,...xs)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:xs.map((x,id)=>({id:id+1,x,y}))})

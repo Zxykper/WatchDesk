@@ -1441,8 +1441,8 @@ function details(){
  if(chinaMarket&&remote){
    const id=document.createElement('small')
    id.textContent=stock.name
-   $('#name').textContent=stock.title||''
-   $('#name').append(id)
+   $('#name').textContent=stock.title||stock.name
+   if(stock.title&&stock.title!==stock.name)$('#name').append(id)
    $('#name').title=[stock.title,stock.name,stock.venue].filter(Boolean).join(' · ')
  }else if(!chinaMarket){
    $('#profileOpen').hidden=!remote||!!replay
