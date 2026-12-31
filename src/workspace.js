@@ -1324,6 +1324,8 @@ async function fetchBars(item,force=false,period=1){
  inFlight.add(key)
  try{
    const snapshot=await api(minuteURL(item,period,force))
+   if(snapshot?.name!==item.name||!Array.isArray(snapshot.data)||!snapshot.data.length||
+      (globalThis.chinaMarket?snapshot.scale!==period:!Array.isArray(snapshot.periods)))throw Error('暂无分钟线数据')
    if(globalThis.chinaMarket){
      const bars=item.cnBars??={}
      if(!bars[period]||bars[period].fetched<=snapshot.fetched)bars[period]=snapshot
@@ -2046,6 +2048,7 @@ function listItems(){
    maximize.title=full?'还原':'最大化'
    maximize.setAttribute('aria-label',maximize.title+'自选股中心')
  }
+ $('#wcMatrix').onclick=()=>globalThis.deskWidgets?.matrix(panel.open?rows.filter(r=>!selected.size||selected.has(r.name)).map(r=>r.item):listItems())
  $('#wcClose').onclick=()=>panel.close()
  panel.addEventListener('close',()=>{
    clearInterval(timer);cancelAnimationFrame(frame);frame=null
@@ -3625,6 +3628,7 @@ function riskAlert(name,text,category='持仓风险'){
  if(panel.open)renderAlarms()
 }
 globalThis.deskTools={
+  fetchBars,
   get drawingTool(){return tool&&key()+tool},
   get movingLine(){return !!moving},
   visibleMonitor(){
@@ -3841,6 +3845,50 @@ function mountDeskBackup(){
      if(scope==='watch')return {'watchdesk.v2':JSON.stringify(savedNames),'wd5.lists':JSON.stringify(lists)}
      if(scope==='layout'&&ready&&!replay)return {'wd5.layout':JSON.stringify(currentLayout()),'wd5.paperView':JSON.stringify(paperDesk.layout())}
      return {}
+   },
+   applyLive(keys){
+     const value=k=>JSON.parse(localStorage.getItem(k))
+     if(keys.has('wd5.lists')){
+       Object.assign(lists,{selected:''},value('wd5.lists'))
+       showGroups()
+     }
+     if(keys.has('watchdesk.v2'))receiveWatch(value('watchdesk.v2'))
+     else if(keys.has('wd5.lists'))renderList()
+     if([...keys].some(k=>k.startsWith('watchdesk.paper.v1')))paperDesk.receiveCloud()
+     const mobile=matchMedia('(max-width:720px)').matches
+     if(keys.has('wd7.appearance'))setAppearance(appearanceEngine.shared(value('wd7.appearance')||appearanceSnapshot()))
+     if(keys.has('wd5.layout')){
+       const next=value('wd5.layout')
+       Object.assign(prefs,next)
+       // Do not move the user's cursor, selected symbol or active time window.
+       if(!mobile){
+         layout.value=next.size
+         companions=next.companions.slice(0,3)
+         independent.splice(0,3,...Array.from({length:3},(_,i)=>periods.includes(next.periods[i])?next.periods[i]:null))
+       }
+       defs.forEach((d,i)=>{
+         const opt=next.indicators[i]
+         if(opt&&opt[0]>=2&&opt[0]<=250){d[1]=opt[0];d[2]=!!opt[1]}
+       })
+       lastLayout=JSON.stringify(currentLayout())
+       if(ready){build();refresh(true)}
+     }
+     if(!mobile&&keys.has('wd5.geometry')){
+       const next=value('wd5.geometry')
+       for(const k of ['side','x','y','left'])if(k in next)geometry[k]=next[k]
+       resizeBoards()
+     }
+     if(!mobile&&keys.has('wd5.paperView')){
+       const side=dashboard.captureSidebar()
+       paperDesk.applyLayout(value('wd5.paperView'))
+       dashboard.applySidebar(side)
+     }
+     if(keys.has('watchdesk.modules')||keys.has('watchdesk.shortcuts.v1')){
+       const current=globalThis.deskPersonal?.snapshot()
+       if(current)globalThis.deskPersonal.apply({...current,...value('watchdesk.shortcuts.v1'),modules:value('watchdesk.modules')||current.modules})
+     }
+     if(keys.has('watchdesk.widgets.v1')&&!mobile)globalThis.deskWidgets?.apply(value('watchdesk.widgets.v1'))
+     scheduleDraw()
    },
    restoring(){applyingCloudLayout=true}
  })

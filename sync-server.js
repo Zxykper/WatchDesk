@@ -15,6 +15,7 @@ function sqlite(file){
  const insert=query('INSERT OR IGNORE INTO copies VALUES(?,?,1,?,?)')
  const replace=query('UPDATE copies SET rev=rev+1, stamp=?, data=? WHERE owner=? AND slot=? AND rev=?')
  return {
+   revisions:user=>query('SELECT slot,rev FROM copies WHERE owner=? ORDER BY slot').all(user),
    all:user=>query('SELECT slot,rev,stamp,data FROM copies WHERE owner=? ORDER BY slot').all(user),
    batch(user,rows,stamp){
      // Keep this synchronous: no other request may enter this SQLite transaction.
@@ -66,6 +67,10 @@ function postgres(connectionString){
    async run(...args){await ready();return {changes:(await pool.query(sql,args)).rowCount}}
  })
  return {
+   async revisions(user){
+     await ready()
+     return (await pool.query('SELECT slot,rev FROM wd_sync_copies WHERE owner=$1 ORDER BY slot',[user])).rows
+   },
    async all(user){
      await ready()
      return (await pool.query('SELECT slot,rev,stamp,data FROM wd_sync_copies WHERE owner=$1 ORDER BY slot',[user])).rows
@@ -172,7 +177,19 @@ function createSyncServer({file,databaseUrl,origins,accountSecret=process.env.WA
      if(!user)return send(401)
      if(action==='logout')return send(200,{ok:true})
      if(action==='delete'){await drop.run(user);return send(200,{ok:true})}
-     if(action==='pullAll')return send(200,{rows:await db.all(user)})
+     if(action==='pullAll'){
+       const known=body.known
+       if(known&&typeof known==='object'&&!Array.isArray(known)){
+         const revisions=await db.revisions(user)
+         if(revisions.length===Object.keys(known).length&&revisions.every(r=>known[r.slot]===r.rev))
+           return send(200,{unchanged:true})
+         if(body.delta===true){
+           const all=await db.all(user)
+           return send(200,{slots:all.map(r=>r.slot),rows:all.filter(r=>known[r.slot]!==r.rev)})
+         }
+       }
+       return send(200,{rows:await db.all(user)})
+     }
      if(action==='pushAll'){
        const rows=body.rows
        if(!Array.isArray(rows)||!rows.length||rows.length>10||rows.some(r=>

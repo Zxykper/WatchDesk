@@ -101,7 +101,7 @@ function normalizeWidgets(raw,validIds,vp={width:1440,height:900}){
    },vp,meta)
    const dockZone=item.dockZone==='right'||item.dockZone==='bottom'?item.dockZone:''
    out[id]={
-     ...(isMini(id)?{period:['time','30','60','120'].includes(item.period)?item.period:'60',
+     ...(isMini(id)?{study:['MA20','EMA20','VOL'].includes(item.study)?item.study:'',period:['time','30','60','120','W','M','1m','5m','15m'].includes(item.period)?item.period:'60',
        symbol:typeof item.symbol==='string'&&item.symbol.length<=80?item.symbol:''}:{}),
      floating:!!item.floating,
      collapsed:!!item.collapsed,
@@ -339,7 +339,153 @@ alertContent.innerHTML=`
 let alertTab='rules'
 
 // Each shell owns its selection. Share history and visible intraday reads with the watchlist.
+// A matrix is a temporary view of the watch centre selection, never a second watchlist.
+const mm=id=>document.getElementById('mm'+id)
+const matrix=document.getElementById('miniMatrix')
+const mmKey='watchdesk.matrix.v1'
+const matrixSlots=new Map()
+const miniEntry=id=>matrixSlots.get(id)||state[id]
+function matrixTick(view,name){
+ if(!view?.quote||view.offscreen||!matrix.open||document.hidden)return
+ const tick=!replay&&ticks.get(name)
+ if(!tick){view.quote.hidden=true;return}
+ const move=tick.prev>0?(tick.price/tick.prev-1)*100:null
+ const time=etStamp(tick.time)
+ view.quote.hidden=false
+ view.quote.style.color=move===null||!move?'':move>0?up:down
+ view.quote.textContent=fmt(tick.price)+(move===null?'':'  '+(move>0?'+':'')+move.toFixed(2)+'%')+' · '+time.slice(5,16)
+ view.quote.title=time
+}
+function updateMatrixTick(name){
+ if(!matrix.open)return
+ for(const [id,entry] of matrixSlots)if(entry.symbol===name)matrixTick(minis.get(id),name)
+}
+let pool=[],cards=[],page=0,zoom=-1,sets=[],minuteTimer
+const periods=['time','1m','5m','15m','30','60','120','W','M']
+const labels=['分时','1分','5分','15分','日线 · 30','日线 · 60','日线 · 120','周线','月线']
+function periodOptions(select){
+ select.replaceChildren(...periods.map((v,i)=>new Option(i18n.t(labels[i]),v)))
+ select.value='60'
+}
+periodOptions(mm('Period'))
+function matrixList(){
+ mm('Sets').replaceChildren(new Option(i18n.t('当前自选'),''),...sets.map((s,i)=>i18n.own(new Option(s.name,String(i)))))
+ mm('Delete').disabled=true
+}
+function persistMatrix(){
+ try{localStorage.setItem(mmKey,JSON.stringify({sets,size:mm('Size').value,period:mm('Period').value,study:mm('Study').value}));return true}
+ catch{mm('Count').textContent=i18n.t('本地保存失败，请检查存储空间');return false}
+}
+function openMatrix(items){
+ if(replay||matrix.open)return
+ pool=items.filter(s=>s&&s!==demoStock)
+ let prefs={}
+ try{prefs=JSON.parse(localStorage.getItem(mmKey))||{}}catch{}
+ sets=Array.isArray(prefs.sets)?prefs.sets.filter(s=>typeof s?.name==='string'&&Array.isArray(s.cards)).slice(0,20):[]
+ for(const key of ['Size','Period','Study']){
+   const val=prefs[key.toLowerCase()]
+   if(Array.from(mm(key).options).some(o=>o.value===val))mm(key).value=val
+ }
+ matrixList()
+ matrix.showModal()
+ loadCards()
+}
+function loadCards(){
+ const saved=sets[mm('Sets').value]
+ mm('Delete').disabled=!saved
+ cards=saved?saved.cards.filter(s=>typeof s?.symbol==='string').map(s=>({symbol:s.symbol,period:periods.includes(s.period)?s.period:'60'})):
+   pool.map(s=>({symbol:s.name,period:mm('Period').value}))
+ if(saved)mm('Study').value=['MA20','EMA20','VOL'].includes(saved.study)?saved.study:''
+ page=0
+ showPage()
+}
+function clearPage(){
+ for(const id of matrixSlots.keys())discardMini(id)
+ matrixSlots.clear()
+}
+function showPage(focus=-1){
+ clearPage()
+ zoom=focus
+ const amount=Number(mm('Size').value),total=Math.max(1,Math.ceil(cards.length/amount))
+ page=clamp(page,0,total-1)
+ const first=page*amount,end=Math.min(cards.length,first+amount),grid=mm('Grid')
+ grid.dataset.zoom=String(zoom>=0)
+ grid.style.setProperty('--cols',zoom>=0?1:amount===4?2:amount===9?3:4)
+ grid.scrollTop=0
+ for(let n=first;n<end;n++){
+   if(zoom>=0&&zoom!==n)continue
+   const id='matrix'+n
+   matrixSlots.set(id,cards[n])
+   const panel=miniPanel(id),title=panel.querySelector('strong')
+   grid.append(panel)
+   title.tabIndex=0;title.setAttribute('role','button')
+   const toggle=()=>showPage(zoom===n?-1:n)
+   title.onclick=toggle
+   title.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();toggle()}}
+   panel.ondblclick=e=>{if(!e.target.closest('button,select,strong'))toggle()}
+ }
+ mm('Count').textContent=cards.length?(first+1)+'–'+end+' / '+cards.length:i18n.t('暂无自选股')
+ mm('Page').textContent=(page+1)+' / '+total
+ mm('Prev').disabled=page===0
+ mm('Next').disabled=page+1===total
+ mm('Save').disabled=!matrixSlots.size
+ renderMiniK(true)
+ watchScrolled()
+}
+mm('Size').onchange=()=>{page=0;showPage();persistMatrix()}
+mm('Period').onchange=()=>{for(const c of cards)c.period=mm('Period').value;renderMiniK();persistMatrix()}
+mm('Study').onchange=()=>{renderMiniK();persistMatrix()}
+mm('Sets').onchange=loadCards
+mm('Prev').onclick=()=>{page--;showPage()}
+mm('Next').onclick=()=>{page++;showPage()}
+mm('Save').onclick=()=>{
+ const name=prompt(i18n.t('保存当前页为看盘组合'))?.trim().slice(0,32)
+ if(!name)return
+ const index=sets.findIndex(s=>s.name===name)
+ if(index>=0&&!confirm(i18n.t('覆盖同名组合？')))return
+ if(index<0&&sets.length>=20){mm('Count').textContent=i18n.t('最多保存 20 个组合');return}
+ const saved={name,study:mm('Study').value,cards:structuredClone([...matrixSlots.values()])}
+ const old=sets
+ sets=[saved,...sets.filter(s=>s.name!==name)]
+ if(!persistMatrix()){sets=old;return}
+ matrixList();mm('Sets').value='0';loadCards()
+}
+mm('Delete').onclick=()=>{
+ if(!sets[mm('Sets').value]||!confirm(i18n.t('删除当前组合？')))return
+ const old=sets
+ sets=sets.filter((s,i)=>String(i)!==mm('Sets').value)
+ if(!persistMatrix()){sets=old;return}
+ matrixList();loadCards()
+}
+mm('Close').onclick=()=>matrix.close()
+matrix.addEventListener('cancel',e=>{if(zoom>=0){e.preventDefault();showPage()}})
+matrix.addEventListener('close',()=>{clearPage();pool=[];cards=[];watchScrolled();renderMiniK(true)})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderMiniK(true)})
+
+// Submit only visible minute requests to the existing bounded quote scheduler.
+const minuteReads=new Map()
+function miniMinutes(item,interval){
+ const data=cn?item.cnBars?.[interval]:item.minutes
+ const key=item.name+'/'+(cn?interval:1),now=Date.now(),ttl=savingPower()?120000:45000
+ if(!document.hidden&&navigator.onLine&&(!data||!data.fetched||now-data.fetched>=ttl)&&now-(minuteReads.get(key)||0)>ttl){
+   minuteReads.set(key,now)
+   if(minuteReads.size>100)minuteReads.delete(minuteReads.keys().next().value)
+   globalThis.deskTools?.fetchBars(item,false,interval).finally(()=>renderMiniK(true))
+ }
+ if(!minuteTimer)minuteTimer=setTimeout(()=>{minuteTimer=null;renderMiniK(true)},ttl)
+ return data?market.intraday(data,interval,false):[]
+}
 const minis=new Map()
+const matrixVisibility=new IntersectionObserver(entries=>{
+ for(const e of entries){
+   const view=minis.get(e.target.dataset.mini)
+   if(view?.panel!==e.target)continue
+   view.offscreen=!e.isIntersecting
+   if(view.offscreen)releaseMini(view)
+ }
+ renderMiniK(true)
+ watchScrolled()
+},{root:mm('Grid')})
 const miniResize=new ResizeObserver(()=>renderMiniK(true))
 function openMini(fromWatch=false){
  if(phoneLayout.matches||replay||!stock)return
@@ -370,22 +516,40 @@ function miniPanel(id){
  panel.className='miniKPanel'
  panel.innerHTML='<div><button type="button" title="上一只" aria-label="上一只">‹</button><strong></strong><button type="button" title="下一只" aria-label="下一只">›</button><select aria-label="迷你图周期"><option value="time">分时</option><option>30</option><option selected>60</option><option>120</option></select></div><canvas role="img" aria-label="迷你 K 线"></canvas><small></small>'
  const view={id,panel,canvas:panel.querySelector('canvas'),period:panel.querySelector('select'),name:i18n.own(panel.querySelector('strong')),info:panel.querySelector('small'),rows:[]}
+ periodOptions(view.period)
+ if(matrixSlots.has(id)){
+   view.quote=i18n.own(document.createElement('span'))
+   view.quote.className='mmQuote';view.quote.hidden=true;view.canvas.before(view.quote)
+   panel.dataset.mini=id
+   view.offscreen=true
+   matrixVisibility.observe(panel)
+ }else{
+   const foot=document.createElement('footer')
+   const study=view.study=document.createElement('button')
+   study.type='button';study.title=i18n.t('切换迷你图指标')
+   study.onclick=()=>{
+     const entry=miniEntry(id),modes=['','MA20','EMA20','VOL']
+     entry.study=modes[(modes.indexOf(entry.study||'')+1)%modes.length]
+     paintMini(view);saveState()
+   }
+   panel.append(foot);foot.append(study,view.info)
+ }
  minis.set(id,view)
  for(const [i,button] of panel.querySelectorAll('button').entries()){
    button.onclick=()=>{
      if(replay)return
-     const items=miniItems()
+     const items=matrixSlots.has(id)?pool:miniItems()
      if(!items.length)return
-     const pos=items.findIndex(item=>item.name===state[id].symbol)
+     const pos=items.findIndex(item=>item.name===miniEntry(id).symbol)
      const next=pos<0?(i?0:items.length-1):(pos+(i?1:-1)+items.length)%items.length
-     state[id].symbol=items[next].name
-     saveState()
-     paintMini(view)
+     miniEntry(id).symbol=items[next].name
+     if(!matrixSlots.has(id))saveState()
+     paintMini(view);watchScrolled()
    }
  }
  view.period.onchange=()=>{
-   state[id].period=view.period.value
-   saveState()
+   miniEntry(id).period=view.period.value
+   if(!matrixSlots.has(id))saveState()
    paintMini(view)
  }
  miniResize.observe(view.canvas)
@@ -399,13 +563,14 @@ function discardMini(id){
  const view=minis.get(id)
  if(!view)return
  releaseMini(view)
+ matrixVisibility.unobserve(view.panel)
  miniResize.unobserve(view.canvas)
  view.panel.remove()
  minis.delete(id)
 }
 let miniFrame=null
 function renderMiniK(defer=false){
- if(!minis.size)return
+ if(!minis.size||document.hidden)return
  if(defer===true){
    if(miniFrame===null)miniFrame=requestAnimationFrame(()=>{miniFrame=null;renderMiniK()})
    return
@@ -415,17 +580,24 @@ function renderMiniK(defer=false){
 }
 function paintMini(view){
  const {id,panel:mini,canvas:miniCanvas,period:miniPeriod,name:miniName,info:miniInfo}=view
- const entry=state[id]
- if(!entry||!mini.isConnected){releaseMini(view);return}
+ const entry=miniEntry(id)
+ if(!entry||view.offscreen||!mini.isConnected){releaseMini(view);return}
+ if(document.hidden||matrix.open&&!matrixSlots.has(id))return
  if(!entry.symbol&&stock&&(stock!==demoStock||!location.protocol.startsWith('http')))entry.symbol=stock.name
- const item=stocks.find(s=>s.name===entry.symbol)||(stock?.name===entry.symbol?stock:null)
+ const item=stocks.find(s=>s.name===entry.symbol)||pool.find(s=>s.name===entry.symbol)||(stock?.name===entry.symbol?stock:null)
+ matrixTick(view,entry.symbol)
  miniPeriod.value=entry.period||'60'
- const time=miniPeriod.value==='time'
+ const period=miniPeriod.value,time=period==='time',interval=period.endsWith('m')?parseInt(period):0
+ if(view.study){
+   view.study.textContent=entry.study||i18n.t('指标')
+   view.study.hidden=time
+ }
+ if(!miniCanvas.clientWidth||!miniCanvas.clientHeight){releaseMini(view);return}
  const trend=time&&!replay&&item?.remote?item.name:null
- if(miniCanvas.dayTrend?.name!==trend){
+ if((miniCanvas.dayTrend?.name||null)!==trend){
    releaseMini(view)
    if(trend)observeDayTrend(miniCanvas,trend,rows=>{
-     if(state[id]?.symbol!==trend||state[id]?.period!=='time'||replay)return
+     if(miniEntry(id)?.symbol!==trend||miniEntry(id)?.period!=='time'||replay)return
      view.rows=rows
      renderMiniK(true)
    })
@@ -436,14 +608,16 @@ function paintMini(view){
  resetChartSurface(miniCanvas,ctx,width,height,scale)
  miniName.textContent=miniName.title=(item?.title&&item.title!==item.name?item.title+' · ':'')+(entry.symbol||'')
  for(const button of mini.querySelectorAll('button'))button.disabled=!!replay
- const bars=replay||!item?[]:time?view.rows:displayData(item)?.slice(-Number(miniPeriod.value))||[]
+ const daily=!interval&&!time,aggregate=period==='W'||period==='M'
+ const source=replay||!item?[]:time?view.rows:interval?(item.remote?miniMinutes(item,interval):[]):market.aggregate(displayData(item),aggregate?period:'D')
+ const bars=time?source:source.slice(-(Number(period)||60))
  const last=bars.at(-1)
  if(!last||!bars.every(b=>(time?[b.c,b.fraction]:[b.o,b.h,b.l,b.c]).every(Number.isFinite))){
-   miniInfo.textContent=i18n.t(replay?'回放期间暂停迷你 K 线':time?'暂无分时':'暂无日线数据')
+   miniInfo.textContent=i18n.t(replay?'回放期间暂停迷你 K 线':time?'暂无分时':interval?'暂无分钟线数据':'暂无日线数据')
    return
  }
  const adjusted=item.remote&&basis.value==='adj'&&(!cn||(!item.index&&item.forward))
- const label=time?'分时':adjusted?'复权日线收盘':'日线收盘'
+ const label=!daily||aggregate?labels[periods.indexOf(period)]:adjusted?'复权日线收盘':'日线收盘'
  miniInfo.textContent=last.date+' · '+i18n.t(label)+' '+fmt(last.c)
  if(width<60||height<24)return
  ctx.font='11px system-ui'
@@ -478,6 +652,24 @@ function paintMini(view){
    ctx.fillRect(x-0.5,y(b.h),1,Math.max(1,y(b.l)-y(b.h)))
    ctx.fillRect(x-body/2,y(Math.max(b.o,b.c)),body,Math.max(1,Math.abs(y(b.o)-y(b.c))))
  })
+ const study=matrixSlots.has(id)?mm('Study').value:entry.study
+ if(study==='VOL'){
+   const max=Math.max(...bars.map(b=>Number.isFinite(b.v)?b.v:0))
+   if(max>0){
+     ctx.globalAlpha=.38
+     bars.forEach((b,i)=>{
+       ctx.fillStyle=b.c>=b.o?up:down
+       if(b.v>0)ctx.fillRect(i*step,height,body,-height*.22*b.v/max)
+     })
+   }
+ }else if(study&&source.length>=20){
+   const closes=source.map(b=>b.c)
+   const line=(study==='EMA20'?market.ema:market.sma)(closes,20).slice(-bars.length)
+   ctx.save();ctx.beginPath();ctx.rect(0,0,plot,height);ctx.clip()
+   ctx.strokeStyle='#e3a340';ctx.lineWidth=1.4;ctx.beginPath()
+   line.forEach((v,i)=>{if(Number.isFinite(v))ctx.lineTo((i+.5)*step,y(v))})
+   ctx.stroke();ctx.restore()
+ }
 }
 function getContentNode(id){
  if(isMini(id))return miniPanel(id)
@@ -2052,6 +2244,8 @@ renderDesk()
 
 globalThis.deskWidgets={
  renderMiniK,
+ matrix:openMatrix,updateMatrixTick,
+ miniSymbols:()=>[...minis.values()].filter(v=>!v.offscreen&&v.canvas.clientWidth&&v.canvas.clientHeight&&(!matrix.open||matrixSlots.has(v.id))).map(v=>miniEntry(v.id)?.symbol).filter(Boolean),
  float:mountFloating,
  dock:dockWidget,
  dockTo:dockWidget,

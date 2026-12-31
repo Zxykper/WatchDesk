@@ -239,13 +239,14 @@ function pruneTicks(allowed){
  for(const name of ticks.keys()){
    if(allowed.has(name))continue
    ticks.delete(name)
+   globalThis.deskWidgets?.updateMatrixTick?.(name)
    const target=tickCells.get(name)
    if(target)globalThis.dashboard?.resetTick(target.cell,target.item)
  }
 }
 let watchOffset=0
 function quoteCoverage(){
- const visible=Array.from(document.querySelectorAll('#watchCenter[open] #wcItems [data-symbol]'),el=>el.dataset.symbol)
+ const visible=document.getElementById('miniMatrix')?.open?[]:Array.from(document.querySelectorAll('#watchCenter[open] #wcItems [data-symbol]'),el=>el.dataset.symbol)
  const primary=new Set(stock.remote?[stock.name]:[])
  const risk=[...new Set([...(globalThis.positionRisk?.names()||[]),...(globalThis.planAlerts?.active()||[]),...(globalThis.paperDesk?.names()||[])])]
  const alerts=globalThis.deskTools?.livePrices()||[]
@@ -255,6 +256,10 @@ function quoteCoverage(){
    primary.add(name)
  }
  const limit=savingPower()?12:30
+ for(const name of globalThis.deskWidgets?.miniSymbols?.()||[]){
+   if(primary.size>=limit)break
+   primary.add(name)
+ }
  for(const name of visible){
    if(primary.size>=limit)break
    primary.add(name)
@@ -317,7 +322,7 @@ function queueSnapshot(){
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
      globalThis.cnView?.scan(list)
-     for(const tick of list)updateTickCell(tick.name)
+     for(const tick of list){updateTickCell(tick.name);globalThis.deskWidgets?.updateMatrixTick?.(tick.name)}
    }catch{
      if(id!==snapshotId)return
      retrySnapshotAt=Date.now()+Math.min(60000,5000*2**Math.min(snapshotFailures++,4))
@@ -1099,6 +1104,7 @@ function connectQuotes(names){
    }
    globalThis.deskTools?.ticked(msg)
    scheduleTickCell(msg.name)
+   globalThis.deskWidgets?.updateMatrixTick?.(msg.name)
  }
 }
 // Process every alert and order above. Paint the latest value per symbol once per frame.
@@ -1496,6 +1502,28 @@ function details(){
  $('#note').classList.toggle('warning',stock.status.includes('失败'))
 }
 let savedNames=[]
+let watchGeneration=0
+function receiveWatch(names){
+ const generation=++watchGeneration
+ savedNames=[...new Set(names.filter(n=>symbol.test(n)))]
+ const allowed=new Set(savedNames)
+ for(let i=stocks.length-1;i>=0;i--){
+   if(stocks[i].remote&&!allowed.has(stocks[i].name))stocks.splice(i,1)
+ }
+ const loaded=new Set(stocks.map(s=>s.name))
+ const missing=savedNames.filter(n=>!loaded.has(n))
+ if(stock.remote&&!stocks.includes(stock))choose(stocks[0]||demoStock,false)
+ renderList();subscribe()
+ if(!missing.length)return
+ loadBatch(missing).then(()=>{
+   if(generation!==watchGeneration||replay)return
+   if(stock===demoStock&&stocks[0]?.remote){
+     choose(stocks[0],false)
+     globalThis.deskTools?.restore()
+   }
+ }).catch(()=>notice('暂无日线数据'))
+}
+
 function remember(){
  try{localStorage.setItem('watchdesk.v2',JSON.stringify(savedNames))}catch{}
 }
@@ -1716,6 +1744,7 @@ function flushWatch(){
  if(chinaMarket)queueSnapshot()
 }
 async function loadBatch(names,progress,prepared){
+ const generation=watchGeneration
  let done=0
  // Prefetch a bounded window, but commit in watchlist order. Handle early failures immediately.
  const prefetch=name=>{
@@ -1726,6 +1755,7 @@ async function loadBatch(names,progress,prepared){
  const queue=names.slice(0,savingPower()?1:3).map(prefetch)
  let next=queue.length,lastYield=performance.now()
  for(const name of names){
+   if(generation!==watchGeneration)break
    await load(name,false,true,queue.shift())
    if(next<names.length)queue.push(prefetch(names[next++]))
    progress?.(++done)
@@ -1754,10 +1784,12 @@ async function dailyRequest(name,force,background){
  }
 }
 async function load(name,force=false,background=false,prepared,revalidate=false,repairOnly=false){
+ const generation=watchGeneration
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
  try{
    const item=prepared?await prepared:await dailyRequest(name,force,background)
+   if(background&&generation!==watchGeneration)return
    if(item?.name!==name||!Array.isArray(item.data)||!item.data.length)throw Error('返回的股票代码不匹配或日线为空')
    if(revalidate&&!savedNames.includes(name))return
    normalizeEx(item)
@@ -1959,6 +1991,7 @@ if(online){
    if(starting){reconnect=true;return}
    if(!queue.length){boot('自选为空，请搜索股票代码或名称');return}
    starting=true
+   const generation=watchGeneration
    const first=queue[0]
    boot(navigator.onLine?'正在载入 '+first+' …':'正在读取本地日线…')
    const prepared=new Map()
@@ -1976,6 +2009,7 @@ if(online){
    const fallback=new Promise(resolve=>setTimeout(()=>resolve(any),700))
    const result=await Promise.race([primary,local,fallback])
    let update
+   if(generation!==watchGeneration){starting=false;return}
    if(result&&selection===0&&stock===demoStock){
      const {name,item}=result
      await load(name,false,false,Promise.resolve(item))
@@ -1984,7 +2018,7 @@ if(online){
      if(item.localDaily&&navigator.onLine)update=load(name,false,true,prepared.get(name),true)
    }
    if(!selection)selection++
-   await loadBatch(queue,undefined,prepared)
+   if(generation===watchGeneration)await loadBatch(queue,undefined,prepared)
    await update
    starting=false
    if(stock===demoStock)boot(navigator.onLine?'暂时无法获取行情':'当前离线，暂无可用日线缓存',true)
@@ -2158,6 +2192,7 @@ const observeDayTrend=(()=>{
    const day=etStamp(Date.now()).slice(0,10)
    for(const slot of visible){
      if(!slot.isConnected){release(slot);continue}
+     if(document.getElementById("miniMatrix")?.open&&!slot.closest("#mmGrid"))continue
      const {name,paint}=slot.dayTrend
      const hit=cache.get(name)
      if(slot.drawn!==hit?.version||slot.day!==day){

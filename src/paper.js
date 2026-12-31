@@ -929,6 +929,7 @@ $('#ptFile').onchange=async e=>{
 }
 try{read()}catch{}
 globalThis.paperDesk={
+ receiveCloud(){read();sync();render();scheduleDraw();globalThis.refreshPaperLog?.()},
  refreshAppearance(){if(enabled)render()},
  layout:()=>({enabled,order:document.body.classList.contains('ptOrder'),fold:dock.classList.contains('ptFold'),height:dock.style.getPropertyValue('--ptHeight')}),
  applyLayout(s){

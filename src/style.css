@@ -12606,3 +12606,40 @@ body #mobileNav button:focus-visible{outline-offset:-2px}
 #otaNotice>button{position:absolute;right:10px;top:9px;width:32px;padding:0;font-size:18px;background:transparent;border:none;color:inherit}
 #otaNotice>button:hover{background:var(--wash-ui)}
 #otaNotice button:focus-visible{outline:2px solid var(--accent-ui);outline-offset:2px}
+
+/* Only the current page owns chart surfaces. */
+body dialog#miniMatrix[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;width:min(96vw,1920px);height:94dvh;max-height:96dvh;max-width:100vw;padding:12px;gap:9px;overflow:hidden;background:var(--surface)}
+#miniMatrix :is(.mmHead,.mmTools,.mmFoot){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#miniMatrix .mmFoot{justify-content:center}
+#miniMatrix :is(button,select){margin:0;min-width:0;font-size:12px}
+#mmCount,#mmPage{color:var(--subtle-ui);font-size:12px;font-variant-numeric:tabular-nums}
+#miniMatrix #mmClose{margin-left:auto}
+#mmSets{margin-left:auto!important;max-width:180px}
+#mmGrid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-auto-rows:minmax(150px,1fr);gap:8px;overflow:auto;min-height:0;overscroll-behavior:contain}
+#mmGrid .miniKPanel{background:var(--surface-well);border:1px solid var(--edge-ui);border-radius:9px;padding:7px;overflow:hidden}
+#mmGrid .miniKPanel strong{cursor:zoom-in}
+#mmGrid .miniKPanel:only-child strong{cursor:zoom-out}
+#mmGrid .miniKPanel small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mmGrid .miniKPanel>div{flex-wrap:wrap}
+#mmGrid .miniKPanel select{max-width:42%}
+#mmGrid .miniKPanel :is(button,select){padding-inline:4px}
+@media(max-width:720px){
+ body dialog#miniMatrix[open]{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:max(8px,env(safe-area-inset-top)) 7px max(8px,env(safe-area-inset-bottom));gap:6px}
+ #miniMatrix .mmTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #miniMatrix .mmTools :is(select,button),#miniMatrix .mmFoot button{height:34px;padding:3px;width:100%}
+ #miniMatrix .mmFoot button{width:auto;padding-inline:14px}
+ #mmGrid{gap:5px;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(185px,1fr)}
+ #mmGrid .miniKPanel{padding:5px}
+ #mmGrid .miniKPanel strong{order:-1;flex-basis:100%;padding-block:4px}
+ #mmGrid .miniKPanel :is(button,select){height:30px;flex:1}
+ #mmGrid .miniKPanel select{flex:2}
+ #mmGrid .miniKPanel small{font-size:10px}
+}
+#mmGrid[data-zoom=true]{grid-template-columns:1fr;grid-auto-rows:minmax(140px,1fr)}
+
+.miniKPanel footer{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+.miniKPanel footer small{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.miniKPanel footer button{font-size:10px;height:20px;min-width:36px;padding-inline:4px}
+
+.mmQuote{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:720px){.mmQuote{font-size:11px}}

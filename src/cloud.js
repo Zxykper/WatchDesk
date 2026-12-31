@@ -1,5 +1,5 @@
 // Optional, automatic, per-market cloud sync. Account credentials never enter browser storage.
-function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
+function mountCloudSync({fields,marketId,snapshot,capture,restoring,applyLive}){
  const el=id=>document.getElementById('cloud'+id)
  const panel=el('Panel'),mode=el('Mode'),email=el('Email'),password=el('Password'),code=el('Code'),url=el('Url')
  const enc=new TextEncoder()
@@ -318,8 +318,20 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      return JSON.parse(new TextDecoder().decode(plain))
    }catch{warn('校验失败或数据无效，未恢复')}
  }
- async function readAll(signal){
-   const {rows}=await api(session,{action:'pullAll'},signal)
+ async function readAll(signal,known){
+   const cache=session.cache
+   const reply=await api(session,{action:'pullAll',known,delta:!!known},signal)
+   if(known&&reply.unchanged===true)return null
+   let rows=reply.rows
+   if(known&&reply.slots!==undefined){
+     const keys=reply.slots
+     if(!Array.isArray(keys)||keys.length>slots.size||new Set(keys).size!==keys.length||
+        !Array.isArray(rows)||rows.length>keys.length||new Set(rows.map(r=>r.slot)).size!==rows.length||
+        rows.some(r=>!keys.includes(r.slot)))throw Error()
+     const changed=new Map(rows.map(r=>[r.slot,r]))
+     rows=keys.map(k=>changed.get(k)||cache.get(k))
+     if(rows.some(r=>!r))throw Error()
+   }
    if(!Array.isArray(rows)||rows.length>slots.size||new Set(rows.map(r=>r.slot)).size!==rows.length||
      rows.some(r=>!slots.has(r.slot)||!Number.isSafeInteger(r.rev)||r.rev<1||typeof r.data!=='string'))throw Error()
    return rows.sort((a,b)=>a.slot.localeCompare(b.slot))
@@ -346,14 +358,24 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
  window.addEventListener('online',wake)
  async function runSync(auth){
    if(auth!==session||auth.controller||auth.refresh)return
-   if(request||document.hidden){schedule(4000);return}
+   if(document.hidden)return
+   if(request||replay||document.body.classList.contains('wdDragging')){schedule(4000);return}
    const op=auth.controller=new AbortController()
    const run=async()=>{
      op.signal.throwIfAborted()
      const before=local(),raw=JSON.stringify(before)
      if(raw===auth.last&&Date.now()<auth.next)return
      const baseRaw=window.localStorage.getItem(syncKey),base=JSON.parse(baseRaw||'{}')
-     const latest=await readAll(op.signal)
+     const known=auth.base===baseRaw?auth.known:undefined
+     const received=await readAll(op.signal,known)
+     const latest=received||(raw===auth.last?null:[...auth.cache.values()].sort((a,b)=>a.slot.localeCompare(b.slot)))
+     const interval=savingPower()?60000:20000
+     if(!latest){
+       auth.next=Date.now()+interval
+       auth.message='已自动同步'
+       renderAccount()
+       return
+     }
      const remote={},incoming=[],outgoing=[],next={}
      for(const row of latest){
        const items=await decrypt(row)
@@ -377,7 +399,19 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
        else direction=prev.hash===localHash?'same':'keep'
        if(direction==='take'&&there)incoming.push(there)
        if(direction==='keep'){
-         const data=await encrypt(slot,{...there?.items,...here},rev+1)
+         const merged={...there?.items,...here}
+         // A phone's constrained view must not replace desktop docking geometry.
+         if(group==='layout'&&there&&matchMedia('(max-width:720px)').matches){
+           for(const key of ['wd5.layout','wd5.geometry','wd5.paperView','watchdesk.widgets.v1']){
+             if(there.items[key]!=null)merged[key]=there.items[key]
+             else delete merged[key]
+           }
+           if(await hash(merged)===await hash(there.items)){
+             next[slot]={owner:auth.owner,rev,hash:localHash}
+             continue
+           }
+         }
+         const data=await encrypt(slot,merged,rev+1)
          outgoing.push({slot,rev,data})
        }
        next[slot]={owner:auth.owner,rev:rev+Number(direction==='keep'),hash:direction==='take'&&there?await hash({...here,...there.items}):localHash}
@@ -387,6 +421,10 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
        if(session!==auth||window.localStorage.getItem(syncKey)!==baseRaw||JSON.stringify(local())!==raw)throw Error()
      }
      guard()
+     const editing=()=>replay||document.body.classList.contains('wdDragging')||
+       !!document.querySelector('#watchCenter[open],#miniMatrix[open],#editor[open],#editGroup[open]')||
+       !!document.activeElement?.closest('textarea,[contenteditable=true],input:not([type=button]):not([type=checkbox])')
+     if(incoming.length&&editing())return
      if(incoming.length){
        for(const market of new Set(incoming.map(r=>slots.get(r.slot).market))){
          const backup={}
@@ -405,10 +443,23 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      guard()
      if(outgoing.length)await api(auth,{action:'pushAll',rows:outgoing},op.signal)
      guard()
+     if(incoming.length&&editing())return
      const changes=applyRemote(incoming,remote,baseRaw,JSON.stringify({...base,...next}))
-     auth.refresh=changes.some(c=>c.name===appearanceEngine.themeKey||c.name.startsWith('cn:')===(marketId==='cn'))
+     const active=new Set(changes.filter(c=>c.name.startsWith('cn:')===(marketId==='cn')).map(c=>c.name.replace(/^cn:/,'')))
+     if(changes.some(c=>c.name===appearanceEngine.themeKey))active.add('wd7.appearance')
+     if(active.size){
+       try{applyLive(active)}
+       catch{auth.refresh=true;restoring()}
+     }
+     auth.known=Object.fromEntries(latest.map(r=>[r.slot,r.rev]))
+     auth.cache=new Map(latest.map(r=>[r.slot,r]))
+     for(const r of outgoing){
+       auth.known[r.slot]=r.rev+1
+       auth.cache.set(r.slot,{...r,rev:r.rev+1})
+     }
+     auth.base=window.localStorage.getItem(syncKey)
      auth.last=JSON.stringify(local())
-     auth.next=Date.now()+60000
+     auth.next=Date.now()+interval
      auth.message='已自动同步'
      renderAccount()
    }
@@ -424,7 +475,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      }
    }finally{
      auth.controller=null
-     if(session===auth){schedule(auth.failed?30000:4000);auth.failed=false}
+     if(session===auth){schedule(auth.failed?30000:savingPower()?8000:3000);auth.failed=false}
    }
  }
  el('Refresh').onclick=()=>location.reload()
@@ -458,7 +509,7 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      if(failed)warn('警告：回滚失败，请核对本机数据')
      warn('存储空间不足，已取消恢复')
    }
-   if(rows.some(r=>r.slot===marketId+'/layout'))restoring()
+
    return changes.filter(c=>c.name!==syncKey)
  }
  action('Delete',async signal=>{
@@ -729,16 +780,6 @@ function mountCloudSync({fields,marketId,snapshot,capture,restoring}){
      wake()
    }
    if(event.key===preference&&event.newValue==='guest'&&session)clear()
-   if(event.key===syncKey&&session&&event.newValue){
-     try{
-       const old=JSON.parse(event.oldValue||'{}'),updated=JSON.parse(event.newValue)
-       for(const [slot,record] of Object.entries(updated)){
-         if(JSON.stringify(record)===JSON.stringify(old[slot]))continue
-         if(record.owner!==session.owner){clear();return}
-       }
-     }catch{return}
-     wake()
-   }
    if(event.key===preference&&!session)renderAccount()
  })
  el('Open').onclick=()=>{

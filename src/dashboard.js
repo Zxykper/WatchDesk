@@ -770,6 +770,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
 // Shared entry points for the header and searchable feature directory.
 ;(()=>{
  const icons={
+   wcMatrix:'M3 3h18v18H3zM12 3v18M3 12h18',
    wcOpen:'M3 4h18v16H3zM3 9h18M3 14h18M10 4v16',
    monitorOpen:'M2 12h5l3-8 4 16 3-8h5',
    aiReviewOpen:'M4 3h16v18H4zM7 14l3-4 3 2 4-5M7 17h10',
@@ -846,6 +847,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
     ['quickCombos','指标组合','保存和切换常用指标组合']
   ]],
   ['自选与数据',[
+    ['wcMatrix','看盘矩阵','多股同屏、统一周期与均线'],
     ['wcOpen','自选股中心','行情列表、最大化、多列排序、批量分组与预警'],
     ['manageGroups','自选分组','新建分组、管理自选股'],
     ['upload','导入日线 CSV','打开本地历史行情文件']

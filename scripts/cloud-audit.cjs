@@ -224,8 +224,10 @@ async function listen(s){
      await phone.waitForFunction(()=>document.querySelector('#cloudState').textContent.includes('Storage unavailable'))
      assert.deepEqual(await original(),saved)
      await wake(phone)
-     await phone.waitForSelector('#cloudRefresh')
-     await Promise.all([phone.waitForEvent('load'),phone.click('#cloudRefresh')])
+     await phone.waitForFunction(()=>document.querySelector('#cloudState').textContent==='Synced')
+     assert.ok(!await phone.isVisible('#cloudRefresh'))
+     assert.ok(await phone.isVisible('#cloudLogout'))
+     assert.equal(await phone.evaluate(()=>savedNames[0]),stock)
      await phone.waitForSelector('#preferencesOpen',{state:'attached'})
      assert.equal(await phone.evaluate(()=>localStorage.getItem('watchdesk.journal.v1')),'private-test')
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.v2'))[0]),stock)
@@ -233,7 +235,7 @@ async function listen(s){
      assert.equal(await phone.evaluate(p=>JSON.parse(window.localStorage.getItem(p+'watchdesk.v2'))[0],prefix),foreign)
      assert.equal(await phone.evaluate(p=>JSON.parse(window.localStorage.getItem(p+'watchdesk.paper.v1.3')).seed,prefix),15321)
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1.2')).seed),7777)
-     await login()
+     await phone.reload();await login()
      // Lose the acknowledgement after a real commit. Reconnect must read, not replay.
      let dropped=false
      const loseAck=async route=>{
@@ -253,7 +255,8 @@ async function listen(s){
      await phone.evaluate(()=>localStorage.setItem('watchdesk.paper.v1',JSON.stringify({seed:456792,orders:[],fills:[]})))
      await wake(phone)
      await revision(phone,3)
-     await phone.waitForSelector('#cloudRefresh')
+     await phone.waitForFunction(()=>document.querySelector('#cloudState').textContent==='Synced')
+     assert.ok(!await phone.isVisible('#cloudRefresh'))
      assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('watchdesk.paper.v1')).seed),456791)
      const backup=await phone.evaluate(m=>new Promise((resolve,reject)=>{
        const db=indexedDB.open('WatchDesk.preferences.history')

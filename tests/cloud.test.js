@@ -190,6 +190,12 @@ async function batchCheck(api){
  assert.deepEqual(await read(),[['us/layout',1]])
  assert.equal((await send([row('cn/watch'),row('us/layout',1)]))[0],200)
  assert.deepEqual(await read(),[['cn/watch',1],['us/layout',2]])
+ assert.equal((await api('pullAll',{known:{'cn/watch':1,'us/layout':2}}))[1].unchanged,true)
+ assert.equal((await api('pullAll',{known:{'cn/watch':1}}))[1].rows.length,2)
+ assert.equal((await api('pullAll',{known:{'cn/watch':2,'us/layout':2}}))[1].rows.length,2)
+ const delta=(await api('pullAll',{known:{'cn/watch':1,'us/layout':1},delta:true}))[1]
+ assert.deepEqual(delta.slots,['cn/watch','us/layout'])
+ assert.deepEqual(delta.rows.map(r=>r.slot),['us/layout'])
  assert.equal((await api('pull'))[1].rev,1)
 }
 test('two-market batch rolls back stale writes and reads legacy slots',async t=>{
