@@ -79,7 +79,7 @@ function quote(){
  el('feedState').className=lastTick?'connected':'waiting'
  el('feedSummary').title=t('交易所与实时行情')
  el('feedState').hidden=false
- $('metrics').textContent=[pair(r),r.sourceQuote+'/USD × '+fmt(r.rate),stock.historyQuote?t('K 线')+' '+stock.historyQuote+' → USD':'','24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].filter(Boolean).join(' · ')
+ $('metrics').textContent=[pair(r),(r.fxSource||'Kraken')+' · '+r.sourceQuote+'/USD × '+fmt(r.rate),stock.historyQuote?t('K 线')+' '+stock.historyQuote+' → USD':'','24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].filter(Boolean).join(' · ')
  $('target').textContent=pair(r);$('add').disabled=false
  $('star').textContent=savedNames.includes(stock.name)?'★':'☆'
  $('star').setAttribute('aria-pressed',String(savedNames.includes(stock.name)))
@@ -88,7 +88,7 @@ const detail=el('stockProfile')
 el('profileOpen').title=t('虚拟货币详情')
 el('profileClose').setAttribute('aria-label',t('关闭详情'))
 el('profileClose').onclick=()=>detail.close()
-detail.querySelector('.dlgNote small').textContent=t('现货按 UTC 统计。价格按 Kraken 汇率折算为美元，历史柱使用同期汇率，最新日线可能未收盘。')
+detail.querySelector('.dlgNote small').textContent=t('现货按 UTC 统计。价格按 Kraken 或 Bitstamp 汇率折算为美元，历史柱使用同期汇率，最新日线可能未收盘。')
 function renderDetail(){
  const r=current()
  if(!r||r.id!==stock.name||replay){detail.close();return}
@@ -134,7 +134,7 @@ function hero(){
 }
 function updateTick(r,time){
  ticks.set(r.id,{name:r.id,unit:r.quote,venue,expires:r.expires,price:r.price,prev:r.change!=null&&r.change>-100?r.price/(1+r.change/100):null,change:r.change,time})
- updateTickCell(r.id)
+ scheduleTickCell(r.id)
  if(savedNames.includes(r.id))deskTools.ticked(ticks.get(r.id))
 }
 function keep(item){
@@ -154,7 +154,7 @@ async function show(id,period,background=false){
    const [daily,series]=await Promise.all([candles(id,1440),candles(id,scale)])
    if(ticket!==sequence||replay||document.hidden)return
    const item=itemFor(id,daily)
-   updateTick(byId.get(id),id===state.id?Math.max(lastTick,received):received)
+   updateTick(byId.get(id),byId.get(id).eventTime||received)
    const anchor=background&&stock===item&&end<item.spotBars?.length?item.spotBars[end-1]?.date:null
    if(state.id!==id){disconnect();$('threshold').value=''}
    state.id=id;state.period=periods.indexOf(period);desired=period
@@ -212,7 +212,7 @@ function watch(names){
  savedNames=[...new Set(names.filter(n=>symbol.test(n)))]
  for(let i=stocks.length-1;i>=0;i--)if(!savedNames.includes(stocks[i].name))stocks.splice(i,1)
  if(stock.spotBars)keep(stock)
- rememberWatch();fill();renderList()
+ rememberWatch();fill();renderList();connect()
 }
 function rememberWatch(){
  remember(savedNames)
@@ -239,8 +239,14 @@ function render(){
  list.sort((a,b)=>rank(b)-rank(a))
  const radar=tab==='radar'&&!query
  $('count').textContent=list.length
+ const totals=[group.filter(r=>r.change>0).length,group.filter(r=>r.change<0).length,state.watch.length]
+ Array.from($('summary').children).forEach((b,i)=>{
+   b.querySelector('b').textContent=totals[i]
+   if(i<2)b.querySelector('b').style.color=color(i?-1:1)
+   b.setAttribute('aria-pressed',String(!query&&tab===b.value))
+ })
  $('breadth').textContent=radar?t('近一分钟涨跌幅 ≥ 1%'):query||tab==='watch'?String(list.length):
-   state.quote+'   ↑ '+group.filter(r=>r.change>0).length+'   ↓ '+group.filter(r=>r.change<0).length+'   ·  24h ≈ '+compact(group.reduce((s,r)=>s+r.amount,0))
+   state.quote+' · 24h ≈ '+compact(group.reduce((s,r)=>s+r.amount,0))
  $('sortLabel').textContent=radar?'≈ 60s':venue==='kraken'?'UTC 0h':'24h %'
  for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(!query&&tab===b.value))
  const pages=Math.max(1,Math.ceil(list.length/40))
@@ -249,7 +255,13 @@ function render(){
  $('pages').textContent=(page+1)+' / '+pages
  const fragment=document.createDocumentFragment()
  for(const r of list.slice(page*40,page*40+40)){
-   const tr=node('tr',''),td=node('td',''),button=node('button',(state.watch.includes(r.id)?'★ ':'')+pair(r))
+   const tr=node('tr',''),td=node('td',''),button=node('button',pair(r)),saved=state.watch.includes(r.id)
+   const fav=node('button',saved?'★':'☆')
+   fav.className='spotFav'
+   fav.setAttribute('aria-label',t('自选')+' '+r.base)
+   fav.setAttribute('aria-pressed',String(saved))
+   fav.onclick=e=>{e.stopPropagation();watch(saved?savedNames.filter(n=>n!==r.id):[...savedNames,r.id])}
+   td.append(fav)
    td.append(button,document.createElement('br'),node('small','≈ '+compact(r.amount)+' '+r.quote))
    const delta=radar?moves.get(r.id):r.change,cell=node('td',pct(delta))
    cell.style.color=color(delta)
@@ -271,7 +283,7 @@ function resetPage(){page=0;$('list').parentNode.parentNode.scrollTop=0;render()
 $('search').oninput=resetPage
 $('prev').onclick=()=>{page--;render();$('panel').querySelector('.spotScroll').scrollTop=0}
 $('next').onclick=()=>{page++;render();$('panel').querySelector('.spotScroll').scrollTop=0}
-for(const button of $('tabs').children)button.onclick=()=>{tab=button.value;$('search').value='';resetPage()}
+for(const button of [...$('tabs').children,...$('summary').children])button.onclick=()=>{tab=button.value;$('search').value='';resetPage()}
 const baseline=new Map()
 function check(r){
  for(const rule of state.rules){
@@ -334,7 +346,10 @@ async function poll(){
    }
    if(old?.sourceId!==current()?.sourceId)disconnect()
 
-   if(!first&&current()&&lastTick>data.received)Object.assign(current(),{price:old.price,change:old.change})
+   for(const r of rows){
+     const tick=ticks.get(r.id)
+     if(tick?.time>data.received&&tick.expires>Date.now())Object.assign(r,{price:tick.price,change:tick.change,eventTime:tick.time})
+   }
    if(data.received>received){
      received=data.received
      history=history.filter(h=>received-h.time<85000)
@@ -347,7 +362,7 @@ async function poll(){
      history.push({time:received,prices:new Map(rows.map(r=>[r.id,r.price]))})
    }
    $('status').textContent=t('快照')+' '+clock(received)
-   for(const id of new Set([...savedNames,...paperDesk.tracked(),state.id]))if(byId.has(id))updateTick(byId.get(id),id===state.id?Math.max(lastTick,received):received)
+   for(const id of new Set([...savedNames,...paperDesk.tracked(),state.id]))if(byId.has(id))updateTick(byId.get(id),byId.get(id).eventTime||received)
    paperDesk.check();fill();renderRules()
    if(ready&&!current()){
      detail.close();el('profileOpen').hidden=true
@@ -374,9 +389,18 @@ function disconnect(){
 }
 function connect(){
  const r=current()
- if(!r||!$('live').checked||socket||retry||document.hidden)return
- const ws=socket=new WebSocket(venue==='binance'?'wss://data-stream.binance.vision/ws/'+encodeURIComponent(r.sourceId.toLowerCase())+'@ticker':
+ if(!r||!$('live').checked||retry||document.hidden)return
+ const selected=[...new Set([r.id,...savedNames])].map(id=>byId.get(id)).filter(Boolean).slice(0,savingPower()?4:16)
+ const ids=selected.map(x=>x.sourceId)
+ const key=ids.join(',')
+ if(socket?.watchKey===key)return
+ if(socket)disconnect()
+ const lookup=new Map(selected.map(row=>[venue==='kraken'?row.base+'/'+row.sourceQuote:row.sourceId,row.id]))
+ const streams=ids.map(id=>encodeURIComponent(id.toLowerCase())+'@ticker').join('/')
+ const ws=socket=new WebSocket(venue==='binance'?'wss://data-stream.binance.vision/stream?streams='+streams:
    venue==='coinbase'?'wss://ws-feed.exchange.coinbase.com':'wss://ws.kraken.com/v2')
+ ws.watchKey=key
+ let activity=Date.now()
  const fail=()=>{
    if(socket!==ws)return
    disconnect();$('tick').textContent=t('暂用快照')
@@ -385,29 +409,37 @@ function connect(){
  ws.onclose=fail
  ws.onopen=()=>{
    if(ws!==socket)return
-   if(venue==='coinbase')ws.send(JSON.stringify({type:'subscribe',product_ids:[r.sourceId],channels:['ticker']}))
-   if(venue==='kraken')ws.send(JSON.stringify({method:'subscribe',params:{channel:'ticker',symbol:[r.base+'/'+r.sourceQuote]}}))
+   if(venue==='coinbase')ws.send(JSON.stringify({type:'subscribe',product_ids:ids,channels:['ticker']}))
+   if(venue==='kraken')ws.send(JSON.stringify({method:'subscribe',params:{channel:'ticker',symbol:[...lookup.keys()]}}))
  }
  ws.onmessage=e=>{
-   if(ws!==socket||current()?.id!==r.id)return
+   if(ws!==socket||current()?.id!==r.id||document.hidden)return
    let msg
    try{msg=JSON.parse(e.data)}catch{return}
+   if(!msg||typeof msg!=='object')return
    if(msg.success===false||msg.type==='error')return fail()
-   if(venue==='kraken'&&msg.data?.[0]?.symbol!==r.base+'/'+r.sourceQuote)return
-   if(venue==='coinbase'&&msg.product_id!==r.sourceId)return
-   if(venue==='binance'&&msg.s&&msg.s!==r.sourceId)return
-   const price=Number(venue==='binance'?msg.c:venue==='coinbase'?msg.price:msg.channel==='ticker'?msg.data?.[0]?.last:null)*current().rate
-   if(!(price>0&&Number.isFinite(price)))return
-   const row=current()
-   if(row.sourceId!==r.sourceId||Date.now()>=Math.min(received+60000,row.expires))return fail()
-   if(Number.isFinite(row.change)&&row.price>0)row.change=(1+row.change/100)*price/row.price*100-100
-
-   row.price=price;lastTick=Date.now()
-   updateTick(current(),lastTick);paperDesk.check();check(current());quote();$('tick').textContent='● '+clock(lastTick)
+   if(venue==='kraken'&&(msg.channel!=='ticker'||!Array.isArray(msg.data)))return
+   for(const tick of venue==='kraken'?msg.data:[msg.data||msg]){
+     if(!tick)continue
+     const source=venue==='binance'?tick.s:venue==='coinbase'?tick.product_id:tick.symbol
+     const row=byId.get(lookup.get(source))
+     if(!row||!ids.includes(row.sourceId))continue
+     const price=Number(venue==='binance'?tick.c:venue==='coinbase'?tick.price:tick.last)*row.rate
+     const now=Date.now(),time=venue==='binance'?Number(tick.E):tick.time?Date.parse(tick.time):now
+     if(!Number.isFinite(time)||time<now-90000||time>now+5000||time<(row.eventTime||0))continue
+     if(now>=Math.min(received+60000,row.expires))return fail()
+     if(!(price>0&&Number.isFinite(price))||Math.abs(price/row.price-1)>.2)continue
+     if(Number.isFinite(row.change))row.change=((1+row.change/100)*price/row.price-1)*100
+     row.price=price;row.eventTime=time;activity=now
+     updateTick(row,Math.min(now,time));check(row)
+     globalThis.deskWidgets?.updateMatrixTick?.(row.id)
+     if(row.id===r.id){lastTick=Math.min(now,time);quote();$('tick').textContent='● '+clock(lastTick)+' · '+ids.length}
+   }
+   paperDesk.check()
  }
  retry=setTimeout(function stale(){
    if(ws!==socket)return
-   if(Date.now()-lastTick>30000)return fail()
+   if(Date.now()-activity>30000)return fail()
    retry=setTimeout(stale,15000)
  },31000)
 }
@@ -494,5 +526,5 @@ window.addEventListener('pagehide',stop)
 window.addEventListener('pageshow',poll)
 window.addEventListener('online',poll)
 window.addEventListener('DOMContentLoaded',poll)
-setInterval(poll,21000)
+setInterval(()=>{if(!document.hidden&&Date.now()-received>=(savingPower()?40000:20000))poll()},7000)
 })()

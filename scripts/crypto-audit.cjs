@@ -19,6 +19,10 @@ const {server}=require('../server')
        }
        window.WebSocket=class{constructor(){window.mock=this}close(){}}
      },{lang,list})
+     await page.route('**/api/depth?*',route=>{
+       const u=new URL(route.request().url())
+       return route.fulfill({json:{id:u.searchParams.get('q'),venue:u.searchParams.get('venue'),book:{bids:[{price:99,size:2}],asks:[{price:101,size:3}],spread:2},source:'Binance',received:Date.now()}})
+     })
      await page.route('**/api/crypto/**',route=>{
        const u=new URL(route.request().url()),venue=u.searchParams.get('venue'),quote='USD'
        const rows=['BTC','ETH','SOL'].map((base,i)=>({base,quote,id:base+quote,rate:1,sourceId:base+"USDT",sourceQuote:"USDT",expires:Date.now()+60000,price:100+i,change:i?1:-1,amount:12345678}))
@@ -43,6 +47,8 @@ const {server}=require('../server')
      }
      assert.ok(await page.isVisible('#stockReturns'))
      await page.click('#profileOpen')
+     await page.click('#stockProfile .wdBook summary')
+     await page.waitForSelector('#stockProfile .wdBookLine')
      assert.equal(await page.locator('#profileFacts b').count(),6)
      assert.ok(!await page.isVisible('#profileFinance'))
      await page.click('#profileClose')
@@ -54,14 +60,27 @@ const {server}=require('../server')
      await page.press('#query','Escape');await page.fill('#query','')
      await page.click('#paperOpen')
      await page.click('#ptMarket')
+     await page.fill('#ptBudget','100')
+     const qty=Number(await page.inputValue('#ptQty'))
+     assert.ok(qty>.99&&qty*100*1.001<=100, String(qty))
      await page.fill('#ptQty','0.125')
      await page.click('#ptSend')
      await page.waitForFunction(()=>JSON.parse(window.localStorage.getItem('crypto:binance:watchdesk.paper.v1.USD'))?.fills[0]?.qty===.125)
+     await page.click('#ptAccount')
+     await page.click('#ptMarkets summary')
+     assert.match(await page.innerText('#ptLedger tbody'),/99,987/)
+     await page.click('#ptClose')
      await page.click('#paperOpen')
      await page.click('#cnMarket')
+     await page.click('#spot-summary button[value=up]')
+     assert.equal(await page.getAttribute('#spot-tabs button[value=up]','aria-pressed'),'true')
      await page.fill('#spot-threshold','101');await page.click('#spot-add')
      await page.check('#spot-live')
-     await page.evaluate(()=>mock.onmessage({data:'{"c":102}'}))
+     assert.equal(await page.evaluate(()=>{
+       for(const c of [103,999999])mock.onmessage({data:JSON.stringify({data:{s:'ETHUSDT',c,E:Date.now()}})})
+       return ticks.get('ETHUSD').price
+     }),103)
+     await page.evaluate(()=>mock.onmessage({data:JSON.stringify({data:{s:'BTCUSDT',c:102,E:Date.now()}})}))
      assert.match(await page.innerText('#spot-events'),/BTC/)
      await close()
      for(const period of ['5','30','240','720','spotLine','W','M','D']){

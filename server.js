@@ -300,7 +300,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.5'}catch{return '1.7.5'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.6'}catch{return '1.7.6'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
@@ -384,6 +384,10 @@ const server=http.createServer(async(req,res)=>{
       return res.end(file)
     }
     const q=(url.searchParams.get('q')||'').trim()
+    if(route==='/api/depth'){
+      try{return send(200,await require('./src/crypto-feed').depth(url.searchParams.get('venue'),q))}
+      catch(e){return send(e instanceof RangeError?400:502,{error:'Depth unavailable'})}
+    }
     if(route==='/api/crypto/board'||route==='/api/crypto/bars'){
       const feed=require('./src/crypto-feed'),venue=url.searchParams.get('venue')
       try{

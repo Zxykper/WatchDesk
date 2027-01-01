@@ -152,7 +152,10 @@ const ticks=new Map()
 function minuteMode(){return Number.isInteger(mode)}
 function sessionName(ms){
  const period=stock.minutes?.periods.find(p=>p.start<=ms/1000&&ms/1000<p.end)
- return period?sessions[period.session]:'推送价'
+ if(period)return sessions[period.session]
+ const local=etStamp(ms),hm=local.slice(11,16),day=market.tradingDay(local.slice(0,10),false)
+ if(!day.known||!day.open||hm<'04:00'||hm>='20:00')return '推送价'
+ return hm<'09:30'?sessions.pre:hm<day.close?sessions.regular:sessions.post
 }
 function showSnapshotTime(tick){
  const age=Math.max(0,Math.floor((Date.now()-tick.time)/1000))
@@ -1001,6 +1004,26 @@ qualityBtn.onclick=()=>{
  updateQuality()
 }
 $('#qualityClose').onclick=()=>qualityPanel.close()
+// A minute close may stand in for a disconnected display, never for a fill.
+let usReference,referenceExpiry,checkingReference=false,nextReference=0
+async function refreshReference(){
+ if(checkingReference||document.hidden||!online||!navigator.onLine||!stock.remote||replay||useFutu||Date.now()<nextReference)return
+ const name=stock.name,tick=ticks.get(name)
+ if(tick&&Date.now()-tick.time<90000||!retrying&&!market.quoteHealth(etStamp(Date.now()),false,0).regular)return
+ checkingReference=true;nextReference=Date.now()+(savingPower()?90000:30000)
+ try{
+   const data=await api('minutes?q='+encodeURIComponent(name)),bar=data.data?.at(-1)
+   if(stock.name!==name||data.name!==name||data.stale||!bar||!(bar.c>0)||Date.now()-bar.t*1000>150000||bar.t*1000>Date.now())return
+   usReference={name,price:bar.c,time:bar.t*1000}
+   clearTimeout(referenceExpiry)
+   referenceExpiry=setTimeout(()=>{
+     usReference=null
+     if(stock.name===name&&!replay)quoteStatus()
+   },Math.max(0,usReference.time+150000-Date.now()))
+   quoteStatus()
+ }catch{}finally{checkingReference=false}
+}
+if(online&&!chinaMarket&&!globalThis.cryptoMarket)setInterval(refreshReference,30000)
 function quoteStatus(){
  if(globalThis.cryptoMarket)return globalThis.spotDesk?.hero();
  updateQuality()
@@ -1025,7 +1048,8 @@ function quoteStatus(){
  $('#feedState').textContent=useFutu?'富途 · '+state:state
  $('#feedState').className=state==='推送已连接'?'connected':'waiting'
  const ref=stock.data.at(-1),prevBar=stock.data.at(-2)
- const showPx=tick?tick.price:ref?.c
+ const fallback=usReference?.name===stock.name&&Date.now()-usReference.time<150000&&(!tick||stale&&usReference.time>tick.time)&&!useFutu?usReference:null
+ const showPx=fallback?.price??tick?.price??ref?.c
  const diff=tick?(ref?.c?tick.price-ref.c:null):(ref?.c&&prevBar?.c?ref.c-prevBar.c:null)
  const baseC=tick?ref?.c:prevBar?.c
  $('#tickPrice').hidden=showPx==null
@@ -1036,6 +1060,13 @@ function quoteStatus(){
  delta.style.color=$('#tickPrice').style.color=stale?'var(--warn-ui,#c48c37)':!diff?'':contrast(diff>0?up:down)
  const tickTimeEl=$('#tickTime')
  tickTimeEl.textContent=tick?sessionName(tick.time)+' · '+etStamp(tick.time).slice(5)+' ET'+(stale?' · 报价较早':''):ref?ref.date.slice(5)+' 日线参考 · 等待推送':'等待 '+stock.name+' 报价'
+ if(fallback){
+   delta.textContent=i18n.t('分钟收盘参考')
+   delta.title=etStamp(fallback.time)+' ET'
+   tickTimeEl.textContent=delta.title
+   delta.style.color=$('#tickPrice').style.color='var(--subtle-ui)'
+   $('#feedState').textContent=i18n.t('分钟收盘参考')
+ }
  tickTimeEl.title=tickTimeEl.textContent
  tickTimeEl.classList.toggle('warning',!!stale)
  $('#minuteStatus').textContent=minuteMode()?'最新分钟 '+etStamp(rows.at(-1).latest*1000).slice(5,16)+' ET'+(stock.minutes.stale?' · 更新失败，使用旧数据':''):''
@@ -1083,7 +1114,7 @@ function connectQuotes(names){
  const current=feed=new EventSource((useFutu?'/api/opend/live?q=':'/api/live?q=')+encodeURIComponent(names))
  current.onerror=()=>{
    if(feed!==current)return
-   retrying=true;state='推送断开 · 重连中';quoteStatus()
+   retrying=true;state='推送断开 · 重连中';quoteStatus();refreshReference()
  }
  current.onmessage=e=>{
    if(feed!==current)return

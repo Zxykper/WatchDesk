@@ -474,9 +474,27 @@ function matrixTick(view,name){
  if(view.quote.textContent!==line)view.quote.textContent=line
  if(view.quote.title!==time)view.quote.title=time
 }
+const matrixDirty=new Set()
+let matrixFrame=0
 function updateMatrixTick(name){
- if(!matrix.open)return
- for(const [id,entry] of matrixSlots)if(entry.symbol===name)matrixTick(minis.get(id),name)
+ if(!matrix.open||document.hidden)return
+ // Evaluate every crossing before coalescing visual updates.
+ const tick=!replay&&ticks.get(name)
+ if(tick)for(const [id,entry] of matrixSlots){
+   if(entry.symbol===name&&!minis.get(id)?.offscreen){
+     trackMove(name,tick,dailyChange(tick))
+     break
+   }
+ }
+ matrixDirty.add(name)
+ if(matrixFrame)return
+ matrixFrame=requestAnimationFrame(()=>{
+   matrixFrame=0
+   if(matrix.open&&!document.hidden)for(const [id,entry] of matrixSlots){
+     if(matrixDirty.has(entry.symbol))matrixTick(minis.get(id),entry.symbol)
+   }
+   matrixDirty.clear()
+ })
 }
 let matrixExpiry,pool=[],cards=[],page=0,zoom=-1,sets=[],minuteTimer
 const periods=['time','1m','5m','15m','30','60','120','W','M']

@@ -62,9 +62,21 @@ function normalize(venue,source,directory){
 async function fxSeries(unit,minutes){
  const step=minutes===720?240:minutes===10080?1440:minutes
  return shared('fx:'+unit+':'+minutes,minutes===5?15000:20000,async()=>{
+   let series
+   try{
    const raw=await read(kr+'OHLC?pair='+unit+'USD&interval='+step)
    const data=Object.values(raw).find(Array.isArray)
-   const series=candles('kraken',data.map(x=>[...x.slice(0,5),x[6]]),minutes,step)
+   series=candles('kraken',data.map(x=>[...x.slice(0,5),x[6]]),minutes,step)
+   if(!series.length||minutes===5&&Date.now()-series.at(-1).t>=300000)throw Error('stale FX')
+   series.source='Kraken'
+   }catch{
+     const interval=minutes===10080?1440:minutes===720?360:minutes
+     const raw=await read('https://www.bitstamp.net/api/v2/ohlc/'+unit.toLowerCase()+'usd/?step='+interval*60+'&limit=1000')
+     if(raw.data?.pair!==unit+'/USD')throw Error('FX pair')
+     series=candles('kraken',raw.data.ohlc.map(x=>[x.timestamp,x.open,x.high,x.low,x.close,x.volume]),minutes,interval)
+     if(!series.length)throw Error('missing FX')
+     series.source='Bitstamp'
+   }
    if(minutes===5&&series.length)series.validUntil=series.at(-1).t+300000
    return series
  })
@@ -72,7 +84,7 @@ async function fxSeries(unit,minutes){
 async function fxQuote(unit){
  const bars=await fxSeries(unit,5),last=bars.at(-1)
  if(!last||Date.now()-last.t>=300000)throw Error('stale FX')
- return {rate:last.c,open:bars.find(b=>b.t===Math.floor(last.t/86400000)*86400000)?.o,prior:bars.find(b=>b.t===last.t-86400000)?.c,expires:last.t+300000}
+ return {rate:last.c,source:bars.source,open:bars.find(b=>b.t===Math.floor(last.t/86400000)*86400000)?.o,prior:bars.find(b=>b.t===last.t-86400000)?.c,expires:last.t+300000}
 }
 function dollars(rows,rates,venue){
  const selected=new Map()
@@ -82,7 +94,7 @@ function dollars(rows,rates,venue){
    const prior=venue==='kraken'?fx.open:fx.prior
    const price=r.price*fx.rate
    if(!Number.isFinite(price)||price<=0)continue
-   selected.set(r.base,{...r,id:r.base+'USD',sourceId:r.id,sourceQuote:r.quote,quote:'USD',rate:fx.rate,expires:fx.expires,
+   selected.set(r.base,{...r,id:r.base+'USD',sourceId:r.id,sourceQuote:r.quote,quote:'USD',rate:fx.rate,fxSource:fx.source,expires:fx.expires,
      price,amount:r.amount*fx.rate,high:null,low:null,
      change:r.change!=null&&prior>0?((1+r.change/100)*fx.rate/prior-1)*100:null})
  }
@@ -165,9 +177,50 @@ function series(venue,id,minutes,row,instrument,quote){
      const r=await read(kr+'OHLC?pair='+symbol+'&interval='+step)
      data=Object.values(r).find(Array.isArray).map(x=>[...x.slice(0,5),x[6]])
    }
-   const bars=translated(candles(venue,data,minutes,step),await fxSeries(quote,minutes))
+   const fx=await fxSeries(quote,minutes),bars=translated(candles(venue,data,minutes,step),fx)
    if(!bars.length)throw Error('empty')
-   return {venue,id,sourceId:row.sourceId,instrument,quote,minutes,bars,received:Date.now()}
+   return {venue,id,sourceId:row.sourceId,instrument,quote,fxSource:fx.source,minutes,bars,received:Date.now()}
  })
 }
-module.exports={board,history,normalize,candles,dollars,translated}
+function levels(raw,rate=1){
+ function side(items,sign){
+   const out=[]
+   for(const [p,q] of items.slice(0,5)){
+     const price=Number(p)*rate,size=q==null?null:Number(q)
+     if(!Number.isFinite(price)||price<=0||size!=null&&(!Number.isFinite(size)||size<=0))throw Error('bad level')
+     if(out.length&&sign*(price-out.at(-1).price)<=0)throw Error('bad order')
+     out.push({price,size})
+   }
+   return out
+ }
+ const bids=side(raw.bids,-1),asks=side(raw.asks,1)
+ if(!bids.length||!asks.length||asks[0].price<bids[0].price)throw Error('crossed book')
+ return {bids,asks,spread:asks[0].price-bids[0].price}
+}
+async function depth(venue,id){
+ if(!valid(id))throw RangeError()
+ if(venue==='us'){
+   if(!/^[A-Z][A-Z0-9]{0,8}(?:-[A-Z]{1,2})?$/.test(id))throw RangeError()
+   return shared('usbook:'+id,15000,async()=>{
+     const r=await read('https://api.nasdaq.com/api/quote/'+id+'/info?assetclass=stocks')
+     if(r.data?.symbol!==id)throw Error('symbol')
+     const d=r.data.primaryData
+     const num=x=>Number(String(x).replace(/[$,]/g,''))
+     const side=k=>[[num(d[k+'Price']),num(d[k+'Size'])||null]]
+     const book=num(d.bidPrice)>0&&num(d.askPrice)>0?levels({bids:side('bid'),asks:side('ask')}):null
+     return {id,venue,book,source:'Nasdaq',delayed:!d.isRealTime,received:Date.now()}
+   })
+ }
+ const row=(await board(venue)).rows.find(r=>r.id===id)
+ if(!row)throw RangeError()
+ return shared('book:'+venue+':'+row.sourceId,4000,async()=>{
+   const symbol=encodeURIComponent(row.sourceId)
+   let raw
+   if(venue==='binance')raw=await read(bin+'depth?symbol='+symbol+'&limit=5')
+   else if(venue==='coinbase')raw=await read('https://api.exchange.coinbase.com/products/'+symbol+'/book?level=2')
+   else raw=Object.values(await read(kr+'Depth?pair='+symbol+'&count=5'))[0]
+   if(Date.now()>=row.expires)throw Error('expired rate')
+   return {id,venue,source:venue+' · '+row.sourceQuote,book:levels(raw,row.rate),received:Date.now(),validUntil:row.expires}
+ })
+}
+module.exports={board,history,normalize,candles,dollars,translated,levels,depth}

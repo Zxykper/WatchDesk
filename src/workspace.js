@@ -1432,7 +1432,11 @@ cv.oncontextmenu=e=>{
  for(const [id,side] of [['ptQBuy','buy'],['ptQSell','sell']]){
    const b=$('#'+id)
    b.disabled=!p||!stock.remote||stock.index||!!replay||(!Number.isInteger(mode)&&basis.value!=='close')
-   b.onclick=()=>globalThis.paperDesk.ticket(stock.name,side,p.price)
+   const symbol=stock.name,period=mode,adjustment=basis.value
+   b.onclick=()=>{
+     if(!p||replay||stock.name!==symbol||mode!==period||basis.value!==adjustment)return
+     globalThis.paperDesk.ticket(symbol,side,p.price)
+   }
  }
  $('#quickReplay').hidden=!!replay
  $('#quickReplay').disabled=!p

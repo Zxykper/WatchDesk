@@ -1,10 +1,11 @@
 <dialog id="spot-panel" tabindex="-1" aria-label="虚拟货币">
-<div class="spotHead"><b>虚拟货币</b><select id="spot-venue" aria-label="交易所"><option value="binance">Binance</option><option value="coinbase">Coinbase</option><option value="kraken">Kraken</option></select><button data-close aria-label="关闭">×</button></div>
+<div class="spotHead"><b>行情中心</b><select id="spot-venue" aria-label="交易所"><option value="binance">Binance</option><option value="coinbase">Coinbase</option><option value="kraken">Kraken</option></select><button data-close aria-label="关闭">×</button></div>
 <div class="spotBody">
 <div class="spotRow"><span id="spot-status"></span><label><input type="checkbox" id="spot-live">实时推送</label><span id="spot-tick"></span></div>
 <div id="spot-metrics"></div>
 <section id="spot-markets"><div class="spotRow" id="spot-listTitle"><b>行情中心</b><small id="spot-count"></small><button id="spot-refresh">刷新</button></div>
 <div class="spotRow"><input type="search" id="spot-search" placeholder="搜索全部交易对" aria-label="搜索全部交易对"><span>USD</span></div>
+<div id="spot-summary"><button value="up">上涨 <b></b></button><button value="down">下跌 <b></b></button><button value="watch">自选 <b></b></button></div>
 <div class="spotRow" id="spot-tabs"><button value="amount">成交额</button><button value="up">涨幅</button><button value="down">跌幅</button><button value="watch">自选</button><button value="radar">异动</button></div>
 <div id="spot-breadth"></div>
 <div class="spotScroll"><table><thead><tr><th scope="col">交易对</th><th scope="col">最新价</th><th scope="col" id="spot-sortLabel">涨跌幅</th></tr></thead><tbody id="spot-list"></tbody></table></div>
@@ -12,6 +13,6 @@
 </section>
 <h3>价格预警</h3><b id="spot-target"></b>
 <form class="spotRow" id="spot-alarm"><select id="spot-side" aria-label="方向"><option value="up">上穿</option><option value="down">下穿</option></select><input type="number" step="any" min="0" required id="spot-threshold" placeholder="目标价" aria-label="目标价"><button class="primary" id="spot-add" disabled>添加</button></form>
-<div id="spot-rules" class="spotRow"></div><small>预警与异动仅在当前交易所页面前台运行。实时推送将直连交易所。</small>
+<div id="spot-rules" class="spotRow"></div><small>预警与异动仅在当前交易所页面前台运行。开启推送会向交易所发送当前和部分自选币种的交易对代码。</small>
 <div id="spot-events" role="log"></div>
 </div></dialog>

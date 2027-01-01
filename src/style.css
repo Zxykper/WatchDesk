@@ -418,6 +418,19 @@ aside>h3 #reload{margin-left:0}
 #sideTrend svg circle:first-of-type{r:1.25}
 #sideTrend svg circle:last-of-type{r:.56}
 #sideTrend svg line{stroke-width:1;vector-effect:non-scaling-stroke}
+#ptBudgetRow:not([hidden]){display:flex;align-items:center;gap:6px;margin:6px 0}
+#ptBudgetRow[hidden]{display:none!important}
+#ptBudget{min-width:0;width:42%;margin-inline-start:auto}
+#ptMarkets,.wdBook{border-top:1px solid var(--edge-ui);margin-block:8px;padding-top:6px;font-size:12px}
+.wdBook summary,#ptMarkets summary{cursor:pointer;color:var(--accent-ui);padding:4px 0}
+.wdBook[open]>div{max-height:210px;overflow:auto;scrollbar-width:thin}
+.wdBookLine{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;text-align:right;padding:3px;align-items:center;background:linear-gradient(to left,color-mix(in srgb,var(--direction) 12%,transparent) var(--depth),transparent var(--depth));font-variant-numeric:tabular-nums}
+.wdBookLine b{color:var(--direction);overflow-wrap:anywhere}
+.wdBook small,#ptLevels small{display:block;color:var(--subtle-ui);padding:4px 0}
+#ptLedger{overflow-x:auto}
+#ptLedger table{width:100%;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+#ptLedger :is(th,td){padding:6px 8px;border-bottom:1px solid var(--edge-ui)}
+#ptLedger :is(th,td):first-child{text-align:left}
 #sideTrend small{font-size:11px}
 #dataInfo[hidden],#dataInfo:not([open]) #sideTrend{display:none!important}
 #panelManager{width:min(440px,96vw)}

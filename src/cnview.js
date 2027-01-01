@@ -32,6 +32,7 @@
    if(chinaMarket)return factsBar(getTick(stock.name))
    renderReturns()
    globalThis.dashboard?.sideTrend()
+   globalThis.paperDesk?.refreshDepth()
    const bar=stock.remote&&!replay&&stock.data?.at(-1)
    $('#factToggle').hidden=!bar
    if(!bar){$('#quoteFacts').hidden=true;return}
