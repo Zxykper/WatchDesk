@@ -11,6 +11,10 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
  page.on('pageerror',e=>errors.push(e.message))
  await page.route('**/api/**',r=>r.fulfill({json:[]}))
  await page.route('**/history?*',r=>r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),title:'Sample',venue:'NASDAQ',remote:true,status:'样本',fetched:Date.now(),data:Array.from({length:120},(_,i)=>({date:new Date(Date.UTC(2025,1,i+1)).toISOString().slice(0,10),turn:4,o:100+i%8,h:102+i%8,l:99+i%8,c:101+i%8,v:1e6}))}}))
+ if(market==='us')await page.route('**/minutes?*',r=>{
+   const start=Date.UTC(2025,6,3,13,30)/1000
+   return r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),periods:[{start,end:start+210*60,session:'regular'}],data:[0,1,2,4].map(i=>({t:start+i*60,o:100,h:104,l:100,c:100+i,v:20}))}})
+ })
  await page.addInitScript(()=>{for(const prefix of ['','cn:'])window.localStorage.setItem(prefix+'watchdesk.featureGuide.1.indicatorDialog','seen')})
  if(market==='us')await page.addInitScript(()=>localStorage.setItem('watchdesk.lang','en'))
  await require('./acknowledge.cjs')(page)
@@ -41,12 +45,23 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
        const tag=[market,id,w,theme,JSON.stringify(result)].join(' ')
        if(id!=='chart')assert.ok(result.dialog&&result.overflow<=1,tag)
        else if(w<=720){
-         assert.equal(result.modes,(market==='cn'?'cnTrend,':'')+'1,5,15,30,60,D,W,M',tag)
+         assert.equal(result.modes,'cnTrend,1,5,15,30,60,D,W,M',tag)
          assert.ok(result.delta<=1&&result.visible,tag)
        }
      }
    }
    await page.setViewportSize({width,height})
+   if(id==='chart'&&market==='us'){
+     await page.click('#cnTrend')
+     await page.waitForFunction(()=>document.querySelector('#trendReadout').textContent.includes('104.00'))
+     assert.equal(await page.locator('#periods button.on').count(),1)
+     assert.ok(await page.isVisible('#trendCanvas'))
+     await page.locator('#trendCanvas').hover({position:{x:10,y:20}})
+     await page.waitForFunction(()=>document.querySelector('#trendReadout').textContent.includes('09:30'))
+     await page.click('#trendK')
+     assert.ok(await page.isHidden('#trendPanel'))
+     assert.ok(await page.isVisible('#studio'))
+   }
    if(id==='settings'){
      await page.locator('#hubCats button').last().click()
      await page.waitForSelector('#hubCats button.on[aria-pressed=true]')

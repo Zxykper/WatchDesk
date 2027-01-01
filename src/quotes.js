@@ -1036,7 +1036,7 @@ function quoteStatus(){
  extended.setAttribute('aria-pressed',String(withExtended))
  basis.hidden=!selected||minuteMode()||!!stock.index
  for(const b of document.querySelectorAll('[data-mode]')){
-   const active=!globalThis.cnView?.active&&b.dataset.mode===String(mode)
+   const active=!document.body.classList.contains('trendMode')&&b.dataset.mode===String(mode)
    b.classList.toggle('on',active)
    b.setAttribute('aria-pressed',String(active))
    b.classList.toggle('loadingPeriod',!!wanted&&!active&&b.dataset.mode===String(wanted))
@@ -1468,6 +1468,7 @@ function details(){
  if(globalThis.cryptoMarket)return globalThis.spotDesk?.hero();
  if(!stock.remote)$('#stockIdentity .exBadge')?.remove()
  globalThis.cnView?.sync()
+ globalThis.syncUSLine?.()
  subscribe();quoteStatus()
  const remote=stock.remote
  basis.disabled=!remote||forwardRequests.has(stock.data)
@@ -2227,7 +2228,7 @@ const observeDayTrend=(()=>{
      const minute=h*60+m
      const fraction=chinaMarket?(minute-570-(minute>=780?90:0))/240
        :session?(r.t+60-session.start)/(session.end-session.start):(minute-570+1)/390
-     return {...r,fraction:Math.max(0,Math.min(1,fraction))}
+     return {...r,stale:!!result.stale,closeET:session?etStamp(session.end*1000).slice(11,16):"16:00",fraction:Math.max(0,Math.min(1,fraction))}
    })
  }
  function update(){
@@ -2246,7 +2247,7 @@ const observeDayTrend=(()=>{
      }
      if(!online||pending.size>=(savingPower()?1:3)||pending.has(name)||hit?.day===day&&Date.now()-hit.time<(savingPower()?180000:60000))continue
      pending.add(name)
-     read(name,day).catch(()=>hit?.day===day?hit.rows:[]).then(rows=>{
+     read(name,day).catch(()=>hit?.day===day?hit.rows.map(r=>({...r,stale:true})):[]).then(rows=>{
        cache.delete(name)
        cache.set(name,{day,time:Date.now(),rows,version:++version})
        if(cache.size>256)cache.delete(cache.keys().next().value)
@@ -2262,6 +2263,13 @@ const observeDayTrend=(()=>{
    slot.day=null
    slot.dayTrend={name,paint}
    observer.observe(slot)
+ }
+ observe.refresh=slot=>{
+   const name=slot.dayTrend?.name
+   if(!name||pending.has(name))return
+   const hit=cache.get(name)
+   if(hit)hit.time=0
+   update()
  }
  observe.release=release
  return observe

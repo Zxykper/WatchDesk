@@ -28,6 +28,81 @@
    try{localStorage.setItem(factKey,JSON.stringify({shown,collapsed}))}catch{notice('行情栏设置仅本次有效')}
    refreshFacts()
  }
+ function mountUSLine(){
+   const tab=$('#cnTrend'),plot=$('#trendPlot'),chart=$('#trendCanvas'),ctx=chart.getContext('2d')
+   let active=false,name='',points=[],cursor=null
+   tab.hidden=false
+   $('#trendOne').hidden=$('#trendFive').hidden=true
+   chart.setAttribute('aria-label',i18n.t('常规分时 · 美东时间'))
+   function paint(){
+     if(!active)return
+     const w=plot.clientWidth,h=plot.clientHeight,dpr=devicePixelRatio||1
+     if(chart.width!==Math.round(w*dpr)||chart.height!==Math.round(h*dpr)){
+       chart.width=Math.round(w*dpr);chart.height=Math.round(h*dpr)
+     }
+     chart.style.width=w+'px';chart.style.height=h+'px'
+     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.setLineDash([])
+     $('#trendReadout').textContent=''
+     $('#trendMessage').textContent=points.length?'':i18n.t(chart.drawn?'暂无分时':'加载中…')
+     if(!points.length||w<120||h<80)return
+     const style=getComputedStyle(plot),muted=style.getPropertyValue('--subtle-ui'),edge=style.getPropertyValue('--edge-ui')
+     const prices=points.map(p=>p.c),max=Math.max(...prices),min=Math.min(...prices)
+     const pad=Math.max(.01,(max-min)*.08),top=max+pad,range=max-min+pad*2
+     const left=9,right=w-72,bottom=h-29,x=p=>left+p.fraction*(right-left),y=p=>10+(top-p.c)/range*(bottom-10)
+     ctx.font='12px system-ui';ctx.fillStyle=muted;ctx.strokeStyle=edge
+     for(let i=0;i<=4;i++){
+       const line=10+i*(bottom-10)/4
+       ctx.fillText(fmt(top-range*i/4),right+6,line+4)
+       ctx.beginPath();ctx.moveTo(left,line);ctx.lineTo(right,line);ctx.stroke()
+     }
+     ctx.fillText('09:30',left,h-8);ctx.fillText(points[0].closeET+' ET',right-52,h-8)
+     ctx.strokeStyle=style.getPropertyValue('--accent-ui');ctx.lineWidth=1.7
+     ctx.beginPath()
+     for(const [i,p] of points.entries()){
+       if(!i||p.t-points[i-1].t>60)ctx.moveTo(x(p),y(p))
+       ctx.lineTo(x(p)+.5,y(p))
+     }
+     ctx.stroke()
+     const p=cursor===null?points.at(-1):points.reduce((a,b)=>Math.abs(x(a)-cursor)<Math.abs(x(b)-cursor)?a:b)
+     if(cursor!==null){
+       ctx.lineWidth=1;ctx.strokeStyle=muted;ctx.setLineDash([4,4])
+       ctx.beginPath();ctx.moveTo(x(p),10);ctx.lineTo(x(p),bottom);ctx.moveTo(left,y(p));ctx.lineTo(right,y(p));ctx.stroke()
+     }
+     ctx.fillStyle=style.getPropertyValue('--accent-ui');ctx.beginPath();ctx.arc(x(p),y(p),3,0,Math.PI*2);ctx.fill()
+     $('#trendReadout').textContent=(p.stale?i18n.t('旧缓存')+' · ':'')+p.date+' ET · '+fmt(p.c)+' USD'+(Number.isFinite(p.v)?' · '+i18n.t('成交量')+' '+number(p.v):'')
+   }
+   function sync(){
+     if(!active)return
+     if(!stock.remote||replay)return toggle(false)
+     if(name===stock.name)return
+     name=stock.name;points=[];cursor=null;chart.drawn=null
+     $('#trendTitle').textContent=name
+     paint()
+     observeDayTrend(chart,name,data=>{points=data;paint()})
+   }
+   function toggle(on){
+     active=!!(on&&stock.remote&&!replay)
+     document.body.classList.toggle('trendMode',active)
+     $('#trendPanel').hidden=!active
+     tab.classList.toggle('on',active);tab.setAttribute('aria-pressed',String(active))
+     if(active)sync()
+     else{observeDayTrend.release(chart);name='';points=[];draw()}
+     quoteStatus()
+   }
+   globalThis.syncUSLine=sync
+   tab.onclick=()=>toggle(!active)
+   $('#trendK').onclick=()=>toggle(false)
+   $('#trendRefresh').onclick=()=>observeDayTrend.refresh(chart)
+   $('#periods').addEventListener('click',e=>{if(active&&e.target.closest('[data-mode]'))toggle(false)},true)
+   let frame
+   chart.onpointermove=e=>{
+     cursor=e.offsetX
+     if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})
+   }
+   chart.onpointerdown=chart.onpointermove
+   chart.onpointerleave=chart.onpointercancel=()=>{cursor=null;paint()}
+   new ResizeObserver(paint).observe(plot)
+ }
  function refreshFacts(){
    if(chinaMarket)return factsBar(getTick(stock.name))
    renderReturns()
@@ -153,6 +228,7 @@
    svg.append(path);returns.prepend(svg)
  }
  if(!chinaMarket){
+   if(!spot)mountUSLine()
    globalThis.refreshMarketFacts=refreshFacts
    refreshFacts()
    return

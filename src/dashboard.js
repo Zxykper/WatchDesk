@@ -1032,7 +1032,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
    if(globalThis.cryptoMarket)$('#stockProfile .dlgNote').append(note)
    else $('#qualityNote').after(note)
    button.id='sideTrend';button.type='button';button.title=i18n.t('当日分时')
-   button.onclick=()=>document.querySelector(globalThis.cryptoMarket?'[data-mode="spotLine"]':'[data-mode="1"]')?.click()
+   button.onclick=()=>document.querySelector(globalThis.cryptoMarket?'[data-mode="spotLine"]':'#cnTrend:not(.on)')?.click()
    info.append(button);info.ontoggle=dashboard.sideTrend
    info.open=matchMedia('(min-width:721px) and (min-height:680px)').matches
    dashboard.sideTrend()
