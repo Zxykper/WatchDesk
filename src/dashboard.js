@@ -408,11 +408,12 @@ function thumbnail(points){
  return points.filter((_,i)=>keep.has(i))
 }
 let sparkId=0
-function spark(s){
+function spark(s,onTrend){
  const slot=node('span','—','watchSpark')
  if(!s.remote)return slot
  const id='watchFill'+(++sparkId)
  observeDayTrend(slot,s.name,rows=>{
+   onTrend?.(rows)
    if(rows.length<2){slot.textContent='—';return}
    const day=rows[0].date.slice(0,10),tick=ticks.get(s.name)
    const prev=rows[0].prev??(tick&&etStamp(tick.time).startsWith(day)?tick.prev:null)??s.data.findLast(b=>b.date<day)?.c
@@ -443,6 +444,25 @@ function spark(s){
    slot.replaceChildren(svg)
  })
  return slot
+}
+let sideSpark
+function sideTrend(){
+ if(chinaMarket)return
+ const panel=$('#dataInfo'),slot=$('#sideTrend')
+ if(!slot)return
+ const name=stock.remote&&!replay?stock.name:''
+ panel.hidden=!name
+ panel.querySelector('summary').textContent=i18n.t('当日分时')+(name?' · '+(stock.spot?stock.title:name):'')
+ if(sideSpark?.dayTrend?.name===name&&panel.open)return
+ if(sideSpark)observeDayTrend.release(sideSpark)
+ sideSpark=null;slot.replaceChildren()
+ if(!name||!panel.open)return
+ const range=node('small','')
+ sideSpark=spark(stock,bars=>{
+   const last=bars.at(-1)
+   range.textContent=last?last.date+' '+(globalThis.cryptoMarket?'UTC':'ET'):i18n.t('暂无分时')
+ })
+ slot.append(sideSpark,range)
 }
 const watchTerm=$('#watchTerm')
 function filterWatch(){
@@ -755,6 +775,7 @@ function restorePanes(panes){
  order.splice(0,order.length,...new Set([...saved.filter(k=>keys.includes(k)),...keys]))
 }
 globalThis.dashboard={
+ sideTrend,
  selectRow,
  paneUnavailable:k=>['hide','close','fold'].includes(state[k]),
  captureSidebar:()=>structuredClone({cols,sort:prefs.sort,dir:prefs.dir,sideOff:!!prefs.sideOff}),
@@ -1005,7 +1026,18 @@ $('#dataImport').onclick=()=>$('#upload').click()
    }
  }
  if(chinaMarket)$('#qualityNote').after($('#dataInfo'))
- const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{dataInfo:'数据与时段说明'}),eventBox:'近期信号'}
+ else{
+   const info=$('#dataInfo'),button=document.createElement('button')
+   const note=$('#note')
+   if(globalThis.cryptoMarket)$('#stockProfile .dlgNote').append(note)
+   else $('#qualityNote').after(note)
+   button.id='sideTrend';button.type='button';button.title=i18n.t('当日分时')
+   button.onclick=()=>document.querySelector(globalThis.cryptoMarket?'[data-mode="spotLine"]':'[data-mode="1"]')?.click()
+   info.append(button);info.ontoggle=dashboard.sideTrend
+   info.open=matchMedia('(min-width:721px) and (min-height:680px)').matches
+   dashboard.sideTrend()
+ }
+ const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{dataInfo:'当日分时'}),eventBox:'近期信号'}
  const baseModules=Object.keys(moduleNames).map(id=>({id,visible:true}))
  let moduleState
  function applyModules(items){

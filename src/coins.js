@@ -84,13 +84,43 @@ function quote(){
  $('star').textContent=savedNames.includes(stock.name)?'★':'☆'
  $('star').setAttribute('aria-pressed',String(savedNames.includes(stock.name)))
 }
+const detail=el('stockProfile')
+el('profileOpen').title=t('虚拟货币详情')
+el('profileClose').setAttribute('aria-label',t('关闭详情'))
+el('profileClose').onclick=()=>detail.close()
+detail.querySelector('.dlgNote small').textContent=t('现货按 UTC 统计。价格按 Kraken 汇率折算为美元，历史柱使用同期汇率，最新日线可能未收盘。')
+function renderDetail(){
+ const r=current()
+ if(!r||r.id!==stock.name||replay){detail.close();return}
+ const bar=stock.data.at(-1)
+ el('profileTitle').textContent=pair(r)
+ el('profileMeta').textContent=exchange+' · '+r.sourceId+' · '+clock(Math.max(lastTick,received))
+ const px=node('strong',fmt(r.price)+' USD  '+pct(r.change))
+ px.style.color=color(r.change)
+ el('profileQuote').replaceChildren(px,node('small',venue==='kraken'?'UTC 00:00':'24h'))
+ const values=[['日开',fmt(bar.o)],['日高',fmt(bar.h)],['日低',fmt(bar.l)],['日成交量',compact(bar.v)+' '+r.base],['美元汇率',fmt(r.rate)+' USD/'+r.sourceQuote],['报价来源',exchange]]
+ el('profileFacts').replaceChildren(...values.map(([label,value])=>{
+   const cell=node('div','')
+   cell.append(node('small',t(label)),node('b',value))
+   return cell
+ }))
+ renderDiagnosis(el('cnDiagnosis'),stock)
+}
+el('profileOpen').onclick=()=>{
+ if(!current()||replay)return
+ detail.showModal();renderDetail()
+}
+el('profileRefresh').onclick=()=>poll()
 function hero(){
  if(!stock.spotBars)return
  globalThis.paperDesk?.selectSpot()
+ globalThis.refreshMarketFacts?.()
+ el('profileOpen').hidden=!!replay||!current()
+ if(detail.open)renderDetail()
  el('name').textContent=stock.title
  const badge=node('small',exchange)
  el('name').append(badge)
- el('note').textContent=t('现货行情按 UTC 全天展示，行情可能延迟。自选与画线仅保存在本机。')
+ el('note').textContent=t('现货行情按 UTC 全天展示，行情可能延迟。登录后同步自选，画线仅保存在本机。')
  el('ticker').hidden=el('minutes').hidden=false
  el('extended').hidden=basis.hidden=true
  el('reload').disabled=false
@@ -320,6 +350,7 @@ async function poll(){
    for(const id of new Set([...savedNames,...paperDesk.tracked(),state.id]))if(byId.has(id))updateTick(byId.get(id),id===state.id?Math.max(lastTick,received):received)
    paperDesk.check();fill();renderRules()
    if(ready&&!current()){
+     detail.close();el('profileOpen').hidden=true
      disconnect();notice(t('交易对已下架或暂无行情'));$('add').disabled=true
    }else if(first||!current())select(current()?.id||rows.find(r=>r.base==='BTC'&&r.quote===state.quote)?.id||rows[0].id)
    else{quote();if(ready&&stock.name===state.id)show(state.id,desired,true);else if(!ready)select(state.id);connect()}
@@ -327,6 +358,7 @@ async function poll(){
  }catch{
    if(!job.signal.aborted){
      $('status').textContent=t('行情不可用，请切换交易所')+(received?' · '+clock(received):'')
+     if(detail.open)el('profileMeta').textContent=t('行情不可用，请切换交易所')+' · '+clock(received)
      el('feedState').className='waiting'
      el('feedState').textContent=t('行情不可用')
      el('source').textContent=t('请切换交易所')
@@ -337,7 +369,8 @@ async function poll(){
 function disconnect(){
  clearTimeout(retry);retry=null
  socket?.close();socket=null;lastTick=0;$('tick').textContent=''
- el('feedState').textContent=t('快照');el('feedState').className='waiting'
+ el('feedState').textContent=t('快照');if(detail.open)el('profileMeta').textContent=t('行情不可用，请切换交易所')+' · '+clock(received)
+     el('feedState').className='waiting'
 }
 function connect(){
  const r=current()
@@ -409,30 +442,42 @@ for(const [p,label] of [['spotLine',t('分时')],['240','4h'],['720','12h']]){
  if(p==='spotLine')el('minutes').prepend(b)
  else el('minutes').append(b)
 }
-function search(){
+function search(e,suggest=false){
+ if(composing||e?.isComposing)return hide()
  const q=query.value.trim().toUpperCase().replace(/[-/ ]/g,'').replace(/(?<=.)USD[TC]$/,'USD')
  hits.replaceChildren()
- if(!q){hide();return}
- const result=rows.filter(r=>(r.base+r.quote).toUpperCase().includes(q)||r.id.toUpperCase().includes(q))
- result.sort((a,b)=>Number(b.quote===state.quote)-Number(a.quote===state.quote)||b.amount-a.amount)
+ if(!q&&!suggest){hide();return}
+ const result=suggest?savedNames.map(n=>byId.get(n)).filter(Boolean):rows.filter(r=>(r.base+r.quote).toUpperCase().includes(q)||r.id.toUpperCase().includes(q))
+ if(suggest&&!result.length)return hide()
+ if(!suggest)result.sort((a,b)=>Number(b.quote===state.quote)-Number(a.quote===state.quote)||b.amount-a.amount)
  for(const r of result.slice(0,12)){
    const button=node('button',pair(r)+' · '+fmt(r.price))
+   button.id='spot-hit-'+hits.childElementCount
+   button.setAttribute('role','option');button.tabIndex=-1
    button.onmousedown=e=>e.preventDefault()
    button.onclick=()=>{hide();query.value='';query.blur();select(r.id);goChart()}
    hits.append(button)
  }
  if(!result.length)hits.textContent=t('暂无匹配行情')
  hits.hidden=false
+ query.setAttribute('aria-expanded','true')
+ query.removeAttribute('aria-activedescendant')
+ if(result.length)highlightHit(0)
 }
 query.placeholder=t('搜索全部交易对');query.setAttribute('aria-label',query.placeholder)
 query.oninput=search
 query.onkeydown=e=>{
- if(e.key==='Enter'&&!e.isComposing){e.preventDefault();hits.querySelector('button')?.click()}
+ if(composing||e.isComposing||e.keyCode===229)return
+ if(!hits.hidden&&['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault();e.stopPropagation()
+   highlightHit([...hits.children].findIndex(b=>b.getAttribute('aria-selected')==='true')+(e.key==='ArrowDown'?1:-1))
+ }
+ if(e.key==='Enter'){e.preventDefault();hits.querySelector('[aria-selected=true]')?.click()}
  if(e.key==='Escape')hide()
 }
 document.title=t('观澜 · 加密货币')
 document.querySelector('#watchModule .wdInlineTitle').textContent=t('虚拟货币')+' · '+t('自选')
-window.spotDesk={asset:id=>byId.get(id),hero,select,period,watch,remember,refresh:poll,trend,
+window.spotDesk={suggest:()=>search(null,true),asset:id=>byId.get(id),hero,select,period,watch,remember,refresh:poll,trend,
  async api(route){
    const url=new URL(route,location.origin),id=url.searchParams.get('q')
    if(url.pathname==='/history'&&byId.has(id))return itemFor(id,await candles(id,1440))

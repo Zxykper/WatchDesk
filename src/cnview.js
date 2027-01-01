@@ -1,7 +1,5 @@
-// A-share views share the watchlist's selection, theme and snapshot clock.
+// Shared quote strip and return chart, followed by A-share views.
 ;(()=>{
- if(!globalThis.chinaMarket)return
- const panel=$('#marketPanel'),canvas=$('#trendCanvas'),g=canvas.getContext('2d')
  const number=n=>n.toLocaleString(i18n.locale)
  const color=v=>v===0?'var(--muted)':contrast(v>0?up:down)
  const pct=v=>(v>=.00005?'+':'')+fmt(v*100)+'%'
@@ -10,12 +8,157 @@
    el.textContent=text
    return el
  }
- const profileDialog=$('#stockProfile'),period=$('#profilePeriod')
- let profileId=0
  const value=(v,unit='')=>Number.isFinite(v)?v.toFixed(2)+unit:'—'
  const signed=(v,unit='')=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(2)+unit:'—'
  const cap=v=>!Number.isFinite(v)?'—':v>=10000?value(v/10000,' 万亿'):value(v,' 亿')
  const money=v=>!Number.isFinite(v)?'—':Math.abs(v)>=1e8?value(v/1e8,' 亿'):value(v/1e4,' 万')
+ const spot=!!globalThis.cryptoMarket
+ const fields=!chinaMarket?{open:'日开',high:'日高',low:'日低',prev:'前收',volume:'日成交量',amplitude:'日振幅',date:'日线日期',...(spot?{rate:'美元汇率',source:'报价来源'}:{})}:{turnoverPct:'换手率',ratio:'量比',amountWan:'成交额',amplitude:'振幅',capYi:'总市值',floatCapYi:'流通市值',open:'今开',high:'最高',low:'最低',prev:'昨收',pe:'市盈率',pb:'市净率'}
+ const keys=Object.keys(fields),factKey=chinaMarket?'cn.quoteFacts.v1':'quoteFacts.v1',factDialog=$('#factDialog')
+ let shown=keys.slice(0,6),collapsed=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches,draft,enabled,dragKey
+ try{
+   const config=JSON.parse(localStorage.getItem(factKey))
+   if(Array.isArray(config?.shown)){
+     const valid=keys.filter(k=>config.shown.includes(k))
+     if(valid.length)shown=[...new Set(config.shown.filter(k=>valid.includes(k)))]
+     collapsed=!!config.collapsed
+   }
+ }catch{}
+ function saveFacts(){
+   try{localStorage.setItem(factKey,JSON.stringify({shown,collapsed}))}catch{notice('行情栏设置仅本次有效')}
+   refreshFacts()
+ }
+ function refreshFacts(){
+   if(chinaMarket)return factsBar(getTick(stock.name))
+   renderReturns()
+   globalThis.dashboard?.sideTrend()
+   const bar=stock.remote&&!replay&&stock.data?.at(-1)
+   $('#factToggle').hidden=!bar
+   if(!bar){$('#quoteFacts').hidden=true;return}
+   const prev=stock.data.at(-2)?.c,asset=spot&&globalThis.spotDesk?.asset(stock.name)
+   factsBar({open:bar.o,high:bar.h,low:bar.l,volume:bar.v,date:bar.date,prev,
+     amplitude:prev>0&&bar.h>=bar.l?(bar.h-bar.l)/prev*100:null,
+     rate:asset?.rate,source:asset?.sourceQuote})
+ }
+ function factsBar(tick){
+   const list=$('#factValues'),toggle=$('#factToggle'),edit=$('#factEdit')
+   list.hidden=collapsed
+   const bar=$('#quoteFacts'),ticker=$('#ticker')
+   const isMob=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches
+   const toggleParent=(collapsed||isMob)?ticker:bar
+   if(toggle.parentNode!==toggleParent){
+     if(toggleParent===ticker)ticker.insertBefore(toggle,$('#minuteStatus'))
+     else bar.insertBefore(toggle,edit?.parentNode===bar?edit:null)
+   }
+   const editParent=(isMob&&!collapsed)?ticker:bar
+   if(edit&&edit.parentNode!==editParent){
+     if(editParent===ticker)ticker.insertBefore(edit,toggle)
+     else bar.append(edit)
+   }
+   bar.hidden=collapsed
+   toggle.textContent=collapsed?'展开行情':'收起'
+   toggle.setAttribute('aria-label',collapsed?'展开行情信息栏':'折叠行情信息栏')
+   if(collapsed)return
+   list.replaceChildren(...shown.map(k=>{
+     const v=tick?.[k],cell=node('span',fields[k])
+     let text=value(v)
+     if(k==='amplitude'||k==='turnoverPct')text=value(v,'%')
+     if(k==='amountWan')text=money(v*10000)
+     if(k==='capYi'||k==='floatCapYi')text=cap(v)
+     if(!chinaMarket){
+       if(k==='source'||k==='date')text=v||'—'
+       else if(k==='volume')text=Number.isFinite(v)?v.toLocaleString(i18n.locale,{maximumFractionDigits:6}):'—'
+       else if(k==='rate')text=Number.isFinite(v)?String(v):'—'
+       else if(k!=='amplitude')text=Number.isFinite(v)?fmt(v):'—'
+       cell.title=stock.data.at(-1).date+(spot?' · UTC · USD':' · ET · USD')
+     }
+     const b=node('b',text)
+     if(['open','high','low'].includes(k)&&v>0&&v!==tick.prev)b.style.color=color(v-tick.prev)
+     cell.append(b);return cell
+   }))
+ }
+ $('#factToggle').onclick=()=>{collapsed=!collapsed;saveFacts()}
+ if(typeof matchMedia==='function'){
+   const mq=matchMedia('(max-width:720px)')
+   mq.addEventListener?.('change',()=>refreshFacts())
+ }
+ function countFacts(){
+   $('#factCount').textContent='已选 '+enabled.size+' / '+keys.length+' 项'
+   $('#factSave').disabled=!enabled.size
+ }
+ function moveField(from,to){
+   if(from<0||to<0||to>=draft.length||from===to)return
+   draft.splice(to,0,draft.splice(from,1)[0]);listFields()
+ }
+ function listFields(){
+   $('#factList').replaceChildren(...draft.map((key,i)=>{
+     const row=node('div',''),label=node('label',''),box=node('input','')
+     row.draggable=true;box.type='checkbox';box.checked=enabled.has(key)
+     box.onchange=()=>{if(box.checked)enabled.add(key);else enabled.delete(key);countFacts()}
+     label.append(box,fields[key]);row.append(label)
+     for(const delta of [-1,1]){
+       const b=node('button',delta<0?'↑':'↓')
+       b.setAttribute('aria-label',(delta<0?'上移':'下移')+fields[key])
+       b.disabled=i+delta<0||i+delta>=draft.length
+       b.onclick=()=>moveField(i,i+delta);row.append(b)
+     }
+     row.ondragstart=e=>{dragKey=i;e.dataTransfer.setData('text/plain',key)}
+     row.ondragend=()=>{dragKey=null;row.classList.remove('drop')}
+     row.ondragover=e=>{if(Number.isInteger(dragKey)){e.preventDefault();row.classList.add('drop')}}
+     row.ondragleave=()=>row.classList.remove('drop')
+     row.ondrop=e=>{e.preventDefault();if(Number.isInteger(dragKey))moveField(dragKey,i);dragKey=null}
+     return row
+   }))
+   countFacts()
+ }
+ function preset(list){
+   enabled=new Set(list);draft=[...list,...keys.filter(k=>!enabled.has(k))];listFields()
+ }
+ $('#factEdit').onclick=()=>{preset(shown);factDialog.showModal()}
+ $('#factLite').onclick=()=>preset(chinaMarket?['turnoverPct','amountWan','capYi']:['high','low','volume'])
+ $('#factPro').onclick=()=>preset(keys)
+ $('#factReset').onclick=()=>preset(keys.slice(0,6))
+ $('#factCancel').onclick=()=>factDialog.close()
+ $('#factSave').onclick=()=>{shown=draft.filter(k=>enabled.has(k));collapsed=false;saveFacts();factDialog.close()}
+ const returns=$('#stockReturns'),quickPeer=$('#quickPeer')
+ if(chinaMarket)quickPeer.onclick=()=>peers(stock.name,stock.title)
+ let returnData,returnTheme
+ function renderReturns(){
+   returns.hidden=!stock.remote||!!replay
+   quickPeer.hidden=!chinaMarket||returns.hidden||!!stock.index
+   const bars=stock.data,theme=[up,down,themeName].join('/')
+   if(returns.hidden||returnData===bars&&returnTheme===theme)return
+   returnData=bars;returnTheme=theme
+   const series=spot&&bars.at(-1)?.date===new Date().toISOString().slice(0,10)?bars.slice(0,-1):bars
+   const last=series.at(-1)
+   returns.replaceChildren()
+   for(const n of [5,20,60]){
+     const start=series.at(-1-n)
+     const move=start?.c?last.c/start.c-1:null
+     const item=node('span',n+'日'),v=node('b',move===null?'—':(move>0?'+':'')+(move*100).toFixed(2)+'%')
+     if(move)v.style.color=color(move)
+     item.title=start?start.date+' 至 '+last.date+(chinaMarket?' · 不复权收盘价涨跌幅':' · 区间收盘涨跌幅'):'日线记录不足'
+     item.append(v);returns.append(item)
+   }
+   const points=series.slice(-21).map(r=>r.c)
+   if(points.length<21)return
+   const lo=Math.min(...points),hi=Math.max(...points)
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   svg.setAttribute('viewBox','0 0 88 26')
+   svg.setAttribute('aria-label','近 20 日收盘走势')
+   const path=document.createElementNS(svg.namespaceURI,'polyline')
+   path.setAttribute('points',points.map((v,i)=>(2+i*4.2)+','+(hi===lo?13:23-20*(v-lo)/(hi-lo))).join(' '))
+   svg.style.color=color(points.at(-1)-points[0])
+   svg.append(path);returns.prepend(svg)
+ }
+ if(!chinaMarket){
+   globalThis.refreshMarketFacts=refreshFacts
+   refreshFacts()
+   return
+ }
+ const panel=$('#marketPanel'),canvas=$('#trendCanvas'),g=canvas.getContext('2d')
+ const profileDialog=$('#stockProfile'),period=$('#profilePeriod')
+ let profileId=0
  function facts(el,entries){
    el.replaceChildren(...entries.map(([label,text,change])=>{
      const cell=node('div',''),amount=node('b',text)
@@ -115,94 +258,6 @@
  profileDialog.onclose=()=>{if(!profileDialog.open)profileId++}
  $('#profileClose').onclick=()=>profileDialog.close()
  $('#profileOpen').onclick=()=>profile(stock.name,stock.title)
- const fields={turnoverPct:'换手率',ratio:'量比',amountWan:'成交额',amplitude:'振幅',capYi:'总市值',floatCapYi:'流通市值',open:'今开',high:'最高',low:'最低',prev:'昨收',pe:'市盈率',pb:'市净率'}
- const keys=Object.keys(fields),factKey='cn.quoteFacts.v1',factDialog=$('#factDialog')
- let shown=keys.slice(0,6),collapsed=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches,draft,enabled,dragKey
- try{
-   const config=JSON.parse(localStorage.getItem(factKey))
-   if(Array.isArray(config?.shown)){
-     const valid=keys.filter(k=>config.shown.includes(k))
-     if(valid.length)shown=[...new Set(config.shown.filter(k=>valid.includes(k)))]
-     collapsed=!!config.collapsed
-   }
- }catch{}
- function saveFacts(){
-   try{localStorage.setItem(factKey,JSON.stringify({shown,collapsed}))}catch{notice('行情栏设置仅本次有效')}
-   factsBar(getTick(stock.name))
- }
- function factsBar(tick){
-   const list=$('#factValues'),toggle=$('#factToggle'),edit=$('#factEdit')
-   list.hidden=collapsed
-   const bar=$('#quoteFacts'),ticker=$('#ticker')
-   const isMob=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches
-   const toggleParent=(collapsed||isMob)?ticker:bar
-   if(toggle.parentNode!==toggleParent){
-     if(toggleParent===ticker)ticker.insertBefore(toggle,$('#minuteStatus'))
-     else bar.insertBefore(toggle,edit?.parentNode===bar?edit:null)
-   }
-   const editParent=(isMob&&!collapsed)?ticker:bar
-   if(edit&&edit.parentNode!==editParent){
-     if(editParent===ticker)ticker.insertBefore(edit,toggle)
-     else bar.append(edit)
-   }
-   bar.hidden=collapsed
-   toggle.textContent=collapsed?'展开行情':'收起'
-   toggle.setAttribute('aria-label',collapsed?'展开行情信息栏':'折叠行情信息栏')
-   if(collapsed)return
-   list.replaceChildren(...shown.map(k=>{
-     const v=tick?.[k],cell=node('span',fields[k])
-     let text=value(v)
-     if(k==='amplitude'||k==='turnoverPct')text=value(v,'%')
-     if(k==='amountWan')text=money(v*10000)
-     if(k==='capYi'||k==='floatCapYi')text=cap(v)
-     const b=node('b',text)
-     if(['open','high','low'].includes(k)&&v>0&&v!==tick.prev)b.style.color=color(v-tick.prev)
-     cell.append(b);return cell
-   }))
- }
- $('#factToggle').onclick=()=>{collapsed=!collapsed;saveFacts()}
- if(typeof matchMedia==='function'){
-   const mq=matchMedia('(max-width:720px)')
-   mq.addEventListener?.('change',()=>factsBar(getTick(stock.name)))
- }
- function countFacts(){
-   $('#factCount').textContent='已选 '+enabled.size+' / '+keys.length+' 项'
-   $('#factSave').disabled=!enabled.size
- }
- function moveField(from,to){
-   if(from<0||to<0||to>=draft.length||from===to)return
-   draft.splice(to,0,draft.splice(from,1)[0]);listFields()
- }
- function listFields(){
-   $('#factList').replaceChildren(...draft.map((key,i)=>{
-     const row=node('div',''),label=node('label',''),box=node('input','')
-     row.draggable=true;box.type='checkbox';box.checked=enabled.has(key)
-     box.onchange=()=>{if(box.checked)enabled.add(key);else enabled.delete(key);countFacts()}
-     label.append(box,fields[key]);row.append(label)
-     for(const delta of [-1,1]){
-       const b=node('button',delta<0?'↑':'↓')
-       b.setAttribute('aria-label',(delta<0?'上移':'下移')+fields[key])
-       b.disabled=i+delta<0||i+delta>=draft.length
-       b.onclick=()=>moveField(i,i+delta);row.append(b)
-     }
-     row.ondragstart=e=>{dragKey=i;e.dataTransfer.setData('text/plain',key)}
-     row.ondragend=()=>{dragKey=null;row.classList.remove('drop')}
-     row.ondragover=e=>{if(Number.isInteger(dragKey)){e.preventDefault();row.classList.add('drop')}}
-     row.ondragleave=()=>row.classList.remove('drop')
-     row.ondrop=e=>{e.preventDefault();if(Number.isInteger(dragKey))moveField(dragKey,i);dragKey=null}
-     return row
-   }))
-   countFacts()
- }
- function preset(list){
-   enabled=new Set(list);draft=[...list,...keys.filter(k=>!enabled.has(k))];listFields()
- }
- $('#factEdit').onclick=()=>{preset(shown);factDialog.showModal()}
- $('#factLite').onclick=()=>preset(['turnoverPct','amountWan','capYi'])
- $('#factPro').onclick=()=>preset(keys)
- $('#factReset').onclick=()=>preset(keys.slice(0,6))
- $('#factCancel').onclick=()=>factDialog.close()
- $('#factSave').onclick=()=>{shown=draft.filter(k=>enabled.has(k));collapsed=false;saveFacts();factDialog.close()}
  function power(tick){
    const el=$('#bookPower')
    el.replaceChildren()
@@ -231,36 +286,6 @@
    el.title='委比按已返回的五档挂单手数计算。外盘、内盘分别作为主动买入、卖出参考，实际归类以行情源为准。'
  }
  let lastBook,lastColors,lastSymbol
- const returns=$('#stockReturns'),quickPeer=$('#quickPeer')
- quickPeer.onclick=()=>peers(stock.name,stock.title)
- let returnData,returnTheme
- function renderReturns(){
-   returns.hidden=!stock.remote||!!replay
-   quickPeer.hidden=returns.hidden||!!stock.index
-   const bars=stock.data,theme=[up,down,themeName].join('/')
-   if(returns.hidden||returnData===bars&&returnTheme===theme)return
-   returnData=bars;returnTheme=theme
-   const last=bars.at(-1)
-   returns.replaceChildren()
-   for(const n of [5,20,60]){
-     const start=bars.at(-1-n)
-     const move=start?.c?last.c/start.c-1:null
-     const item=node('span',n+'日'),v=node('b',move===null?'—':pct(move))
-     if(move)v.style.color=color(move)
-     item.title=start?start.date+' 至 '+last.date+' · 不复权收盘价涨跌幅':'日线记录不足'
-     item.append(v);returns.append(item)
-   }
-   const points=bars.slice(-21).map(r=>r.c)
-   if(points.length<21)return
-   const lo=Math.min(...points),hi=Math.max(...points)
-   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-   svg.setAttribute('viewBox','0 0 88 26')
-   svg.setAttribute('aria-label','近 20 日收盘走势')
-   const path=document.createElementNS(svg.namespaceURI,'polyline')
-   path.setAttribute('points',points.map((v,i)=>(2+i*4.2)+','+(hi===lo?13:23-20*(v-lo)/(hi-lo))).join(' '))
-   svg.style.color=color(points.at(-1)-points[0])
-   svg.append(path);returns.prepend(svg)
- }
  function book(){
    renderReturns()
    const tick=getTick(stock.name),box=$('#cnBook')
