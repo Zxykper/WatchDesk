@@ -83,6 +83,8 @@ function quote(){
  $('target').textContent=pair(r);$('add').disabled=false
  $('star').textContent=savedNames.includes(stock.name)?'★':'☆'
  $('star').setAttribute('aria-pressed',String(savedNames.includes(stock.name)))
+ $('star').title=t(savedNames.includes(stock.name)?'移出自选':'加入自选')
+ $('star').setAttribute('aria-label',$('star').title)
 }
 const detail=el('stockProfile')
 el('profileOpen').title=t('虚拟货币详情')
@@ -462,7 +464,7 @@ function toggle(){
 }
 const star=node('button','☆')
 star.id='spot-star';star.setAttribute('aria-label',t('自选'));star.onclick=toggle
-el('name').after(star)
+el('name').before(star)
 el('remove').onclick=toggle
 el('cnMarket').onclick=openPanel
 el('feedSummary').onclick=openPanel
@@ -522,7 +524,7 @@ window.spotDesk={suggest:()=>search(null,true),asset:id=>byId.get(id),hero,selec
  },
  async load(id,background){
    if(!byId.has(id))return
-   if(!savedNames.includes(id))watch([...savedNames,id])
+   if(background&&!savedNames.includes(id))watch([...savedNames,id])
    if(!background)await select(id)
  }
 }

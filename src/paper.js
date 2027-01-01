@@ -1011,9 +1011,14 @@ if(spot){
 function mountDepth(){
  if(cn)return ()=>{}
  const venue=spot?spotVenue:'us'
- const title=spot?'五档盘口':'买卖报价'
+ const title=spot?'订单簿':'买卖报价'
  const ticketLevels=$('#ptLevels'),views=[ticketLevels]
  $('#ptDepth summary').textContent=i18n.t(title)
+ if(spot){
+   const body=node('div','')
+   $('#dataInfo').append(body)
+   views.push(body)
+ }
  for(const anchor of [$('#sideTrend'),$(spot?'#profileMeta':'#usMeta')]){
    if(!anchor)continue
    const details=node('details',''),body=node('div','')

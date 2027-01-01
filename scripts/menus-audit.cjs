@@ -90,6 +90,20 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    if(width===390&&process.env.WD_SHOTS)await page.screenshot({path:process.env.TEMP+'/wd46'+market+id+'.png',clip:{x:0,y:0,width:390,height:330}})
    await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()))
  }
+ const preview=market==='cn'?'600009.SH':'AMD'
+ await page.evaluate(n=>openName(n),preview)
+ await page.waitForFunction(n=>stock.name===n,preview)
+ const saved=()=>page.evaluate(()=>[savedNames.includes(stock.name),stocks.includes(stock),JSON.parse(localStorage.getItem('watchdesk.v2')||'[]').includes(stock.name)])
+ assert.deepEqual(await saved(),[false,false,false])
+ await page.click('#quoteStar')
+ assert.deepEqual(await saved(),[true,true,true])
+ await page.waitForFunction(()=>{
+   const star=document.getElementById('quoteStar')
+   return star.getBoundingClientRect().right<=document.getElementById('name').getBoundingClientRect().left&&getComputedStyle(star).color==='rgb(255, 202, 40)'
+ })
+ await page.click('#quoteStar')
+ assert.deepEqual(await saved(),[false,false,false])
+ assert.equal(await page.evaluate(()=>stock.name),preview)
  console.log(where,'menus passed')
  await page.close()
  assert.deepEqual(errors,[])

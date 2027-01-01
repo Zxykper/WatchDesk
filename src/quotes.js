@@ -1472,6 +1472,17 @@ if(!chinaMarket){
    try{await load(stock.name,true);if($('#usProfile').open)showUSProfile()}finally{usRefresh.disabled=false}
  }
 }
+function syncFavorite(){
+ const star=$('#quoteStar')
+ if(!star)return
+ const saved=savedNames.includes(stock.name)
+ star.hidden=!stock.remote||!!replay
+ star.textContent=saved?'★':'☆'
+ star.setAttribute('aria-pressed',String(saved))
+ star.title=i18n.t(saved?'移出自选':'加入自选')
+ star.setAttribute('aria-label',star.title)
+ $('#remove').disabled=!saved||!stock.remote
+}
 function details(){
  if(globalThis.cryptoMarket)return globalThis.spotDesk?.hero();
  if(!stock.remote)$('#stockIdentity .exBadge')?.remove()
@@ -1481,7 +1492,7 @@ function details(){
  const remote=stock.remote
  basis.disabled=!remote||forwardRequests.has(stock.data)
  $('#reload').disabled=!remote
- $('#remove').disabled=!remote
+ syncFavorite()
  const venue=stock.venue||'—'
  const fullInfo=remote?(stock.title||stock.name)+'   ·   '+venue+(stock.index?'   /   指数':chinaMarket?'   /   CNY':'   /   USD'):stock.local?'CSV · 本地数据':'演示模式 · 虚构行情'
  $('#company').textContent=remote&&!chinaMarket&&stock.title&&stock.title!==stock.name?venue+' · USD':fullInfo
@@ -1782,11 +1793,13 @@ async function loadBatch(names,progress,prepared){
    request.catch(()=>{})
    return request
  }
+ const initialSaved=new Set(savedNames)
  const queue=names.slice(0,savingPower()?1:3).map(prefetch)
  let next=queue.length,lastYield=performance.now()
  for(const name of names){
    if(generation!==watchGeneration)break
-   await load(name,false,true,queue.shift())
+   const pending=queue.shift()
+   if(!initialSaved.has(name)||savedNames.includes(name))await load(name,false,true,pending)
    if(next<names.length)queue.push(prefetch(names[next++]))
    progress?.(++done)
    // Cached history can settle in a single microtask chain.
@@ -1816,13 +1829,14 @@ async function dailyRequest(name,force,background){
 async function load(name,force=false,background=false,prepared,revalidate=false,repairOnly=false){
  if(globalThis.cryptoMarket)return globalThis.spotDesk?.load(name,background);
  const generation=watchGeneration
+ const wasSaved=background&&savedNames.includes(name)
  const ticket=background?0:++selection
  if(!background)notice('正在获取 '+name+' …')
  try{
    const item=prepared?await prepared:await dailyRequest(name,force,background)
-   if(background&&generation!==watchGeneration)return
+   if(background&&(generation!==watchGeneration||wasSaved&&!savedNames.includes(name)))return
    if(item?.name!==name||!Array.isArray(item.data)||!item.data.length)throw Error('返回的股票代码不匹配或日线为空')
-   if(revalidate&&!savedNames.includes(name))return
+   if(revalidate&&!savedNames.includes(name)&&stock.name!==name)return
    normalizeEx(item)
    item.status??=''
    item.localDaily=!!item.localDaily
@@ -1831,7 +1845,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false,
    item.fallback=!!item.fallback
    if(!chinaMarket){item.gapDates??=[];item.recovered??=0;item.gateway??=null}
    if(chinaMarket){item.gapDates??=null;item.checkedDaily??=false;item.forward=null;item.forceForward=force;item.missing??=null;item.restored??=0;item.retryFailed??=false;item.secondary??=0;item.provider??='东方财富'}
-   const existing=stocks.find(x=>x.remote&&x.name===name)
+   const existing=stocks.find(x=>x.remote&&x.name===name)||((!background||revalidate)&&stock.remote&&stock.name===name?stock:null)
    if(existing&&background&&!revalidate&&!existing.localDaily)return
    if(existing&&!existing.localDaily&&item.localDaily)return
    if(existing&&((existing.fetched>item.fetched&&existing.fetched<=Date.now())||existing.data.at(-1)?.date>item.data.at(-1).date)){
@@ -1841,7 +1855,7 @@ async function load(name,force=false,background=false,prepared,revalidate=false,
    if(existing&&!item.exCode){delete existing.exCode;delete existing.exDay}
    if(!item.localDaily)dailyCache.save(item)
    if(existing&&background){
-     if(item.localDaily||!savedNames.includes(name)||replay)return
+     if(item.localDaily||!savedNames.includes(name)&&stock.name!==name||replay)return
      Object.assign(existing,item)
      if(stock===existing){
        if(chinaMarket&&preferForward)basis.value='close'
@@ -1851,8 +1865,15 @@ async function load(name,force=false,background=false,prepared,revalidate=false,
      if(!repairOnly)globalThis.deskTools?.checkAlerts(existing)
      return
    }
+   // Browsing a quote must not create a watchlist or cloud entry.
+   if(!background&&!savedNames.includes(name)){
+     if(ticket!==selection||replay)return
+     const preview=existing?Object.assign(existing,item):item
+     choose(preview,false)
+     return !item.stale&&!item.status.includes('失败')
+   }
    if(existing)Object.assign(existing,item)
-   else {if(stocks.includes(demoStock))stocks.splice(stocks.indexOf(demoStock),1);stocks.push(item)}
+   else {if(stocks.includes(demoStock))stocks.splice(stocks.indexOf(demoStock),1);stocks.push(background&&stock.remote&&stock.name===name?Object.assign(stock,item):item)}
    const current=(ticket===selection&&!background)||(background&&stock===demoStock&&selection===1)
    if(current){
      choose(existing||item,false)
@@ -2021,8 +2042,29 @@ basis.onchange=()=>{
  notice('')
  chartSync(true)
 }
+if(!globalThis.cryptoMarket){
+ const star=document.createElement('button')
+ star.id='quoteStar';star.type='button';star.hidden=true
+ $('#name').before(star)
+ star.onclick=()=>{
+   if(replay||!stock.remote)return
+   const name=stock.name
+   if(savedNames.includes(name)){
+     savedNames=savedNames.filter(n=>n!==name)
+     const i=stocks.indexOf(stock)
+     if(i>=0)stocks.splice(i,1)
+   }else{
+     savedNames.push(name)
+     if(stocks.includes(demoStock))stocks.splice(stocks.indexOf(demoStock),1)
+     if(!stocks.some(s=>s.name===name))stocks.push(stock)
+   }
+   remember();syncFavorite();renderList();subscribe()
+   if(chinaMarket)queueSnapshot()
+ }
+}
 $('#remove').onclick=()=>{
  const i=stocks.indexOf(stock)
+ if(i<0)return
  savedNames=savedNames.filter(n=>n!==stock.name)
  stocks.splice(i,1)
  if(!stocks.length&&!online)stocks.push(demoStock)

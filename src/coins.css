@@ -2,7 +2,7 @@
 .spotWorkspace #stockProfile .profileDesk{grid-template-columns:minmax(0,1fr)}
 .spotWorkspace #stockProfile :is(.profileColRight,#peerOpen,.profileBox:has(#profileLimits)){display:none}
 .spotWorkspace #stockProfile .profileGrid b{overflow-wrap:anywhere}
-.spotWorkspace #spot-star{order:24;color:var(--accent-ui);font-size:17px;min-width:28px;padding:0 4px}
+
 #spot-panel{width:min(580px,96vw);max-height:90dvh;background:var(--panel-ui);color:inherit;padding:0;border:1px solid var(--edge-ui);border-radius:10px}
 #spot-panel[open]{display:flex;flex-direction:column}
 #spot-panel .spotHead,#spot-panel .spotRow{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:5px 0}

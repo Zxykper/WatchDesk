@@ -13,14 +13,16 @@
  const cap=v=>!Number.isFinite(v)?'—':v>=10000?value(v/10000,' 万亿'):value(v,' 亿')
  const money=v=>!Number.isFinite(v)?'—':Math.abs(v)>=1e8?value(v/1e8,' 亿'):value(v/1e4,' 万')
  const spot=!!globalThis.cryptoMarket
- const fields=!chinaMarket?{open:'日开',high:'日高',low:'日低',prev:'前收',volume:'日成交量',amplitude:'日振幅',date:'日线日期',...(spot?{rate:'美元汇率',source:'报价来源'}:{})}:{turnoverPct:'换手率',ratio:'量比',amountWan:'成交额',amplitude:'振幅',capYi:'总市值',floatCapYi:'流通市值',open:'今开',high:'最高',low:'最低',prev:'昨收',pe:'市盈率',pb:'市净率'}
+ const fields=!chinaMarket?{usdCap:spot?'流通市值（USD）':'总市值（USD）',open:'日开',high:'日高',low:'日低',prev:'前收',volume:'日成交量',amplitude:'日振幅',date:'日线日期',...(spot?{rate:'美元汇率',source:'报价来源'}:{})}:{turnoverPct:'换手率',ratio:'量比',amountWan:'成交额',amplitude:'振幅',capYi:'总市值',floatCapYi:'流通市值',open:'今开',high:'最高',low:'最低',prev:'昨收',pe:'市盈率',pb:'市净率'}
  const keys=Object.keys(fields),factKey=chinaMarket?'cn.quoteFacts.v1':'quoteFacts.v1',factDialog=$('#factDialog')
- let shown=keys.slice(0,6),collapsed=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches,draft,enabled,dragKey
+ const defaults=chinaMarket?['capYi','floatCapYi','turnoverPct','ratio','amountWan','amplitude']:keys.slice(0,7)
+ let shown=defaults.slice(),collapsed=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches,draft,enabled,dragKey
  try{
    const config=JSON.parse(localStorage.getItem(factKey))
    if(Array.isArray(config?.shown)){
      const valid=keys.filter(k=>config.shown.includes(k))
      if(valid.length)shown=[...new Set(config.shown.filter(k=>valid.includes(k)))]
+     if(shown.join(',')===(chinaMarket?'turnoverPct,ratio,amountWan,amplitude,capYi,floatCapYi':'open,high,low,prev,volume,amplitude'))shown=defaults.slice()
      collapsed=!!config.collapsed
    }
  }catch{}
@@ -103,6 +105,30 @@
    chart.onpointerleave=chart.onpointercancel=()=>{cursor=null;paint()}
    new ResizeObserver(paint).observe(plot)
  }
+ let capRequest,capTimer,capRetry
+ function marketCap(asset){
+   if(collapsed||!shown.includes('usdCap')||stock.index||document.hidden)return null
+   const id=stock.name,venue=spot?spotVenue:'us'
+   if(capRequest?.id!==id||Date.now()>=capRequest.until){
+     clearTimeout(capTimer);clearTimeout(capRetry)
+     capRequest?.controller.abort()
+     const job=capRequest={id,controller:new AbortController(),until:Date.now()+300000}
+     capTimer=setTimeout(async()=>{
+       try{
+         const res=await fetch('/api/capitalization?venue='+venue+'&q='+encodeURIComponent(id),{signal:job.controller.signal})
+         if(!res.ok)throw Error()
+         const data=await res.json()
+         if(data.id===id&&data.venue===venue&&Number.isFinite(data.value)&&data.value>0)job.data=data
+       }catch{job.until=Date.now()+60000}
+       if(job!==capRequest||stock.name!==id)return
+       capRetry=setTimeout(()=>{if(stock.name===id&&!document.hidden)refreshFacts()},Math.max(1000,job.until-Date.now()+50))
+       refreshFacts()
+     },180)
+   }
+   const d=capRequest.data
+   return d&&(!spot||Math.abs(asset?.price/d.price-1)<.15)?d.value:null
+ }
+ if(!chinaMarket)document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshFacts()})
  function refreshFacts(){
    if(chinaMarket)return factsBar(getTick(stock.name))
    renderReturns()
@@ -112,7 +138,7 @@
    $('#factToggle').hidden=!bar
    if(!bar){$('#quoteFacts').hidden=true;return}
    const prev=stock.data.at(-2)?.c,asset=spot&&globalThis.spotDesk?.asset(stock.name)
-   factsBar({open:bar.o,high:bar.h,low:bar.l,volume:bar.v,date:bar.date,prev,
+   factsBar({usdCap:marketCap(asset),open:bar.o,high:bar.h,low:bar.l,volume:bar.v,date:bar.date,prev,
      amplitude:prev>0&&bar.h>=bar.l?(bar.h-bar.l)/prev*100:null,
      rate:asset?.rate,source:asset?.sourceQuote})
  }
@@ -140,13 +166,14 @@
      let text=value(v)
      if(k==='amplitude'||k==='turnoverPct')text=value(v,'%')
      if(k==='amountWan')text=money(v*10000)
-     if(k==='capYi'||k==='floatCapYi')text=cap(v)
+     if(k==='capYi'||k==='floatCapYi')text=i18n.lang==='en'&&Number.isFinite(v)?Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2}).format(v*1e8):cap(v)
      if(!chinaMarket){
-       if(k==='source'||k==='date')text=v||'—'
+       if(k==='usdCap')text=v?i18n.lang==='en'?Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2}).format(v):cap(v/1e8):'—'
+       else if(k==='source'||k==='date')text=v||'—'
        else if(k==='volume')text=Number.isFinite(v)?v.toLocaleString(i18n.locale,{maximumFractionDigits:6}):'—'
        else if(k==='rate')text=Number.isFinite(v)?String(v):'—'
        else if(k!=='amplitude')text=Number.isFinite(v)?fmt(v):'—'
-       cell.title=stock.data.at(-1).date+(spot?' · UTC · USD':' · ET · USD')
+       cell.title=k==='usdCap'?(v?capRequest.data.source+' · '+new Date(capRequest.data.at).toISOString().slice(0,16)+' UTC':'—'):stock.data.at(-1).date+(spot?' · UTC · USD':' · ET · USD')
      }
      const b=node('b',text)
      if(['open','high','low'].includes(k)&&v>0&&v!==tick.prev)b.style.color=color(v-tick.prev)
@@ -193,7 +220,7 @@
  $('#factEdit').onclick=()=>{preset(shown);factDialog.showModal()}
  $('#factLite').onclick=()=>preset(chinaMarket?['turnoverPct','amountWan','capYi']:['high','low','volume'])
  $('#factPro').onclick=()=>preset(keys)
- $('#factReset').onclick=()=>preset(keys.slice(0,6))
+ $('#factReset').onclick=()=>preset(defaults)
  $('#factCancel').onclick=()=>factDialog.close()
  $('#factSave').onclick=()=>{shown=draft.filter(k=>enabled.has(k));collapsed=false;saveFacts();factDialog.close()}
  const returns=$('#stockReturns'),quickPeer=$('#quickPeer')

@@ -205,6 +205,36 @@ function levels(raw,rate=1){
  if(!bids.length||!asks.length||asks[0].price<bids[0].price)throw Error('crossed book')
  return {bids,asks,spread:asks[0].price-bids[0].price}
 }
+// Market-wide reference figures, never inputs to trade matching or studies.
+async function capitalization(venue,id){
+ if(!valid(id))throw RangeError()
+ if(venue==='us'){
+   if(!/^[A-Z][A-Z0-9]{0,8}(-[A-Z]{1,2})?$/.test(id))throw RangeError()
+   return shared('cap:us:'+id,300000,async()=>{
+     const {data}=await read('https://api.nasdaq.com/api/quote/'+id+'/summary?assetclass=stocks')
+     if(data?.symbol!==id)throw Error('symbol')
+     const value=Number(String(data.summaryData?.MarketCap?.value).replace(/[$,]/g,''))
+     return {id,venue,source:'Nasdaq',value:Number.isFinite(value)&&value>0?value:null,at:Date.now()}
+   })
+ }
+ if(!venues.includes(venue)||!id.endsWith('USD'))throw RangeError()
+ const base=id.slice(0,-3)
+ const directory=await shared('caps:spot',300000,async()=>{
+   const bySymbol=new Map()
+   for(const r of await read('https://api.coinpaprika.com/v1/tickers')){
+     const usd=r.quotes?.USD
+     if(!r.symbol||!(usd?.market_cap>0&&usd.price>0))continue
+     if(!bySymbol.has(r.symbol))bySymbol.set(r.symbol,[])
+     bySymbol.get(r.symbol).push({slug:r.id,value:usd.market_cap,price:usd.price,at:Date.parse(r.last_updated)})
+   }
+   return bySymbol
+ })
+ const rows=directory.get(base)||[]
+ const known={BTC:'btc-bitcoin',ETH:'eth-ethereum',SOL:'sol-solana',HYPE:'hype-hyperliquid',BNB:'bnb-binance-coin',XRP:'xrp-xrp'}
+ const r=known[base]?rows.find(x=>x.slug===known[base]):rows.length===1?rows[0]:null
+ if(!r||!(Math.abs(Date.now()-r.at)<3600000))return {id,venue,value:null}
+ return {id,venue,source:'CoinPaprika',...r}
+}
 async function depth(venue,id){
  if(!valid(id))throw RangeError()
  if(venue==='us'){
@@ -231,4 +261,4 @@ async function depth(venue,id){
    return {id,venue,source:venue+' · '+row.sourceQuote,book:levels(raw,row.rate),received:Date.now(),validUntil:row.expires}
  })
 }
-module.exports={safeFX,board,history,normalize,candles,dollars,translated,levels,depth}
+module.exports={capitalization,safeFX,board,history,normalize,candles,dollars,translated,levels,depth}

@@ -19,9 +19,10 @@ const {server}=require('../server')
        }
        window.WebSocket=class{constructor(url){this.url=url;window.mock=this}close(){this.closed=true}}
      },{lang,list})
+     await page.route('**/api/capitalization?*',route=>route.fulfill({json:{id:new URL(route.request().url()).searchParams.get('q'),venue:'binance',value:12340000000,price:100,at:Date.now(),source:'CoinPaprika'}}))
      await page.route('**/api/depth?*',route=>{
        const u=new URL(route.request().url())
-       return route.fulfill({json:{id:u.searchParams.get('q'),venue:u.searchParams.get('venue'),book:{bids:[{price:99,size:2}],asks:[{price:101,size:3}],spread:2},source:'Binance',received:Date.now()}})
+       return route.fulfill({json:{id:u.searchParams.get('q'),venue:u.searchParams.get('venue'),book:{bids:Array.from({length:5},(_,i)=>({price:99-i,size:2})),asks:Array.from({length:5},(_,i)=>({price:101+i,size:3})),spread:2},source:'Binance',received:Date.now()}})
      })
      await page.route('**/api/crypto/**',route=>{
        const u=new URL(route.request().url()),venue=u.searchParams.get('venue'),quote='USD'
@@ -46,6 +47,18 @@ const {server}=require('../server')
        await close()
      }
      assert.ok(await page.isVisible('#stockReturns'))
+     assert.equal(await page.locator('#sideTrend').count(),0)
+     await page.waitForSelector('#dataInfo .wdBookLine')
+     assert.equal(await page.locator('#dataInfo .wdBookLine').count(),10)
+     await page.waitForFunction(()=>document.querySelector('#factValues b')?.textContent!=='—')
+     assert.match(await page.locator('#factValues span').first().getAttribute('title'),/CoinPaprika/)
+     await page.click('.wdSignalFold')
+     await page.waitForTimeout(200)
+     assert.ok(await page.evaluate(()=>{
+       const book=document.querySelector('#dataInfo>div')
+       return book.scrollHeight<=book.clientHeight+1&&document.getElementById('dataInfo').offsetTop-document.getElementById('watchModule').offsetTop<265
+     }))
+     await page.click('.wdSignalFold')
      await page.click('#profileOpen')
      await page.click('#stockProfile .wdBook summary')
      await page.waitForSelector('#stockProfile .wdBookLine')
@@ -132,7 +145,7 @@ const {server}=require('../server')
      await page.click('#factToggle')
      await page.click('#factEdit')
      await page.click('#factPro');await page.click('#factSave')
-     assert.equal(await page.locator('#factValues span').count(),9)
+     assert.equal(await page.locator('#factValues span').count(),10)
      await page.click('[data-mobtab=paper]')
      await page.click('#ptSell')
      await page.click('#ptMarket')

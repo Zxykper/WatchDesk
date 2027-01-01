@@ -35,3 +35,17 @@ test('stale and anomalous short-term FX rates fail closed',()=>{
  assert.ok(!safeFX([prev,{t,c:8}],5))
  assert.ok(!safeFX([prev],5))
 })
+
+test('capitalization rejects ambiguous symbols and stale crypto records',async t=>{
+ const {capitalization}=require('../src/crypto-feed')
+ const row=(symbol,id,age=0)=>({symbol,id,last_updated:new Date(Date.now()-age).toISOString(),quotes:{USD:{market_cap:123456,price:2}}})
+ t.mock.method(global,'fetch',async url=>({ok:true,json:async()=>url.includes('nasdaq')?
+   {data:{symbol:'MSFT',summaryData:{MarketCap:{value:'1,200,000'}}}}:
+   [row('ABC','one'),row('ABC','two'),row('SOL','sol-solana'),row('SOL','wrapper'),row('OLD','old',7200000)]}))
+ assert.equal((await capitalization('binance','ABCUSD')).value,null)
+ assert.equal((await capitalization('binance','OLDUSD')).value,null)
+ assert.equal((await capitalization('binance','SOLUSD')).value,123456)
+ assert.equal((await capitalization('us','MSFT')).value,1200000)
+ await assert.rejects(capitalization('us','WRONG'),/symbol/)
+ await assert.rejects(capitalization('us','../'),RangeError)
+})

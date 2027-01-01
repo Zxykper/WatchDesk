@@ -697,7 +697,7 @@ function events(){
    return {...l,info:{meaning,trigger:l.trigger,layer:l.layer,glyph:l.icon||look.text!==l.text?look.text||l.text:'',color:look.color}}
  })
  $('#eventBox').hidden=!!globalThis.chinaMarket&&!markers.length&&!$('#eventBox').matches('.wdInFloat,.wdInBottom,.wdKept')
- const period=({D:'日线',W:'周线',M:'月线'})[mode]||mode+' 分钟'
+ const period=({D:'日线',W:'周线',M:'月线',spotLine:'分时'})[mode]||mode+' 分钟'
  $('#signalPeriod').textContent=period
  $('#eventHint').textContent=(Number.isInteger(mode)?'时间为 K 线起点':'仅有交易日期，暂无盘中触发时刻')+' · 点击定位 · 末根可能变化'
  const items=recentSignals(rows,markers,selectedFilter)
@@ -1029,15 +1029,20 @@ $('#dataImport').onclick=()=>$('#upload').click()
  else{
    const info=$('#dataInfo'),button=document.createElement('button')
    const note=$('#note')
-   if(globalThis.cryptoMarket)$('#stockProfile .dlgNote').append(note)
-   else $('#qualityNote').after(note)
+   if(globalThis.cryptoMarket){
+     $('#stockProfile .dlgNote').append(note)
+     info.querySelector('summary').textContent=i18n.t('订单簿')
+     info.classList.add('wdBook')
+   }else{
+   $('#qualityNote').after(note)
    button.id='sideTrend';button.type='button';button.title=i18n.t('当日分时')
-   button.onclick=()=>document.querySelector(globalThis.cryptoMarket?'[data-mode="spotLine"]':'#cnTrend:not(.on)')?.click()
+   button.onclick=()=>document.querySelector('#cnTrend:not(.on)')?.click()
    info.append(button);info.ontoggle=dashboard.sideTrend
+   }
    info.open=matchMedia('(min-width:721px) and (min-height:680px)').matches
    dashboard.sideTrend()
  }
- const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{dataInfo:'当日分时'}),eventBox:'近期信号'}
+ const moduleNames={...(chinaMarket?{cnBook:'五档盘口'}:{dataInfo:globalThis.cryptoMarket?'订单簿':'当日分时'}),eventBox:'近期信号'}
  const baseModules=Object.keys(moduleNames).map(id=>({id,visible:true}))
  let moduleState
  function applyModules(items){

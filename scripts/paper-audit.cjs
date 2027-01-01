@@ -30,7 +30,7 @@ for(const market of ['cn','us']){
  await page.waitForSelector('#list .row')
  if(!cn){
    await page.waitForSelector('#quoteFacts')
-   assert.equal(await page.locator('#factValues span').count(),6)
+   assert.equal(await page.locator('#factValues span').count(),7)
    await click('factEdit');await click('factLite');await click('factSave')
    assert.equal(await page.locator('#factValues span').count(),3)
    assert.ok(await page.isVisible('#sideTrend'))

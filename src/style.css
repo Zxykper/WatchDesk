@@ -12975,3 +12975,25 @@ body dialog :is(button,select,input[type=search]):focus-visible{
  body #wdBottomDock:has(.wdBottomTab[data-tab=paper][aria-selected=true]):not([hidden],.isFolded){max-height:35dvh}
  body:not(.replaying) main>section:has(>#wdBottomDock:not([hidden],.isFolded) .wdBottomTab[data-tab=paper][aria-selected=true]) #studio:has(#boards[data-size="1"]){min-height:clamp(150px,100dvh - 335px,202px)!important}
 }
+
+body #heroMain #stockIdentity :is(#quoteStar,#spot-star){
+ order:-1!important;flex:none;display:inline-grid;place-items:center;min-width:26px;width:26px;height:30px;
+ padding:0;border:1px solid transparent;background:transparent;color:var(--subtle-ui);font:20px/1 "Segoe UI Symbol",sans-serif
+}
+body #heroMain #stockIdentity :is(#quoteStar,#spot-star)[hidden]{display:none}
+body #heroMain #stockIdentity :is(#quoteStar,#spot-star):hover{background:var(--hover-ui)}
+body #heroMain #stockIdentity :is(#quoteStar,#spot-star)[aria-pressed=true],
+body #spot-panel .spotFav[aria-pressed=true]{color:#ffca28!important;text-shadow:0 0 1px #754b00}
+body #watchSidebar #dataInfo.wdBook{margin:0;padding:6px 10px}
+body #watchSidebar #dataInfo.wdBook>div{max-height:none;overflow:visible}
+body #watchSidebar #dataInfo.wdBook .wdBookLine{font-size:12px;padding:2px;line-height:1.35}
+body #watchSidebar #dataInfo.wdBook small{padding:2px 0}
+@media(min-width:721px){
+ body aside#watchSidebar.wdSignalsFolded>#eventBox{min-height:0!important;flex:0 0 auto!important;padding-block:5px}
+ html.spotWorkspace body aside#watchSidebar.wdSignalsFolded>#watchModule{flex:0 1 auto!important;min-height:145px;max-height:100%;overflow:hidden}
+ html.spotWorkspace body aside#watchSidebar.wdSignalsFolded>#watchModule #watchGrid{flex:0 1 auto!important}
+ body aside#watchSidebar:has(>#dataInfo.wdBook[open]){overflow-y:auto;scrollbar-width:none}
+}
+@media(max-width:720px){
+ body #heroMain #stockIdentity :is(#quoteStar,#spot-star){width:30px;height:32px}
+}
