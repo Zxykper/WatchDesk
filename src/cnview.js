@@ -107,7 +107,7 @@
  }
  let capRequest,capTimer,capRetry
  function marketCap(asset){
-   if(collapsed||!shown.includes('usdCap')||stock.index||document.hidden)return null
+   if((collapsed||!shown.includes('usdCap'))&&!(spot&&$('#stockProfile').open)||stock.index||document.hidden)return null
    const id=stock.name,venue=spot?spotVenue:'us'
    if(capRequest?.id!==id||Date.now()>=capRequest.until){
      clearTimeout(capTimer);clearTimeout(capRetry)
@@ -121,6 +121,7 @@
          if(data.id===id&&data.venue===venue&&Number.isFinite(data.value)&&data.value>0)job.data=data
        }catch{job.until=Date.now()+60000}
        if(job!==capRequest||stock.name!==id)return
+       if(spot&&$('#stockProfile').open)globalThis.spotDesk?.renderDetail()
        capRetry=setTimeout(()=>{if(stock.name===id&&!document.hidden)refreshFacts()},Math.max(1000,job.until-Date.now()+50))
        refreshFacts()
      },180)
@@ -128,6 +129,7 @@
    const d=capRequest.data
    return d&&(!spot||Math.abs(asset?.price/d.price-1)<.15)?d.value:null
  }
+ if(spot)globalThis.spotCap=asset=>marketCap(asset)?capRequest.data:null
  if(!chinaMarket)document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshFacts()})
  function refreshFacts(){
    if(chinaMarket)return factsBar(getTick(stock.name))
@@ -228,7 +230,7 @@
  let returnData,returnTheme
  function renderReturns(){
    returns.hidden=!stock.remote||!!replay
-   quickPeer.hidden=!chinaMarket||returns.hidden||!!stock.index
+   quickPeer.hidden=chinaMarket?returns.hidden||!!stock.index:!stock.remote||!!replay
    const bars=stock.data,theme=[up,down,themeName].join('/')
    if(returns.hidden||returnData===bars&&returnTheme===theme)return
    returnData=bars;returnTheme=theme

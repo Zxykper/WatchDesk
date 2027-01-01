@@ -74,7 +74,7 @@ const {server}=require('../server')
      await page.click('#profileOpen')
      await page.click('#stockProfile .wdBook summary')
      await page.waitForSelector('#stockProfile .wdBookLine')
-     assert.equal(await page.locator('#profileFacts b').count(),6)
+     assert.equal(await page.locator('#profileFacts b').count(),11)
      assert.ok(!await page.isVisible('#profileFinance'))
      await page.click('#profileClose')
      await page.click('#factEdit');await page.click('#factLite');await page.click('#factSave')
@@ -150,7 +150,23 @@ const {server}=require('../server')
        }
      }
      await close()
+     for(const id of ['reviewOpen','pulseOpen','quickPeer','qualityBtn']){
+   await page.evaluate(id=>document.getElementById(id).click(),id)
+   await page.waitForSelector('#marketLens[open]')
+   if(id==='quickPeer')await page.waitForFunction(()=>document.querySelector('#marketLens section').innerText.includes('60 '))
+   assert.ok(await page.locator('#marketLens').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
+   await page.keyboard.press('Escape')
+   await page.waitForSelector('#marketLens',{state:'hidden'})
+ }
      await page.setViewportSize({width:390,height:844})
+     for(const id of ['reviewOpen','pulseOpen','quickPeer','qualityBtn']){
+   await page.evaluate(id=>document.getElementById(id).click(),id)
+   await page.waitForSelector('#marketLens[open]')
+   if(id==='quickPeer')await page.waitForFunction(()=>document.querySelector('#marketLens section').innerText.includes('60 '))
+   assert.ok(await page.locator('#marketLens').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
+   await page.keyboard.press('Escape')
+   await page.waitForSelector('#marketLens',{state:'hidden'})
+ }
      assert.equal(await page.locator('#spot-star').evaluate(e=>getComputedStyle(e).fontSize),'16px')
      await page.waitForFunction(()=>document.body.dataset.mobTab==='chart'&&cv.clientHeight>100)
      await page.click('#factToggle')

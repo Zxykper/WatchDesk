@@ -101,7 +101,9 @@ function renderDetail(){
  const px=node('strong',fmt(r.price)+' USD  '+pct(r.change))
  px.style.color=color(r.change)
  el('profileQuote').replaceChildren(px,node('small',venue==='kraken'?'UTC 00:00':'24h'))
- const values=[['日开',fmt(bar.o)],['日高',fmt(bar.h)],['日低',fmt(bar.l)],['日成交量',compact(bar.v)+' '+r.base],['美元汇率',fmt(r.rate)+' USD/'+r.sourceQuote],['报价来源',exchange]]
+ const values=[['日开',fmt(bar.o)],['日高',fmt(bar.h)],['日低',fmt(bar.l)],['日成交量',compact(bar.v)+' '+r.base],['美元汇率',fmt(r.rate)+' USD/'+r.sourceQuote],['报价来源',exchange],['成交额',r.amount>0?compact(r.amount)+' USD':'—'],['近 30 根日线最高',fmt(Math.max(...stock.data.slice(-30).map(x=>x.h)))],['近 30 根日线最低',fmt(Math.min(...stock.data.slice(-30).map(x=>x.l)))]]
+ const cap=globalThis.spotCap?.(r)
+ values.push(['流通市值（USD）',cap?compact(cap.value):'—'],['估算流通量',cap?.price>0?compact(cap.value/cap.price)+' '+r.base:'—'])
  el('profileFacts').replaceChildren(...values.map(([label,value])=>{
    const cell=node('div','')
    cell.append(node('small',t(label)),node('b',value))
@@ -119,7 +121,7 @@ function hero(){
  if(!stock.spotBars)return
  globalThis.paperDesk?.selectSpot()
  globalThis.refreshMarketFacts?.()
- el('profileOpen').hidden=!!replay||!current()
+ el('profileOpen').hidden=el('qualityBtn').hidden=el('quickPeer').hidden=!!replay||!current()
  if(detail.open)renderDetail()
  el('name').textContent=stock.title
  const badge=node('small',exchange)
@@ -518,7 +520,7 @@ query.onkeydown=e=>{
 }
 document.title=t('观澜 · 加密货币')
 document.querySelector('#watchModule .wdInlineTitle').textContent=t('虚拟货币')+' · '+t('自选')
-window.spotDesk={suggest:()=>search(null,true),asset:id=>byId.get(id),hero,select,period,watch,remember,refresh:poll,trend,
+window.spotDesk={suggest:()=>search(null,true),asset:id=>byId.get(id),renderDetail,health:()=>({exchange,received,lastTick,connected:socket?.readyState===1}),hero,select,period,watch,remember,refresh:poll,trend,
  async api(route){
    const url=new URL(route,location.origin),id=url.searchParams.get('q')
    if(url.pathname==='/history'&&byId.has(id))return itemFor(id,await candles(id,1440))

@@ -138,9 +138,9 @@ function displayData(item){
 }
 const minuteGroup=$('#minutes'), extended=$('#extended')
 const sessions={pre:'盘前',regular:'常规',post:'盘后'}
-const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:chinaMarket?'Asia/Shanghai':'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const nyClock=new Intl.DateTimeFormat('sv-SE',{timeZone:globalThis.cryptoMarket?'UTC':chinaMarket?'Asia/Shanghai':'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const stampFormat=new Intl.DateTimeFormat('sv-SE',{
- timeZone:chinaMarket?'Asia/Shanghai':'America/New_York',
+ timeZone:globalThis.cryptoMarket?'UTC':chinaMarket?'Asia/Shanghai':'America/New_York',
  year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'
 })
 function etStamp(t){
@@ -172,6 +172,7 @@ mobilePower.onchange=()=>{
 }
 function savingPower(){return (mobilePower.checked&&matchMedia('(max-width:720px)').matches)||globalThis.mobileConstrained?.()}
 function cnTradingWindow(){
+ if(globalThis.cryptoMarket)return true
  const now=etStamp(Date.now()),time=now.slice(11,16)
  return market.tradingDay(now.slice(0,10),true).open&&((time>='09:15'&&time<='11:31')||(time>='13:00'&&time<='15:01'))
 }
@@ -1438,7 +1439,7 @@ function showUSProfile(){
  $('#usTitle').textContent=stock.title&&stock.title!==stock.name?stock.title+' · '+stock.name:stock.name
  $('#usMeta').textContent=(stock.venue||'—')+' / USD · '+last.date+' 日线'
  stats.replaceChildren()
- for(const [key,value] of [['开盘',last.o],['最高',last.h],['最低',last.l],['收盘',last.c],['前收',bars.at(-2)?.c],['成交量',last.v]]){
+ for(const [key,value] of [['开盘',last.o],['最高',last.h],['最低',last.l],['收盘',last.c],['前收',bars.at(-2)?.c],['成交量',last.v],['近 30 根日线最高',Math.max(...bars.slice(-30).map(b=>b.h))],['近 30 根日线最低',Math.min(...bars.slice(-30).map(b=>b.l))]]){
    const cell=document.createElement('div'),v=document.createElement('strong')
    v.textContent=key==='成交量'?value?.toLocaleString(i18n.locale)??'—':fmt(value)
    cell.append(key,v);stats.append(cell)

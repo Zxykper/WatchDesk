@@ -1,4 +1,4 @@
-.spotWorkspace #basis,.spotWorkspace #extended,.spotWorkspace #quickPeer,.spotWorkspace #qualityBtn,.spotWorkspace #cnTrend{display:none!important}
+.spotWorkspace #basis,.spotWorkspace #extended,.spotWorkspace #cnTrend{display:none!important}
 .spotWorkspace #stockProfile .profileDesk{grid-template-columns:minmax(0,1fr)}
 .spotWorkspace #stockProfile :is(.profileColRight,#peerOpen,.profileBox:has(#profileLimits)){display:none}
 .spotWorkspace #stockProfile .profileGrid b{overflow-wrap:anywhere}

@@ -141,11 +141,11 @@ function recordMonitorDay(book,day,event){
  for(const old of Object.keys(book).sort().reverse().slice(30))delete book[old]
  return d
 }
-function finalizeReports(book,stamp,china){
+function finalizeReports(book,stamp,china,spot=false){
  const today=stamp.slice(0,10),time=stamp.slice(11,16)
  let changed=false
  for(const [day,d] of Object.entries(book)){
-   if(d.closed||day>today||day===today&&time<(china?'15:00':d.close||'16:00'))continue
+   if(d.closed||day>today||day===today&&(spot||time<(china?'15:00':d.close||'16:00')))continue
    d.closed=stamp
    changed=true
  }
@@ -1699,7 +1699,7 @@ function listItems(){
  $('#wcExport').onclick=()=>{
    const names=rows.filter(r=>!selected.size||selected.has(r.name)).map(r=>r.name)
    const a=document.createElement('a')
-   a.download='WatchDesk-'+(cn?'CN':'US')+'-watchlist.txt'
+   a.download='WatchDesk-'+(globalThis.cryptoMarket?'Crypto-'+spotVenue:cn?'CN':'US')+'-watchlist.txt'
    a.href=URL.createObjectURL(new Blob([names.join('\n')],{type:'text/plain'}))
    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
@@ -2784,14 +2784,14 @@ function inboxSummary(){
  const totalActive=active.length+(globalThis.positionRisk?.active().length||0)+(globalThis.planAlerts?.active().length||0)
  const last=Object.keys(monitorBook).filter(d=>d<day&&monitorBook[d].closed).sort().at(-1)
  const prev=last&&monitorBook[last]
- const line=reportNode('strong',i18n.t('盘前简报')+' · '+day+' · '+(cn?'CN':'US'))
+ const line=reportNode('strong',i18n.t(globalThis.cryptoMarket?'今日简报':'盘前简报')+' · '+day+' · '+(globalThis.cryptoMarket?'Crypto-'+spotVenue:cn?'CN':'US'))
  const hints=reportNode('span',[
    i18n.t('启用规则')+' '+totalActive,
    i18n.t('冷却中')+' '+active.filter(r=>r.nextAlert>Date.now()).length,
    i18n.t('今日触发')+' '+(monitorBook[day]?.total||0)
  ].join(' · '))
  box.append(line,hints)
- if(prev)box.append(reportNode('span',last+' · '+i18n.t('上次收盘触发')+' '+prev.total+' · '+Object.keys(prev.symbols).slice(0,5).join(' ')))
+ if(prev)box.append(reportNode('span',last+' · '+i18n.t(globalThis.cryptoMarket?'上次触发次数':'上次收盘触发')+' '+prev.total+' · '+Object.keys(prev.symbols).slice(0,5).join(' ')))
  const mark=reportNode('button',i18n.t('全部已读'))
  mark.disabled=!unread
  mark.onclick=()=>{
@@ -2822,7 +2822,7 @@ function updateReports(){
      break
    }
  }
- if(finalizeReports(monitorBook,stamp,cn)||dirty){
+ if(finalizeReports(monitorBook,stamp,cn,!!globalThis.cryptoMarket)||dirty){
    store('monitorDays',monitorBook)
    if(panel.open)paintReports()
  }
@@ -2896,9 +2896,9 @@ function paintReports(){
  picker.hidden=!dates.length
  const d=monitorBook[picker.value],body=$('#reportBody')
  body.replaceChildren()
- if(!d){body.textContent='暂无收盘报告，收盘后自动汇总本机记录。';return}
+ if(!d){body.textContent=globalThis.cryptoMarket?'按 UTC 自然日汇总，次日可查看。':'暂无收盘报告，收盘后自动汇总本机记录。';return}
  const summary=map=>Object.entries(map).sort((a,b)=>b[1]-a[1]).map(([k,n])=>k+' × '+n).join(' · ')
- body.append(reportNode('strong',(cn?'北京时间':'ET')+' · '+d.closed+' · '+d.total+' 次触发'),
+ body.append(reportNode('strong',(globalThis.cryptoMarket?'UTC':cn?'北京时间':'ET')+' · '+d.closed+' · '+d.total+' 次触发'),
    reportNode('p',summary(d.kinds)),reportNode('p',summary(d.symbols)))
  const range=d.first&&d.last?d.first+' – '+d.last:''
  body.append(reportNode('p',[i18n.t('触发标的')+' '+Object.keys(d.symbols).length,range].filter(Boolean).join(' · ')))
@@ -2939,7 +2939,7 @@ function fire(r,text,bars=[],quote=ticks.get(r.name)){
    gain.gain.value=.08;gain.gain.exponentialRampToValueAtTime(.001,chime.currentTime+.35)
    osc.frequency.value=780;osc.connect(gain).connect(chime.destination);osc.start();osc.stop(chime.currentTime+.36)
  }catch{}
- const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+description(r)+' · '+text
+ const entry=etStamp(Date.now())+(globalThis.cryptoMarket?' UTC · ':cn?' 北京时间 · ':' ET · ')+description(r)+' · '+text
  if(cn&&r.kind==='smart')globalThis.cnView?.smartEvent(r,text)
  addMessage(entry)
  const c=r.smart
@@ -3109,7 +3109,7 @@ async function runMatrix(force=false){
          const added=matrixChanges(mxSeen,key,result.latest)
          const stamp=result.stamp
          b.textContent='';b.disabled=false;b.onclick=()=>mxJump(item,p)
-         b.title=item.name+' · '+tag(p)+' · 截至 '+stamp+(typeof p==='number'?(cn?' 北京时间':' 美东时间'):'')+' · 点击看图'
+         b.title=item.name+' · '+tag(p)+' · 截至 '+stamp+(typeof p==='number'?(globalThis.cryptoMarket?' UTC':cn?' 北京时间':' 美东时间'):'')+' · 点击看图'
          if(!result.hits.length)b.textContent=result.short?'样本不足':'—'
          else{
            hits++;row.dataset.hit='1'
@@ -3148,7 +3148,7 @@ async function runMatrix(force=false){
      if(hits.length)notices.push(item.name+' '+tag(p)+' '+hits.map(h=>h.name+h.signal).join('、'))
    }
    if(notices.length){
-     addMessage(etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+i18n.t('信号矩阵')+' · '+notices.slice(0,4).join('；'))
+     addMessage(etStamp(Date.now())+(globalThis.cryptoMarket?' UTC · ':cn?' 北京时间 · ':' ET · ')+i18n.t('信号矩阵')+' · '+notices.slice(0,4).join('；'))
      if(panel.open)renderAlarms()
      desktop.notify('观澜 · '+notices.length+' 个新信号',notices.slice(0,4).join('；')+(notices.length>4?' 等':''))
    }
@@ -3390,7 +3390,7 @@ $('#alarmBtn').onclick=()=>{
  }
  $('#alarmContext').textContent=cn?[stock.title,stock.name,'北京时间'].filter(Boolean).join(' · '):stock.name+' · '+tag(mode)+(withExtended&&minuteMode()?' · 含盘前盘后':'')
  $('#level').value=fmt(ticks.get(stock.name)?.price??rows.at(-1).c)
- $('#alarmError').textContent=stock.remote?'':cn?'请先选择联网 A 股或指数':'请先选择联网美股或 ETF'
+ $('#alarmError').textContent=stock.remote?'':globalThis.cryptoMarket?'请先选择币种':cn?'请先选择联网 A 股或指数':'请先选择联网美股或 ETF'
  $('#addAlarm').disabled=!stock.remote
  desktop.sync();alarmForm();renderAlarms();panel.showModal()
 }
@@ -3626,7 +3626,7 @@ setInterval(()=>{
 },10000)
 if(!cn)setInterval(reloadDaily,300000)
 function riskAlert(name,text,category='持仓风险'){
- const entry=etStamp(Date.now())+(cn?' 北京时间 · ':' ET · ')+name+' · '+category+' · '+text
+ const entry=etStamp(Date.now())+(globalThis.cryptoMarket?' UTC · ':cn?' 北京时间 · ':' ET · ')+name+' · '+category+' · '+text
  addMessage(entry)
  trackAlert(entry,name,category)
  showAlarm(entry)
@@ -3748,7 +3748,7 @@ function mountDeskBackup(){
      return [i18n.t(name)+(unit?' · '+unit:''),key,v=>globalThis.validatePaperTransfer(v,target==='cn',target,key)]
    }))
  const privateItems=[
-   ['交易日志','watchdesk.journal.v1',v=>Array.isArray(v)&&!!globalThis.journalAccount(v,chinaMarket)],
+   ['交易日志','watchdesk.journal.v1',v=>Array.isArray(v)&&!!globalThis.journalAccount(v,chinaMarket,!!globalThis.cryptoMarket)],
    ...paperFields(marketId)
  ]
  const fields=config.concat(privateItems).map(([name,key,validate],i)=>{

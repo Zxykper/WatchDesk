@@ -1,27 +1,28 @@
 ;(function(){
 const fields=['capital','budget','entry','stop','target','lot','fee']
 // Decimal prices are converted before subtraction so exact lot boundaries stay exact.
-function calculate(plan){
- const scale=1000000n
+function calculate(plan,spot=false){
+ const digits=spot?14:6,scale=10n**BigInt(digits),units=spot?100000000n:1n
  function fixed(value){
-   if(!Number.isFinite(value)||value<0||value>1e12||Number(value.toFixed(6))!==value)throw Error('请输入不超过 6 位小数的非负数')
-   const [whole,fraction]=value.toFixed(6).split('.')
+   if(!Number.isFinite(value)||value<0||value>1e12||Number(value.toFixed(digits))!==value)throw Error(spot?'价格最多 14 位小数':'请输入不超过 6 位小数的非负数')
+   const [whole,fraction]=value.toFixed(digits).split('.')
    return BigInt(whole)*scale+BigInt(fraction)
  }
- if(!Number.isSafeInteger(plan.lot)||plan.lot<1||plan.lot>1e9)throw Error('交易单位须为正整数')
+ if(spot&&(!(plan.lot>=1e-8&&plan.lot<=1e9)||+plan.lot.toFixed(8)!==plan.lot))throw Error('交易单位最多 8 位小数')
+ if(!spot&&(!Number.isSafeInteger(plan.lot)||plan.lot<1||plan.lot>1e9))throw Error('交易单位须为正整数')
  const [capital,budget,entry,stop,target,,fee]=fields.map(k=>fixed(plan[k]))
  if(!capital||!budget||budget>capital)throw Error('本金与亏损预算须大于零，预算不能高于本金')
  if(!stop||stop>=entry||entry>=target)throw Error('请确保 0 < 止损价 < 买入价 < 止盈价')
- const lot=BigInt(plan.lot)
- const cash=capital>fee?(capital-fee)/entry:0n
- const risk=budget>fee?(budget-fee)/(entry-stop):0n
+ const lot=spot?fixed(plan.lot)*units/scale:BigInt(plan.lot)
+ const cash=capital>fee?(capital-fee)*units/entry:0n
+ const risk=budget>fee?(budget-fee)*units/(entry-stop):0n
  const qty=(cash<risk?cash:risk)/lot*lot
- if(qty>BigInt(Number.MAX_SAFE_INTEGER))throw Error('股数过大，请检查本金和价格')
- const money=n=>Number(n)/1e6
- const loss=qty?money((entry-stop)*qty+fee):0
- const gain=qty?money((target-entry)*qty-fee):0
+ if(qty>BigInt(Number.MAX_SAFE_INTEGER))throw Error('数量过大，请检查本金和价格')
+ const money=n=>Number(n)/Number(scale*units)
+ const loss=qty?money((entry-stop)*qty+fee*units):0
+ const gain=qty?money((target-entry)*qty-fee*units):0
  const amount=money(entry*qty)
- return {qty:Number(qty),amount,loss,gain,ratio:loss&&gain>0?gain/loss:null,
+ return {qty:Number(qty)/Number(units),amount,loss,gain,ratio:loss&&gain>0?gain/loss:null,
    percent:amount/plan.capital*100,limit:cash===risk?'本金与风险预算':cash<risk?'可用本金':'风险预算'}
 }
 function reached(p,tick,now){
@@ -29,9 +30,15 @@ function reached(p,tick,now){
  return p.alert==='above'?tick.price>=p.entry:p.alert==='below'&&tick.price<=p.entry
 }
 if(typeof module!=='undefined'){module.exports={calculate,reached};return}
+const spotSize=!!globalThis.cryptoMarket
+if(spotSize){
+ $('#sizeStock').parentNode.firstChild.textContent=i18n.t('币种')
+ $('#szLot').min=$('#szLot').step='0.00000001'
+ $('#szLot').parentNode.firstChild.textContent=i18n.t('交易单位')
+}
 const dialog=$('#sizing'),select=$('#sizeStock'),result=$('#sizeResult'),message=$('#sizeMessage')
 const key='watchdesk.sizing.v1'
-const money=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6})
+const money=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:spotSize?14:6})
 const input=k=>$('#sz'+k[0].toUpperCase()+k.slice(1))
 let plans={},saved=''
 function load(){
@@ -44,7 +51,7 @@ function read(){
  const plan={alert:$('#sizeAlert').value,note:$('#szNote').value.trim(),show:$('#sizeOverlay').checked}
  for(const k of fields){
    const el=input(k)
-   if(!el.value)throw Error('填写本金、风险预算和计划价格后查看可买股数。')
+   if(!el.value)throw Error(spotSize?'请填写本金、风险预算和计划价格':'填写本金、风险预算和计划价格后查看可买股数。')
    plan[k]=el.valueAsNumber
  }
  return plan
@@ -55,8 +62,8 @@ function preview(){
  message.textContent=''
  $('#sizeSave').disabled=true
  try{
-   const v=calculate(read())
-   result.append(text('strong',v.qty.toLocaleString('en-US')+' 股'))
+   const v=calculate(read(),spotSize)
+   result.append(text('strong',v.qty.toLocaleString('en-US',{maximumFractionDigits:8})+(spotSize?'':' 股')))
    for(const [name,value] of [['买入金额',money(v.amount)],['本金占用（不含费）',v.percent.toFixed(2)+'%'],['止损位预计亏损',money(v.loss)],['止盈位预计净收益',money(v.gain)],['风险 ∶ 收益',v.ratio?'1 ∶ '+v.ratio.toFixed(2):'—']]){
      const row=document.createElement('div')
      row.append(text('span',name),text('b',value));result.append(row)
@@ -72,7 +79,7 @@ function current(){
 }
 function populate(){
  const plan=plans[select.value],b=current()?.data.at(-1)
- const defaults={lot:chinaMarket?100:1,entry:b?.c,fee:0}
+ const defaults={lot:spotSize?1e-8:chinaMarket?100:1,entry:b?.c,fee:0}
  for(const k of fields)input(k).value=plan?.[k]??defaults[k]??''
  $('#szNote').value=plan?.note||''
  $('#sizeOverlay').checked=plan?.show??true
@@ -91,7 +98,7 @@ function open(){
  for(const name of Object.keys(plans))symbols.add(name)
  select.replaceChildren(...[...symbols].map(n=>new Option(n+(plans[n]?' · 已保存':''),n)))
  if(!symbols.size)select.add(new Option('试算',''))
- $('#sizeUnit').textContent=chinaMarket?'A 股 · CNY':'美股 · USD'
+ $('#sizeUnit').textContent=spotSize?i18n.t('虚拟货币')+' · USD':chinaMarket?'A 股 · CNY':'美股 · USD'
  populate();dialog.showModal()
 }
 function persist(next){
@@ -137,7 +144,7 @@ globalThis.planAlerts={active,checkAlerts,open(name){
 if(active().length)syncAlerts()
 $('#sizeFill').onclick=()=>{
  try{
-   const p=read(),v=calculate(p),name=select.value
+   const p=read(),v=calculate(p,spotSize),name=select.value
    if(!name||!v.qty||v.gain<=0)return
    if(localStorage.getItem(key)!==saved)throw Error('计划已变更，请重新打开后再记录')
    if(!plans[name]||fields.some(k=>plans[name][k]!==p[k])||p.note!==plans[name].note||p.show!==plans[name].show||p.alert!==(plans[name].alert||'')){
@@ -156,7 +163,7 @@ $('#sizeQuote').onclick=()=>{input('entry').value=current()?.data.at(-1)?.c??'';
 $('#sizeForm').onsubmit=e=>{
  e.preventDefault()
  try{
-   const plan=read(),v=calculate(plan)
+   const plan=read(),v=calculate(plan,spotSize)
    if(!select.value||!v.qty||v.gain<=0)return
    persist({...plans,[select.value]:plan})
    dialog.close()

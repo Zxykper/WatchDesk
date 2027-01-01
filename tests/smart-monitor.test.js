@@ -125,3 +125,9 @@ test('cooldown survives serialization, weekly and monthly keys follow chart buck
  assert.equal(book['2026-01-05'].first,'09:31:00')
  assert.equal(book['2026-01-05'].last,'14:59:01')
 })
+
+test('crypto reports close on UTC date rollover including weekends',()=>{
+ const book={'2026-12-26':{closed:false}}
+ assert.equal(finalizeReports(book,'2026-12-26 23:59',false,true),false)
+ assert.equal(finalizeReports(book,'2026-12-27 00:00',false,true),true)
+})

@@ -105,6 +105,14 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
  await page.click('#quoteStar')
  assert.deepEqual(await saved(),[false,false,false])
  assert.equal(await page.evaluate(()=>stock.name),preview)
+ if(market==='us')for(const id of ['reviewOpen','pulseOpen','quickPeer']){
+   await page.evaluate(id=>document.getElementById(id).click(),id)
+   await page.waitForSelector('#marketLens[open]')
+   if(id==='quickPeer')await page.waitForFunction(()=>document.querySelector('#marketLens section').innerText.includes('60 '))
+   assert.ok(await page.locator('#marketLens').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
+   await page.keyboard.press('Escape')
+   await page.waitForSelector('#marketLens',{state:'hidden'})
+ }
  console.log(where,'menus passed')
  await page.close()
  assert.deepEqual(errors,[])

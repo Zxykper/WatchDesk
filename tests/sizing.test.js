@@ -40,3 +40,18 @@ test('one-shot price checks ignore stale, future, disabled and invalid quotes',(
  assert.equal(hit('below',99,9999),false)
  assert.equal(hit('above',110,100001),false)
 })
+
+test('crypto budgets use fractional lot units and exact fee boundaries',()=>{
+ const plan={capital:100,budget:10,entry:90000,stop:81000,target:108000,lot:1e-8,fee:1}
+ const v=calculate(plan,true)
+ assert.equal(v.qty,.001)
+ assert.equal(v.amount,90)
+ assert.equal(v.loss,10)
+ assert.equal(v.gain,17)
+ assert.throws(()=>calculate(plan))
+ assert.throws(()=>calculate({...plan,lot:1e-9},true))
+ const {account}=require('../src/journal')
+ const entries=[{name:'BTCUSD',time:'2026-01-01T00:00',side:'buy',qty:1e-8,price:90000,fee:0,tag:'',note:''}]
+ assert.equal(account(entries,false,true).positions[0].qty,1e-8)
+ assert.throws(()=>account(entries,false))
+})

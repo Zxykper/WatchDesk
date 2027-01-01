@@ -677,7 +677,7 @@ function locateSignal(s){
  signalTimer=setTimeout(()=>{selectedSignal=null;draw();events()},3500)
 }
 function signalTime(stamp,lead){
- const day=stamp.slice(0,10),clock=stamp.slice(11),zone=globalThis.chinaMarket?'北京时间':'美东时间'
+ const day=stamp.slice(0,10),clock=stamp.slice(11),zone=globalThis.cryptoMarket?'UTC':globalThis.chinaMarket?'北京时间':'美东时间'
  const el=node('time')
  el.dateTime=stamp.replace(' ','T')
  el.className=clock?'signalClock':'signalDate'
@@ -841,10 +841,10 @@ $('#dataImport').onclick=()=>$('#upload').click()
   ['行情与预警',[
     ['monitorOpen','智能盯盘','自选异动、技术信号、策略命中与持仓风险'],
     ['aiReviewOpen','AI 投研助手','AI 智能复盘、多周期趋势、自选对比、追问与本地报告'],
-    ['reviewOpen','A 股复盘','涨停连板、行业热力图、市场情绪与自选复盘'],
-    ['pulseOpen','异动雷达','市场异动、自选盯盘、板块强弱对比'],
+    ['reviewOpen',chinaMarket?'A 股复盘':'自选复盘',!chinaMarket?'自选涨跌、异动与基准对比':'涨停连板、行业热力图、市场情绪与自选复盘'],
+    ['pulseOpen','异动雷达',!chinaMarket?'自选涨跌、异动与基准对比':'市场异动、自选盯盘、板块强弱对比'],
     ...(chinaMarket?[['flowOpen','明暗资金','暗盘资金、明盘资金、六星榜单、连续流入']]:[]),
-    ['cnMarket','行情中心',chinaMarket?'指数自选、行业板块、资金流向、龙虎榜和市场情绪':'宽基 ETF、行业强弱、自选涨跌和市场情绪'],
+    ['cnMarket','行情中心',globalThis.cryptoMarket?'交易所与实时行情':chinaMarket?'指数自选、行业板块、资金流向、龙虎榜和市场情绪':'宽基 ETF、行业强弱、自选涨跌和市场情绪'],
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
   ]],
   ['选股与回测',[
@@ -885,8 +885,8 @@ $('#dataImport').onclick=()=>$('#upload').click()
     ['fullView','切换全屏','全屏查看或退出全屏'],
     ['sideToggle','切换自选栏','展开或收起自选列表'],
     ['downloadsOpen','行情缓存下载','下载管理 · 板块日线 · 后台进度与续传'],
-    ['healthOpen','行情健康中心','行情源评分、异常隔离、日线缺口修复'],
-    ['feedSummary','行情数据源',chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
+    ['healthOpen','行情健康中心',globalThis.cryptoMarket?'交易所与实时行情':'行情源评分、异常隔离、日线缺口修复'],
+    ['feedSummary','行情数据源',globalThis.cryptoMarket?'交易所与实时行情':chinaMarket?'东方财富 / 腾讯 / 新浪优先级与故障回退':'富途 OpenD、Yahoo Finance、连接检测'],
     ['deskOpen','自定义工作台','左右停靠、分屏、悬浮组件、快捷键与本地备份 · Alt+L'],
     ['widgetMenuBtn','悬浮窗管理','迷你 K 线、悬浮组件管理与停靠'],
     ['keyModeBtn','键盘模式','开启键盘看盘快捷键悬浮窗并支持实时修改按键'],
@@ -903,7 +903,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  try{const v=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(v))saved=v}catch{}
  const favorites=new Set(saved)
  $('#cnMarket').onclick=()=>alert('行情中心未加载，请重启 WatchDesk 服务后刷新页面。')
- const available=id=>chinaMarket||!['reviewOpen','pulseOpen','downloadsOpen'].includes(id)
+ const available=id=>chinaMarket||id!=='downloadsOpen'
  const titles=new Map(groups.flatMap(([,entries])=>entries.filter(([id])=>available(id)).map(([id,title])=>[id,title])))
  const shortcutKey='watchdesk.shortcuts.v1',bar=$('#deskShortcuts'),strip=$('#shortcutList'),editor=$('#shortcutEditor')
  const display=$('#showShortcuts'),mode=$('#shortcutMode'),order=$('#shortcutOrder'),message=$('#shortcutMessage')
@@ -1414,7 +1414,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  add(chart,'K 线缩放与周期',null,null,['timeBar','切换周期','选择分钟、日、周或月线。不同周期会重新计算图中的指标。'],['ohlc','查看单根行情','移动十字光标查看日期、开高低收和成交量。滚轮缩放，拖动平移。'],['reset','回到最新','向左查看历史后，点击最新回到最近一根 K 线。'])
  add(chart,'画线与测量',null,null,['pens','选择工具','选择线段后依次确定起点和终点。测量工具可查看区间变化。'],['magnet','吸附价格','开启磁吸让端点贴近蜡烛。'],['objects','管理画线','打开列表定位对象，修改或移除已有画线。'])
  add(chart,'回放与日线事件',null,null,['replay','逐根回放','选择历史日期开始回放，逐根前进或调整播放速度。退出回放后回到正常行情。'],['chartEvents','日线事件','切换到日线，开启事件标记，查看有数据的事件及区间高低点。'])
- add(chart,'行情中心','cnMarket','marketPanel',[chinaMarket?'sparkDays':'insightView','分时走势',chinaMarket?'小图显示今天的常规交易时段。':'小图显示最近交易日的常规时段，悬停可查看美东日期。'],['marketOrder','切换排序','按当前关注的指标排列自选，留意行情时间。'],['insightTabs','比较市场表现',chinaMarket?'切换行业、资金、龙虎榜与情绪，先确认交易日期。':'比较宽基 ETF 与行业表现，再查看自选股涨跌分布。'])
+ if(!globalThis.cryptoMarket)add(chart,'行情中心','cnMarket','marketPanel',[chinaMarket?'sparkDays':'insightView','分时走势',chinaMarket?'小图显示今天的常规交易时段。':'小图显示最近交易日的常规时段，悬停可查看美东日期。'],['marketOrder','切换排序','按当前关注的指标排列自选，留意行情时间。'],['insightTabs','比较市场表现',chinaMarket?'切换行业、资金、龙虎榜与情绪，先确认交易日期。':'比较宽基 ETF 与行业表现，再查看自选股涨跌分布。'])
  add(chart,'自选股中心','wcOpen','watchCenter',['wcGroup','选择分组','先限定列表范围，再按名称或代码查找。'],['wcHead','排序和筛选','点击列头排序，使用列设置调整显示内容。'],['wcAll','批量管理','先核对所选数量，再执行分组、标记或批量预警。'])
  add(chart,'股票详情与诊断','profileOpen',chinaMarket?'stockProfile':'usProfile',...(chinaMarket?[['profileQuote','核对快照','确认价格日期和市值口径。'],['profilePeriod','切换报告期','查看财务指标，展开历史同期比较同一报告期。'],['peerOpen','强弱对比','选择基准与区间比较走势。']]:[['usTitle','确认代码与交易所','核对市场和最新报价日期，刷新可重新请求详情。'],['usStats','查看指标','留意数据时间与缺失字段，缺失值不能当作零。']]))
  add(chart,'智能盯盘','monitorOpen','monitorDesk',['monScope','监测范围','选择自选范围，检查本次覆盖数量。'],['monFilters','筛选信号','按信号或风险分组查看，点击股票回到图表核实。'])
@@ -1443,7 +1443,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  add(data,'备份与恢复','deskOpen','deskPanel',['backupSave','选择备份内容','在本地数据管理，勾选自选、布局、公式库等项目并导出。'],['backupLoad','恢复前核对','先备份当前市场，再核对覆盖范围。跨设备迁移可单独勾选交易日志和模拟账户。'])
  add(data,'缓存设置','preferencesOpen','preferences',['prefLimit','管理容量','普通日线按市场设置上限，最长保留 7 天。'],['prefClearCache','清空范围','只清空当前市场普通日线，不影响自选及手动选股库。'])
  add(data,'模型与 API 设置','preferencesOpen','preferences',['prefProvider','选择服务商','选股、公式修复和投研共用此服务配置。'],['prefModel','核对模型','记住模型只保存服务商和模型名。生成时密钥会发送给所选服务进行认证。'])
- add(data,'行情数据源','feedSummary','providers',['providerHeading','核对数据源',chinaMarket?'日线与快照可分别选择优先来源，切换后检查最新时间。':'按需选择 Yahoo Finance 或富途 OpenD，检查连接和行情权限。'],['providerClose','确认切换','保存前留意页面中的重载提示，先保留未完成的编辑。'])
+ if(!globalThis.cryptoMarket)add(data,'行情数据源','feedSummary','providers',['providerHeading','核对数据源',chinaMarket?'日线与快照可分别选择优先来源，切换后检查最新时间。':'按需选择 Yahoo Finance 或富途 OpenD，检查连接和行情权限。'],['providerClose','确认切换','保存前留意页面中的重载提示，先保留未完成的编辑。'])
  add(data,'行情质量','qualityBtn','qualityPanel',['qualityStock','检查时间','核对行情来源和最后一根 K 线时间，区分延迟和停牌。'],['checkHistory','核查历史 K 线','对照交易日期或检查时段内的分钟记录，缺口需要进一步核实。'],['dailySettings','缓存与缺口','本地缓存可能不是最新。推算蜡烛仅供显示，不参与指标和回测。'])
  add(data,'独立窗口','windowsOpen','windowMenu',['windowTitle','选择窗口','选择图表、自选或其他可用窗口，将它拖至第二块屏幕。'],['windowHint','多屏使用','若窗口未打开，检查浏览器是否允许弹窗。'])
  add(data,'导入日线 CSV','featuresBtn','features',['featureQuery','找到导入入口','按 Ctrl + K 搜索「导入日线 CSV」。先准备日期、开高低收和成交量列。'],['featuresTitle','核对数据','选择本地文件后核对日期顺序与单位。导入历史行情不提供实时推送。'])
@@ -2060,9 +2060,9 @@ $('#dataImport').onclick=()=>$('#upload').click()
      btn.setAttribute('aria-pressed',String(btn.dataset.themePick===themeName))
    }
    $('#prefMarket').textContent=globalThis.cryptoMarket?'虚拟货币':chinaMarket?'A 股':'美股'
-   $('#prefFeed').textContent=chinaMarket?'日线优先 '+(feedPrefs.day==='tencent'?'腾讯':'东方财富')+' · 快照优先 '+(feedPrefs.tick==='sina'?'新浪':'腾讯'):(useFutu?'富途 OpenD':'Yahoo Finance')
-   const noChart=$('#qualityBtn').hidden
-   $('#prefQuality').textContent=noChart?'查看在线行情时可用':'查看报价时间、连接状态及分钟线显示选项'
+   $('#prefFeed').textContent=globalThis.cryptoMarket?spotVenue[0].toUpperCase()+spotVenue.slice(1)+' · USD · UTC':chinaMarket?'日线优先 '+(feedPrefs.day==='tencent'?'腾讯':'东方财富')+' · 快照优先 '+(feedPrefs.tick==='sina'?'新浪':'腾讯'):(useFutu?'富途 OpenD':'Yahoo Finance')
+   const noChart=!globalThis.cryptoMarket&&$('#qualityBtn').hidden
+   $('#prefQuality').textContent=globalThis.cryptoMarket?'交易所与实时行情':noChart?'查看在线行情时可用':'查看报价时间、连接状态及分钟线显示选项'
    $('#prefQuality').parentElement.disabled=noChart
    $('#prefAlarm').textContent=($('#alarmBtn').title||'管理规则与最近触发').replace(/^(?:预警中心|Alert center)\s*[·・]\s*/,'')
    $('#prefVersion').textContent='观澜 WatchDesk '+$('.brandVer').textContent
@@ -2144,3 +2144,134 @@ $('#dataImport').onclick=()=>$('#upload').click()
   strip.addEventListener('focusin',reveal)
  }
 })()
+
+/* Use the loaded watchlist, never the broker's portfolio or a synthetic universe. */
+if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>{
+ if(chinaMarket||!window.deskPrivacy?.accepted)return
+ const spot=!!globalThis.cryptoMarket,t=i18n.t
+ const get=id=>document.getElementById(id)
+ const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
+ const panel=make('dialog'),head=make('div'),title=make('strong'),close=make('button','×')
+ panel.id='marketLens';panel.tabIndex=-1
+ title.id='lensTitle';panel.setAttribute('aria-labelledby',title.id)
+ close.setAttribute('aria-label',t('关闭'));close.onclick=()=>panel.close()
+ head.append(title,close)
+ const meta=make('small'),tabs=make('div'),body=make('section')
+ body.setAttribute('aria-live','polite')
+ panel.append(head,meta,tabs,body);document.body.append(panel)
+ const labels=['自选复盘','异动雷达','强弱对比','行情质量']
+ let active=0,serial=0,timer,base=spot?'BTCUSD':'SPY'
+ const samples=new Map()
+ function rapid(id){
+   const q=ticks.get(id),now=Date.now()
+   if(!q||!(q.price>0)||!Number.isFinite(q.time)||q.time>now||now-q.time>30000)return null
+   const history=(samples.get(id)||[]).filter(x=>now-x.time<=105000)
+   if(!history.length||q.time>history.at(-1).time)history.push({time:q.time,price:q.price})
+   samples.set(id,history.slice(-24))
+   const ref=history.find(x=>q.time-x.time>=50000&&q.time-x.time<=75000)
+   return ref?100*(q.price/ref.price-1):null
+ }
+ const percent=n=>Number.isFinite(n)?(n>0?'+':'')+n.toFixed(2)+'%':'—'
+ function row(label,value,change){
+   const line=make('div'),v=make('strong',value)
+   if(change)v.style.color=contrast(change>0?up:down)
+   line.append(make('span',label),v);body.append(line)
+ }
+ function changeOf(item){
+   const tick=ticks.get(item.name)
+   if(spot)return globalThis.spotDesk?.asset(item.name)?.change
+   if(tick?.price>0&&tick.prev>0)return (tick.price/tick.prev-1)*100
+   const bars=item.data,last=bars.at(-1),prev=bars.at(-2)
+   return prev?.c>0?(last.c/prev.c-1)*100:null
+ }
+ async function compare(ticket){
+   const options=make('div')
+   for(const name of spot?['BTCUSD','ETHUSD']:['SPY','QQQ']){
+     const b=make('button',name);b.disabled=name===stock.name;b.setAttribute('aria-pressed',String(base===name))
+     b.onclick=()=>{base=name;draw()};options.append(b)
+   }
+   body.append(options)
+   const item=stock
+   if(!item.remote||replay){row(t('等待行情'),'—');return}
+   const status=make('p',t('加载中…'));body.append(status)
+   try{
+     const ref=[item,...stocks].find(x=>x.name===base)||await dailyRequest(base,false,true)
+     if(ticket!==serial||stock!==item)return
+     const index=new Map(ref.data.map(b=>[b.date,b.c]))
+     const common=item.data.filter(b=>b.c>0&&index.get(b.date)>0)
+     const end=common.at(-1)
+     status.textContent=item.name+' / '+base+' · '+(end?.date||'—')+' · '+t('共同交易日收益差（百分点）')
+     for(const n of [1,5,20,60]){
+       const start=common.at(-1-n)
+       const diff=start?100*(end.c/start.c-index.get(end.date)/index.get(start.date)):null
+       row(n+' '+t('日线'),diff==null?'—':(diff>0?'+':'')+diff.toFixed(2),diff)
+     }
+   }catch{if(ticket===serial)status.textContent=t('暂无行情')}
+ }
+ function draw(){
+   const ticket=++serial
+   title.textContent=t(labels[active])
+   for(const [n,b] of [...tabs.children].entries())b.setAttribute('aria-pressed',String(active===n))
+   body.replaceChildren()
+   const health=globalThis.spotDesk?.health(),r=globalThis.spotDesk?.asset(stock.name)
+   const stamp=ms=>ms?etStamp(ms)+(spot?' UTC':' ET'):'—'
+   meta.textContent=spot?health.exchange+' · '+stamp(health.received):t('美股')+' · '+get('source').textContent+' · '+(ticks.get(stock.name)?.time?stamp(ticks.get(stock.name).time):stock.data.at(-1)?.date||'—')
+   if(active===2){compare(ticket);return}
+   if(active===3){
+     row(t('报价来源'),health.exchange)
+     row(t('快照'),stamp(health.received))
+     row(t('实时推送'),health.connected&&health.lastTick?stamp(health.lastTick):t('暂用快照'))
+     row(t('美元汇率'),r?.rate>0?r.sourceQuote+' × '+r.rate+' · '+(r.fxSource||'—'):'—')
+     row(t('有效期至'),stamp(r?.expires))
+     row(t('日线'),stock.remote?stock.name+' · '+stock.data.at(-1).date:'—')
+     const open=make('button',t('交易所与实时行情'));open.onclick=()=>{panel.close();get('feedSummary').click()};body.append(open)
+     return
+   }
+   const saved=new Set(savedNames)
+   const list=stocks.filter(x=>x.remote&&saved.has(x.name)).map(x=>[x.name,changeOf(x)]).filter(x=>Number.isFinite(x[1]))
+   const gains=list.filter(x=>x[1]>0).length,losses=list.filter(x=>x[1]<0).length
+   const summary=make('p',t('已加载自选')+' '+list.length+' / '+savedNames.length+' · '+(spot?(spotVenue==='kraken'?'UTC 00:00':'24h'):t('快照或最近日线')))
+   body.append(summary)
+   if(active===0){
+     row(t('上涨 / 平盘 / 下跌'),[gains,list.length-gains-losses,losses].join(' / '))
+     const mean=list.length?list.reduce((a,b)=>a+b[1],0)/list.length:null
+     row(t('平均涨跌幅'),percent(mean),mean)
+   }else{
+     const moves=list.map(([id])=>[id,rapid(id)]).filter(([,v])=>Math.abs(v)>=1).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
+     body.append(make('small',t('近 1 分钟波动 ≥ 1% · 仅记录打开期间的有效报价')))
+     if(!moves.length)body.append(make('p',t('暂无符合条件的样本')))
+     for(const [id,v] of moves.slice(0,5))row(id,percent(v),v)
+     body.append(make('small',t('按涨跌幅绝对值排序，每 5 秒刷新')))
+   }
+   list.sort((a,b)=>active?Math.abs(b[1])-Math.abs(a[1]):b[1]-a[1])
+   for(const [id,v] of list.slice(0,20))row(id,percent(v),v)
+ }
+ function show(index){
+   active=index;clearInterval(timer)
+   if(index===2&&base===stock.name)base=spot?(base==='BTCUSD'?'ETHUSD':'BTCUSD'):(base==='SPY'?'QQQ':'SPY')
+   if(!panel.open){panel.showModal();panel.focus()}
+   draw()
+   if(index===1||index===3)timer=setInterval(()=>{if(!document.hidden&&!body.contains(document.activeElement))draw()},5000)
+ }
+ panel.onclose=()=>{serial++;samples.clear();clearInterval(timer)}
+ for(const [n,id] of ['reviewOpen','pulseOpen','quickPeer','qualityBtn'].entries()){
+   const button=make('button',t(labels[n]))
+   button.onclick=()=>n===3&&!spot?(panel.close(),get(id).click()):show(n)
+   tabs.append(button)
+   if(n===3&&!spot)continue
+   const trigger=get(id)
+   if(n<2){
+     trigger.hidden=false
+     trigger.title=t(labels[n])
+     trigger.setAttribute('aria-label',trigger.title)
+   }
+   trigger.setAttribute('aria-controls',panel.id)
+   trigger.onclick=()=>show(n)
+ }
+ if(spot){
+   get('healthOpen').onclick=()=>show(3)
+   document.querySelector('[data-open="qualityBtn"] strong').textContent=t('行情质量')
+   const link=document.querySelector('[data-open="healthOpen"] small')
+   if(link)link.textContent=t('交易所与实时行情')
+ }
+})

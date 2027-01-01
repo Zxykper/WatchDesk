@@ -1,7 +1,7 @@
 ;(function(){
 const epsilon=1e-8
 // Plan attribution only. The account ledger retains weighted-average cost.
-function executions(events){
+function executions(events,tolerance){
  const queues=new Map(),results=[]
  for(const t of events){
    const plan=t.plan
@@ -18,12 +18,12 @@ function executions(events){
      continue
    }
    let rest=t.qty
-   while(rest>epsilon&&q.head<q.lots.length){
+   while(rest>tolerance&&q.head<q.lots.length){
      const lot=q.lots[q.head],qty=Math.min(rest,lot.left)
      lot.proceeds+=qty*t.price
      lot.pnl+=qty*(t.price-lot.buy.price-t.fee/t.qty-lot.buy.fee/lot.buy.qty)
      lot.sold+=qty;lot.left-=qty;rest-=qty
-     if(lot.left<epsilon){lot.left=0;q.head++}
+     if(lot.left<tolerance){lot.left=0;q.head++}
    }
  }
  return results
@@ -34,9 +34,9 @@ function account(records,cn,spot=false){
  const format=spot?/^[\p{L}\p{N}._-]{1,40}$/u:cn?/^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ|92\d{4}\.BJ)$/:/^[A-Z][A-Z0-9]{0,8}(-[A-Z]{1,2})?$/
  for(const t of records.map((t,index)=>({...t,index})).sort((a,b)=>a.time.localeCompare(b.time))){
    const {name,time,side,price,qty,fee}=t
-   if(typeof name!=='string'||!format.test(name))throw Error(cn?'请输入 A 股代码，如 600519.SH':'请输入美股代码，如 AAPL')
+   if(typeof name!=='string'||!format.test(name))throw Error(spot?'请输入币种代码':cn?'请输入 A 股代码，如 600519.SH':'请输入美股代码，如 AAPL')
    if(typeof time!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(time)||!Number.isFinite(Date.parse(time+'Z'))||new Date(time+'Z').toISOString().slice(0,16)!==time)throw Error('请检查成交时间')
-   if(!['buy','sell'].includes(side)||![qty,price,fee].every(n=>Number.isFinite(n)&&n<=1e12)||qty<(spot?1e-8:1e-6)||price<(spot?1e-14:1e-6)||fee<0||cn&&!Number.isInteger(qty))throw Error('请检查成交价、数量和税费，A 股数量须为整数股')
+   if(!['buy','sell'].includes(side)||![qty,price,fee].every(n=>Number.isFinite(n)&&n<=1e12)||qty<(spot?1e-8:1e-6)||price<(spot?1e-14:1e-6)||fee<0||cn&&!Number.isInteger(qty))throw Error(spot?'请检查币价、数量和费用':'请检查成交价、数量和税费，A 股数量须为整数股')
    if(typeof t.tag!=='string'||t.tag.length>32||typeof t.note!=='string'||t.note.length>300)throw Error('标签或笔记格式不正确')
    const p=positions.get(name)||{name,qty:0,cost:0}
    let basis=0,pnl=null
@@ -54,7 +54,7 @@ function account(records,cn,spot=false){
    positions.set(name,p)
    events.push({...t,pnl,basis})
  }
- return {events,executions:executions(events),positions:[...positions.values()].filter(p=>p.qty>0)}
+ return {events,executions:executions(events,tolerance),positions:[...positions.values()].filter(p=>p.qty>0)}
 }
 function summary(events){
  const sales=events.filter(t=>t.side==='sell')
@@ -185,24 +185,25 @@ function mark(p,bar){
 if(typeof module!=='undefined'){module.exports={account,summary,mark,calendar,tradeBars,portfolio,riskPlan,assessRisk};return}
 globalThis.paperBars=tradeBars
 globalThis.journalAccount=account
+const spotJournal=!!globalThis.cryptoMarket
 const key='watchdesk.journal.v1',cn=chinaMarket,unit=cn?'CNY':'USD'
 const dlg=$('#journal'),form=$('#jForm'),error=$('#jError'),filter=$('#jSymbol'),month=$('#jMonth')
 const val=id=>$('#j'+id).value.trim()
 const num=n=>n==null?'—':n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
-const precise=n=>n.toLocaleString('en-US',{maximumFractionDigits:6})
+const precise=n=>n.toLocaleString('en-US',{maximumFractionDigits:spotJournal?14:6})
 const pct=n=>n==null?'—':(100*n).toFixed(2)+'%'
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
 let entries=[],snapshot,editing=-1,tab='history',book
-globalThis.journalReviewPosition=symbol=>account(JSON.parse(localStorage.getItem(key)??'[]'),cn).positions.find(p=>p.name===symbol)
+globalThis.journalReviewPosition=symbol=>account(JSON.parse(localStorage.getItem(key)??'[]'),cn,spotJournal).positions.find(p=>p.name===symbol)
 function load(){
  snapshot=localStorage.getItem(key)
  const data=JSON.parse(snapshot??'[]')
- book=account(data,cn)
+ book=account(data,cn,spotJournal)
  entries=data
 }
 function save(data){
  if(paperBook)throw Error('模拟日志只读')
- const next=account(data,cn),json=JSON.stringify(data)
+ const next=account(data,cn,spotJournal),json=JSON.stringify(data)
  if(localStorage.getItem(key)!==snapshot)throw Error('日志已在其他窗口更新，请重新打开')
  localStorage.setItem(key,json)
  snapshot=json;entries=data;book=next
@@ -315,7 +316,7 @@ function riskPreview(){
  const p=riskBook.find(p=>p.name===riskSelect.value)
  if(!p)return
  const line=$('#riskCalc'),cost=p.cost/p.qty
- const base='均价 '+precise(cost)+' · '+precise(p.qty)+' 股'
+ const base='均价 '+precise(cost)+' · '+precise(p.qty)+(spotJournal?'':' 股')
  try{
    const {loss,gain,ratio}=riskPlan(p,riskSettings())
    line.textContent=base+'　止损位盈亏 '+num(loss==null?null:-loss)+'　止盈位盈亏 '+num(gain)+'　风险∶收益 '+(ratio==null?'—':'1 ∶ '+ratio.toFixed(2))
@@ -418,7 +419,7 @@ function reloadRisk(){
  try{
    plans=JSON.parse(localStorage.getItem(riskKey)||'{}')
    const data=JSON.parse(localStorage.getItem(key)||'[]')
-   riskBook=account(data,cn).positions
+   riskBook=account(data,cn,spotJournal).positions
    for(const name of Object.keys(plans)){
      const p=riskBook.find(p=>p.name===name)
      if(!p)delete plans[name]
@@ -498,10 +499,10 @@ function showPositions(row){
  if(!priced)key.textContent=items.length?'暂无有效报价，请刷新估值。':'记录买入成交后可查看持仓分布。'
  const counts=[items.filter(p=>p.pnl>epsilon).length,items.filter(p=>p.pnl< -epsilon).length]
  $('#jBreadth').textContent='盈利 '+counts[0]+'　亏损 '+counts[1]+'　持平 '+(priced-counts[0]-counts[1])
- $('#jCoverage').textContent=partial?'缺价 '+(items.length-priced)+' 只，市值、占比和盈亏仅覆盖成本 '+num(covered)+' '+unit+' 的持仓。':'占比以股票持仓市值为分母，不含现金。'
+ $('#jCoverage').textContent=partial?'缺价 '+(items.length-priced)+' 只，市值、占比和盈亏仅覆盖成本 '+num(covered)+' '+unit+' 的持仓。':'占比以持仓市值为分母，不含现金。'
  const sort=$('#jSort').value
  if(sort!=='amount')items.sort((a,b)=>a[sort]==null?Number(b[sort]!=null):b[sort]==null?-1:b[sort]-a[sort])
- row(['股票 / 明细','数量','平均成本','成本合计','日线日期','收盘价','市值','占比','浮动盈亏','收益率'],true)
+ row([spotJournal?'币种 / 明细':'股票 / 明细','数量','平均成本','成本合计','日线日期','收盘价','市值','占比','浮动盈亏','收益率'],true)
  for(const p of items){
    const link=node('button',p.name)
    link.title=(p.title||p.name)+' · 查看成交明细'
@@ -516,7 +517,7 @@ function showPositions(row){
    }
    row([link,precise(p.qty),precise(p.cost/p.qty),num(p.cost),stamp,valid?precise(p.bar.c):'—',num(p.amount),pct(p.weight),tone(node('strong',num(p.pnl)),p.pnl),tone(node('strong',pct(p.rate)),p.rate)])
  }
- return '按全部成交计算当前持仓，使用各股最近可用的原始日线收盘价。盘中价格可能变化，日期可能不同。点击代码查看成交明细。'
+ return '按全部成交计算当前持仓，使用各标的最近可用的原始日线收盘价。盘中价格可能变化，日期可能不同。点击代码查看成交明细。'
 }
 function stopUpdate(){
  batch++
@@ -570,7 +571,7 @@ dlg.addEventListener('close',()=>{
 function render(){
  const source=paperBook||book
  const last=filter.value
- filter.replaceChildren(new Option('全部股票',''))
+ filter.replaceChildren(new Option(spotJournal?i18n.t('全部币种'):'全部股票',''))
  for(const name of [...new Set(source.events.map(t=>t.name))].sort())filter.add(new Option(name,name,false,name===last))
  const match=t=>!filter.value||t.name===filter.value
  const scoped=source.events.filter(match)
@@ -670,7 +671,7 @@ function render(){
  $('#jHint').textContent=hint+(paperBook?' 模拟成交自动记账，只读。按加权平均成本计算，使用模拟成交时的市场时间。':'')
 }
 function now(){
- const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:cn?'Asia/Shanghai':'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts()
+ const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:spotJournal?'UTC':cn?'Asia/Shanghai':'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts()
  const p=Object.fromEntries(parts.map(x=>[x.type,x.value]))
  return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute
 }
@@ -679,7 +680,7 @@ function editor(i){
  linkedPlan=entries[i]?.plan||null
  $('#jCode').readOnly=$('#jSide').disabled=!!linkedPlan
  $('#jPlanHint').hidden=!linkedPlan
- if(linkedPlan)$('#jPlanHint').textContent='关联计划 · 买入 '+linkedPlan.entry+' × '+linkedPlan.qty+' 股'
+ if(linkedPlan)$('#jPlanHint').textContent='关联计划 · 买入 '+linkedPlan.entry+' × '+linkedPlan.qty+(spotJournal?'':' 股')
  editing=i
  const t=entries[i]||{name:(tab!=='open'&&filter.value)||(stock.remote&&!stock.index?stock.name:''),time:now(),side:'buy',fee:0}
  for(const [id,k] of Object.entries({Code:'name',Side:'side',Time:'time',Price:'price',Qty:'qty',Fee:'fee',Tag:'tag',Note:'note'}))$('#j'+id).value=t[k]??''
@@ -713,6 +714,7 @@ form.onsubmit=e=>{
  if(cn&&/^\d{6}$/.test(name))name+=/^(60|68)/.test(name)?'.SH':name.startsWith('92')?'.BJ':'.SZ'
  const t={name,time:val('Time'),side:val('Side'),qty:+val('Qty'),price:+val('Price'),fee:+val('Fee'),tag:val('Tag'),note:val('Note')}
  try{
+   if(spotJournal&&+t.qty.toFixed(8)!==t.qty)throw Error('交易单位最多 8 位小数')
    if(t.time>now())throw Error('成交时间不能晚于当前市场时间')
    if(linkedPlan)t.plan=linkedPlan
    const data=entries.slice()
@@ -827,7 +829,7 @@ globalThis.journalOverlay=(g,{start,end,x,y,width,A,idx,empty})=>{
  if(!detail)return
  tip.replaceChildren(node('strong','成交日志 · 原始成交价 · '+unit))
  for(const t of detail.slice(0,Math.max(1,Math.min(5,Math.floor((A-58)/22))))){
-   tip.append(node('div',t.time.replace('T',' ')+'　'+(t.side==='buy'?'买入':'卖出')+' '+precise(t.qty)+' 股 × '+precise(t.price)+'　税费 '+num(t.fee)+(t.pnl==null?'':'　盈亏 '+num(t.pnl))))
+   tip.append(node('div',t.time.replace('T',' ')+'　'+(t.side==='buy'?'买入':'卖出')+' '+precise(t.qty)+(spotJournal?' × ':' 股 × ')+precise(t.price)+'　税费 '+num(t.fee)+(t.pnl==null?'':'　盈亏 '+num(t.pnl))))
  }
  if(detail.length>=tip.childElementCount)tip.append(node('small','共 '+detail.length+' 笔，完整明细请查看日志'))
  tip.style.left=anchor>width/2?'8px':'auto'
@@ -837,8 +839,15 @@ globalThis.journalOverlay=(g,{start,end,x,y,width,A,idx,empty})=>{
  tip.hidden=false
 }
 $('#jClose').onclick=()=>dlg.close()
-$('#jMarket').textContent=cn?'A 股 · 人民币 · 北京时间':'美股 · 美元 · 美东时间'
-$('#jCode').placeholder=cn?'600519.SH':'AAPL'
+if(spotJournal){
+ $('#jCode').parentNode.firstChild.textContent=i18n.t('币种')
+ $('#jTime').parentNode.firstChild.textContent=i18n.t('成交时间')+' UTC'
+ $('#jQty').min=$('#jQty').step='0.00000001'
+ $('#jPrice').min='0.00000000000001'
+ $('#jQty').parentNode.firstChild.textContent=i18n.t('数量')
+}
+$('#jMarket').textContent=spotJournal?i18n.t('虚拟货币 · 美元 · UTC'):cn?'A 股 · 人民币 · 北京时间':'美股 · 美元 · 美东时间'
+$('#jCode').placeholder=spotJournal?'BTCUSD':cn?'600519.SH':'AAPL'
 $('#positionsOpen').onclick=e=>{
  if(!dlg.open){e.stopPropagation();tab='open';$('#journalOpen').click()}
 }
@@ -860,7 +869,7 @@ $('#simExport').onclick=()=>{
 $('#jExport').onclick=()=>{
  if(paperBook)return
  const a=node('a','')
- a.href=URL.createObjectURL(new Blob([JSON.stringify({unit,entries},null,2)],{type:'application/json'}))
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({unit,entries,venue:spotJournal?spotVenue:undefined},null,2)],{type:'application/json'}))
  a.download='WatchDesk-'+unit+'-'+now().slice(0,10)+'.json'
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
@@ -872,8 +881,9 @@ $('#jFile').onchange=async e=>{
  try{
    if(file.size>5000000)throw Error('文件过大')
    const data=JSON.parse(await file.text())
-   if(data.unit!==unit||!Array.isArray(data.entries))throw Error('请选择本市场的日志备份')
-   account(data.entries,cn)
+   if((data.venue!==undefined&&data.venue!==(spotJournal?spotVenue:undefined))||data.unit!==unit||!Array.isArray(data.entries))throw Error('请选择本市场的日志备份')
+   if(spotJournal&&!data.venue&&!confirm(i18n.t('旧备份没有交易所标记，请确认属于当前交易所。旧时间将按原值保留。')))return
+   account(data.entries,cn,spotJournal)
    const current=now()
    if(data.entries.some(t=>t.time>current))throw Error('备份中包含未来成交')
    if(confirm('用备份中的 '+data.entries.length+' 笔成交替换当前市场的 '+entries.length+' 笔记录？'))save(data.entries)
