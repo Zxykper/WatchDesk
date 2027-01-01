@@ -1464,6 +1464,24 @@ cv.onwheel=e=>{
  globalThis.extendMinutes?.()
  draw()
 }
+// Keep the selected period in view without scrolling the chart or resetting a manual swipe.
+{
+ const bar=$('#timeBar'),group=$('#periods')
+ let frame
+ function revealPeriod(){
+   if(frame||!matchMedia('(max-width:720px)').matches)return
+   frame=requestAnimationFrame(()=>{
+     frame=0
+     const selected=group.querySelector('button.on:not([hidden])')
+     if(!selected||!bar.clientWidth||!selected.getClientRects().length)return
+     const r=selected.getBoundingClientRect(),bounds=bar.getBoundingClientRect()
+     if(r.left<bounds.left-1)bar.scrollLeft+=r.left-bounds.left
+     else if(r.right>bounds.right+1)bar.scrollLeft+=r.right-bounds.right
+   })
+ }
+ new ResizeObserver(revealPeriod).observe(bar)
+ if(globalThis.MutationObserver)new MutationObserver(revealPeriod).observe(group,{subtree:true,attributes:true,attributeFilter:['class','hidden']})
+}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
  if(b.dataset.mode===mode&&!replay&&!document.body.classList.contains('trendMode')&&(end<rows.length||count!==defaultCount()))$('#reset').click()
  else setPeriod(b.dataset.mode)

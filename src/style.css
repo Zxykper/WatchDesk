@@ -9889,12 +9889,7 @@ body dialog#lab:has(#labControls:not([hidden]) #testOptions:not([hidden])){
   padding-right:0!important;
   border-right:0!important;
  }
- body #chartToolbar #calendarPeriods{
-  order:-1;
-  margin-right:4px!important;
-  padding-right:6px!important;
-  border-right:1px solid var(--edge-ui)!important;
- }
+
  body #chartToolbar #periods button{
   height:32px!important;
   padding:0 7px!important;
@@ -12747,9 +12742,8 @@ body #watchGrid #list .row{font-variant-numeric:tabular-nums}
 /* Shared alignment for the quote, timeframe and OHLC strip. */
 
 @media(max-width:720px){
+ body #chartToolbar #periods button{justify-content:center;text-align:center}
  body #chartToolbar #timeBar #periods{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important}
- body #chartToolbar #periods #calendarPeriods button:first-child{justify-content:flex-start;text-align:left;border-inline-start:0!important;padding-inline-start:0!important}
- body #chartToolbar #periods #calendarPeriods button:first-child::after{margin-inline-start:0}
  body #plot>#readings{left:4px;right:4px;padding-inline:5px!important;box-shadow:none!important}
  body #chartToolbar #timeBar{border-radius:0!important;box-shadow:none!important}
 }
