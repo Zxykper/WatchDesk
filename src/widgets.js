@@ -213,7 +213,7 @@ function layoutSide(){
  const ids=visible.filter(id=>id==='watch'||(id==='cnBook'?orderBook.open:!sidePrefs.signalsFolded))
  const group=ids.join('.')
  if(sideDrag&&sideDrag.group!==group)endSideDrag(false)
- const weights=sideDrag?.weights||sidePrefs.ratios[group]
+ const weights=globalThis.cryptoMarket?null:sideDrag?.weights||sidePrefs.ratios[group]
  sidebar.classList.toggle('wdSignalsFolded',desktop&&sidePrefs.signalsFolded)
  foldSignal.setAttribute('aria-expanded',String(!sidePrefs.signalsFolded))
  sidebar.classList.toggle('wdSized',!!weights||ids.length===1&&ids[0]==='watch')
@@ -222,7 +222,8 @@ function layoutSide(){
    if(ids.includes(id))sidebar.style.setProperty('--portion-'+id,String((weights?.[id]??1)*100))
    const grip=splitters.get(id)
    if(!grip)continue
-   if(n>=ordered.length-1){grip.remove();continue}
+   // The spot book between watchlist and signals is not a resizable side panel.
+   if(globalThis.cryptoMarket||n>=ordered.length-1){grip.remove();continue}
    const upper=anchors.get(ordered[n]).el,below=anchors.get(ordered[n+1]).el
    if(upper.nextSibling!==grip)upper.after(grip)
    grip.setAttribute('aria-controls',upper.id+' '+below.id)

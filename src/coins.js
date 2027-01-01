@@ -81,6 +81,7 @@ function quote(){
  el('feedState').hidden=false
  $('metrics').textContent=[pair(r),(r.fxSource||'Kraken')+' · '+r.sourceQuote+'/USD × '+fmt(r.rate),stock.historyQuote?t('K 线')+' '+stock.historyQuote+' → USD':'','24h '+t('成交额')+' ≈ '+compact(r.amount)+' '+r.quote,r.high?'H '+fmt(r.high)+'  L '+fmt(r.low):''].filter(Boolean).join(' · ')
  $('target').textContent=pair(r);$('add').disabled=false
+ $('star').hidden=!stock.spotBars.length
  $('star').textContent=savedNames.includes(stock.name)?'★':'☆'
  $('star').setAttribute('aria-pressed',String(savedNames.includes(stock.name)))
  $('star').title=t(savedNames.includes(stock.name)?'移出自选':'加入自选')
@@ -114,6 +115,7 @@ el('profileOpen').onclick=()=>{
 }
 el('profileRefresh').onclick=()=>poll()
 function hero(){
+ $('star').hidden=!stock.spotBars?.length||!!replay||!byId.has(stock.name)
  if(!stock.spotBars)return
  globalThis.paperDesk?.selectSpot()
  globalThis.refreshMarketFacts?.()
@@ -463,7 +465,7 @@ function toggle(){
  watch(savedNames.includes(stock.name)?savedNames.filter(n=>n!==stock.name):[stock.name,...savedNames])
 }
 const star=node('button','☆')
-star.id='spot-star';star.setAttribute('aria-label',t('自选'));star.onclick=toggle
+star.hidden=true;star.id='spot-star';star.setAttribute('aria-label',t('自选'));star.onclick=toggle
 el('name').before(star)
 el('remove').onclick=toggle
 el('cnMarket').onclick=openPanel

@@ -99,6 +99,7 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
  assert.deepEqual(await saved(),[true,true,true])
  await page.waitForFunction(()=>{
    const star=document.getElementById('quoteStar')
+   if(innerWidth<=720&&getComputedStyle(star).fontSize!=='16px')return false
    return star.getBoundingClientRect().right<=document.getElementById('name').getBoundingClientRect().left&&getComputedStyle(star).color==='rgb(255, 202, 40)'
  })
  await page.click('#quoteStar')

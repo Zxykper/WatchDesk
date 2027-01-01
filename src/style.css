@@ -12986,14 +12986,28 @@ body #heroMain #stockIdentity :is(#quoteStar,#spot-star)[aria-pressed=true],
 body #spot-panel .spotFav[aria-pressed=true]{color:#ffca28!important;text-shadow:0 0 1px #754b00}
 body #watchSidebar #dataInfo.wdBook{margin:0;padding:6px 10px}
 body #watchSidebar #dataInfo.wdBook>div{max-height:none;overflow:visible}
-body #watchSidebar #dataInfo.wdBook .wdBookLine{font-size:12px;padding:2px;line-height:1.35}
-body #watchSidebar #dataInfo.wdBook small{padding:2px 0}
+#watchSidebar #dataInfo.wdBook summary{color:var(--text-ui);font-size:14px;font-weight:600}
+#watchSidebar #dataInfo.wdBook small{color:var(--muted);font-size:12px;padding:2px 0;font-weight:400}
+#watchSidebar #dataInfo.wdBook summary small{display:inline;margin-left:8px}
+#watchSidebar #dataInfo.wdBook>div>small:first-child{margin-bottom:4px}
+#watchSidebar #dataInfo.wdBook .wdBookLine{
+ grid-template-columns:minmax(38px,1fr) minmax(max-content,1.4fr) minmax(max-content,1.5fr);
+ font-size:12px;padding:0;line-height:20px;background:none;gap:0
+}
+#watchSidebar #dataInfo .wdBookLine span:first-child{text-align:left;color:var(--muted)}
+#watchSidebar #dataInfo .wdBookLine b{display:block;text-align:right;font-weight:500}
+#watchSidebar #dataInfo .wdBookLine span:last-child{
+ margin-left:10px;padding-right:4px;color:var(--text-ui);
+ background:linear-gradient(to left,color-mix(in srgb,var(--direction) var(--bookTint,15%),transparent) var(--depth),transparent var(--depth))
+}
+body[data-theme=light] #dataInfo{--bookTint:28%}
+#watchSidebar #dataInfo .wdBookLine+small{border-block:1px dashed var(--edge-ui);margin:4px 0;text-align:center;line-height:18px}
 @media(min-width:721px){
  body aside#watchSidebar.wdSignalsFolded>#eventBox{min-height:0!important;flex:0 0 auto!important;padding-block:5px}
- html.spotWorkspace body aside#watchSidebar.wdSignalsFolded>#watchModule{flex:0 1 auto!important;min-height:145px;max-height:100%;overflow:hidden}
- html.spotWorkspace body aside#watchSidebar.wdSignalsFolded>#watchModule #watchGrid{flex:0 1 auto!important}
+ html.spotWorkspace body aside#watchSidebar>#watchModule{flex:0 1 auto!important;min-height:145px;max-height:100%;overflow:hidden}
+ html.spotWorkspace body aside#watchSidebar>#watchModule #watchGrid{flex:0 1 auto!important}
  body aside#watchSidebar:has(>#dataInfo.wdBook[open]){overflow-y:auto;scrollbar-width:none}
 }
 @media(max-width:720px){
- body #heroMain #stockIdentity :is(#quoteStar,#spot-star){width:30px;height:32px}
+ body #heroMain #stockIdentity :is(#quoteStar,#spot-star){width:30px;height:32px;font-size:16px}
 }

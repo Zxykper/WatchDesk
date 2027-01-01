@@ -1028,12 +1028,16 @@ function mountDepth(){
  }
  let controller,timer,symbol='',next=0,report=null
  function drawBook(el,d){
+   const source=spot?d?.source?.replace(/^(binance|coinbase|kraken)\b/,s=>s[0].toUpperCase()+s.slice(1)):d?.source
+   const head=el.parentElement?.id==='dataInfo'?el.parentElement.querySelector('summary'):null
+   if(head)head.querySelector('small')?.remove()
    el.replaceChildren()
-   if(!d?.book){el.textContent=(d?.source?d.source+' · ':'')+i18n.t(d===null?'加载中…':'暂无盘口快照');return}
+   if(!d?.book){el.textContent=(source?source+' · ':'')+i18n.t(d===null?'加载中…':'暂无盘口快照');return}
    const {asks,bids,spread}=d.book
    const max=Math.max(...[...asks,...bids].map(x=>x.size||0),1e-12)
-   const summary=node('small',d.source+' · '+new Date(d.received).toISOString().slice(11,19)+' UTC'+(d.delayed?' · '+i18n.t('延迟'):''))
-   el.append(summary)
+   const time=new Date(d.received).toISOString().slice(11,19)+' UTC'+(d.delayed?' · '+i18n.t('延迟'):'')
+   if(head)head.append(node('small',time))
+   el.append(node('small',head?source:source+' · '+time))
    for(const [list,ask] of [[asks,true],[bids,false]]){
      if(!ask)el.append(node('small',i18n.t('买卖价差')+' '+fmt(spread)+' USD'))
      for(let j=0;j<list.length;j++){
