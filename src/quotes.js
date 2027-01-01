@@ -325,7 +325,7 @@ function queueSnapshot(){
      for(const tick of list){ticks.set(tick.name,tick);globalThis.deskTools?.cnTick(tick)}
      globalThis.positionRisk?.quote();globalThis.planAlerts?.checkAlerts();globalThis.paperDesk?.check()
      globalThis.cnView?.scan(list)
-     for(const tick of list){updateTickCell(tick.name);globalThis.deskWidgets?.updateMatrixTick?.(tick.name)}
+     for(const tick of list){scheduleTickCell(tick.name);globalThis.deskWidgets?.updateMatrixTick?.(tick.name)}
    }catch{
      if(id!==snapshotId)return
      retrySnapshotAt=Date.now()+Math.min(60000,5000*2**Math.min(snapshotFailures++,4))
@@ -1005,15 +1005,15 @@ qualityBtn.onclick=()=>{
 }
 $('#qualityClose').onclick=()=>qualityPanel.close()
 // A minute close may stand in for a disconnected display, never for a fill.
-let usReference,referenceExpiry,checkingReference=false,nextReference=0
+let usReference,referenceExpiry,checkingReference,nextReference=0,referenceSymbol
 async function refreshReference(){
- if(checkingReference||document.hidden||!online||!navigator.onLine||!stock.remote||replay||useFutu||Date.now()<nextReference)return
+ if(chinaMarket||globalThis.cryptoMarket||checkingReference||document.hidden||!online||!navigator.onLine||!stock.remote||replay||useFutu||referenceSymbol===stock.name&&Date.now()<nextReference)return
  const name=stock.name,tick=ticks.get(name)
  if(tick&&Date.now()-tick.time<90000||!retrying&&!market.quoteHealth(etStamp(Date.now()),false,0).regular)return
- checkingReference=true;nextReference=Date.now()+(savingPower()?90000:30000)
+ checkingReference=referenceSymbol=name;nextReference=Date.now()+(savingPower()?90000:30000)
  try{
    const data=await api('minutes?q='+encodeURIComponent(name)),bar=data.data?.at(-1)
-   if(stock.name!==name||data.name!==name||data.stale||!bar||!(bar.c>0)||Date.now()-bar.t*1000>150000||bar.t*1000>Date.now())return
+   if(document.hidden||replay||useFutu||stock.name!==name||data.name!==name||data.stale||!bar||!(bar.c>0)||Date.now()-bar.t*1000>150000||bar.t*1000>Date.now())return
    usReference={name,price:bar.c,time:bar.t*1000}
    clearTimeout(referenceExpiry)
    referenceExpiry=setTimeout(()=>{
@@ -1021,9 +1021,17 @@ async function refreshReference(){
      if(stock.name===name&&!replay)quoteStatus()
    },Math.max(0,usReference.time+150000-Date.now()))
    quoteStatus()
- }catch{}finally{checkingReference=false}
+ }catch{}finally{
+   checkingReference=null
+   if(name!==stock.name&&retrying)refreshReference()
+ }
 }
-if(online&&!chinaMarket&&!globalThis.cryptoMarket)setInterval(refreshReference,30000)
+if(online&&!chinaMarket&&!globalThis.cryptoMarket){
+ setInterval(refreshReference,30000)
+ const resumeReference=()=>{if(!document.hidden&&navigator.onLine){nextReference=0;refreshReference()}}
+ document.addEventListener('visibilitychange',resumeReference)
+ window.addEventListener('online',resumeReference)
+}
 function quoteStatus(){
  if(globalThis.cryptoMarket)return globalThis.spotDesk?.hero();
  updateQuality()
@@ -1156,7 +1164,7 @@ function scheduleTickCell(name){
 }
 function refreshTickCells(){
  if(document.hidden)return
- for(const name of ticks.keys())updateTickCell(name)
+ for(const name of tickCells.keys())if(ticks.has(name))scheduleTickCell(name)
 }
 function updateTickCell(name){
  const target=tickCells.get(name),tick=ticks.get(name)

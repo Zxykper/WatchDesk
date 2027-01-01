@@ -2183,7 +2183,7 @@ function zoomBoard(el){
 }
 $('#restoreGrid').onclick=()=>zoomBoard(null)
 function redrawTiles(){
- if(!frame||replay||!tiles.length)return
+ if(!frame||replay||!tiles.length||document.hidden)return
  // Read layout once before changing any canvas or quote labels.
  const sizes=tiles.map(t=>[t.canvas.clientWidth,t.canvas.clientHeight])
  tiles.forEach((t,i)=>renderTile(t,...sizes[i]))
@@ -2272,9 +2272,10 @@ function syncTiles(){
  lastPrimary=stock.name
  if(!tiles.length)return
  const signature=stock.name+":"+available.map(s=>s.name).join('|')
+ const availableByName=new Map(available.map(s=>[s.name,s]))
  const used=new Set([stock.name])
  for(const t of tiles){
-   let item=available.find(s=>s.name===companions[t.i])
+   let item=availableByName.get(companions[t.i])
    if(companions[t.i]!=='@'&&(!item||used.has(item.name)))item=available.find(s=>!used.has(s.name)&&!companions.slice(t.i+1,tiles.length).includes(s.name))||available.find(s=>!used.has(s.name))
    if(item){used.add(item.name);companions[t.i]=item.name}
    else {

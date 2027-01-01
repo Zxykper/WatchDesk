@@ -36,6 +36,7 @@ function normalize(venue,source,directory){
  const rows=[]
  function add(id,base,quote,price,change,volume,amount,high,low,time){
    if(!['USDT','USDC'].includes(quote)||![id,base,quote].every(valid)||!(+price>0&&Number.isFinite(+price)))return
+   if(+low>0&&+high>0&&(+price<+low||+price>+high))return
    rows.push({id,base,quote,price:+price,change:Number.isFinite(+change)&&change!=null?+change:null,
      volume:+volume||0,amount:+amount||0,high:+high||null,low:+low||null,time:+time||null})
  }
@@ -59,6 +60,13 @@ function normalize(venue,source,directory){
  return rows
 }
 // Kraken quotes both stablecoins against fiat USD. Share the same FX series across venues.
+// A sudden conversion jump requires an independent feed before using it.
+function safeFX(series,minutes){
+ if(!series.length)return false
+ if(minutes!==5)return true
+ const last=series.at(-1),before=series.at(-2)
+ return Date.now()-last.t<300000&&(!before||last.t-before.t!==300000||Math.abs(last.c/before.c-1)<=.2)
+}
 async function fxSeries(unit,minutes){
  const step=minutes===720?240:minutes===10080?1440:minutes
  return shared('fx:'+unit+':'+minutes,minutes===5?15000:20000,async()=>{
@@ -67,14 +75,14 @@ async function fxSeries(unit,minutes){
    const raw=await read(kr+'OHLC?pair='+unit+'USD&interval='+step)
    const data=Object.values(raw).find(Array.isArray)
    series=candles('kraken',data.map(x=>[...x.slice(0,5),x[6]]),minutes,step)
-   if(!series.length||minutes===5&&Date.now()-series.at(-1).t>=300000)throw Error('stale FX')
+   if(!safeFX(series,minutes))throw Error('stale FX')
    series.source='Kraken'
    }catch{
      const interval=minutes===10080?1440:minutes===720?360:minutes
      const raw=await read('https://www.bitstamp.net/api/v2/ohlc/'+unit.toLowerCase()+'usd/?step='+interval*60+'&limit=1000')
      if(raw.data?.pair!==unit+'/USD')throw Error('FX pair')
      series=candles('kraken',raw.data.ohlc.map(x=>[x.timestamp,x.open,x.high,x.low,x.close,x.volume]),minutes,interval)
-     if(!series.length)throw Error('missing FX')
+     if(!safeFX(series,minutes))throw Error('missing FX')
      series.source='Bitstamp'
    }
    if(minutes===5&&series.length)series.validUntil=series.at(-1).t+300000
@@ -223,4 +231,4 @@ async function depth(venue,id){
    return {id,venue,source:venue+' · '+row.sourceQuote,book:levels(raw,row.rate),received:Date.now(),validUntil:row.expires}
  })
 }
-module.exports={board,history,normalize,candles,dollars,translated,levels,depth}
+module.exports={safeFX,board,history,normalize,candles,dollars,translated,levels,depth}

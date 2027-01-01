@@ -773,15 +773,16 @@ function renderMiniK(defer=false){
  }
  if(miniFrame!==null){cancelAnimationFrame(miniFrame);miniFrame=null}
  paintedBasis=basis.value
- for(const view of minis.values())paintMini(view)
+ const index=minis.size>2?new Map([...pool,...stocks].map(item=>[item.name,item])):null
+ for(const view of minis.values())paintMini(view,index)
 }
-function paintMini(view){
+function paintMini(view,index){
  const {id,panel:mini,canvas:miniCanvas,period:miniPeriod,name:miniName,info:miniInfo}=view
  const entry=miniEntry(id)
  if(!entry||view.offscreen||!mini.isConnected){releaseMini(view);return}
  if(document.hidden||matrix.open&&!matrixSlots.has(id))return
  if(!entry.symbol&&stock&&(stock!==demoStock||!location.protocol.startsWith('http')))entry.symbol=stock.name
- const item=stocks.find(s=>s.name===entry.symbol)||pool.find(s=>s.name===entry.symbol)||(stock?.name===entry.symbol?stock:null)
+ const item=(index?index.get(entry.symbol):stocks.find(s=>s.name===entry.symbol)||pool.find(s=>s.name===entry.symbol))||(stock?.name===entry.symbol?stock:null)
  matrixTick(view,entry.symbol)
  if(miniPeriod.value!==(entry.period||'60'))miniPeriod.value=entry.period||'60'
  const period=miniPeriod.value,time=period==='time',interval=period.endsWith('m')?parseInt(period):0

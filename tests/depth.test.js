@@ -27,3 +27,11 @@ test('missing US quotes are never synthesized from last trade',async t=>{
  assert.equal((await depth('us','AAPL')).book,null)
  await assert.rejects(depth('us','../'),RangeError)
 })
+
+test('stale and anomalous short-term FX rates fail closed',()=>{
+ const {safeFX}=require('../src/crypto-feed')
+ const t=Date.now(),prev={t:t-300000,c:.99}
+ assert.ok(safeFX([prev,{t,c:.98}],5))
+ assert.ok(!safeFX([prev,{t,c:8}],5))
+ assert.ok(!safeFX([prev],5))
+})

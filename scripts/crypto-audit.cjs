@@ -17,7 +17,7 @@ const {server}=require('../server')
          localStorage.setItem('watchdesk.crypto.v1',JSON.stringify({venue:'binance',binance:{watch:list.map(n=>n+"T"),formula:'FAST:MA(C,5);'}}))
          localStorage.setItem('watchdesk.v2','["AAPL"]')
        }
-       window.WebSocket=class{constructor(){window.mock=this}close(){}}
+       window.WebSocket=class{constructor(url){this.url=url;window.mock=this}close(){this.closed=true}}
      },{lang,list})
      await page.route('**/api/depth?*',route=>{
        const u=new URL(route.request().url())
@@ -76,6 +76,14 @@ const {server}=require('../server')
      assert.equal(await page.getAttribute('#spot-tabs button[value=up]','aria-pressed'),'true')
      await page.fill('#spot-threshold','101');await page.click('#spot-add')
      await page.check('#spot-live')
+     await page.evaluate(()=>{window.firstSocket=mock;spotDesk.watch(['BTCUSD'])})
+     assert.ok(await page.evaluate(()=>firstSocket.closed&&!mock.url.includes('ethusdt')))
+     await page.evaluate(()=>spotDesk.watch(['BTCUSD','ETHUSD']))
+     assert.ok(await page.evaluate(()=>mock.url.includes('ethusdt')))
+     await page.context().setOffline(true)
+     await page.waitForFunction(()=>mock.closed)
+     await page.context().setOffline(false)
+     await page.waitForFunction(()=>!mock.closed)
      assert.equal(await page.evaluate(()=>{
        for(const c of [103,999999])mock.onmessage({data:JSON.stringify({data:{s:'ETHUSDT',c,E:Date.now()}})})
        return ticks.get('ETHUSD').price

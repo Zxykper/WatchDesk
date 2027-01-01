@@ -18,7 +18,7 @@ try{
  if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))prefs=parsed
 }catch{}
 let venue,state,rows=[],byId=new Map(),tab='amount',page=0
-let boardJob,socket,retry,received=0,lastTick=0,history=[],moves=new Map()
+let boardJob,socket,retry,watchdog,received=0,lastTick=0,history=[],moves=new Map()
 const current=()=>byId.get(state.id)
 function save(){
  try{
@@ -319,7 +319,7 @@ async function request(path,job){
  return res.json()
 }
 async function poll(){
- if(document.hidden||boardJob)return
+ if(document.hidden||!navigator.onLine||boardJob)return
  const job=boardJob=new AbortController()
  try{
    const data=await request('board?spot=1',job)
@@ -382,15 +382,19 @@ async function poll(){
  }finally{if(boardJob===job)boardJob=null}
 }
 function disconnect(){
- clearTimeout(retry);retry=null
+ clearTimeout(watchdog);clearTimeout(retry);retry=null
  socket?.close();socket=null;lastTick=0;$('tick').textContent=''
  el('feedState').textContent=t('快照');if(detail.open)el('profileMeta').textContent=t('行情不可用，请切换交易所')+' · '+clock(received)
      el('feedState').className='waiting'
 }
 function connect(){
  const r=current()
- if(!r||!$('live').checked||retry||document.hidden)return
- const selected=[...new Set([r.id,...savedNames])].map(id=>byId.get(id)).filter(Boolean).slice(0,savingPower()?4:16)
+ if(!r||!$('live').checked||retry||document.hidden||!navigator.onLine)return
+ const selected=[r],limit=savingPower()?4:16
+ for(const id of savedNames){
+   if(id!==r.id&&byId.has(id))selected.push(byId.get(id))
+   if(selected.length===limit)break
+ }
  const ids=selected.map(x=>x.sourceId)
  const key=ids.join(',')
  if(socket?.watchKey===key)return
@@ -400,7 +404,7 @@ function connect(){
  const ws=socket=new WebSocket(venue==='binance'?'wss://data-stream.binance.vision/stream?streams='+streams:
    venue==='coinbase'?'wss://ws-feed.exchange.coinbase.com':'wss://ws.kraken.com/v2')
  ws.watchKey=key
- let activity=Date.now()
+ let activity=Date.now(),primary=activity
  const fail=()=>{
    if(socket!==ws)return
    disconnect();$('tick').textContent=t('暂用快照')
@@ -433,14 +437,15 @@ function connect(){
      row.price=price;row.eventTime=time;activity=now
      updateTick(row,Math.min(now,time));check(row)
      globalThis.deskWidgets?.updateMatrixTick?.(row.id)
-     if(row.id===r.id){lastTick=Math.min(now,time);quote();$('tick').textContent='● '+clock(lastTick)+' · '+ids.length}
+     if(row.id===r.id){primary=now;lastTick=Math.min(now,time);quote();$('tick').textContent='● '+clock(lastTick)+' · '+ids.length}
    }
    paperDesk.check()
  }
- retry=setTimeout(function stale(){
+ watchdog=setTimeout(function stale(){
    if(ws!==socket)return
    if(Date.now()-activity>30000)return fail()
-   retry=setTimeout(stale,15000)
+   if(lastTick&&Date.now()-primary>30000){lastTick=0;quote();$('tick').textContent=t('暂用快照')}
+   watchdog=setTimeout(stale,15000)
  },31000)
 }
 $('live').onchange=()=>{$('live').checked?connect():disconnect()}
@@ -524,7 +529,10 @@ window.spotDesk={suggest:()=>search(null,true),asset:id=>byId.get(id),hero,selec
 document.addEventListener('visibilitychange',()=>document.hidden?stop():poll())
 window.addEventListener('pagehide',stop)
 window.addEventListener('pageshow',poll)
+window.addEventListener('offline',stop)
 window.addEventListener('online',poll)
+mobile.addEventListener('change',connect)
+el('mobilePower').addEventListener('change',connect)
 window.addEventListener('DOMContentLoaded',poll)
 setInterval(()=>{if(!document.hidden&&Date.now()-received>=(savingPower()?40000:20000))poll()},7000)
 })()
