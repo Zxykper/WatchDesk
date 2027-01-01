@@ -2114,7 +2114,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  },true)
 
  // Reveal clipped categories without moving the dialog or the chart underneath it.
- for(const strip of document.querySelectorAll('#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs')){
+ for(const strip of document.querySelectorAll('#insightTabs,#alarmTabs,#rvTabs,#jTabs,#labTabs,#kgTabs,.ptTabs,#hubViews,#edTabs,#spot-tabs,#wcViews,#otaViews,#cloudModeTabs')){
   const reveal=event=>{
     const button=event.target.closest('button')
     if(!button||!button.isConnected||strip.scrollWidth<=strip.clientWidth)return
@@ -2123,6 +2123,18 @@ $('#dataImport').onclick=()=>$('#upload').click()
     const offset=rect.left<edge.left?rect.left-edge.left:Math.max(0,rect.right-edge.right)
     if(offset)strip.scrollLeft+=offset
   }
+  strip.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!strip.closest('dialog[open]'))return
+    if(!['Home','End','ArrowLeft','ArrowRight'].includes(event.key))return
+    const buttons=[...strip.querySelectorAll(':scope > button:enabled')].filter(b=>b.getClientRects().length)
+    const index=buttons.indexOf(event.target)
+    if(index<0||buttons.length<2)return
+    const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+      (index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length
+    event.preventDefault();event.stopPropagation()
+    buttons[next].focus({preventScroll:true})
+    reveal({target:buttons[next]})
+  })
   strip.addEventListener('click',reveal)
   strip.addEventListener('focusin',reveal)
  }

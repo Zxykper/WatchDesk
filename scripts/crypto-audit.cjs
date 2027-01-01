@@ -110,17 +110,21 @@ const {server}=require('../server')
      await page.fill('#query','BTCUSD');await page.press('#query','Enter')
      await page.waitForFunction(()=>stock.name==='BTCUSD')
      assert.equal(await page.evaluate(()=>window.localStorage.getItem('watchdesk.v2')),'["AAPL"]')
+     await page.evaluate(()=>document.getElementById('cnMarket').click())
+     await page.waitForSelector('#spot-panel[open]')
      for(const width of [320,390,720,721,1024,1440]){
        await page.setViewportSize({width,height:800})
        for(const theme of ['light','night','carbon']){
          const overflow=await page.evaluate(theme=>{
            document.body.dataset.theme=theme
            const h=document.querySelector('header')
-           return Math.max(h.scrollWidth-h.clientWidth,document.documentElement.scrollWidth-innerWidth)
+           const panel=document.getElementById('spot-panel')
+           return Math.max(panel.scrollWidth-panel.clientWidth,h.scrollWidth-h.clientWidth,document.documentElement.scrollWidth-innerWidth)
          },theme)
          assert.ok(overflow<=1,lang+' '+width+' '+theme+' overflow '+overflow)
        }
      }
+     await close()
      await page.setViewportSize({width:390,height:844})
      await page.waitForFunction(()=>document.body.dataset.mobTab==='chart'&&cv.clientHeight>100)
      await page.click('#factToggle')

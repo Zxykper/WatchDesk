@@ -976,6 +976,8 @@ function restoreAnchor(id){
 
 // === Edge-Snap Detection & Ghost Preview ===
 function shortBottomHeight(main){
+ if(innerWidth>=851&&innerWidth<=1050&&innerHeight<=580)
+   return Math.min(bottomHeight,Math.max(140,Math.min(innerHeight-376,innerHeight*.35)))
  return Math.min(bottomHeight,Math.round(main.height*0.385))
 }
 function measureSnapBounds(){

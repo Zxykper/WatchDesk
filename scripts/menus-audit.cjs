@@ -20,6 +20,7 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
  await require('./acknowledge.cjs')(page)
  await page.goto(base+'/?market='+market)
  await page.click('#tourSkip')
+ if(width<=720)await page.addStyleTag({content:'body dialog[open]{--safe-t:47px!important;--safe-b:34px!important;--safe-l:0px!important;--safe-r:0px!important}'})
  await page.waitForFunction(()=>stock.remote)
  await page.evaluate(()=>document.getElementById('learnAuto').checked=false)
  for(const id of ['chart','settings','featuresBtn','preferencesOpen','alarmBtn','journalOpen','cnMarket','formula','labOpen']){
@@ -38,12 +39,17 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
          const gaps=rects.slice(1).map((r,i)=>r.left-rects[i].left)
          const bar=document.querySelector('#timeBar').getBoundingClientRect()
          const active=buttons.find(b=>b.classList.contains('on'))?.getBoundingClientRect()
-         return {dialog:d?.id,overflow:d?d.scrollWidth-d.clientWidth:0,
+         if(d?.id==='indicatorDialog'){
+           const center=s=>{const r=d.querySelector(s).getBoundingClientRect();return r.y+r.height/2}
+           if(innerWidth<=720&&Math.abs(center('h3')-center('#hubClose'))>3)throw Error('indicator close button wrapped at '+innerWidth)
+         }
+         const box=d?.getBoundingClientRect()
+         return {dialog:d?.id,safe:!box||innerWidth>720||box.top>=46&&box.bottom<=innerHeight-33,overflow:d?d.scrollWidth-d.clientWidth:0,
            modes:buttons.map(b=>b.dataset.mode||b.id).join(','),delta:Math.max(...gaps)-Math.min(...gaps),
            visible:active?.left>=bar.left-1&&active?.right<=bar.right+1}
        },theme)
        const tag=[market,id,w,theme,JSON.stringify(result)].join(' ')
-       if(id!=='chart')assert.ok(result.dialog&&result.overflow<=1,tag)
+       if(id!=='chart')assert.ok(result.dialog&&result.safe&&result.overflow<=1,tag)
        else if(w<=720){
          assert.equal(result.modes,'cnTrend,1,5,15,30,60,D,W,M',tag)
          assert.ok(result.delta<=1&&result.visible,tag)
@@ -51,6 +57,15 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
      }
    }
    await page.setViewportSize({width,height})
+   if(id==='alarmBtn'&&width===390){
+     await page.locator('#alarmTabs button').first().focus()
+     await page.keyboard.press('End')
+     await page.waitForFunction(()=>{
+       const tabs=document.querySelector('#alarmTabs'),last=tabs.lastElementChild
+       return last===document.activeElement&&last.getBoundingClientRect().right<=tabs.getBoundingClientRect().right+1&&last.offsetTop===tabs.firstElementChild.offsetTop
+     })
+     await page.keyboard.press('Home')
+   }
    if(id==='chart'&&market==='us'){
      await page.click('#cnTrend')
      await page.waitForFunction(()=>document.querySelector('#trendReadout').textContent.includes('104.00'))
@@ -63,6 +78,11 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
      assert.ok(await page.isVisible('#studio'))
    }
    if(id==='settings'){
+     await page.focus('#hubBrowse')
+     await page.keyboard.press('ArrowRight')
+     assert.equal(await page.evaluate(()=>document.activeElement.id),'hubCombos')
+     await page.keyboard.press('Home')
+     assert.equal(await page.evaluate(()=>document.activeElement.id),'hubBrowse')
      await page.locator('#hubCats button').last().click()
      await page.waitForSelector('#hubCats button.on[aria-pressed=true]')
      await page.locator('#hubCats button').first().click()
