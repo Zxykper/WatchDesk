@@ -390,14 +390,14 @@ function parseReview(q,raw,broken=false){
  return data.pool.map(r=>({
    name:code(String(r.c)),title:r.n,change:r.zdp,price:r.p/1000,industry:r.hybk,streak:r.lbc,
    floatValue:Number.isFinite(r.ltsz)&&r.ltsz>0?r.ltsz:null,dayAmount:Number.isFinite(r.amount)&&r.amount>0?r.amount:null,
-   first:String(r.fbt).padStart(6,'0').replace(/(..)(..)(..)/,'$1:$2:$3'),breaks:r.zbc,fund:r.fund
+   last:/^\d{5,6}$/.test(String(r.lbt))?String(r.lbt).padStart(6,'0').replace(/(..)(..)(..)/,'$1:$2:$3'):undefined,first:String(r.fbt).padStart(6,'0').replace(/(..)(..)(..)/,'$1:$2:$3'),breaks:r.zbc,fund:r.fund
  })).filter(r=>r.name&&r.title&&Number.isInteger(r.streak)&&r.streak>0&&Number.isFinite(r.price)&&Number.isFinite(r.change))
 }
 function sinaHeat(text){
  const entries=JSON.parse(text.slice(text.indexOf('{'),text.lastIndexOf('}')+1))
  const rows=Object.values(entries).map(line=>{
    const fields=line.split(',')
-   return {title:fields[1],change:Number(fields[5]),amount:Number(fields[7]),name:code(fields[8]||''),leader:fields[12],members:Number(fields[2])}
+   return {...(fields[0].startsWith('gn_')?{group:fields[0]}:{}),title:fields[1],change:Number(fields[5]),amount:Number(fields[7]),name:code(fields[8]||''),leader:fields[12],members:Number(fields[2])}
  }).filter(r=>r.title&&Number.isFinite(r.change)&&Number.isFinite(r.amount))
  if(!rows.length)throw Error('行业数据暂不可用')
  return rows
@@ -712,7 +712,79 @@ async function readTape(name){
  tapePending.set(name,job)
  return job
 }
+function intradayFunds(name,raw){
+ const data=raw?.data,rows=[]
+ if(data?.code!==name.slice(0,6)||data.market!==(name.endsWith('.SH')?1:0)||!Array.isArray(data.klines))throw Error('暂无分时资金')
+ let day
+ for(const line of data.klines){
+   const [stamp,...values]=line.split(','),m=/^(20\d\d-\d\d-\d\d) (\d\d):([0-5]\d)$/.exec(stamp)
+   if(!m||day&&day!==m[1]||values.length!==5||values.some(v=>!v.trim()||!Number.isFinite(+v)))continue
+   const t=60*m[2]+Number(m[3]),x=t-570-(t>=780?90:0)
+   if(t<570||t>900||t>690&&t<780||x<=(rows.at(-1)?.x??-1))continue
+   day=m[1]
+   const [net,small,medium,large,huge]=values.map(Number)
+   rows.push({x,time:stamp.slice(11),net,small,medium,large,huge})
+ }
+ if(!rows.length)throw Error('暂无分时资金')
+ return {name,day,rows}
+}
+function strengthPool(q,raw){
+ const d=raw?.data
+ if(!Array.isArray(d?.pool)||!/^\d{8}$/.test(String(d.qdate))||String(d.qdate)<q||!Number.isInteger(d.tc))throw Error('暂无强势股数据')
+ const rows=[],seen=new Set()
+ for(const r of d.pool){
+   const name=code(String(r.c))
+   if(!name||seen.has(name)||!r.n||!Number.isFinite(r.zdp)||!Number.isFinite(r.p)||!(r.p>0))continue
+   seen.add(name)
+   rows.push({name,title:r.n,price:r.p/1000,change:r.zdp,industry:r.hybk,amount:r.amount,turn:r.hs,floatValue:r.ltsz,
+     hits:r.zttj?.ct,days:r.zttj?.days,previous:r.ylbc})
+ }
+ return {rows,total:d.tc}
+}
+const insightPending=new Map(),insightCache=new Map()
+async function insight(route,q,force){
+ const key=route+':'+q,old=insightCache.get(key)
+ if(old&&Date.now()-old.fetched<(route==='minuteFlow'?15000:force?10000:60000))return old
+ if(insightPending.has(key))return insightPending.get(key)
+ if(insightPending.size>=8)throw Error('行情服务繁忙')
+ async function read(){
+   if(route==='minuteFlow'){
+     if(!q||q!==code(q)||indexNames.has(q))throw Error('无效自选代码')
+     const sid=(q.endsWith('.SH')?'1.':'0.')+q.slice(0,6)
+     return intradayFunds(q,JSON.parse(await request('https://push2delay.eastmoney.com/api/qt/stock/fflow/kline/get?secid='+sid+'&klt=1&lmt=0&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56','utf8',7000)))
+   }
+   if(route==='themeInfo'){
+     if(!q||q!==code(q)||indexNames.has(q))throw Error('无效自选代码')
+     const url='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_CORETHEME_BOARDTYPE&columns=ALL&filter=(SECURITY_CODE%3D%22'+q.slice(0,6)+'%22)&source=WEB&client=WEB'
+     const raw=JSON.parse(await request(url,'utf8',7000))
+     const rows=raw.result.data.filter(r=>r.SECUCODE===q&&r.BOARD_NAME&&typeof r.SELECTED_BOARD_REASON==='string'&&r.SELECTED_BOARD_REASON.trim()&&String(r.IS_HIDE)!=='1')
+     return {rows:rows.slice(0,80).map(r=>({title:r.BOARD_NAME,reason:r.SELECTED_BOARD_REASON.slice(0,1500)}))}
+   }
+   if(route==='concepts'){
+     if(q==='list')return {rows:sinaHeat(await request('https://vip.stock.finance.sina.com.cn/q/view/newFLJK.php?param=class','gb18030',7000)).filter(r=>/^gn_[a-z0-9_]+$/i.test(r.group))}
+     if(!/^gn_[a-z0-9_]{1,40}$/i.test(q))throw Error('无效的板块')
+     const raw=JSON.parse(await request('https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num=40&sort=changepercent&asc=0&node='+q+'&symbol=&_s_r_a=page','gb18030',7000))
+     const rows=raw.map(r=>({name:code(String(r.symbol)),title:r.name,price:Number(r.trade),change:r.changepercent,amount:r.amount,turn:r.turnoverratio})).filter(r=>r.name&&r.title&&r.price>0&&Number.isFinite(r.change))
+     return {rows}
+   }
+   if(!/^20\d{6}$/.test(q))throw Error('无效的复盘日期')
+   const iso=q.slice(0,4)+'-'+q.slice(4,6)+'-'+q.slice(6)
+   if(!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)throw Error('无效的复盘日期')
+   const path=route==='strong'?'getTopicQSPool':'getYesterdayZTPool'
+   return strengthPool(q,JSON.parse(await request('https://push2ex.eastmoney.com/'+path+'?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=500&sort=zdp:desc&date='+q,'utf8',7000)))
+ }
+ const job=read().then(data=>{
+   const value={...data,fetched:Date.now()}
+   insightCache.delete(key)
+   if(insightCache.size>=96)insightCache.delete(insightCache.keys().next().value)
+   insightCache.set(key,value)
+   return value
+ }).catch(e=>{if(old&&Date.now()-old.fetched<300000)return {...old,stale:true};throw e}).finally(()=>insightPending.delete(key))
+ insightPending.set(key,job)
+ return job
+}
 async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer='',short=false,batch=false){
+ if(['minuteFlow','concepts','strong','yesterday','themeInfo'].includes(route))return insight(route,q,force)
  if(route==='tape')return readTape(q)
  short=short&&route==='sync'
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
@@ -890,4 +962,4 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={parseTape,completeReports,eastMinutes,delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={intradayFunds,strengthPool,parseTape,completeReports,eastMinutes,delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}

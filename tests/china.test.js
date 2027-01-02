@@ -590,3 +590,27 @@ test('trade tape validates quote identity, filters indicative and post-market pr
 test('trade tape refuses index and malformed identifiers before sending any request',async()=>{
  for(const id of ['000001.SH','600519.SZ','600519.SH&x=1',''])await assert.rejects(cn.api('tape',id))
 })
+
+test('intraday funds preserve signed cumulative buckets and skip lunch, duplicates, other sessions and missing values',()=>{
+ const raw={data:{market:1,code:'600519',klines:['2026-12-31 09:31,-5,2,3,4,-9','2026-12-31 09:31,1,2,3,4,5','2026-12-31 12:10,1,2,3,4,5','2026-12-31 13:01,0,0,0,0,0','2026-12-31 13:02,1,,3,4,5','2027-01-04 13:03,1,2,3,4,5']}}
+ const d=cn.intradayFunds('600519.SH',raw)
+ assert.equal(d.day,'2026-12-31')
+ assert.deepEqual(d.rows.map(r=>r.x),[1,121])
+ assert.deepEqual(d.rows[0],{x:1,time:'09:31',net:-5,small:2,medium:3,large:4,huge:-9})
+ assert.throws(()=>cn.intradayFunds('000001.SZ',raw))
+})
+test('strength pool preserves vendor counts, prices and previous streak without duplicating symbols',()=>{
+ const r={c:'003029',n:'example',p:31420,zdp:10,ylbc:2,zttj:{days:4,ct:3}}
+ const raw={data:{qdate:20261231,tc:3,pool:[r,r,{...r,c:'000001',zdp:null}]}}
+ const d=cn.strengthPool('20261230',raw)
+ assert.equal(d.total,3);assert.equal(d.rows.length,1)
+ assert.deepEqual([d.rows[0].price,d.rows[0].hits,d.rows[0].previous],[31.42,3,2])
+ assert.throws(()=>cn.strengthPool('20270104',raw))
+})
+test('concept rows use only validated group codes for fixed upstream routes',async()=>{
+ const [row]=cn.sinaHeat(JSON.stringify({a:'gn_hwqc,theme,97,0,0,3.06,0,240,sz003029,0,0,0,leader'}))
+ assert.equal(row.group,'gn_hwqc');assert.equal(row.name,'003029.SZ')
+ await assert.rejects(cn.api('concepts','gn_x&num=200'))
+ await assert.rejects(cn.api('minuteFlow','600519.SZ'))
+ await assert.rejects(cn.api('strong','20261230&sort=x'))
+})

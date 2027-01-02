@@ -13145,3 +13145,21 @@ body :is(#stockProfile,#usProfile,.profileDesk,.usDesk)::-webkit-scrollbar{displ
  #reviewDesk #rvBody{min-height:min(32dvh,180px)}
  #reviewDesk #pickBar:not([hidden]){gap:4px;padding-top:5px}
 }
+
+#intradayFunds[hidden],#flowPlot[hidden]{display:none!important}
+#intradayFunds:not([hidden]){border-top:1px solid var(--edge-ui);font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}
+#intradayFunds>div{display:flex;align-items:center;gap:8px;padding:4px 8px}
+#minuteKind{max-width:38%;font-size:12px;padding:5px;flex:none}
+#flowLabel{overflow-wrap:anywhere}
+#intradayFunds small{display:block;padding:0 8px 3px;color:var(--muted)}
+#intradayFunds #flowPlot{display:block;position:static;width:100%;height:clamp(58px,11dvh,138px);touch-action:pan-y}
+#trendPanel:has(#intradayFunds:not([hidden])){min-height:0;overflow-y:auto}
+#trendPanel:has(#intradayFunds:not([hidden])) #trendPlot{min-height:152px}
+#reviewDesk .conceptList{max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+#reviewDesk .conceptList .auctionCard{padding:7px;background:var(--hover-ui)}
+#reviewDesk #rvTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#reviewDesk #rvTabs button{flex:none}
+
+#reviewDesk .stockResearch{overflow-wrap:anywhere;font-size:12px}
+#reviewDesk .stockResearch small{display:block;line-height:1.65}
+#reviewDesk .auctionGrid{align-items:start}

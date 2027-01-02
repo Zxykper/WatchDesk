@@ -442,7 +442,86 @@
    try{localStorage.setItem('cn.tape.v1',JSON.stringify({min:limitWan,dots:dots.checked}))}catch{}
  }
  function availableTape(){return active&&stock.remote&&!stock.index&&!five&&!replay}
+ const flowToggle=$('#flowToggle'),flowPane=$('#intradayFunds'),flowCanvas=$('#flowPlot'),flowLabel=$('#flowLabel'),flowKind=$('#minuteKind')
+ const flowFields=['net','huge','large','medium','small'],flowColors=['#28b6a7','#ff8269','#e8b038','#698df6','#bb83dc']
+ let flowData=null,flowJob=null
+ function clearFlow(){
+   flowJob?.abort();flowJob=null;flowData=null
+   flowLabel.textContent='';flowCanvas.hidden=true
+   flowToggle.hidden=!availableTape()
+   flowPane.hidden=flowToggle.hidden||flowToggle.getAttribute('aria-pressed')!=='true'
+ }
+ async function readFlow(){
+   if(flowPane.hidden||document.hidden||!series||flowJob||!availableTape())return
+   const job=flowJob=new AbortController(),name=stock.name,day=series.day
+   const timer=setTimeout(()=>job.abort(),10000)
+   if(!flowData)flowLabel.textContent='加载中…'
+   try{
+     const res=await fetch('/api/cn/minuteFlow?q='+encodeURIComponent(name),{signal:job.signal,cache:'no-store'})
+     const d=await res.json()
+     if(job!==flowJob||series?.day!==day||stock.name!==name)return
+     if(!res.ok||d.name!==name||d.day!==day||!d.rows?.length)throw Error()
+     flowData={...d,byX:new Map(d.rows.map(r=>[r.x,r]))}
+     flowCanvas.hidden=false;schedule()
+   }catch{
+     if(job===flowJob){
+       if(flowData){flowData.stale=true;schedule()}
+       else flowLabel.textContent='暂无同日分时资金'
+     }
+   }finally{clearTimeout(timer);if(flowJob===job)flowJob=null}
+ }
+ flowToggle.onclick=()=>{
+   flowToggle.setAttribute('aria-pressed',String(flowPane.hidden))
+   clearFlow();readFlow();schedule()
+ }
+ flowKind.onchange=()=>schedule()
+ flowCanvas.onpointermove=e=>{pointer=e.offsetX;schedule()}
+ flowCanvas.onpointerleave=()=>{pointer=null;schedule()}
+ function paintFlow(left,right,x,p){
+   if(!flowData||flowPane.hidden)return
+   const {rows,byX,stale}=flowData,k=flowKind.selectedIndex,key=flowFields[k]
+   const w=flowCanvas.clientWidth,h=flowCanvas.clientHeight,ratio=Math.min(2,devicePixelRatio||1)
+   if(!w||!h)return
+   if(flowCanvas.width!==Math.round(w*ratio)||flowCanvas.height!==Math.round(h*ratio)){
+     flowCanvas.width=Math.round(w*ratio);flowCanvas.height=Math.round(h*ratio)
+   }
+   const ctx=flowCanvas.getContext('2d'),peak=Math.max(1,...rows.map(r=>Math.abs(r[key])))
+   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h)
+   const y=r=>h/2-r[key]*(h/2-6)/peak,ink=contrast(flowColors[k])
+   ctx.strokeStyle=getComputedStyle(document.body).getPropertyValue('--edge-ui')
+   ctx.beginPath();ctx.moveTo(left,h/2);ctx.lineTo(right,h/2);ctx.stroke()
+   ctx.beginPath();ctx.strokeStyle=ink;ctx.lineWidth=1.6
+   let prev=-2
+   for(const r of rows){
+     if(r.x===prev+1)ctx.lineTo(x(r),y(r))
+     else ctx.moveTo(x(r),y(r))
+     prev=r.x
+   }
+   ctx.stroke()
+   const r=pointer===null?rows.at(-1):byX.get(p.x)
+   const money=n=>(n<0?'−':n>0?'+':'')+tapeMoney(Math.abs(n))
+   ctx.fillStyle=ink;ctx.font='10px sans-serif'
+   ctx.fillText(money(peak),2,11,left-5);ctx.fillText(money(-peak),2,h-3,left-5)
+   const parts=[i18n.t(stale?'旧缓存':'延迟数据'),r?r.time+' '+money(r[key]):'—']
+   if(r){
+     ctx.beginPath();ctx.moveTo(x(r),0);ctx.lineTo(x(r),h);ctx.stroke()
+     ctx.beginPath();ctx.arc(x(r),y(r),3,0,Math.PI*2);ctx.fill()
+     for(const n of [1,5,15,30]){
+       const old=byX.get(r.x-n)
+       if(!old)continue
+       const delta=r[key]-old[key]
+       parts.push(n+'m '+money(delta))
+       if(n===5&&k===0){
+         const a=series.points.find(v=>v.x===old.x),b=series.points.find(v=>v.x===r.x)
+         if(a&&b&&(b.price-a.price)*delta<0)parts.push(i18n.t('近五分钟价格与主力净额反向'))
+       }
+     }
+   }
+   const text=parts.join(' · ')
+   if(flowLabel.textContent!==text)flowLabel.textContent=text
+ }
  function resetTape(){
+   clearFlow()
    tapeJob?.abort();tapeJob=null
    tape=null;filtered=[];bubbles=[];targets=[];focusTick=null;warning='';tapeLimit=60
    tapeButton.hidden=!availableTape()
@@ -471,6 +550,14 @@
        else neutral+=r.amount
      }
      const total=buy+sell+neutral
+     const lastRow=tape.rows.at(-1)
+     let run=0
+     for(let i=tape.rows.length-1;i>=0&&limitWan>0&&lastRow.side;i--){
+       const r=tape.rows[i]
+       if(r.side!==lastRow.side||r.amount<limitWan*10000||tapeSide.selectedIndex&&[null,1,-1,0][tapeSide.selectedIndex]!==r.side)break
+       run++
+     }
+     if(run>=3)$('#tapeHint').textContent+=' · '+i18n.t('连续同向大额批次')+' '+sideName(lastRow.side)+' × '+run
      for(const [label,n,side] of [['买盘',buy,1],['卖盘',sell,-1],['买卖差额',buy-sell,Math.sign(buy-sell)]]){
        const item=node('div',label),v=node('strong',tapeMoney(Math.abs(n)))
        if(n<0)v.textContent='−'+v.textContent
@@ -553,8 +640,8 @@
  tapeMin.onchange=tapeSide.onchange=refilter
  dots.onchange=()=>{focusTick=null;saveTape();filterTape();if(dots.checked)fetchTape()}
  document.addEventListener('visibilitychange',()=>{
-   if(document.hidden){tapeJob?.abort();tapeJob=null}
-   else if(availableTape()&&(dots.checked||tapeDesk.open))update()
+   if(document.hidden){tapeJob?.abort();tapeJob=null;flowJob?.abort();flowJob=null}
+   else if(availableTape()&&(dots.checked||tapeDesk.open||!flowPane.hidden))update()
  })
  function drawBubbles(x,y,top,base){
    targets=[]
@@ -643,6 +730,7 @@
    }
    drawBubbles(x,y,top,base)
    const p=pointer===null?points.at(-1):points.reduce((a,b)=>Math.abs(x(a)-pointer)<=Math.abs(x(b)-pointer)?a:b)
+   paintFlow(left,right,x,p)
    if(pointer!==null){
      g.lineWidth=1;g.setLineDash([4,4])
      line(x(p),top,x(p),bottom,text);line(left,y(p.price),right,y(p.price),text)
@@ -667,8 +755,9 @@
    try{
      const data=await api((five?'five':'trend')+'?q='+encodeURIComponent(target.name)+(force?'&refresh=1':''))
      if(id!==request||stock!==target)return
+     if(!Array.isArray(data?.points)||!data.points.length||!(data.prev>0)||five&&!data.dates?.length)throw Error()
      if(series&&series.day!==data.day)resetTape()
-     series=data
+     series=data;readFlow()
      if(availableTape()&&(dots.checked||tapeDesk.open)){tapeSummary();fetchTape()}
      $('#trendTitle').textContent=five?data.dates.length+' 日 · 基准 '+fmt(data.prev):data.day+' · 北京时间'
      $('#trendTitle').title=five?'北京时间 · 右轴涨跌幅相对首个交易日前收，均价按日重置，缺少成交额时不显示':'北京时间'
