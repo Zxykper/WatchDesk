@@ -238,6 +238,11 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    assert.equal(await rows.count(),0)
  }
  if(market==='cn'){
+   await page.evaluate(()=>document.getElementById('quantOpen').click())
+   await page.waitForSelector('#quantDesk.qEmpty #quantResults button')
+   assert.equal(await page.locator('#quantDesk .quantMain button').count(),1)
+   assert.equal(await page.locator('#quantTabs button').evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetTop)).size),1)
+   await page.click('#quantClose')
    const time=Date.parse('2026-12-31T09:26:00+08:00')
    let after=false,requests=[]
    const name='002912.SZ',row={name,title:'样本',industry:'电子',price:10,change:10,streak:2,first:'09:30:00',breaks:1,floatValue:1e9,dayAmount:1e8,fund:5e7}
@@ -270,7 +275,7 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    for(const path of ['strong','yesterday','concepts'])await page.route('**/'+path+'?*',r=>r.fulfill({json:{fetched:Date.now(),total:1,rows:[r.request().url().includes('q=list')?{title:'概念',group:'gn_sample',members:1,amount:300,change:2,leader:'样本'}:member]}}))
    await page.route('**/themeInfo?*',r=>r.fulfill({json:{rows:[{title:'示例',reason:'Test catalyst'}]}}))
    await page.click('#quantOpen')
-   const checkQuant=async()=>assert.ok(await page.locator('#quantDesk').evaluate(el=>[el,...el.querySelectorAll('.quantMain,#quantTools,#quantResults')].every(e=>e.scrollWidth<=e.clientWidth+1)))
+   const checkQuant=async()=>assert.ok(await page.locator('#quantDesk').evaluate(el=>[el,...el.querySelectorAll('#quantTabs,.quantMain,#quantTools,#quantResults')].every(e=>e.scrollWidth<=e.clientWidth+1)))
    await page.waitForSelector('#quantResults .qCard')
    await checkQuant()
    await page.locator('#quantTools button').last().click()
@@ -278,7 +283,10 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    await page.click('#quantClose')
    await page.click('#quantOpen')
    assert.ok(await page.locator('#quantTools input[type=number]').first().isDisabled())
-   await page.locator('#quantTabs button').nth(1).click()
+   await page.locator('#quantCoreTab').press('ArrowRight')
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'quantFlowTab')
+   await page.keyboard.press('Enter')
+   assert.equal(await page.getAttribute('#quantFlowTab','aria-selected'),'true')
    await page.waitForSelector('.qTapePlot')
    await checkQuant()
    await page.locator('#quantTools input[type=checkbox]').check()

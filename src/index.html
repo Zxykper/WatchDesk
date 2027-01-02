@@ -544,8 +544,8 @@ const startupWatch=(()=>{
 </dialog>
 <dialog id="quantDesk" aria-labelledby="quantTitle" tabindex="-1">
 <div class="rvHead"><h3 id="quantTitle">量化中心</h3><button id="quantRefresh">刷新</button><button class="dlgClose" id="quantClose" aria-label="关闭">×</button></div>
-<div class="quantLayout"><nav id="quantTabs"><button>竞价核心池</button><button>大单分析</button><button>题材风向标</button></nav>
-<div class="quantMain"><div id="quantTools"></div><small id="quantNotice" role="status"></small><div id="quantResults"></div></div></div>
+<div class="quantLayout"><div id="quantTabs" role="tablist" aria-labelledby="quantTitle"><button role="tab" id="quantCoreTab" aria-selected="true">竞价核心池</button><button role="tab" id="quantFlowTab" aria-selected="false" tabindex="-1">大单分析</button><button role="tab" id="quantThemeTab" aria-selected="false" tabindex="-1">题材风向标</button></div>
+<div class="quantMain" role="tabpanel" aria-labelledby="quantCoreTab"><div id="quantTools"></div><small id="quantNotice" role="status"></small><div id="quantResults"></div></div></div>
 </dialog>
 <dialog id="reviewDesk" aria-labelledby="reviewHeading">
 <div class="rvHead"><h3 id="reviewHeading">A 股复盘</h3><button id="quantOpen">量化中心</button><button id="rvRefresh">刷新</button><button id="rvClose" class="dlgClose" aria-label="关闭复盘">×</button></div>

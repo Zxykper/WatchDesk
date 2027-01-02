@@ -5034,16 +5034,11 @@ if(cn){
    const dates=[...sessions.keys()].sort().reverse()
    if(!dates.includes(qDate))qDate=dates[0]||''
    if(dates.length)qt.append(qOptions(dates.map(k=>[k,k]),qDate,'竞价日期',v=>{qDate=v;qLoad()}))
-   qt.append(button('竞价中心',()=>qReview(5)))
+   qdesk.classList.toggle('qEmpty',!sessions.has(qDate))
    const record=sessions.get(qDate)
    if(!record){
      qn.textContent='暂无竞价记录。交易日 09:25 至 09:30 打开竞价中心采集，盘中不补录。'
-     const grid=node('div','','qGrid')
-     for(const [i,title,desc] of [[1,'大单分析','拖动或双指选择区间，对比买卖金额。'],[2,'题材风向标','勾选 1 至 3 个概念查看重叠个股']]){
-       const card=qCard(title,desc)
-       card.append(button('打开',()=>qLoad(i)));grid.append(card)
-     }
-     qr.append(grid);return
+     qr.append(button('竞价中心',()=>qReview(5)));return
    }
    const d=coreHistory.get(qDate)||{date:qDate,limit:10,minimum:0,omit:true,locked:false,entries:[],weights:weights.slice()}
    if(!d.locked)d.weights=weights.slice()
@@ -5365,12 +5360,23 @@ if(cn){
  async function qLoad(i=pageQ){
    qCleanup?.();qCleanup=null
    pageQ=i;const id=++qRevision
-   for(const [j,b] of [...qnav.children].entries())b.setAttribute('aria-pressed',String(i===j))
+   qdesk.classList.remove('qEmpty')
+   for(const [j,b] of [...qnav.children].entries()){
+     b.setAttribute('aria-selected',String(i===j));b.tabIndex=i===j?0:-1
+   }
+   qdesk.querySelector('.quantMain').setAttribute('aria-labelledby',qnav.children[i].id)
    qt.replaceChildren();qr.replaceChildren();qr.scrollTop=0;qn.textContent='加载中…'
    try{await [coreView,flowQuant,themeView][i](id)}
    catch{if(id===qRevision)qn.textContent='数据暂不可用，请稍后刷新'}
  }
- ;[...qnav.children].forEach((b,i)=>b.onclick=()=>qLoad(i))
+ const tabsQ=[...qnav.children]
+ tabsQ.forEach((b,i)=>b.onclick=()=>{if(i!==pageQ)qLoad(i)})
+ qnav.onkeydown=e=>{
+   const i=tabsQ.indexOf(e.target),n=tabsQ.length
+   const next={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key]
+   if(i<0||!Number.isInteger(next))return
+   e.preventDefault();tabsQ[next].focus()
+ }
  $('#quantRefresh').onclick=()=>qLoad()
  $('#quantClose').onclick=()=>qdesk.close()
  qdesk.onclose=()=>{qRevision++;qCleanup?.();qCleanup=null;qTape=null}
