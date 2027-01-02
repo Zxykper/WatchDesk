@@ -87,6 +87,24 @@ const {once}=require('node:events')
      await page.waitForTimeout(1100)
      assert.equal(reads-prior,1)
      assert.ok(await page.evaluate(()=>mobileConstrained()&&savingPower()))
+     if(!cn){
+       await page.evaluate(()=>{
+         window.streams=[]
+         window.EventSource=class{constructor(){this.readyState=1;streams.push(this)}close(){this.readyState=2}}
+         subscribed='';subscribe()
+         Object.defineProperty(document,'hidden',{configurable:true,value:true})
+         document.dispatchEvent(new Event('visibilitychange'))
+       })
+       assert.ok(await page.evaluate(()=>streams.length===1&&streams[0].readyState===2))
+       await page.evaluate(()=>{
+         delete document.hidden
+         document.dispatchEvent(new Event('visibilitychange'))
+         dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))
+       })
+       await page.waitForFunction(()=>streams.length===2)
+       await page.waitForTimeout(500)
+       assert.ok(await page.evaluate(()=>streams.length===2&&streams[1].readyState===1))
+     }
      await require('./pro-checks.cjs')(page,true)
      assert.deepEqual(errors,[])
      await page.close()

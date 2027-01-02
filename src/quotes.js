@@ -1098,11 +1098,20 @@ function queuePaint(){
    if(minuteMode()&&!drag)chartSync(true,true)
  },800)
 }
-let subscribeTimer
+let subscribeTimer,streamAsleep=false
+function pauseIdleStream(){
+ if(chinaMarket||globalThis.cryptoMarket||!mobileResumeEnabled()||!savingPower()||!document.hidden||
+    globalThis.deskTools?.livePrices().length||globalThis.positionRisk?.names().length||
+    globalThis.planAlerts?.active().length||globalThis.paperDesk?.names().length)return false
+ clearTimeout(subscribeTimer)
+ feed?.close();feed=null;subscribed='';streamAsleep=true
+ return true
+}
 function subscribe(){
  if(globalThis.cryptoMarket)return
  if(chinaMarket)return
- if(!online||!window.EventSource)return
+ if(!online||!window.EventSource||pauseIdleStream())return
+ streamAsleep=false
  const {base,extra}=quoteCoverage()
  const names=base.concat(extra).sort().join(',')
  if(names===subscribed)return
@@ -2132,6 +2141,7 @@ if(online&&!globalThis.cryptoMarket){
  $('#bootRetry').onclick=()=>{if(navigator.onLine)recover();else boot('网络离线，连接后将自动重试',true)}
  let awaySince=0,resumeTimer,networkBack=false,lastStreamReset=0
  function pausePhone(){
+   pauseIdleStream()
    clearTimeout(resumeTimer)
    if(mobileResumeEnabled()&&!awaySince)awaySince=Date.now()
  }
@@ -2145,12 +2155,13 @@ if(online&&!globalThis.cryptoMarket){
        return
      }
      const now=Date.now(),longPause=awaySince&&now-awaySince>=60000
-     const reconnecting=networkBack
+     const reconnecting=networkBack,wasAsleep=streamAsleep
      networkBack=false;awaySince=0
+     if(streamAsleep)subscribe()
      if(starting){if(reconnecting)reconnect=true;return}
      if(stock.remote){
        if(chinaMarket){retrySnapshotAt=0;queueSnapshot()}
-       else if((longPause||reconnecting||feed?.readyState===2)&&now-lastStreamReset>5000){
+       else if(!wasAsleep&&(longPause||reconnecting||feed?.readyState===2)&&now-lastStreamReset>5000){
          lastStreamReset=now;subscribed='';subscribe()
        }
        catchUp()
@@ -2285,9 +2296,10 @@ const observeDayTrend=(()=>{
  function update(){
    if(document.hidden||!visible.size)return
    const day=globalThis.cryptoMarket?new Date().toISOString().slice(0,10):etStamp(Date.now()).slice(0,10)
+   const low=savingPower(),matrixOpen=document.getElementById("miniMatrix")?.open
    for(const slot of visible){
      if(!slot.isConnected){release(slot);continue}
-     if(document.getElementById("miniMatrix")?.open&&!slot.closest("#mmGrid"))continue
+     if(matrixOpen&&!slot.closest("#mmGrid"))continue
      const {name,paint}=slot.dayTrend
      const hit=cache.get(name)
      if(slot.drawn!==hit?.version||slot.day!==day){
@@ -2296,7 +2308,7 @@ const observeDayTrend=(()=>{
        slot.setAttribute('title',rows.length>1?(globalThis.cryptoMarket?'UTC · ':chinaMarket?'当日分时 · ':'常规分时 · 美东时间 ')+rows.at(-1).date:'暂无分时')
        paint(rows)
      }
-     if(!online||pending.size>=(savingPower()?1:3)||pending.has(name)||hit?.day===day&&Date.now()-hit.time<(savingPower()?180000:60000))continue
+     if(!online||pending.size>=(low?1:3)||pending.has(name)||hit?.day===day&&Date.now()-hit.time<(low?180000:60000))continue
      pending.add(name)
      read(name,day).catch(()=>hit?.day===day?hit.rows.map(r=>({...r,stale:true})):[]).then(rows=>{
        cache.delete(name)
@@ -2307,8 +2319,17 @@ const observeDayTrend=(()=>{
      })
    }
  }
- setInterval(update,15000)
- document.addEventListener('visibilitychange',update)
+ let trendTimer
+ function scheduleTrends(){
+   clearTimeout(trendTimer)
+   if(document.hidden)return
+   update()
+   trendTimer=setTimeout(scheduleTrends,savingPower()?45000:15000)
+ }
+ document.addEventListener('visibilitychange',scheduleTrends)
+ window.addEventListener('pageshow',scheduleTrends)
+ window.addEventListener('pagehide',()=>clearTimeout(trendTimer))
+ trendTimer=setTimeout(scheduleTrends,15000)
  function observe(slot,name,paint){
    if(slot.dayTrend)release(slot)
    slot.day=null

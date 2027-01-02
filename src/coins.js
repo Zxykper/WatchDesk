@@ -45,22 +45,45 @@ savedNames=state.watch.slice()
 const exchange=$('venue').selectedOptions[0].textContent
 const periods=['spotLine',1,5,15,60,240,720,'D','W',30,'M']
 let desired=periods[state.period]??'D',sequence=0,ready=false,selecting=false
-const pending=new Map(),cache=new Map()
-async function candles(id,scale){
+const pending=new Map(),cache=new Map(),queue=[]
+let running=0
+function pump(){
+ while(queue.length&&running<(savingPower()?2:4)){
+   const task=queue.shift(),{id,key,scale,job}=task
+   running++
+   request('bars?q='+encodeURIComponent(id)+'&minutes='+scale,job).then(data=>{
+     if(job.signal.aborted||data.sourceId!==byId.get(id)?.sourceId||data.id!==id||data.venue!==venue||data.minutes!==scale||!data.bars?.length)throw Error()
+     cache.delete(key);cache.set(key,data)
+     if(cache.size>80)cache.delete(cache.keys().next().value)
+     task.resolve(data)
+   }).catch(task.reject).finally(()=>{
+     if(pending.get(key)===task)pending.delete(key)
+     running--;pump()
+   })
+ }
+}
+function peek(id,scale){
+ const hit=cache.get(id+':'+scale+':'+byId.get(id)?.sourceId)
+ return hit&&{data:hit.bars,fetched:hit.received,stale:Date.now()-hit.received>180000}
+}
+async function candles(id,scale,priority=false){
  const key=id+':'+scale+':'+byId.get(id)?.sourceId
- if(!byId.has(id))throw Error()
+ if(!byId.has(id)||document.hidden||!navigator.onLine)throw Error()
  const hit=cache.get(key)
  if(hit&&Date.now()-hit.received<20000)return hit
- if(!pending.has(key)){
-   const job=new AbortController()
-   pending.set(key,request('bars?q='+encodeURIComponent(id)+'&minutes='+scale,job).then(data=>{
-     if(data.sourceId!==byId.get(id)?.sourceId||data.id!==id||data.venue!==venue||data.minutes!==scale||!data.bars?.length)throw Error()
-     cache.set(key,data)
-     if(cache.size>80)cache.delete(cache.keys().next().value)
-     return data
-   }).finally(()=>pending.delete(key)))
+ let task=pending.get(key)
+ if(!task){
+   task={id,key,scale,job:new AbortController()}
+   task.promise=new Promise((resolve,reject)=>Object.assign(task,{resolve,reject}))
+   pending.set(key,task)
+   queue.push(task)
  }
- return pending.get(key)
+ if(priority){
+   const i=queue.indexOf(task)
+   if(i>0){queue.splice(i,1);queue.unshift(task)}
+ }
+ pump()
+ return task.promise
 }
 function itemFor(id,data){
  const r=byId.get(id)
@@ -141,13 +164,23 @@ function hero(){
 function updateTick(r,time){
  ticks.set(r.id,{name:r.id,unit:r.quote,venue,expires:r.expires,price:r.price,prev:r.change!=null&&r.change>-100?r.price/(1+r.change/100):null,change:r.change,time})
  scheduleTickCell(r.id)
- if(savedNames.includes(r.id))deskTools.ticked(ticks.get(r.id))
+ if(watchRank().has(r.id))deskTools.ticked(ticks.get(r.id))
+}
+let orderNames,orderSize,rankMap
+function watchRank(){
+ if(savedNames!==orderNames||savedNames.length!==orderSize){
+   orderNames=savedNames;orderSize=savedNames.length
+   rankMap=new Map(savedNames.map((name,i)=>[name,i]))
+ }
+ return rankMap
 }
 function keep(item){
- if(!savedNames.includes(item.name)||stocks.includes(item))return
+ if(!watchRank().has(item.name)||stocks.includes(item))return
  updateTick(byId.get(item.name),received)
- stocks.push(item)
- stocks.sort((a,b)=>savedNames.indexOf(a.name)-savedNames.indexOf(b.name))
+ const rank=watchRank()
+ const at=stocks.findIndex(s=>rank.get(s.name)>rank.get(item.name))
+ if(at<0)stocks.push(item)
+ else stocks.splice(at,0,item)
 }
 async function show(id,period,background=false){
  if(replay||!byId.has(id))return
@@ -157,7 +190,7 @@ async function show(id,period,background=false){
  if(!background)el('loadingBars').textContent=t('加载行情中')
  try{
    const scale=period==='W'?10080:period==='spotLine'?5:typeof period==='number'?period:1440
-   const [daily,series]=await Promise.all([candles(id,1440),candles(id,scale)])
+   const [daily,series]=await Promise.all([candles(id,1440,true),candles(id,scale,true)])
    if(ticket!==sequence||replay||document.hidden)return
    const item=itemFor(id,daily)
    updateTick(byId.get(id),byId.get(id).eventTime||received)
@@ -193,23 +226,37 @@ function period(p){
  const next=periods.find(v=>String(v)===String(p))
  if(next!=null&&current())return show(state.id,next)
 }
-let filling=false
+let filling=false,fillAgain=false,flushTimer
+function flushLoaded(){
+ clearTimeout(flushTimer);flushTimer=null
+ if(!document.hidden)renderList()
+}
 async function fill(){
- if(filling)return
+ if(filling){fillAgain=true;return}
  filling=true
  try{
-   const queue=savedNames.filter(id=>byId.has(id)&&!stocks.some(s=>s.name===id))
+   const loaded=new Set(stocks.map(s=>s.name))
+   const missing=savedNames.filter(id=>byId.has(id)&&!loaded.has(id))
+   let cursor=0
    async function worker(){
-     while(queue.length&&!document.hidden){
-       const id=queue.shift()
+     while(cursor<missing.length&&!document.hidden&&navigator.onLine){
+       const id=missing[cursor++]
+       if(!savedNames.includes(id))continue
        try{
          const data=await candles(id,1440)
-         if(savedNames.includes(id)&&byId.has(id)){keep(itemFor(id,data));renderList()}
+         if(!document.hidden&&savedNames.includes(id)&&byId.has(id)){
+           keep(itemFor(id,data))
+           flushTimer??=setTimeout(flushLoaded,savingPower()?450:180)
+         }
        }catch{}
      }
    }
-   await Promise.all([worker(),worker()])
- }finally{filling=false}
+   await Promise.all(savingPower()?[worker()]:[worker(),worker()])
+ }finally{
+   filling=false
+   if(flushTimer)flushLoaded()
+   if(fillAgain){fillAgain=false;fill()}
+ }
 }
 function remember(names){
  state.watch=names.slice();save();hero();render()
@@ -238,9 +285,9 @@ function openPanel(){
 function render(){
  if(!$('panel').open)return
  const query=$('search').value.trim().toUpperCase().replace(/[-/ ]/g,'').replace(/(?<=.)USD[TC]$/,'USD')
- const group=rows.filter(r=>r.quote===state.quote)
+ const group=rows.filter(r=>r.quote===state.quote),watchSet=new Set(state.watch)
  const list=rows.filter(r=>query?(r.base+r.quote).toUpperCase().includes(query)||r.id.includes(query):
-   tab==='watch'?state.watch.includes(r.id):r.quote===state.quote&&(tab==='amount'||(tab==='radar'?Math.abs(moves.get(r.id))>=1:tab==='up'?r.change>0:r.change<0)))
+   tab==='watch'?watchSet.has(r.id):r.quote===state.quote&&(tab==='amount'||(tab==='radar'?Math.abs(moves.get(r.id))>=1:tab==='up'?r.change>0:r.change<0)))
  const rank=r=>query||tab==='watch'?(r.base===query?1:0):tab==='radar'?Math.abs(moves.get(r.id)):tab==='amount'?r.amount:tab==='up'?r.change:-r.change
  list.sort((a,b)=>rank(b)-rank(a))
  const radar=tab==='radar'&&!query
@@ -324,6 +371,11 @@ async function request(path,job){
  if(!res.ok)throw Error()
  return res.json()
 }
+let boardTimer
+function nextBoard(){
+ clearTimeout(boardTimer)
+ if(!document.hidden&&navigator.onLine)boardTimer=setTimeout(poll,savingPower()?40000:20000)
+}
 async function poll(){
  if(document.hidden||!navigator.onLine||boardJob)return
  const job=boardJob=new AbortController()
@@ -385,9 +437,24 @@ async function poll(){
      el('source').textContent=t('请切换交易所')
      if(!ready){el('bootText').textContent=t('行情不可用，请切换交易所');el('bootRetry').hidden=false}
    }
- }finally{if(boardJob===job)boardJob=null}
+ }finally{if(boardJob===job){boardJob=null;nextBoard()}}
+}
+let quoteFrame,quoteDelay
+function scheduleQuote(ws,count){
+ if(quoteFrame||quoteDelay)return
+ const draw=()=>{
+   quoteDelay=null
+   quoteFrame=requestAnimationFrame(()=>{
+     quoteFrame=null
+     if(document.hidden||socket!==ws||!lastTick)return
+     quote();$('tick').textContent='● '+clock(lastTick)+' · '+count
+   })
+ }
+ if(savingPower())quoteDelay=setTimeout(draw,200)
+ else draw()
 }
 function disconnect(){
+ clearTimeout(quoteDelay);cancelAnimationFrame(quoteFrame);quoteDelay=quoteFrame=null
  clearTimeout(watchdog);clearTimeout(retry);retry=null
  socket?.close();socket=null;lastTick=0;$('tick').textContent=''
  el('feedState').textContent=t('快照');if(detail.open)el('profileMeta').textContent=t('行情不可用，请切换交易所')+' · '+clock(received)
@@ -429,6 +496,7 @@ function connect(){
    if(!msg||typeof msg!=='object')return
    if(msg.success===false||msg.type==='error')return fail()
    if(venue==='kraken'&&(msg.channel!=='ticker'||!Array.isArray(msg.data)))return
+   let accepted=false
    for(const tick of venue==='kraken'?msg.data:[msg.data||msg]){
      if(!tick)continue
      const source=venue==='binance'?tick.s:venue==='coinbase'?tick.product_id:tick.symbol
@@ -440,12 +508,12 @@ function connect(){
      if(now>=Math.min(received+60000,row.expires))return fail()
      if(!(price>0&&Number.isFinite(price))||Math.abs(price/row.price-1)>.2)continue
      if(Number.isFinite(row.change))row.change=((1+row.change/100)*price/row.price-1)*100
-     row.price=price;row.eventTime=time;activity=now
+     row.price=price;row.eventTime=time;activity=now;accepted=true
      updateTick(row,Math.min(now,time));check(row)
      globalThis.deskWidgets?.updateMatrixTick?.(row.id)
-     if(row.id===r.id){primary=now;lastTick=Math.min(now,time);quote();$('tick').textContent='● '+clock(lastTick)+' · '+ids.length}
+     if(row.id===r.id){primary=now;lastTick=Math.min(now,time);scheduleQuote(ws,ids.length)}
    }
-   paperDesk.check()
+   if(accepted)paperDesk.check()
  }
  watchdog=setTimeout(function stale(){
    if(ws!==socket)return
@@ -456,6 +524,11 @@ function connect(){
 }
 $('live').onchange=()=>{$('live').checked?connect():disconnect()}
 function stop(){
+ clearTimeout(boardTimer)
+ clearTimeout(flushTimer);flushTimer=null
+ for(const task of pending.values())task.job.abort()
+ for(const task of queue)task.reject(Error())
+ queue.length=0;pending.clear()
  sequence++;selecting=false;boardJob?.abort();boardJob=null;disconnect();baseline.clear();history=[];moves.clear()
 }
 
@@ -520,7 +593,7 @@ query.onkeydown=e=>{
 }
 document.title=t('观澜 · 加密货币')
 document.querySelector('#watchModule .wdInlineTitle').textContent=t('虚拟货币')+' · '+t('自选')
-window.spotDesk={suggest:()=>search(null,true),asset:id=>byId.get(id),renderDetail,health:()=>({exchange,received,lastTick,connected:socket?.readyState===1}),hero,select,period,watch,remember,refresh:poll,trend,
+window.spotDesk={peek,candles,suggest:()=>search(null,true),asset:id=>byId.get(id),renderDetail,health:()=>({exchange,received,lastTick,connected:socket?.readyState===1}),hero,select,period,watch,remember,refresh:poll,trend,
  async api(route){
    const url=new URL(route,location.origin),id=url.searchParams.get('q')
    if(url.pathname==='/history'&&byId.has(id))return itemFor(id,await candles(id,1440))
@@ -538,7 +611,7 @@ window.addEventListener('pageshow',poll)
 window.addEventListener('offline',stop)
 window.addEventListener('online',poll)
 mobile.addEventListener('change',connect)
-el('mobilePower').addEventListener('change',connect)
+el('mobilePower').addEventListener('change',()=>{connect();nextBoard()})
 window.addEventListener('DOMContentLoaded',poll)
-setInterval(()=>{if(!document.hidden&&Date.now()-received>=(savingPower()?40000:20000))poll()},7000)
+
 })()

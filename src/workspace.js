@@ -1223,11 +1223,53 @@ function fillWindow(v){
    }
    if(type==='watch'){
      const search=make('input');search.placeholder='代码 / 名称';head.append(search)
+     // Preserve rows, keyboard focus and scroll across primary changes and price ticks.
+     const table=make('table'),header=table.insertRow(),empty=make('p','暂无记录')
+     for(const label of ['品种','价格','涨跌幅','数据'])header.append(make('th',label))
+     const rows=new Map()
+     table.onclick=e=>{
+       const name=e.target.closest('tr')?.dataset.id
+       if(replay||!name)return
+       const item=stocks.find(s=>s.remote&&s.name===name)
+       if(item)choose(item)
+     }
+     main.replaceChildren(table,empty)
+     let lastCount=-1
      v.update=()=>{
-       const term=search.value.trim().toUpperCase()
-       const list=stocks.filter(s=>s.remote&&(s.name+' '+s.title).toUpperCase().includes(term))
-       note.textContent=list.length+' 只 · 点击联动主图'
-       show(list.map(s=>centerRow(s,ticks.get(s.name),Date.now())))
+       const term=search.value.trim().toUpperCase(),now=Date.now(),keep=new Set()
+       let previous=header
+       for(const item of stocks){
+         if(!item.remote||term&&!(item.name+' '+item.title).toUpperCase().includes(term))continue
+         const name=item.name,tick=ticks.get(name),bar=item.data.at(-1)
+         keep.add(name)
+         let row=rows.get(name)
+         if(!row){
+           const line=make('tr'),button=make('button')
+           line.dataset.id=name
+           line.insertCell().append(button,make('small',name))
+           row={line,button,price:line.insertCell(),change:line.insertCell(),source:line.insertCell()}
+           rows.set(name,row)
+         }
+         if(previous.nextElementSibling!==row.line)previous.after(row.line)
+         previous=row.line
+         row.line.classList.toggle('active',name===stock.name)
+         const fresh=tick?.time<=now&&now-tick.time<=90000
+         const key=[item.title,item.stale,bar.c,item.data.at(-2)?.c,tick?.price,tick?.prev,tick?.change,fresh,up,down,themeName].join('|')
+         if(row.key===key)continue
+         const value=centerRow(item,tick,now)
+         row.key=key
+         row.button.textContent=value.title
+         row.price.textContent=fmt(value.price)
+         row.change.textContent=value.move==null?'—':(value.move>0?'+':'')+fmt(value.move)+'%'
+         row.change.style.color=value.move?contrast(value.move>0?up:down):''
+         row.source.textContent=i18n.t(value.source)
+       }
+       for(const [name,row] of rows)if(!keep.has(name)){row.line.remove();rows.delete(name)}
+       if(lastCount!==keep.size){
+         lastCount=keep.size
+         table.hidden=!lastCount;empty.hidden=!!lastCount
+         note.textContent=lastCount+' 只 · 点击联动主图'
+       }
      }
      search.oninput=v.update
    }else{
@@ -1317,7 +1359,9 @@ function overlay(view){
  saveLayout()
 }
 const inFlight=new Set()
-const flightKey=(item,period)=>globalThis.chinaMarket?item.name+'/'+period:item.name
+// Spot views share exchange candles and never feed UTC bars into US session aggregation.
+const chartSnapshot=(item,period)=>globalThis.cryptoMarket&&typeof period==='number'?globalThis.spotDesk?.peek(item.name,period):snapshotFor(item,period)
+const flightKey=(item,period)=>globalThis.chinaMarket||globalThis.cryptoMarket?item.name+'/'+period:item.name
 async function fetchBars(item,force=false,period=1){
  const key=flightKey(item,period)
  if(!item.remote||inFlight.has(key))return
@@ -2271,7 +2315,9 @@ function syncTiles(){
  if(index!==-1&&lastPrimary&&available.some(s=>s.name===lastPrimary))companions[index]=lastPrimary
  lastPrimary=stock.name
  if(!tiles.length)return
- const signature=stock.name+":"+available.map(s=>s.name).join('|')
+ // Keep the options alive while switching the primary in large lists.
+ const symbols=stocks.filter(s=>s.remote).map(s=>s.name)
+ const signature=symbols.join('|')
  const availableByName=new Map(available.map(s=>[s.name,s]))
  const used=new Set([stock.name])
  for(const t of tiles){
@@ -2290,12 +2336,34 @@ function syncTiles(){
    if(t.item!==item){t.item=item;t.cache=null;t.offset=0}
    if(signature!==t.signature){
      t.signature=signature
-     t.select.replaceChildren(new Option(stock.name+' · 主图','@'),...available.map(s=>new Option(s.name,s.name)))
+     t.options=new Map(symbols.map(name=>[name,new Option(name,name)]))
+     t.select.replaceChildren(new Option(stock.name+' · 主图','@'),...t.options.values())
+   }
+   if(t.primary!==stock.name||t.primaryOption!==t.options.get(stock.name)){
+     if(t.primaryOption)t.primaryOption.disabled=t.primaryOption.hidden=false
+     t.primary=stock.name
+     t.primaryOption=t.options.get(stock.name)
+     if(t.primaryOption)t.primaryOption.disabled=t.primaryOption.hidden=true
+     t.select.options[0].textContent=stock.name+' · 主图'
    }
    t.select.value=companions[t.i]
    t.select.title=companions[t.i]==='@'?'跟随主图股票 '+stock.name:item.title||item.name
    t.swap.disabled=!item||(item===stock&&!independent[t.i])
-   const period=tilePeriod(t),snap=snapshotFor(item,period)
+   const period=tilePeriod(t),snap=chartSnapshot(item,period)
+   if(globalThis.cryptoMarket&&tileMinutes(t)){
+     const key=flightKey(item,period)
+     if(!document.hidden&&item.remote&&navigator.onLine&&!inFlight.has(key)&&(!snap||Date.now()-snap.fetched>(savingPower()?120000:45000))&&
+       (t.retryKey!==key||Date.now()>t.retryAfter)){
+       inFlight.add(key)
+       globalThis.spotDesk.candles(item.name,period).catch(()=>{
+         t.retryKey=key;t.retryAfter=Date.now()+30000
+       }).finally(()=>{
+         inFlight.delete(key)
+         if(!document.hidden&&tiles.some(v=>v.item===item&&tilePeriod(v)===period)){invalidate(item);scheduleDraw()}
+       })
+     }
+     continue
+   }
    if(tileMinutes(t)&&!(item===stock&&minuteMode()&&(!globalThis.chinaMarket||period===mode))&&(!snap||Date.now()-snap.fetched>60000)&&!item.issue&&Date.now()-(item.cnFailure?.[period]||0)>30000)fetchBars(item,false,period)
  }
 }
@@ -2320,9 +2388,9 @@ function renderTile(t,W,H){
    }
    return
  }
- const id=[period,withExtended,basis.value,item.fetched,snapshotFor(item,period)?.fetched].join('/')
+ const id=[period,withExtended,basis.value,item.fetched,chartSnapshot(item,period)?.fetched].join('/')
  if(!t.cache||t.cache.id!==id){
-   const samples=series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
+   const samples=globalThis.cryptoMarket&&tileMinutes(t)?chartSnapshot(item,period)?.data||[]:series(item,period,withExtended,item.remote&&basis.value==='adj'&&!tileMinutes(t))
    const bars=globalThis.chinaMarket&&tileMinutes(t)?market.minuteDisplay(samples,period).bars:samples
    const byDate=new Map(),indices=new Map()
    bars.forEach((r,i)=>{byDate.set(r.date,r);indices.set(r,i)})
@@ -2346,7 +2414,7 @@ function renderTile(t,W,H){
  const point=cursor>=0?data[cursor]:valid.at(-1)
  const prev=point&&!point.placeholder?t.cache.bars[t.cache.indices.get(point)-1]?.c:null
  const delta=prev?(point.c/prev-1)*100:null
- const label=(point?fmt(point.c):'—')+(point?.placeholder?' · 自动补位':'')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(snapshotFor(item,period)?.stale||item.issue)?' · 旧数据':'')
+ const label=(point?fmt(point.c):'—')+(point?.placeholder?' · 自动补位':'')+(delta!=null?' '+(delta>0?'+':'')+fmt(delta)+'%':'')+(tileMinutes(t)&&(chartSnapshot(item,period)?.stale||item.issue)?' · 旧数据':'')
  const cursorY=sourceTile===t?t.cursorY:null
  if(reuse&&layer.cursor===cursor&&layer.cursorY===cursorY&&layer.label===label)return
  resetChartSurface(c,g,W,H,d)
@@ -3577,12 +3645,12 @@ function syncMonitoring(){
 let repaint
 function ticked(tick){
  if(replay)return
- const item=stocks.find(s=>s.remote&&s.name===tick.name)
+ const item=tickCells.get(tick.name)?.item||stocks.find(s=>s.remote&&s.name===tick.name)
  if(!item)return
  if(item.minutes&&!(item===stock&&minuteMode()))market.addTick(item.minutes,tick)
  invalidate(item)
  checkAlerts(item,tick)
- if(tiles.some(tileMinutes)&&!repaint)repaint=setTimeout(()=>{repaint=null;if(!drag)draw()},900)
+ if(!document.hidden&&tiles.some(t=>t.item===item&&tileMinutes(t))&&!repaint)repaint=setTimeout(()=>{repaint=null;if(!drag&&!document.hidden)draw()},900)
 }
 let dailyReloading=false
 async function reloadDaily(){
@@ -4165,13 +4233,15 @@ if(cn){
  let tab=0,revision=0,payload=null
  const compare=$('#rvCompare'),prior=$('#rvPrior')
  let comparing=false,comparison=null
+ let autoDay=true
+ function session(date,previous=false){
+   const d=new Date(date)
+   if(previous)d.setUTCDate(d.getUTCDate()-1)
+   while(!market.tradingDay(d.toISOString().slice(0,10),true).open)d.setUTCDate(d.getUTCDate()-1)
+   return d.toISOString().slice(0,10)
+ }
  function setPrior(){
-   if(!day.value)return
-   const d=new Date(day.value)
-   d.setUTCDate(d.getUTCDate()-1)
-   prior.max=d.toISOString().slice(0,10)
-   while(d.getUTCDay()%6===0)d.setUTCDate(d.getUTCDate()-1)
-   prior.value=d.toISOString().slice(0,10)
+   if(day.value)prior.max=prior.value=session(day.value,true)
  }
  function comparisonView(){
    const titles={both:'两日均上榜',added:'本期新增',absent:'本期未上榜'}
@@ -4648,7 +4718,21 @@ if(cn){
    hint.textContent='正在获取东方财富数据…'
    try{
      const fetchPool=q=>api('review?q='+q.replaceAll('-','')+(force?'&refresh=1':''))
-     const [data,earlier]=await Promise.all([fetchPool(tab?'sectors':day.value),comparing?fetchPool(prior.value):null])
+     if(!tab&&[day.value,...(comparing?[prior.value]:[])].some(q=>session(q)!==q)){
+       hint.textContent='休市日没有涨停池，请选择交易日。';return
+     }
+     let data,earlier,notice=''
+     const requested=day.value
+     try{
+       ;[data,earlier]=await Promise.all([fetchPool(tab?'sectors':requested),comparing?fetchPool(prior.value):null])
+     }catch(e){
+       if(tab||comparing||!autoDay||!e.message.includes('涨停池日期'))throw e
+       const fallback=session(requested,true)
+       data=await fetchPool(fallback)
+       if(id!==revision)return
+       day.value=fallback
+       notice='当期数据不可用，显示上一交易日 · '+fallback+' · '
+     }
      if(id!==revision)return
      if(earlier){
        const empty=!earlier.rows.length?prior.value:!data.rows.length?day.value:null
@@ -4662,7 +4746,7 @@ if(cn){
      }
      payload=data
      const time=tab&&data.rows[0]?.time?etStamp(data.rows[0].time*1000):etStamp(data.fetched)
-     hint.textContent=(data.stale?'更新失败，显示旧缓存 · ':'')+(data.source==='sina'?'备用源新浪行业 · '+time+' 北京时间获取 · 点击查看领涨股':'东方财富 · '+(tab?'最新行业成交额前 100 · '+time+' 北京时间 · 点击板块查看领涨股':'涨停池 '+data.rows.length+' / '+data.total+' 只 · '+time+' 北京时间获取 · 盘中数据会变化'))
+     hint.textContent=notice+(data.stale?'更新失败，显示旧缓存 · ':'')+(data.source==='sina'?'备用源新浪行业 · '+time+' 北京时间获取 · 点击查看领涨股':'东方财富 · '+(tab?'最新行业成交额前 100 · '+time+' 北京时间 · 点击板块查看领涨股':'涨停池 '+data.rows.length+' / '+data.total+' 只 · '+time+' 北京时间获取 · 盘中数据会变化'))
      paint()
    }catch(e){if(id===revision)hint.textContent='加载失败，可点击刷新重试 · '+e.message}
  }
@@ -4692,7 +4776,7 @@ if(cn){
    body.scrollTop=0;update()
  }
  prior.onchange=()=>update()
- day.onchange=()=>{if(comparing)setPrior();update()}
+ day.onchange=()=>{autoDay=false;if(comparing)setPrior();update()}
  $('#rvRefresh').onclick=()=>update(true)
  $('#rvClose').onclick=()=>desk.close()
  desk.onclose=()=>{revision++}
@@ -4701,9 +4785,8 @@ if(cn){
    if(replay)return
    const today=etStamp(Date.now()).slice(0,10)
    day.max=today
-   const date=new Date(today)
-   while(date.getUTCDay()%6===0)date.setUTCDate(date.getUTCDate()-1)
-   day.value=date.toISOString().slice(0,10)
+   autoDay=true
+   day.value=session(today,etStamp(Date.now()).slice(11,16)<'09:25')
    selected.clear();picks.clear();desk.showModal();select(0)
  }
  setInterval(()=>{

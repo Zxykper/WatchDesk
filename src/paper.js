@@ -1119,7 +1119,7 @@ globalThis.paperDesk={
  names,check,book(){read();return ledger(state,cn).book},ticket,overlay}
 if(names().length)sync()
 render()
-setInterval(()=>{if(enabled&&!replay){render();scheduleDraw();if(state.fills.length)snapshot();if(panel.open&&!$("#ptCards").parentElement.hidden)stats();if(panel.open&&!$("#ptReviewBody").hidden)report()}},5000)
+setInterval(()=>{if(enabled&&!replay&&!document.hidden){render();scheduleDraw();if(state.fills.length)snapshot();if(panel.open&&!$("#ptCards").parentElement.hidden)stats();if(panel.open&&!$("#ptReviewBody").hidden)report()}},5000)
 window.addEventListener('storage',e=>{
  if(e.key===(spot?'crypto:'+spotVenue+':':cn?'cn:':'')+key||e.key===null){read();sync();render();scheduleDraw();globalThis.refreshPaperLog?.()}
 })

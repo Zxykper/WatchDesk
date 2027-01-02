@@ -2211,7 +2211,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  function draw(){
    const ticket=++serial
    title.textContent=t(labels[active])
-   for(const [n,b] of [...tabs.children].entries())b.setAttribute('aria-pressed',String(active===n))
+   for(const [n,b] of [...tabs.children].entries())b.setAttribute('aria-pressed',String(active===Number(b.dataset.tab)))
    body.replaceChildren()
    const health=globalThis.spotDesk?.health(),r=globalThis.spotDesk?.asset(stock.name)
    const stamp=ms=>ms?etStamp(ms)+(spot?' UTC':' ET'):'—'
@@ -2236,14 +2236,9 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      row(t('上涨 / 平盘 / 下跌'),[gains,list.length-gains-losses,losses].join(' / '))
      const mean=list.length?list.reduce((a,b)=>a+b[1],0)/list.length:null
      row(t('平均涨跌幅'),percent(mean),mean)
-   }else{
-     const moves=list.map(([id])=>[id,rapid(id)]).filter(([,v])=>Math.abs(v)>=1).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
-     body.append(make('small',t('近 1 分钟波动 ≥ 1% · 仅记录打开期间的有效报价')))
-     if(!moves.length)body.append(make('p',t('暂无符合条件的样本')))
-     for(const [id,v] of moves.slice(0,5))row(id,percent(v),v)
-     body.append(make('small',t('按涨跌幅绝对值排序，每 5 秒刷新')))
    }
-   list.sort((a,b)=>active?Math.abs(b[1])-Math.abs(a[1]):b[1]-a[1])
+   list.sort((a,b)=>b[1]-a[1])
+   if(list.length)row(t('最高 / 最低'),list[0][0]+' / '+list.at(-1)[0])
    for(const [id,v] of list.slice(0,20))row(id,percent(v),v)
  }
  function show(index){
@@ -2251,13 +2246,78 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    if(index===2&&base===stock.name)base=spot?(base==='BTCUSD'?'ETHUSD':'BTCUSD'):(base==='SPY'?'QQQ':'SPY')
    if(!panel.open){panel.showModal();panel.focus()}
    draw()
-   if(index===1||index===3)timer=setInterval(()=>{if(!document.hidden&&!body.contains(document.activeElement))draw()},5000)
+   if(index===3)timer=setInterval(()=>{if(!document.hidden&&!body.contains(document.activeElement))draw()},5000)
  }
- panel.onclose=()=>{serial++;samples.clear();clearInterval(timer)}
+ panel.onclose=()=>{serial++;clearInterval(timer)}
+ const radar=make('dialog'),bar=make('div'),exit=make('button','×'),scope=make('small'),filters=make('div'),results=make('section'),search=make('input')
+ radar.id='marketRadar';radar.setAttribute('aria-label',t(labels[1]))
+ exit.setAttribute('aria-label',t('关闭'));exit.onclick=()=>radar.close()
+ bar.append(make('strong',t(labels[1])),exit)
+ search.type='search';search.placeholder=t('搜索代码');search.setAttribute('aria-label',search.placeholder)
+ radar.append(bar,scope,filters,search,results);document.body.append(radar)
+ let category=0,loop
+ const modes=['涨跌幅','急涨急跌','放量','突破新高','跌破低点']
+ const rules=[spot?(spotVenue==='kraken'?'UTC 00:00':'24h'):t('快照或最近日线'),t('近 1 分钟波动 ≥ 1% · 仅记录打开期间的有效报价'),t('最新日线成交量 ≥ 前五日均量的两倍'),t('最新收盘价高于前 20 日最高价'),t('最新收盘价低于前 20 日最低价')]
+ modes.forEach((name,i)=>{
+   const b=make('button',t(name))
+   b.onclick=()=>{category=i;results.scrollTop=0;scan()}
+   filters.append(b)
+ })
+ function scan(){
+   if(!radar.open||document.hidden)return
+   const saved=new Set(savedNames),matches=[],query=search.value.trim().toUpperCase()
+   let loaded=0
+   for(const item of stocks){
+     const id=item.name
+     if(!item.remote||!saved.has(id))continue
+     loaded++
+     const speed=rapid(id)
+     if(!id.includes(query))continue
+     const bars=item.data,last=bars.at(-1),move=changeOf(item)
+     let value=move
+     if(category===1){value=speed;if(!(Math.abs(value)>=1))continue}
+     if(category===2){
+       const prev=bars.slice(-6,-1)
+       if(prev.length<5||!prev.every(x=>Number.isFinite(x.v)&&x.v>=0))continue
+       value=last.v*5/prev.reduce((a,b)=>a+b.v,0)
+       if(value<2)continue
+     }
+     if(category>=3){
+       if(bars.length<21)continue
+       const prev=bars.slice(-21,-1),high=category===3
+       const level=high?Math.max(...prev.map(x=>x.h)):Math.min(...prev.map(x=>x.l))
+       if(!(last.c>0&&level>0&&(high?last.c>level:last.c<level)))continue
+       value=100*(last.c/level-1)
+     }
+     if(Number.isFinite(value))matches.push({item,value,move})
+   }
+   matches.sort((a,b)=>Math.abs(b.value)-Math.abs(a.value))
+   for(const [i,b] of [...filters.children].entries())b.setAttribute('aria-pressed',String(i===category))
+   scope.textContent=(spot?globalThis.spotDesk.health().exchange:t('美股'))+' · '+t('已加载自选')+' '+loaded+'/'+saved.size+' · '+t('每 5 秒刷新，最多显示 100 条')
+   if(results.contains(document.activeElement))return
+   const top=results.scrollTop
+   results.replaceChildren(make('p',rules[category]+' · '+matches.length))
+   if(!matches.length)results.append(make('p',t('暂无符合条件的样本')))
+   for(const {item,value,move} of matches.slice(0,100)){
+     const b=make('button'),v=make('strong',category===2?value.toFixed(2)+'×':percent(value))
+     if(category!==2&&value)v.style.color=contrast(value>0?up:down)
+     b.append(make('strong',item.name),make('small',category?percent(move):item.data.at(-1)?.date||'—'),v)
+     b.onclick=()=>{radar.close();choose(item)}
+     results.append(b)
+   }
+   results.scrollTop=top
+ }
+ function openRadar(){
+   if(replay||radar.open)return
+   category=0;search.value='';radar.showModal();scan();loop=setInterval(scan,5000)
+ }
+ search.oninput=scan
+ radar.onclose=()=>{clearInterval(loop);samples.clear();results.replaceChildren()}
  for(const [n,id] of ['reviewOpen','pulseOpen','quickPeer','qualityBtn'].entries()){
    const button=make('button',t(labels[n]))
    button.onclick=()=>n===3&&!spot?(panel.close(),get(id).click()):show(n)
-   tabs.append(button)
+   button.dataset.tab=n
+   if(n!==1)tabs.append(button)
    if(n===3&&!spot)continue
    const trigger=get(id)
    if(n<2){
@@ -2265,6 +2325,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      trigger.title=t(labels[n])
      trigger.setAttribute('aria-label',trigger.title)
    }
+   if(n===1){trigger.setAttribute('aria-controls',radar.id);trigger.onclick=openRadar;continue}
    trigger.setAttribute('aria-controls',panel.id)
    trigger.onclick=()=>show(n)
  }

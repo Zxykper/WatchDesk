@@ -1,6 +1,14 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "搜索代码":"Search symbol",
+  "跌破低点":"New lows",
+  "最新日线成交量 ≥ 前五日均量的两倍":"Latest daily volume ≥ 2× the prior five-day average",
+  "最新收盘价高于前 20 日最高价":"Latest daily close above the previous 20-day high",
+  "最新收盘价低于前 20 日最低价":"Latest daily close below the previous 20-day low",
+  "每 5 秒刷新，最多显示 100 条":"Refresh every 5 s, up to 100 results",
+  "休市日没有涨停池，请选择交易日。":"Market closed. Select a trading day.",
+  "当期数据不可用，显示上一交易日":"Current data unavailable, showing the previous session",
   "今日简报":"Daily brief",
   "上次触发次数":"Previous triggers",
   "请先选择币种":"Select a coin first",

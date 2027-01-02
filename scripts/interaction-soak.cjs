@@ -35,13 +35,23 @@ async function run(){
        child.on('pageerror',e=>errors.push(e.message))
        await child.waitForSelector('header')
      }
+     if(width>720&&process.argv.includes('--quad')){
+       await page.evaluate(()=>{
+         const layout=document.getElementById('layout')
+         layout.value='4';layout.dispatchEvent(new Event('change'))
+       })
+       await page.waitForFunction(()=>document.querySelectorAll('#boards .tile').length===3)
+     }
      console.log(width,'loaded',await page.evaluate(()=>stocks.length),'stocks',page.context().pages().length,'pages')
    }
    const cdp=await page.context().newCDPSession(page)
    const start=Date.now()
    let loops=0,next=0
+   const switches=[]
    do{
-     if(heavy)await page.evaluate(i=>choose(stocks[i%stocks.length]),loops)
+     if(heavy)switches.push(await page.evaluate(i=>{
+       const t=performance.now();choose(stocks[i%stocks.length]);return performance.now()-t
+     },loops))
      await page.evaluate(()=>{
        const d=document.querySelector('dialog[open]')
        if(d) d.close()
@@ -54,7 +64,7 @@ async function run(){
        await cdp.send('HeapProfiler.collectGarbage')
        const heap=await cdp.send('Runtime.getHeapUsage')
        const counters=await cdp.send('Memory.getDOMCounters')
-       console.log(JSON.stringify({width,loops,seconds:Math.round((Date.now()-start)/1000),heapMiB:+(heap.usedSize/1048576).toFixed(2),...counters,errors:errors.length}))
+       console.log(JSON.stringify({width,loops,switchP95ms:heavy?+switches.slice().sort((a,b)=>a-b)[Math.ceil(switches.length*.95)-1].toFixed(1):null,seconds:Math.round((Date.now()-start)/1000),heapMiB:+(heap.usedSize/1048576).toFixed(2),...counters,errors:errors.length}))
        next+=30000
      }
      await page.waitForTimeout(850)

@@ -105,13 +105,32 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
  await page.click('#quoteStar')
  assert.deepEqual(await saved(),[false,false,false])
  assert.equal(await page.evaluate(()=>stock.name),preview)
+ if(market==='cn'){
+   await page.route('**/review?*',r=>r.fulfill({json:{rows:[],total:0,fetched:Date.now()}}))
+   assert.deepEqual(await page.evaluate(()=>{
+     const now=Date.now
+     try{
+       Date.now=()=>Date.parse('2027-01-01T04:00:00Z')
+       const click=id=>document.getElementById(id).click()
+       click('reviewOpen');click('rvCompare');click('rvClose')
+       return ['rvDay','rvPrior'].map(id=>document.getElementById(id).value)
+     }finally{Date.now=now}
+   }),['2026-12-31','2026-12-30'])
+ }
  if(market==='us')for(const id of ['reviewOpen','pulseOpen','quickPeer']){
    await page.evaluate(id=>document.getElementById(id).click(),id)
-   await page.waitForSelector('#marketLens[open]')
+   const panel=id==='pulseOpen'?'#marketRadar':'#marketLens'
+   await page.waitForSelector(panel+'[open]')
+   if(id==='pulseOpen'){
+     const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
+     assert.equal(await filters.count(),5)
+     await filters.nth(2).click()
+     assert.equal(await filters.nth(2).getAttribute('aria-pressed'),'true')
+   }
    if(id==='quickPeer')await page.waitForFunction(()=>document.querySelector('#marketLens section').innerText.includes('60 '))
-   assert.ok(await page.locator('#marketLens').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
+   assert.ok(await page.locator(panel).evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
    await page.keyboard.press('Escape')
-   await page.waitForSelector('#marketLens',{state:'hidden'})
+   await page.waitForSelector(panel,{state:'hidden'})
  }
  console.log(where,'menus passed')
  await page.close()

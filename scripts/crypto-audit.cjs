@@ -152,20 +152,34 @@ const {server}=require('../server')
      await close()
      for(const id of ['reviewOpen','pulseOpen','quickPeer','qualityBtn']){
    await page.evaluate(id=>document.getElementById(id).click(),id)
-   await page.waitForSelector('#marketLens[open]')
+   const panel=id==='pulseOpen'?'#marketRadar':'#marketLens'
+   await page.waitForSelector(panel+'[open]')
+   if(id==='pulseOpen'){
+     const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
+     assert.equal(await filters.count(),5)
+     await filters.nth(2).click()
+     assert.equal(await filters.nth(2).getAttribute('aria-pressed'),'true')
+   }
    if(id==='quickPeer')await page.waitForFunction(()=>document.querySelector('#marketLens section').innerText.includes('60 '))
-   assert.ok(await page.locator('#marketLens').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
+   assert.ok(await page.locator(panel).evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
    await page.keyboard.press('Escape')
-   await page.waitForSelector('#marketLens',{state:'hidden'})
+   await page.waitForSelector(panel,{state:'hidden'})
  }
      await page.setViewportSize({width:390,height:844})
      for(const id of ['reviewOpen','pulseOpen','quickPeer','qualityBtn']){
    await page.evaluate(id=>document.getElementById(id).click(),id)
-   await page.waitForSelector('#marketLens[open]')
+   const panel=id==='pulseOpen'?'#marketRadar':'#marketLens'
+   await page.waitForSelector(panel+'[open]')
+   if(id==='pulseOpen'){
+     const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
+     assert.equal(await filters.count(),5)
+     await filters.nth(2).click()
+     assert.equal(await filters.nth(2).getAttribute('aria-pressed'),'true')
+   }
    if(id==='quickPeer')await page.waitForFunction(()=>document.querySelector('#marketLens section').innerText.includes('60 '))
-   assert.ok(await page.locator('#marketLens').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
+   assert.ok(await page.locator(panel).evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().bottom<=innerHeight+1))
    await page.keyboard.press('Escape')
-   await page.waitForSelector('#marketLens',{state:'hidden'})
+   await page.waitForSelector(panel,{state:'hidden'})
  }
      assert.equal(await page.locator('#spot-star').evaluate(e=>getComputedStyle(e).fontSize),'16px')
      await page.waitForFunction(()=>document.body.dataset.mobTab==='chart'&&cv.clientHeight>100)

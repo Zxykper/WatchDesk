@@ -639,12 +639,14 @@ document.addEventListener('visibilitychange',()=>{
 // Submit only visible minute requests to the existing bounded quote scheduler.
 const minuteReads=new Map()
 function miniMinutes(item,interval){
- const data=cn?item.cnBars?.[interval]:item.minutes
- const key=item.name+'/'+(cn?interval:1),now=Date.now(),ttl=savingPower()?120000:45000
+ const spot=globalThis.cryptoMarket
+ const data=spot?globalThis.spotDesk?.peek(item.name,interval):cn?item.cnBars?.[interval]:item.minutes
+ const key=item.name+'/'+(cn||spot?interval:1),now=Date.now(),ttl=savingPower()?120000:45000
  if(!document.hidden&&navigator.onLine&&(!data||!data.fetched||now-data.fetched>=ttl)&&now-(minuteReads.get(key)||0)>ttl){
    minuteReads.set(key,now)
    if(minuteReads.size>100)minuteReads.delete(minuteReads.keys().next().value)
-   globalThis.deskTools?.fetchBars(item,false,interval).finally(()=>{
+   const read=spot?globalThis.spotDesk?.candles(item.name,interval):globalThis.deskTools?.fetchBars(item,false,interval)
+   read?.catch(()=>{}).finally(()=>{
      for(const v of minis.values())if(miniEntry(v.id)?.symbol===item.name)scheduleMini(v)
    })
  }
@@ -652,7 +654,7 @@ function miniMinutes(item,interval){
    minuteTimer=null
    for(const v of minis.values())if(miniEntry(v.id)?.period?.endsWith('m'))scheduleMini(v)
  },ttl)
- return data?market.intraday(data,interval,false):[]
+ return spot?data?.data||[]:data?market.intraday(data,interval,false):[]
 }
 const minis=new Map()
 const matrixVisibility=new IntersectionObserver(entries=>{
