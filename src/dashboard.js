@@ -797,6 +797,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
    wcOpen:'M3 4h18v16H3zM3 9h18M3 14h18M10 4v16',
    monitorOpen:'M2 12h5l3-8 4 16 3-8h5',
    aiReviewOpen:'M4 3h16v18H4zM7 14l3-4 3 2 4-5M7 17h10',
+   quantOpen:'M3 20h18M5 17V9h3v8M11 17V4h3v13M17 17v-6h3v6',
    reviewOpen:'M3 20V4M3 20h18M7 16v-5m5 5V6m5 10V9',
    pulseOpen:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l8-8',
    flowOpen:'M4 8h13m-3-3 3 3-3 3M20 16H7m3-3-3 3 3 3',
@@ -848,6 +849,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
     ['alarmBtn','行情预警','价格提醒、金叉死叉、通知'+(chinaMarket?'与批量预警':'')]
   ]],
   ['选股与回测',[
+    ...(chinaMarket?[['quantOpen','量化中心','竞价核心池、大单区间统计、题材风向标']]:[]),
     ['labOpen','条件选股','自选扫描'+(chinaMarket?'、全市场选股':'')],
     ['planImport','导入选股方案','通达信 CZS / COS 文件'],
     ['strategiesOpen','策略库','组合选股、跨周期、高量柱、预设'],
@@ -1421,6 +1423,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  if(chinaMarket){
    add(chart,'A 股复盘','reviewOpen','reviewDesk',['rvTabs','市场复盘','先看涨停和连板分布，再切换热力图查看行业表现。'],['rvRefresh','核对时点','刷新后检查交易日期。龙虎榜及资金流向在行情中心查看。'])
    add(chart,'异动雷达','pulseOpen','pulsePanel',['pulseMarket','市场异动','留意时间与异常类型，区分市场异动和自选股变化。'],['pulseWatch','自选盯盘','核对自选中的异动品种，再回图表确认。'])
+   add(chart,'量化中心','quantOpen','quantDesk',['quantTabs','选择分析视图','切换竞价核心池、大单分析与题材风向标。'],['quantRefresh','核对时点','刷新前确认交易日与样本范围。'])
    add(chart,'明暗资金','flowOpen','flowBoard',['flowDate','选择日期','先确认榜单日期和数据覆盖范围。'],['flowFilter','筛选榜单','根据明暗资金或连续流入条件筛选，再查看个股历史。'])
    add(chart,'筹码与资金','capitalOpen','capital',['chips','查看筹码','对照成本区间和当前价。筹码是估算结果。'],['flows','资金流向','切换口径，留意单位和数据覆盖日期。'])
    add(lab,'行情缓存下载','downloadsOpen','downloadPanel',['downloadBoards','选择板块','下载近 60 个交易日的日线，可选择多个板块。'],['downloadProgress','下载进度','关闭管理窗口后继续下载，也可以暂停后续传。'])

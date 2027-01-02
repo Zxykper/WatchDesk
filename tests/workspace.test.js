@@ -562,3 +562,50 @@ test('plan fallback requires a matching final minute and preserves daily priorit
  assert.equal(row.net,123)
  assert.equal(observationBrief({items:[row]}).items[0].closing,true)
 })
+
+test('auction core only ranks complete samples and freezes membership when new scores arrive',()=>{
+ const {quantRank}=require('../src/workspace')
+ const row={industry:'test',streak:1,breaks:0,floatValue:1e9,fund:1e6,dayAmount:1e7}
+ const day={pool:['600519.SH','000001.SZ','600036.SH'].map((name,i)=>({...row,title:'Example',name,streak:i+1})),samples:{}}
+ const weights=[20,20,15,15,10,10,10]
+ const bid={prev:10,open:10,amount:1e6}
+ day.samples['600519.SH']=bid
+ assert.equal(quantRank(day,weights,10,0,true).core.length,1)
+ day.samples['000001.SZ']={...bid,open:11}
+ const fresh=quantRank(day,weights,1,0,true)
+ assert.equal(fresh.core[0].name,'000001.SZ')
+ assert.equal(fresh.rest[0].name,'600519.SH')
+ assert.equal(quantRank(day,weights,1,0,true,['600519.SH']).core[0].name,'600519.SH')
+})
+test('pool tracking rejects stale, reordered and wrong-day prices and tracks observed peak and drawdown',()=>{
+ const {quantTick}=require('../src/workspace')
+ const t=Date.parse('2026-12-31T09:32:00+08:00'),r={name:'600519.SH',date:'2026-12-31',added:t}
+ function take(price,time,now=time){return quantTick(r,{price,name:r.name,time},now)}
+ assert.equal(take(10,t,t+92000),false)
+ assert.ok(take(10,t));assert.ok(take(12,t+1000));assert.ok(take(9,t+2000))
+ assert.equal(take(13,t+1000),false);assert.equal(take(13,t+86400000),false)
+ assert.deepEqual([r.first,r.peak,r.last,r.draw],[10,12,9,-25])
+})
+test('large batch windows include boundary minutes and exclude auction batches from directional totals',()=>{
+ const {quantStats}=require('../src/workspace')
+ const rows=[['09:25',0],['09:30',1],['09:31',1],['09:32',-1],['09:33',0],['09:34',1],['09:35',1]].map(([t,side])=>({time:t+':02',price:10,lots:200,side}))
+ const r=quantStats(rows,'09:30','09:34',20)
+ assert.deepEqual([r.buy,r.sell,r.net,r.neutral,r.count,r.longest],[600000,200000,400000,200000,5,2])
+ assert.deepEqual(r.levels,[[10,1000000]])
+ assert.equal(quantStats(rows,'09:25','15:00',21).count,0)
+})
+test('theme overlap merges symbols without assigning limit-up streaks from partial pools',()=>{
+ const {quantThemes}=require('../src/workspace')
+ const a={name:'600519.SH',change:1},b={name:'000001.SZ',change:5}
+ const groups=[{title:'A',members:[a,a,b]},{title:'B',members:[a]}]
+ const d=quantThemes(groups,{rows:[a],total:2})
+ assert.equal(d.length,2);assert.deepEqual(d[0].topics,['A','B']);assert.equal(d[0].seal,undefined)
+})
+test('core archive validates imported bounds and round-trips ordered locks',()=>{
+ const {quantValid}=require('../src/workspace')
+ const d={date:'2026-12-31',entries:[],limit:10,minimum:30,locked:true,omit:true,weights:[20,20,15,15,10,10,10],order:['600519.SH']}
+ assert.ok(quantValid(JSON.parse(JSON.stringify([d]))))
+ assert.ok(!quantValid([{...d,limit:31}]))
+ assert.ok(!quantValid([{...d,order:['bad']}]))
+ assert.ok(!quantValid([d,d]))
+})
