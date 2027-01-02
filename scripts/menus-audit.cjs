@@ -301,6 +301,20 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    await page.keyboard.press('Enter')
    assert.equal(await page.getAttribute('#quantFlowTab','aria-selected'),'true')
    await page.waitForSelector('.qTapePlot')
+   if(width<=720){
+     const nativeSize=await page.addStyleTag({content:'.qTimes input[type=time]{min-width:180px!important}'})
+     for(const w of [320,390,402,720]){
+       await page.setViewportSize({width:w,height})
+       await checkQuant()
+       assert.ok(await page.locator('.quantMain').evaluate(el=>{
+         el.scrollLeft=100
+         const [a,sep,b]=Array.from(el.querySelectorAll('.qTimes>*'),n=>n.getBoundingClientRect())
+         return !el.scrollLeft&&a.right<=sep.left&&sep.right<=b.left&&b.right<=el.getBoundingClientRect().right
+       }),'time range fits '+w)
+     }
+     await nativeSize.evaluate(n=>n.remove())
+     await page.setViewportSize({width,height})
+   }
    if(width>720){
      for(const w of [721,1040,1366]){
        await page.setViewportSize({width:w,height:746})
