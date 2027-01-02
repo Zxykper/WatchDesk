@@ -2288,6 +2288,10 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    const option=make('option','≥ '+n+'%');option.value=String(n);amplitude.append(option)
  }
  historyTools.append(dates,amplitude,clearHistory)
+ const ordering=make('select')
+ ordering.setAttribute('aria-label',t('历史排序'))
+ for(const label of ['最新记录','后续涨幅优先','后续跌幅优先'])ordering.append(make('option',t(label)))
+ historyTools.append(ordering)
  radar.insertBefore(historyTools,results)
  let volatile=false,restored=false
  const cutoff=()=>Date.now()-7*86400000
@@ -2329,7 +2333,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    dates.replaceChildren(all,...days.map(d=>make('option',d)))
    if(days.includes(current))dates.value=current
  }
- dates.onchange=amplitude.onchange=resetResults
+ dates.onchange=amplitude.onchange=ordering.onchange=resetResults
  clearHistory.onclick=()=>{
    if(!events.length||!window.confirm(t('清空当前市场的全部雷达记录？此操作无法撤销。')))return
    events.length=0
@@ -2364,7 +2368,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      const feed=globalThis.spotDesk,health=feed?.health()
      if(!health?.received)return
      const rows=feed.radarRows().filter(r=>r.price>0&&Number.isFinite(r.change)&&(!r.expires||r.expires>now))
-       .map(r=>({id:r.id,change:r.change,price:r.price,volume:r.amount>0?r.amount:null}))
+       .map(r=>({id:r.id,change:r.change,price:r.price,observed:Math.max(health.received,r.eventTime||0),volume:r.amount>0?r.amount:null}))
      snapshot={rows,total:feed.radarRows().length,fetched:health.received,source:health.exchange,stale:now-health.received>120000}
      if(!snapshot.stale)capture(rows,Math.max(snapshot.fetched,health.lastTick||0))
      return
@@ -2408,6 +2412,24 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      (side===0|| (side===1?r.change>0:r.change<0))&&
      (history||rank===0||(rank===1?r.change>0:rank===2?r.change<0:r.volume>0)))
    const score=r=>rank===0?Math.abs(r.change):rank===1?r.change:rank===2?-r.change:r.volume
+   // Compare only against a newer observation from this same market.
+   const follow=new Map()
+   if(history&&data&&!data.stale){
+     const latest=new Map(rows.map(r=>[r.id,r]))
+     for(const event of list){
+       const quote=latest.get(event.id)
+       if(!quote||!(quote.price>0)||(quote.observed||data.fetched)<=event.time)continue
+       const move=100*(quote.price/event.price-1)
+       if(Number.isFinite(move))follow.set(event,{price:quote.price,move})
+     }
+   }
+   if(history&&ordering.selectedIndex){
+     const sign=ordering.selectedIndex===1?-1:1
+     list.sort((a,b)=>{
+       const x=follow.get(a),y=follow.get(b)
+       return x&&y?sign*(x.move-y.move):Number(!!y)-Number(!!x)
+     })
+   }
    if(!history)list.sort((a,b)=>score(b)-score(a))
    const top=results.scrollTop,fragment=document.createDocumentFragment()
    const unit=spot?t('成交额')+' USD':t('成交量')+' · '+t('股')
@@ -2419,6 +2441,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      fragment.append(make('p',t('上涨 / 平盘 / 下跌')+' '+[upCount,list.length-upCount-downCount,downCount].join(' / ')+
        (active.length?' · '+t('活跃前列上涨占比')+' '+active.filter(r=>r.change>0).length+'/'+active.length:'')))
    }
+   if(history)fragment.append(make('p',t('记录价 → 后续快照价')+' USD · '+t('可对照')+' '+follow.size+'/'+list.length+' · '+t('原始价格，未调整拆股与分红')))
    fragment.append(make('small',basis+' · '+t('价格')+' USD · '+unit))
    if(!list.length)fragment.append(make('p',t(request?'加载中…':'暂无符合条件的样本')))
    for(const r of list.slice(0,limit)){
@@ -2428,6 +2451,14 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      const mid=make('span',Number(r.price.toPrecision(7)).toString())
      mid.append(make('small',r.volume>0?r.volume.toLocaleString(undefined,{maximumFractionDigits:1}):'—'))
      b.append(name,mid,v);b.className='marketResult'
+     if(history){
+       const next=follow.get(r),line=make('span'),delta=make('strong',percent(next?.move))
+       line.className='radarFollow'
+       const price=next?Number(next.price.toPrecision(7)).toString():'—'
+       line.append(make('span',t('后续快照')+' '+price),delta)
+       if(next?.move)delta.style.color=contrast(next.move>0?up:down)
+       b.append(line)
+     }
      b.onclick=()=>{if(!replay){radar.close();if(spot)globalThis.spotDesk.select(r.id);else openName(r.id)}}
      fragment.append(b)
    }

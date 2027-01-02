@@ -1,6 +1,13 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "历史排序":"History order",
+  "后续涨幅优先":"Top gain since",
+  "后续跌幅优先":"Top loss since",
+  "记录价 → 后续快照价":"Recorded → later snapshot",
+  "可对照":"Comparable",
+  "原始价格，未调整拆股与分红":"Raw prices, unadjusted for splits and dividends",
+  "后续快照":"Later snapshot",
   "清空记录":"Clear all",
   "观察日期":"Observation date",
   "最低异动幅度":"Minimum move",

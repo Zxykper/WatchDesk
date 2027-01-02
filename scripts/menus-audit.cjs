@@ -162,18 +162,21 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    }
    await page.evaluate(()=>{
      const key='us:watchdesk.radar.v1',data=JSON.parse(window.localStorage.getItem(key))
+     data.events[0].price=8
      data.events.push({...data.events[0],id:'OLD',time:Date.now()-8*86400000})
      window.localStorage.setItem(key,JSON.stringify(data))
    })
    await reopen()
    assert.equal(await page.evaluate(()=>JSON.parse(window.localStorage.getItem('us:watchdesk.radar.v1')).events.length),1)
    assert.equal(await rows.count(),1)
+   assert.match(await rows.locator('.radarFollow').innerText(),/\+25\.00%/)
+   await history.locator('select').last().selectOption({index:2})
    if(width<720)await page.setViewportSize({width:320,height})
    assert.ok(await history.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
    await history.locator('select').first().selectOption({index:1})
-   await history.locator('select').last().selectOption('10')
+   await history.locator('select').nth(1).selectOption('10')
    assert.equal(await rows.count(),0)
-   await history.locator('select').last().selectOption('5')
+   await history.locator('select').nth(1).selectOption('5')
    assert.equal(await rows.count(),1)
    page.once('dialog',d=>d.dismiss())
    await history.locator('button').click()
