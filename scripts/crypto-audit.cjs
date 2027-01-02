@@ -155,6 +155,11 @@ const {server}=require('../server')
    const panel=id==='pulseOpen'?'#marketRadar':'#marketLens'
    await page.waitForSelector(panel+'[open]')
    if(id==='pulseOpen'){
+     const views=page.locator('#marketRadar nav').first().locator('button')
+     await page.waitForSelector('#marketRadar .marketResult')
+     await views.nth(2).click()
+     assert.match(await page.locator('#marketRadar section').innerText(),/5%/)
+     await views.nth(1).click()
      const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
      assert.equal(await filters.count(),5)
      await filters.nth(1).click()
@@ -175,6 +180,11 @@ const {server}=require('../server')
    const panel=id==='pulseOpen'?'#marketRadar':'#marketLens'
    await page.waitForSelector(panel+'[open]')
    if(id==='pulseOpen'){
+     const views=page.locator('#marketRadar nav').first().locator('button')
+     await page.waitForSelector('#marketRadar .marketResult')
+     await views.nth(2).click()
+     assert.match(await page.locator('#marketRadar section').innerText(),/5%/)
+     await views.nth(1).click()
      const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
      assert.equal(await filters.count(),5)
      await filters.nth(1).click()

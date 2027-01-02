@@ -1,6 +1,6 @@
 # 观澜 WatchDesk
 
-**v1.7.14**　自选雷达增加方向筛选和采样状态，优化复盘日期恢复。详见 [更新记录](docs/CHANGELOG.md)。
+**v1.7.15**　美股与虚拟货币新增全市场异动排行、量价分析和本页异动历史。详见 [更新记录](docs/CHANGELOG.md)。
 
 **启动安全模式**　Windows 完全退出后（包括托盘），按住 Shift 启动，或运行 `WatchDesk.exe --safe-mode`。本次启动使用系统标题栏，弹窗询问是否连接 GitHub 检查更新。选择否可继续阅读协议，稍后也可点击协议页的「检查更新」。下次正常启动恢复原有模式。
 
@@ -8,7 +8,7 @@
 
 [User Agreement](docs/TERMS.en.md) · [Privacy Policy](docs/PRIVACY.en.md) · [Disclaimer](docs/DISCLAIMER.en.md)
 
-![版本 1.7.14](https://img.shields.io/badge/version-1.7.14-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股、美股与虚拟货币](https://img.shields.io/badge/markets-CN%20%2F%20US%20%2F%20Crypto-365B90)
+![版本 1.7.15](https://img.shields.io/badge/version-1.7.15-007C73) ![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-317346) ![A 股、美股与虚拟货币](https://img.shields.io/badge/markets-CN%20%2F%20US%20%2F%20Crypto-365B90)
 
 在同一个工作台查看 A 股和美股，叠加通达信指标，筛选股票，再用模拟盘记录和复盘交易。电脑端可从自选栏打开迷你 K 线，悬浮查看或拖到右侧、底部停靠。
 

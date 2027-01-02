@@ -13,13 +13,13 @@ function date(s,us=false){
  if(!Number.isInteger(s)||s<946684800||s>4102444800)return ''
  return us?ny.format(s*1000):new Date((s+28800)*1000).toISOString().slice(0,10)
 }
-async function json(url){
+async function json(url,limit=2097152){
  const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(8500),headers:{'User-Agent':'Mozilla/5.0 WatchDesk/1'}})
  if(!r.ok)throw Error('市场服务暂不可用')
  let bytes=0
  const chunks=[]
  for await(const chunk of r.body){
-   if((bytes+=chunk.length)>2097152)throw Error('响应过大')
+   if((bytes+=chunk.length)>limit)throw Error('响应过大')
    chunks.push(chunk)
  }
  return JSON.parse(Buffer.concat(chunks).toString())
@@ -134,17 +134,34 @@ async function billboard(d,get){
  if(records.length>excluded&&!rows.length)throw Error('龙虎榜数据不匹配')
  return {rows,day,excluded,total:(d?raw.result.count:records.filter(r=>text(r.TRADE_DATE).startsWith(day)).length)-excluded,source:'东方财富',truncated:!d&&records.length===300&&text(records.at(-1).TRADE_DATE).startsWith(day)}
 }
+function parseRadar(raw){
+ const list=raw?.data?.rows
+ if(!Array.isArray(list)||list.length>15000)throw Error('暂无行情')
+ const rows=[],seen=new Set()
+ for(const r of list){
+   const id=r?.symbol
+   if(typeof id!=='string'||!/^[A-Z][A-Z0-9-]{0,11}$/.test(id)||seen.has(id))continue
+   const number=v=>typeof v==='string'&&/^[+-]?\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(+v)?+v:null
+   const price=number(String(r.lastsale).replace(/^\$/,'')),change=number(String(r.pctchange).replace(/%$/,''))
+   const volume=number(String(r.volume))
+   if(!(price>0)||change===null||change<=-100)continue
+   seen.add(id)
+   rows.push({id,price,change,volume:Number.isSafeInteger(volume)&&volume>=0?volume:null})
+ }
+ return {rows,total:list.length,source:'Nasdaq',truncated:list.length===15000}
+}
 function createOverview(get=json,clock=Date.now){
  const cache=new Map(),inflight=new Map()
  return async function snapshot(scope,force=false){
-   if(!sinaKey.test(scope)&&!['us','sectors','breadth','billboard'].includes(scope)&&!/^BK\d{4,6}$/.test(scope)&&
+   if(!sinaKey.test(scope)&&!['us','usRadar','sectors','breadth','billboard'].includes(scope)&&!/^BK\d{4,6}$/.test(scope)&&
      !(scope.startsWith('billboard:')&&validDate(scope.slice(10))))throw Error('无效的市场范围')
    const old=cache.get(scope)
    if(inflight.has(scope))return inflight.get(scope)
-   if(old&&!force&&clock()-old.fetched<60000)return old
+   if(old&&(!force||scope==='usRadar')&&clock()-old.fetched<60000)return old
    if(inflight.size>=5)throw Error('市场查询繁忙，请稍后再试')
    const task=(async()=>{
-     const result=scope==='us'?etfs(await get('https://query1.finance.yahoo.com/v8/finance/spark?symbols='+Object.keys(funds).join(',')+'&range=3mo&interval=1d')):
+     const result=scope==='usRadar'?parseRadar(await get('https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=15000&offset=0&download=true',6291456)):
+       scope==='us'?etfs(await get('https://query1.finance.yahoo.com/v8/finance/spark?symbols='+Object.keys(funds).join(',')+'&range=3mo&interval=1d')):
        scope.startsWith('billboard')?await billboard(scope.slice(10),get):
        sinaKey.test(scope)?await sina(scope,get):await boards(scope,get).catch(error=>{
          if(scope==='sectors')return sina(scope,get)
@@ -152,7 +169,8 @@ function createOverview(get=json,clock=Date.now){
        })
      if(!result.rows.length&&(!scope.startsWith('billboard')||result.total!==0))throw Error('暂缺市场数据')
      const partial=result.truncated||result.rows.length<result.total
-     if(old&&result.source===old.source&&(result.day<old.day||result.day===old.day&&partial&&result.rows.length<old.rows.length))throw Error('快照不完整')
+     if(scope==='usRadar'&&old&&result.rows.length<old.rows.length/2)throw Error('快照不完整')
+     if(old&&scope!=='usRadar'&&result.source===old.source&&(result.day<old.day||result.day===old.day&&partial&&result.rows.length<old.rows.length))throw Error('快照不完整')
      const value={version:1,scope,...result,partial:!!partial,fetched:clock()}
      cache.delete(scope)
      if(cache.size>=32)cache.delete(cache.keys().next().value)

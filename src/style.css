@@ -13061,3 +13061,13 @@ body :is(#stockProfile,#usProfile,.profileDesk,.usDesk)::-webkit-scrollbar{displ
 #marketRadar .radarTools{display:flex;gap:8px}
 #marketRadar .radarTools input{min-width:0;flex:1}
 #marketRadar .radarTools select{max-width:48%;min-height:36px}
+
+#marketRadar nav{display:flex;gap:5px}
+#marketRadar [hidden]{display:none!important}
+#marketRadar nav button{min-width:0;flex:1}
+#marketRadar section .marketResult{display:grid;grid-template-columns:1fr 1fr .8fr;text-align:right;font-variant-numeric:tabular-nums;padding:6px}
+#marketRadar .marketResult strong:first-child{text-align:left}
+#marketRadar .marketResult small{display:block;margin:0;overflow-wrap:anywhere;font-weight:400}
+#marketRadar .marketResult span{overflow-wrap:anywhere}
+#marketRadar section>button:not(.marketResult){justify-content:center}
+@media(max-width:520px){#marketRadar[open]{gap:6px;height:90dvh}#marketRadar nav button{font-size:11px}}

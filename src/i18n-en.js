@@ -1,6 +1,16 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "显示更多":"Show more",
+  "异动历史":"History",
+  "异动排行":"Movers",
+  "涨幅榜":"Gainers",
+  "跌幅榜":"Losers",
+  "已加载":"Loaded",
+  "获取时间":"Fetched",
+  "日涨跌幅":"Day change",
+  "本页观察记录，首次达到或向外跨越 5% 整数档时记录，最多保留 100 条。":"This page keeps up to 100 observations at the first 5% move or each further 5% step.",
+  "活跃前列上涨占比":"Gainers among most active",
   "涨跌方向":"Direction",
   "仅上涨":"Gainers",
   "仅下跌":"Losers",

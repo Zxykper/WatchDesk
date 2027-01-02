@@ -119,11 +119,23 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
      }finally{Date.now=now}
    }),['2026-12-31','2026-12-30'])
  }
+ if(market==='us')await page.route('**/overview?q=usRadar',r=>r.fulfill({json:{source:'Nasdaq',fetched:Date.now(),total:2,rows:[{id:'XYZ',price:10,change:8,volume:500},{id:'ABC',price:5,change:-3,volume:300}]}}))
  if(market==='us')for(const id of ['reviewOpen','pulseOpen','quickPeer']){
    await page.evaluate(id=>document.getElementById(id).click(),id)
    const panel=id==='pulseOpen'?'#marketRadar':'#marketLens'
    await page.waitForSelector(panel+'[open]')
    if(id==='pulseOpen'){
+     const views=page.locator('#marketRadar nav').first().locator('button')
+     await page.waitForSelector('#marketRadar .marketResult')
+     const marketRows=page.locator('#marketRadar .marketResult')
+     assert.equal(await marketRows.count(),2)
+     await page.locator('#marketRadar nav').nth(1).locator('button').nth(2).click()
+     assert.match(await marketRows.first().innerText(),/ABC/)
+     await views.nth(2).click()
+     assert.equal(await marketRows.count(),1)
+     assert.match(await marketRows.first().innerText(),/XYZ/)
+     assert.match(await page.locator('#marketRadar section').innerText(),/5%/)
+     await views.nth(1).click()
      const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
      assert.equal(await filters.count(),5)
      await filters.nth(1).click()

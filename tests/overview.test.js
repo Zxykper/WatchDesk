@@ -71,3 +71,24 @@ test('market API validates scope before network access and keeps local page isol
  assert.equal(response.headers.get('cross-origin-resource-policy'),'same-origin')
  assert.match(response.headers.get('content-security-policy'),/frame-ancestors 'none'/)
 })
+
+test('US radar filters invalid rows, merges concurrent readers and flags stale snapshots',async()=>{
+ let calls=0,now=100000
+ const row={symbol:'AAPL',lastsale:'$123.45',pctchange:'-5.2%',volume:'5000'}
+ const read=createOverview(async url=>{
+   calls++
+   assert.match(url,/api.nasdaq.com/)
+   if(calls>1)throw Error('offline')
+   return {data:{rows:[row,row,{...row,symbol:'../A'},{...row,symbol:'MSFT',volume:'N/A'},{...row,symbol:'AMD',pctchange:'N/A'}]}}
+ },()=>now)
+ const [a,b]=await Promise.all([read('usRadar'),read('usRadar')])
+ assert.equal(a,b)
+ assert.equal(a.total,5)
+ assert.deepEqual(a.rows,[{id:'AAPL',price:123.45,change:-5.2,volume:5000},{id:'MSFT',price:123.45,change:-5.2,volume:null}])
+ await read('usRadar',true)
+ assert.equal(calls,1)
+ now+=61000
+ assert.equal((await read('usRadar')).stale,true)
+ now+=86400000
+ await assert.rejects(read('usRadar'))
+})

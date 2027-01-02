@@ -300,7 +300,7 @@ async function relayAI(req,res,send){
 }
 
 const publicMode=process.env.WATCHDESK_PUBLIC==='1'||!!process.env.PORT
-const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.14'}catch{return '1.7.14'}})()
+const pkgVersion=(()=>{try{return require('./package.json').version||'1.7.15'}catch{return '1.7.15'}})()
 let sync
 function syncRoute(req,res,send){
  const {WATCHDESK_SYNC_DATABASE_URL:databaseUrl,WATCHDESK_SYNC_ORIGINS:list,WATCHDESK_ACCOUNT_SECRET:accountSecret}=process.env
@@ -407,7 +407,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(route==='/api/quote-health')return send(200,monitor.report(true))
     if(route==='/api/overview'){
-      if(!/^(us|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})
+      if(!/^(us|usRadar|sectors|breadth|new_[a-z0-9]{2,12}|BK[0-9]{4,6}|billboard(:[0-9]{4}-[0-9]{2}-[0-9]{2})?)$/.test(q))return send(400,{error:'无效的市场查询'})
       return send(200,await require('./src/overview').snapshot(q,url.searchParams.has('refresh')))
     }
     if(route.startsWith('/api/opend/')){

@@ -593,7 +593,7 @@ query.onkeydown=e=>{
 }
 document.title=t('观澜 · 加密货币')
 document.querySelector('#watchModule .wdInlineTitle').textContent=t('虚拟货币')+' · '+t('自选')
-window.spotDesk={peek,candles,suggest:()=>search(null,true),asset:id=>byId.get(id),renderDetail,health:()=>({exchange,received,lastTick,connected:socket?.readyState===1}),hero,select,period,watch,remember,refresh:poll,trend,
+window.spotDesk={radarRows:()=>rows,peek,candles,suggest:()=>search(null,true),asset:id=>byId.get(id),renderDetail,health:()=>({exchange,received,lastTick,connected:socket?.readyState===1}),hero,select,period,watch,remember,refresh:poll,trend,
  async api(route){
    const url=new URL(route,location.origin),id=url.searchParams.get('q')
    if(url.pathname==='/history'&&byId.has(id))return itemFor(id,await candles(id,1440))
