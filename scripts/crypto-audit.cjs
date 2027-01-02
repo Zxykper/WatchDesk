@@ -157,6 +157,10 @@ const {server}=require('../server')
    if(id==='pulseOpen'){
      const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
      assert.equal(await filters.count(),5)
+     await filters.nth(1).click()
+     await page.locator('#marketRadar select').selectOption({index:2})
+     assert.match(await page.locator('#marketRadar section').innerText(),/分钟采样|samples ready/)
+     await page.locator('#marketRadar select').selectOption({index:0})
      await filters.nth(2).click()
      assert.equal(await filters.nth(2).getAttribute('aria-pressed'),'true')
    }
@@ -173,6 +177,10 @@ const {server}=require('../server')
    if(id==='pulseOpen'){
      const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
      assert.equal(await filters.count(),5)
+     await filters.nth(1).click()
+     await page.locator('#marketRadar select').selectOption({index:2})
+     assert.match(await page.locator('#marketRadar section').innerText(),/分钟采样|samples ready/)
+     await page.locator('#marketRadar select').selectOption({index:0})
      await filters.nth(2).click()
      assert.equal(await filters.nth(2).getAttribute('aria-pressed'),'true')
    }

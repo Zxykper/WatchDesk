@@ -2254,7 +2254,12 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  exit.setAttribute('aria-label',t('关闭'));exit.onclick=()=>radar.close()
  bar.append(make('strong',t(labels[1])),exit)
  search.type='search';search.placeholder=t('搜索代码');search.setAttribute('aria-label',search.placeholder)
- radar.append(bar,scope,filters,search,results);document.body.append(radar)
+ const tools=make('div'),direction=make('select')
+ direction.setAttribute('aria-label',t('涨跌方向'))
+ for(const label of ['全部方向','仅上涨','仅下跌'])direction.append(make('option',t(label)))
+ tools.className='radarTools';tools.append(search,direction)
+ radar.tabIndex=-1
+ radar.append(bar,scope,filters,tools,results);document.body.append(radar)
  let category=0,loop
  const modes=['涨跌幅','急涨急跌','放量','突破新高','跌破低点']
  const rules=[spot?(spotVenue==='kraken'?'UTC 00:00':'24h'):t('快照或最近日线'),t('近 1 分钟波动 ≥ 1% · 仅记录打开期间的有效报价'),t('最新日线成交量 ≥ 前五日均量的两倍'),t('最新收盘价高于前 20 日最高价'),t('最新收盘价低于前 20 日最低价')]
@@ -2266,16 +2271,22 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  function scan(){
    if(!radar.open||document.hidden)return
    const saved=new Set(savedNames),matches=[],query=search.value.trim().toUpperCase()
-   let loaded=0
+   let loaded=0,ready=0
    for(const item of stocks){
      const id=item.name
      if(!item.remote||!saved.has(id))continue
      loaded++
      const speed=rapid(id)
-     if(!id.includes(query))continue
+     if(category!==1&&!id.includes(query))continue
      const bars=item.data,last=bars.at(-1),move=changeOf(item)
      let value=move
-     if(category===1){value=speed;if(!(Math.abs(value)>=1))continue}
+     if(category===1){
+       if(!Number.isFinite(speed))continue
+       ready++
+       if(!id.includes(query))continue
+       value=speed
+       if(Math.abs(value)<1)continue
+     }
      if(category===2){
        const prev=bars.slice(-6,-1)
        if(prev.length<5||!prev.every(x=>Number.isFinite(x.v)&&x.v>=0))continue
@@ -2289,6 +2300,8 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
        if(!(last.c>0&&level>0&&(high?last.c>level:last.c<level)))continue
        value=100*(last.c/level-1)
      }
+     const sign=category===2?move:value
+     if(direction.selectedIndex===1&&!(sign>0)||direction.selectedIndex===2&&!(sign<0))continue
      if(Number.isFinite(value))matches.push({item,value,move})
    }
    matches.sort((a,b)=>Math.abs(b.value)-Math.abs(a.value))
@@ -2297,7 +2310,8 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    if(results.contains(document.activeElement))return
    const top=results.scrollTop
    results.replaceChildren(make('p',rules[category]+' · '+matches.length))
-   if(!matches.length)results.append(make('p',t('暂无符合条件的样本')))
+   if(category===1)results.append(make('small',t('已完成分钟采样')+' '+ready+' / '+loaded))
+   if(!matches.length)results.append(make('p',t(category===1&&!ready?'等待连续报价，约需一分钟':'暂无符合条件的样本')))
    for(const {item,value,move} of matches.slice(0,100)){
      const b=make('button'),v=make('strong',category===2?value.toFixed(2)+'×':percent(value))
      if(category!==2&&value)v.style.color=contrast(value>0?up:down)
@@ -2309,10 +2323,19 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  }
  function openRadar(){
    if(replay||radar.open)return
-   category=0;search.value='';radar.showModal();scan();loop=setInterval(scan,5000)
+   category=0;search.value='';direction.selectedIndex=0;results.scrollTop=0
+   radar.showModal();radar.focus();resumeRadar()
+   document.addEventListener('visibilitychange',resumeRadar)
  }
- search.oninput=scan
- radar.onclose=()=>{clearInterval(loop);samples.clear();results.replaceChildren()}
+ function resumeRadar(){
+   clearInterval(loop);samples.clear()
+   if(!document.hidden&&radar.open){scan();loop=setInterval(scan,5000)}
+ }
+ search.oninput=direction.onchange=()=>{results.scrollTop=0;scan()}
+ radar.onclose=()=>{
+   document.removeEventListener('visibilitychange',resumeRadar)
+   clearInterval(loop);samples.clear();results.replaceChildren()
+ }
  for(const [n,id] of ['reviewOpen','pulseOpen','quickPeer','qualityBtn'].entries()){
    const button=make('button',t(labels[n]))
    button.onclick=()=>n===3&&!spot?(panel.close(),get(id).click()):show(n)

@@ -112,7 +112,9 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
      try{
        Date.now=()=>Date.parse('2027-01-01T04:00:00Z')
        const click=id=>document.getElementById(id).click()
-       click('reviewOpen');click('rvCompare');click('rvClose')
+       click('reviewOpen')
+       document.getElementById('rvDay').value='2026-12-29'
+       click('rvRefresh');click('rvCompare');click('rvClose')
        return ['rvDay','rvPrior'].map(id=>document.getElementById(id).value)
      }finally{Date.now=now}
    }),['2026-12-31','2026-12-30'])
@@ -124,6 +126,10 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    if(id==='pulseOpen'){
      const filters=page.locator('#marketRadar>div:nth-of-type(2) button')
      assert.equal(await filters.count(),5)
+     await filters.nth(1).click()
+     await page.locator('#marketRadar select').selectOption({index:2})
+     assert.match(await page.locator('#marketRadar section').innerText(),/分钟采样|samples ready/)
+     await page.locator('#marketRadar select').selectOption({index:0})
      await filters.nth(2).click()
      assert.equal(await filters.nth(2).getAttribute('aria-pressed'),'true')
    }

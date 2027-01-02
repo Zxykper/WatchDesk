@@ -4744,6 +4744,9 @@ if(cn){
          '东方财富 · 基准日 '+prior.value+' → 本期 '+day.value+' · 仅比较两日涨停池，未上榜不代表下跌。盘中结果可能变化。'
        paint();return
      }
+     if(!tab&&!data.rows.length){
+       hint.textContent=notice+day.value+' 没有可用涨停池，请另选交易日。';return
+     }
      payload=data
      const time=tab&&data.rows[0]?.time?etStamp(data.rows[0].time*1000):etStamp(data.fetched)
      hint.textContent=notice+(data.stale?'更新失败，显示旧缓存 · ':'')+(data.source==='sina'?'备用源新浪行业 · '+time+' 北京时间获取 · 点击查看领涨股':'东方财富 · '+(tab?'最新行业成交额前 100 · '+time+' 北京时间 · 点击板块查看领涨股':'涨停池 '+data.rows.length+' / '+data.total+' 只 · '+time+' 北京时间获取 · 盘中数据会变化'))
@@ -4777,16 +4780,21 @@ if(cn){
  }
  prior.onchange=()=>update()
  day.onchange=()=>{autoDay=false;if(comparing)setPrior();update()}
- $('#rvRefresh').onclick=()=>update(true)
+ function latestSession(){
+   const now=etStamp(Date.now())
+   day.max=now.slice(0,10)
+   day.value=session(day.max,now.slice(11,16)<'09:25')
+ }
+ $('#rvRefresh').onclick=()=>{
+   if(autoDay&&!tab&&!comparing)latestSession()
+   update(true)
+ }
  $('#rvClose').onclick=()=>desk.close()
  desk.onclose=()=>{revision++}
  $('#reviewOpen').hidden=false
  $('#reviewOpen').onclick=()=>{
    if(replay)return
-   const today=etStamp(Date.now()).slice(0,10)
-   day.max=today
-   autoDay=true
-   day.value=session(today,etStamp(Date.now()).slice(11,16)<'09:25')
+   autoDay=true;latestSession()
    selected.clear();picks.clear();desk.showModal();select(0)
  }
  setInterval(()=>{

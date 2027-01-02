@@ -1,6 +1,11 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "涨跌方向":"Direction",
+  "仅上涨":"Gainers",
+  "仅下跌":"Losers",
+  "已完成分钟采样":"One-minute samples ready",
+  "等待连续报价，约需一分钟":"Waiting for continuous quotes for about a minute",
   "搜索代码":"Search symbol",
   "跌破低点":"New lows",
   "最新日线成交量 ≥ 前五日均量的两倍":"Latest daily volume ≥ 2× the prior five-day average",

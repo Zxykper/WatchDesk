@@ -13057,3 +13057,7 @@ body :is(#stockProfile,#usProfile,.profileDesk,.usDesk)::-webkit-scrollbar{displ
 #marketRadar section button{width:100%;display:flex;justify-content:space-between;align-items:center;background:transparent;border:0;border-bottom:1px solid var(--edge-ui);gap:6px}
 #marketRadar section button:hover{background:var(--wash-ui)}
 @media(max-width:520px){#marketRadar>div:nth-of-type(2){grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#marketRadar .radarTools{display:flex;gap:8px}
+#marketRadar .radarTools input{min-width:0;flex:1}
+#marketRadar .radarTools select{max-width:48%;min-height:36px}
