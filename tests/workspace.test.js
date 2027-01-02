@@ -550,3 +550,15 @@ test('local watch plan validation and AI projection keep notes and follow-up out
  const brief=observationBrief({...plan,items:[{...item,outcome:42,positions:'sensitive'}]})
  assert.doesNotMatch(JSON.stringify(brief),/private|sensitive|outcome|done|note/)
 })
+
+test('plan fallback requires a matching final minute and preserves daily priority and source',()=>{
+ const {planFlow,observationFacts,observationBrief}=require('../src/workspace')
+ const date='2026-12-31',m={day:date,rows:[{x:240,time:'15:00',net:123}]}
+ assert.equal(planFlow('2026-12-30',null,m,false),null)
+ assert.equal(planFlow(date,null,{day:date,rows:[{x:239,time:'14:59',net:123}]},false),null)
+ const daily={rows:[{date,net:0}]}
+ assert.equal(planFlow(date,daily,m,false),daily)
+ const row=observationFacts(date,{name:'600519.SH'},planFlow(date,null,m,false))
+ assert.equal(row.net,123)
+ assert.equal(observationBrief({items:[row]}).items[0].closing,true)
+})

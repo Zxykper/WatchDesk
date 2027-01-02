@@ -1,12 +1,13 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "15:00 分时快照 · 日资金缺失": "15:00 snapshot · daily flow unavailable",
   "备用资金源 · 历史可能不完整": "Backup flow feed · History may be partial",
   "炸板次数": "Broken seals",
   "重新采集将放弃当前未保存的修改，继续吗？": "Discard unsaved changes and refresh?",
   "资金有效": "Flow coverage",
   "核对缺失的竞价或资金数据": "Check missing auction or flow data",
-  "score 为市场情绪分，promotion 为晋级率，failure 为炸板率，total 为涨停数，height 为最高板，partial 为盘中样本，stale 为旧缓存。net 为当日主力净额，rating 为竞价评分，gap 为竞价涨幅，streak 为连板数，breaks 为炸板次数，themes 为题材关联。null 或空数组表示缺少数据。禁止推断涨停原因或建议买卖。": "Score is sentiment, promotion and failure are percentages, total and height describe limit-ups. Partial marks intraday data, stale marks cache. Net is main flow, rating is auction score, gap is auction change, streak is consecutive limit-ups, breaks counts failed seals, themes are current associations. Missing values are unknown. No trading advice or inferred catalysts.",
+  "score 为市场情绪分，promotion 为晋级率，failure 为炸板率，total 为涨停数，height 为最高板，partial 为盘中样本，stale 为旧缓存。closing 为 true 时使用同日 15:00 分时快照，net 为当日主力净额，rating 为竞价评分，gap 为竞价涨幅，streak 为连板数，breaks 为炸板次数，themes 为题材关联。null 或空数组表示缺少数据。禁止推断涨停原因或建议买卖。": "Score is sentiment, promotion and failure are percentages, total and height describe limit-ups. Partial marks intraday data, stale marks cache. Closing marks a 15:00 snapshot. Net is main flow, rating is auction score, gap is auction change, streak is consecutive limit-ups, breaks counts failed seals, themes are current associations. Missing values are unknown. No trading advice or inferred catalysts.",
   "日线摘要": "Daily summary",
   "观察计划摘要": "Watch plan summary",
   "智能复盘": "Smart review",

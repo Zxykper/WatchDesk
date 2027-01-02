@@ -74,23 +74,29 @@ function validObservationPlans(list){
    typeof p.partial==='boolean'&&typeof p.stale==='boolean'&&[p.score,p.promotion,p.failure,p.total,p.height].every(num)&&
    Array.isArray(p.items)&&p.items.length>0&&p.items.length<=10&&new Set(p.items.map(r=>r?.name)).size===p.items.length&&
    p.items.every(r=>/^\d{6}\.(SH|SZ|BJ)$/.test(r?.name)&&typeof r.title==='string'&&r.title.length<=80&&
-     typeof r.note==='string'&&r.note.length<=240&&typeof r.done==='boolean'&&typeof r.stale==='boolean'&&
+     typeof r.note==='string'&&r.note.length<=240&&typeof r.done==='boolean'&&(r.closing===undefined||typeof r.closing==='boolean')&&typeof r.stale==='boolean'&&
      [r.net,r.gap,r.rating,r.streak,r.breaks].every(num)&&Array.isArray(r.themes)&&r.themes.length<=3&&
      r.themes.every(t=>typeof t==='string'&&t.length<=60)))
+}
+function planFlow(date,daily,minutes,partial){
+ if(!partial&&daily?.rows?.some(r=>r.date===date&&Number.isFinite(r.net)))return daily
+ const last=minutes?.rows?.at(-1)
+ if(minutes?.day!==date||!Number.isFinite(last?.net)||!partial&&(last.time!=='15:00'||last.x!==240))return null
+ return {rows:[{date,net:last.net}],stale:!!minutes.stale,closing:!partial}
 }
 function observationFacts(date,r,flow,theme,auction){
  const daily=flow?.rows?.find(v=>v.date===date)
  const net=Number.isFinite(daily?.net)?daily.net:null
  const bid=auction?.name===r.name&&auction.bid?auction:null
  return {name:r.name,title:(r.title||r.name).slice(0,80),streak:r.streak??null,breaks:r.breaks??null,
-   gap:bid?.gap??null,rating:bid?.score??null,net,stale:!!(flow?.stale||theme?.stale),
+   gap:bid?.gap??null,rating:bid?.score??null,net,closing:!!flow?.closing,stale:!!(flow?.stale||theme?.stale),
    themes:[...new Set((theme?.rows||[]).map(v=>v.title).filter(t=>typeof t==='string'&&t.length<=60))].slice(0,3)}
 }
 function observationBrief(plan){
  const {date,next,score,promotion,failure,total,height,partial,stale}=plan
  return {date,next,score,promotion,failure,total,height,partial,stale,
-   items:plan.items.map(({name,title,streak,breaks,gap,rating,net,themes,stale})=>
-     ({name,title,streak,breaks,gap,rating,net,themes,stale}))}
+   items:plan.items.map(({name,title,streak,breaks,gap,rating,net,themes,closing,stale})=>
+     ({name,title,streak,breaks,gap,rating,net,themes,closing,stale}))}
 }
 function moodPoint(date,previous,current,broken){
  function complete(pool){
@@ -585,7 +591,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={nextObservationDay,validObservationPlans,observationFacts,observationBrief,alertAllowed,barKey,alertSnapshotData,recordMonitorDay,finalizeReports,syncLine,smartTransition,smartBar,smartTick,linePrice,freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,auctionRank,auctionSample,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={planFlow,nextObservationDay,validObservationPlans,observationFacts,observationBrief,alertAllowed,barKey,alertSnapshotData,recordMonitorDay,finalizeReports,syncLine,smartTransition,smartBar,smartTick,linePrice,freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,auctionRank,auctionSample,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -4967,7 +4973,11 @@ if(cn){
  async function planItem(d,r){
    const [raw,theme]=await Promise.all([api((d.partial?'minuteFlow':'flow')+'?q='+r.name).catch(()=>null),
      d.live?api('themeInfo?q='+r.name).catch(()=>null):null])
-   const flow=d.partial?{stale:raw?.stale,rows:[{date:raw?.day,net:raw?.rows?.at(-1)?.net}]}:raw
+   let flow=planFlow(d.date,raw,raw,d.partial)
+   if(!flow&&!d.partial&&desk.open&&tab===11&&day.value===d.date){
+     const minutes=await api('minuteFlow?q='+r.name).catch(()=>null)
+     flow=planFlow(d.date,raw,minutes,false)
+   }
    if(raw?.fallback)d.fallback=true
    return {...observationFacts(d.date,r,flow,theme,d.bids.get(r.name)),note:'',done:false,chosen:true}
  }
@@ -5044,7 +5054,7 @@ if(cn){
      const done=node('input'),label=node('label','已复核')
      done.type='checkbox';done.checked=r.done;done.onchange=()=>{r.done=done.checked;changed()}
      label.prepend(done)
-     card.append(title,flow,node('div','竞价涨幅 '+(r.gap==null?'—':pct(r.gap))+' · 竞价评分 '+(r.rating??'—')),
+     card.append(title,flow,...(r.closing?[node('small','15:00 分时快照 · 日资金缺失')]:[]),node('div','竞价涨幅 '+(r.gap==null?'—':pct(r.gap))+' · 竞价评分 '+(r.rating??'—')),
        node('div',i18n.t('连板')+' '+(r.streak??'—')+' · '+i18n.t('炸板次数')+' '+(r.breaks??'—')),
        node('small',(r.stale?'旧缓存 · ':'')+'题材快照 '+(r.themes.join(' / ')||'—')),
        node('div',r.breaks>0?'核对回封稳定性与次日承接':r.net<0?'核对资金流出是否持续':r.net==null||r.gap==null?'核对缺失的竞价或资金数据':'核对竞价与资金方向是否一致'),note,label)
