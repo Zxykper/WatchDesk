@@ -301,6 +301,17 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    await page.keyboard.press('Enter')
    assert.equal(await page.getAttribute('#quantFlowTab','aria-selected'),'true')
    await page.waitForSelector('.qTapePlot')
+   if(width>720){
+     for(const w of [721,1040,1366]){
+       await page.setViewportSize({width:w,height:746})
+       await checkQuant()
+       assert.ok(await page.locator('#quantTools').evaluate(el=>{
+         const [group,symbol]=[...el.querySelectorAll('select')].map(n=>n.getBoundingClientRect())
+         return Math.abs(el.getBoundingClientRect().left-group.left)<1&&Math.abs(symbol.left-group.right-8)<1
+       }),'aligned quant controls at '+w)
+     }
+     await page.setViewportSize({width,height})
+   }
    await checkQuant()
    await page.locator('#quantTools input[type=checkbox]').check()
    await page.locator('#quantTools input[type=checkbox]').uncheck()
