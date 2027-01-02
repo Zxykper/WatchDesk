@@ -1,6 +1,7 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "备用资金源 · 历史可能不完整": "Backup flow feed · History may be partial",
   "炸板次数": "Broken seals",
   "重新采集将放弃当前未保存的修改，继续吗？": "Discard unsaved changes and refresh?",
   "资金有效": "Flow coverage",

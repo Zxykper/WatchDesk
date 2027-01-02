@@ -614,3 +614,20 @@ test('concept rows use only validated group codes for fixed upstream routes',asy
  await assert.rejects(cn.api('minuteFlow','600519.SZ'))
  await assert.rejects(cn.api('strong','20261230&sort=x'))
 })
+
+test('daily flow fallback preserves dates and never treats intraday aggregates as daily history',async t=>{
+ const original=global.fetch,hosts=[]
+ t.after(()=>{global.fetch=original})
+ global.fetch=async url=>{
+   const u=new URL(url);hosts.push(u.hostname)
+   if(u.hostname==='push2his.eastmoney.com')throw Error('offline')
+   assert.equal(u.pathname,'/api/qt/stock/fflow/daykline/get')
+   return new Response(JSON.stringify({data:{code:'600036',market:1,klines:['2026-12-31,25,1,2,10,15']}}))
+ }
+ const d=await cn.api('flow','600036.SH',true)
+ assert.deepEqual(hosts,['push2his.eastmoney.com','push2delay.eastmoney.com'])
+ assert.equal(d.fallback,true)
+ assert.equal(d.rows.length,1)
+ assert.equal(d.rows[0].date,'2026-12-31')
+ assert.equal(d.rows[0].net,25)
+})

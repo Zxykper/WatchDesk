@@ -78,7 +78,7 @@
 - `desktop/WatchDesk.cs`、`desktop/app.manifest` 为 Windows WinForms / WebView2 宿主、OTA 更新器与清单。
 - `desktop/host.js` 管理桌面端本地服务生命周期。
 - `desktop/build.ps1`、`desktop/installer.ps1`、`desktop/Setup.nsi` 负责桌面构建与 NSIS 安装。
-- `tests/` 为 Node.js 测试（当前 527 项），`scripts/google-audit.cjs`、`scripts/ui-suite.cjs`、`scripts/cloud-audit.cjs`、`scripts/sidebar-drag-audit.cjs` 等用于浏览器验收，`scripts/watchdesk-mail.gs` 为 Google Apps Script 发信脚本。
+- `tests/` 为 Node.js 测试（当前 528 项），`scripts/google-audit.cjs`、`scripts/ui-suite.cjs`、`scripts/cloud-audit.cjs`、`scripts/sidebar-drag-audit.cjs` 等用于浏览器验收，`scripts/watchdesk-mail.gs` 为 Google Apps Script 发信脚本。
 - `README.md`、`docs/GUIDE.md`、`docs/CHANGELOG.md`、`docs/ROADMAP.md`、`docs/SYNC.md`、`docs/OTA.md`、`docs/QUOTE-ACCEPTANCE.md` 及中英文协议文档记录入口、用法、规范与验收。
 
 ## 架构约束与已踩过的坑
@@ -235,8 +235,8 @@
 
 ## 当前进度与下一步
 
-- 最近发布标签 **v1.7.22**，与 `origin/main` 同步。
-- 本次基线核查通过 527 / 527 项 Node.js 测试（含配置 `WD_TEST_PG` 的 PostgreSQL 回环测试）。浏览器验收、真机、WebView2、真实收信、真实 OpenD 授权及中转站计费需分别记录，不能用模拟测试代替。
+- 最近发布标签 **v1.7.22.1**（正式版 v1.7.22），与 `origin/main` 同步。
+- 本次基线核查通过 528 / 528 项 Node.js 测试（含配置 `WD_TEST_PG` 的 PostgreSQL 回环测试）。浏览器验收、真机、WebView2、真实收信、真实 OpenD 授权及中转站计费需分别记录，不能用模拟测试代替。
 - 新会话先核对工作树、主线与标签，保留用户本地改动。涉及共享布局或账号中心时同时检查两市、两种语言、三套主题、手机（含 320/390px）与电脑端。
 - 排查布局优先阅读 `src/dashboard.js`、`src/workspace.js`（`resizeBoards`）、`src/widgets.js`（锚点恢复、停靠与手机导航）及 `src/cloud.js`（账号中心与同步）。
 - 跨屏断开恢复及 Windows OTA 多会话/断电验收仍待评估。路线图与源码进度不一致时先核查实际实现和测试。

@@ -4968,6 +4968,7 @@ if(cn){
    const [raw,theme]=await Promise.all([api((d.partial?'minuteFlow':'flow')+'?q='+r.name).catch(()=>null),
      d.live?api('themeInfo?q='+r.name).catch(()=>null):null])
    const flow=d.partial?{stale:raw?.stale,rows:[{date:raw?.day,net:raw?.rows?.at(-1)?.net}]}:raw
+   if(raw?.fallback)d.fallback=true
    return {...observationFacts(d.date,r,flow,theme,d.bids.get(r.name)),note:'',done:false,chosen:true}
  }
  function smartView(d){
@@ -4975,7 +4976,7 @@ if(cn){
    status.setAttribute('role','status')
    function changed(){drafts.set(d.date,d);status.textContent='有未保存的修改'}
    if(drafts.has(d.date))changed()
-   hint.textContent=d.date+' → '+d.next+' · '+(d.archived?'本机快照 · '+etStamp(d.saved)+' · ':'')+(d.partial?'盘中样本 · ':'')+
+   hint.textContent=(d.fallback?'备用资金源 · 历史可能不完整 · ':'')+d.date+' → '+d.next+' · '+(d.archived?'本机快照 · '+etStamp(d.saved)+' · ':'')+(d.partial?'盘中样本 · ':'')+
      (d.stale?'旧缓存 · ':'')+(d.reason||'东方财富 · 北京时间')+' · '+(d.archived?'刷新可重新采集':'仅保存勾选项，最近 20 份留在本机')
    const n=v=>Number.isFinite(v)?v.toFixed(1):'—'
    stat('情绪分',n(d.score));stat('涨停池',d.total??'—');stat('晋级率',d.promotion==null?'—':n(d.promotion)+'%');stat('炸板率',d.failure==null?'—':n(d.failure)+'%')

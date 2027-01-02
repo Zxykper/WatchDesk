@@ -526,7 +526,26 @@ async function profile(name,route,force){
  route==='reports'?
  'https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LICO_FN_CPD&columns=ALL&pageSize=12&sortColumns=REPORTDATE&sortTypes=-1&filter=(SECURITY_CODE%3D%22'+id+'%22)':
  'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?secid='+(name.endsWith('.SH')?'1.':'0.')+id+'&klt=101&lmt=60&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56'
+ let fallback=false,merged=false
  async function loadRows(){
+   if(route==='flow'){
+     const readDaily=async endpoint=>{
+       const rows=parseProfile(name,route,JSON.parse(await request(endpoint,'utf8',4500)))
+       if(!rows.length||!Number.isFinite(rows.at(-1).net))throw Error('暂无有效记录')
+       return rows
+     }
+     try{return await readDaily(url)}catch{
+       const recent=await readDaily(url.replace('push2his.eastmoney.com','push2delay.eastmoney.com'))
+       fallback=true
+       if(old?.rows?.length){
+         if(old.rows.at(-1).date>recent.at(-1).date)throw Error('资金日期或格式异常')
+         const prior=old.rows.filter(r=>r.date<recent[0].date)
+         merged=prior.length>0
+         return [...prior,...recent].slice(-60)
+       }
+       return recent
+     }
+   }
    if(route==='balance'){
      const detail='https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_GBALANCE&columns=ALL&pageSize=12&sortColumns=REPORT_DATE&sortTypes=-1&filter=(SECUCODE%3D%22'+name+'%22)'
      try{
@@ -539,7 +558,7 @@ async function profile(name,route,force){
  }
  const task=loadRows().then(async rows=>{
    if(!rows.length)throw Error('暂无有效记录')
-   const item={name,rows,fetched:Date.now()}
+   const item={name,rows,fetched:Date.now(),...(fallback?{fallback:true,stale:merged}:{})}
    if(route==='reports'&&rows.some(r=>r.notice&&(r.revenue==null||r.profit==null))){
      try{
        const income=await profile(name,'income',force)
