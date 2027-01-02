@@ -1,6 +1,13 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "清空记录":"Clear all",
+  "观察日期":"Observation date",
+  "最低异动幅度":"Minimum move",
+  "清空当前市场的全部雷达记录？此操作无法撤销。":"Clear all radar records for this market? This cannot be undone.",
+  "本机存储不可用，记录仅在当前页面保留。":"Storage unavailable. Records are kept in this page only.",
+  "本机近 7 天，最多 500 条。":"On device for 7 days, up to 500 records.",
+  "每跨越 5% 新档位记录一次":"Recorded at each new 5% step",
   "显示更多":"Show more",
   "异动历史":"History",
   "异动排行":"Movers",

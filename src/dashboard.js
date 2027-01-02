@@ -2279,18 +2279,83 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  function pressed(host,index){
    for(const [i,b] of [...host.children].entries())b.setAttribute('aria-pressed',String(i===index))
  }
+ const historyKey=(spot?'crypto:'+spotVenue+':':'us:')+'watchdesk.radar.v1'
+ const historyTools=make('div'),dates=make('select'),amplitude=make('select'),clearHistory=make('button',t('清空记录'))
+ historyTools.className='radarHistory'
+ dates.setAttribute('aria-label',t('观察日期'))
+ amplitude.setAttribute('aria-label',t('最低异动幅度'))
+ for(const n of [5,10,20]){
+   const option=make('option','≥ '+n+'%');option.value=String(n);amplitude.append(option)
+ }
+ historyTools.append(dates,amplitude,clearHistory)
+ radar.insertBefore(historyTools,results)
+ let volatile=false,restored=false
+ const cutoff=()=>Date.now()-7*86400000
+ const sessionDate=ms=>etStamp(ms).slice(0,10)
+ function saveHistory(){
+   try{
+     window.localStorage.setItem(historyKey,JSON.stringify({events,processed,levels:[...levels].filter(([,n])=>n)}))
+     volatile=false
+   }catch{volatile=true}
+ }
+ function restoreHistory(){
+   restored=true
+   const valid=id=>typeof id==='string'&&/^[A-Z0-9-]{1,40}$/.test(id)
+   try{
+     const raw=window.localStorage.getItem(historyKey)
+     if(!raw||raw.length>1500000)return
+     const saved=JSON.parse(raw)
+     if(saved?.processed<cutoff()){window.localStorage.removeItem(historyKey);return}
+     if(!Number.isSafeInteger(saved.processed)||saved.processed>Date.now()+60000||
+       !Array.isArray(saved.events)||!Array.isArray(saved.levels))return
+     processed=saved.processed
+     const oldest=cutoff()
+     for(const r of saved.events.slice(0,500)){
+       if(!valid(r?.id)||!Number.isSafeInteger(r.time)||r.time<oldest||r.time>processed||
+          !Number.isFinite(r.price)||r.price<=0||!Number.isFinite(r.change)||Math.abs(r.change)<5)continue
+       events.push({id:r.id,time:r.time,price:r.price,change:r.change,volume:Number.isFinite(r.volume)?r.volume:null})
+     }
+     for(const pair of saved.levels.slice(0,20000)){
+       if(Array.isArray(pair)&&valid(pair[0])&&Number.isSafeInteger(pair[1]))levels.set(pair[0],pair[1])
+     }
+     if(saved.events.length!==events.length)saveHistory()
+   }catch{volatile=true}
+ }
+ function filterDates(){
+   const days=[...new Set(events.map(r=>sessionDate(r.time)))]
+   if(dates.options.length===days.length+1&&days.every((d,i)=>dates.options[i+1].value===d))return
+   const current=dates.value
+   const all=make('option',t('全部日期'));all.value=''
+   dates.replaceChildren(all,...days.map(d=>make('option',d)))
+   if(days.includes(current))dates.value=current
+ }
+ dates.onchange=amplitude.onchange=resetResults
+ clearHistory.onclick=()=>{
+   if(!events.length||!window.confirm(t('清空当前市场的全部雷达记录？此操作无法撤销。')))return
+   events.length=0
+   saveHistory();resetResults()
+ }
+ window.addEventListener('storage',e=>{
+   if(e.key!==historyKey&&e.key!==null)return
+   events.length=0;levels.clear();processed=0;restored=false
+   if(radar.open&&view!==1){restoreHistory();drawMarket()}
+ })
  function capture(rows,time){
    if(!time||time<=processed)return
    processed=time
-   const hits=[]
+   const hits=[],oldest=cutoff()
+   let dirty=false
    if(levels.size>20000)levels.clear()
    for(const r of rows){
      const level=Math.trunc(r.change/5),prev=levels.get(r.id)||0
-     levels.set(r.id,level)
+     if(prev!==level)dirty=true
+     if(level)levels.set(r.id,level);else levels.delete(r.id)
      if(level&&(Math.sign(prev)!==Math.sign(level)||Math.abs(level)>Math.abs(prev)))hits.push({...r,time})
    }
    hits.sort((a,b)=>Math.abs(b.change)-Math.abs(a.change))
-   events.unshift(...hits.slice(0,100));events.splice(100)
+   events.unshift(...hits.slice(0,500));events.splice(500)
+   while(events.length&&events.at(-1).time<oldest){events.pop();dirty=true}
+   if(dirty)saveHistory()
  }
  function refreshMarket(){
    if(view===1||document.hidden||!radar.open)return
@@ -2330,7 +2395,16 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    if(data&&Date.now()-data.fetched>120000)data.stale=true
    scope.textContent=data?[data.source,t('已加载')+' '+rows.length+'/'+data.total,t('获取时间')+' '+etStamp(data.fetched)+(spot?' UTC':' ET'),data.stale?t('旧缓存'):t('快照')].join(' · '):t(request?'加载中…':'暂无行情')
    if(results.contains(document.activeElement)&&document.activeElement!==more)return
+   if(history){
+     const oldest=cutoff()
+     if(events.length&&events.at(-1).time<oldest){
+       while(events.length&&events.at(-1).time<oldest)events.pop()
+       saveHistory()
+     }
+     filterDates();clearHistory.disabled=!events.length
+   }
    const list=(history?events:rows).filter(r=>r.id.includes(query)&&
+     (!history||Math.abs(r.change)>=Number(amplitude.value)&&(!dates.value||sessionDate(r.time)===dates.value))&&
      (side===0|| (side===1?r.change>0:r.change<0))&&
      (history||rank===0||(rank===1?r.change>0:rank===2?r.change<0:r.volume>0)))
    const score=r=>rank===0?Math.abs(r.change):rank===1?r.change:rank===2?-r.change:r.volume
@@ -2338,7 +2412,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    const top=results.scrollTop,fragment=document.createDocumentFragment()
    const unit=spot?t('成交额')+' USD':t('成交量')+' · '+t('股')
    const basis=spot?(spotVenue==='kraken'?'UTC 00:00':'24h'):t('日涨跌幅')
-   if(history)fragment.append(make('p',t('本页观察记录，首次达到或向外跨越 5% 整数档时记录，最多保留 100 条。')))
+   if(history)fragment.append(make('p',t(volatile?'本机存储不可用，记录仅在当前页面保留。':'本机近 7 天，最多 500 条。')+' · '+t('每跨越 5% 新档位记录一次')+' · '+list.length+'/'+events.length+(spot?' UTC':' ET')))
    else{
      const upCount=list.filter(r=>r.change>0).length,downCount=list.filter(r=>r.change<0).length
      const active=list.filter(r=>r.volume>0).sort((a,b)=>b.volume-a.volume).slice(0,20)
@@ -2371,6 +2445,8 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  function scan(){
    if(!radar.open||document.hidden)return
    pressed(views,view);pressed(rankings,rank)
+   historyTools.hidden=view!==2
+   if(view!==1&&!restored)restoreHistory()
    filters.hidden=view!==1;rankings.hidden=view!==0
    direction.hidden=view===0&&(rank===1||rank===2)
    if(view!==1){refreshMarket();drawMarket();return}
