@@ -2262,7 +2262,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  radar.append(bar,scope,filters,tools,results);document.body.append(radar)
  // Exchange snapshots stay outside the watchlist, alert and execution stores.
  const views=make('nav'),rankings=make('nav'),more=make('button',t('显示更多'))
- const choices=['全市场','自选股','异动历史'],sorts=['异动排行','涨幅榜','跌幅榜',spot?'成交额':'成交量']
+ const choices=['全市场','自选股','异动历史','智能预警'],sorts=['异动排行','涨幅榜','跌幅榜',spot?'成交额':'成交量']
  let view=0,rank=0,limit=50,snapshot,request,processed=0,retryAt=0
  const events=[],levels=new Map()
  function controls(host,names,select){
@@ -2361,8 +2361,75 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    while(events.length&&events.at(-1).time<oldest){events.pop();dirty=true}
    if(dirty)saveHistory()
  }
+ const ruleKey=historyKey+'.alert',states=new Map()
+ const ruleBox=make('form'),pct=make('input'),minimum=make('input'),side=make('select')
+ const notify=make('input'),apply=make('button',t('应用条件')),feedback=make('small')
+ let rule={pct:5,min:0,side:0,notify:false},monitorTimer
+ const permitted=r=>r&&Number.isFinite(r.pct)&&r.pct>=0.1&&r.pct<=10000&&Number.isSafeInteger(r.min)&&r.min>=0&&[-1,0,1].includes(r.side)
+ try{
+   const saved=JSON.parse(window.localStorage.getItem(ruleKey))
+   if(permitted(saved))rule={...saved,notify:saved.notify===true}
+ }catch{}
+ ruleBox.className='radarRule';feedback.setAttribute('role','status')
+ for(const label of ['全部方向','仅上涨','仅下跌'])side.append(make('option',t(label)))
+ side.selectedIndex=[0,1,-1].indexOf(rule.side)
+ for(const el of [pct,minimum]){el.type='number';el.required=true;el.min='0';el.step='1'}
+ pct.min='0.1';pct.max='10000';pct.step='0.1';pct.value=rule.pct;minimum.value=rule.min
+ notify.type='checkbox';notify.checked=rule.notify
+ for(const [el,label] of [[side,'涨跌方向'],[pct,'涨跌幅阈值 %'],[minimum,spot?'最低成交额 USD':'最低成交量（股）'],[notify,'前台桌面通知']]){
+   const field=make('label',t(label))
+   field.append(el);ruleBox.append(field)
+ }
+ ruleBox.append(apply,feedback);radar.insertBefore(ruleBox,results)
+ const activeDesktop=()=>get('desktopToggle')?.getAttribute('aria-pressed')==='true'
+ function reportRule(){
+   feedback.textContent=rule.notify&&!activeDesktop()?t('桌面通知不可用，请检查通知权限'):t('量能填 0 不限。前台运行时监测，首次仅建立基准，同一标的冷却 5 分钟。')
+ }
+ function monitor(){
+   clearInterval(monitorTimer)
+   if(!rule.notify||document.hidden)return
+   if(activeDesktop()&&(!radar.open||view===1))refreshMarket()
+   monitorTimer=setInterval(()=>{
+     if(activeDesktop()&&(!radar.open||view===1))refreshMarket()
+   },spot?10000:60000)
+ }
+ ruleBox.onsubmit=async e=>{
+   e.preventDefault()
+   const next={pct:pct.valueAsNumber,min:minimum.valueAsNumber,side:[0,1,-1][side.selectedIndex],notify:notify.checked}
+   if(!permitted(next)){feedback.textContent=t('请输入有效数值');return}
+   apply.disabled=true
+   try{
+     if(next.notify&&!activeDesktop()&&!get('desktopToggle').disabled)await deskTools.enableDesktop()
+     const denied=notify.checked&&!activeDesktop()
+     if(denied)notify.checked=next.notify=false
+     rule=next;states.clear();reportRule()
+     if(denied)feedback.textContent=get('desktopHint').textContent
+     if(snapshot)evaluateRadar(snapshot)
+     try{window.localStorage.setItem(ruleKey,JSON.stringify(rule))}catch{feedback.textContent=t('本机存储不可用，记录仅在当前页面保留。')}
+     monitor();resetResults()
+   }finally{apply.disabled=false}
+ }
+ function evaluateRadar(data){
+   if(!rule.notify||!activeDesktop()||replay||document.hidden||data.stale||Date.now()-data.fetched>120000||data.fetched>Date.now()+5000){
+     states.clear();return
+   }
+   const hits=[]
+   for(const row of data.rows){
+     if(market.radarTransition(states,row,rule,row.observed||data.fetched))hits.push(row)
+   }
+   if(states.size>20000)states.clear()
+   if(!hits.length)return
+   hits.sort((a,b)=>Math.abs(b.change)-Math.abs(a.change))
+   deskTools.notify(t('异动雷达')+' · '+data.source+' · '+hits.length,hits.slice(0,4).map(r=>r.id+' '+percent(r.change)).join(' · '))
+ }
+ reportRule()
+ document.addEventListener('visibilitychange',()=>{
+   states.clear()
+   if(document.hidden)stopMarket()
+   monitor()
+ })
  function refreshMarket(){
-   if(view===1||document.hidden||!radar.open)return
+   if(document.hidden||replay||((view===1||!radar.open)&&!rule.notify))return
    const now=Date.now()
    if(spot){
      const feed=globalThis.spotDesk,health=feed?.health()
@@ -2370,7 +2437,8 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      const rows=feed.radarRows().filter(r=>r.price>0&&Number.isFinite(r.change)&&(!r.expires||r.expires>now))
        .map(r=>({id:r.id,change:r.change,price:r.price,observed:Math.max(health.received,r.eventTime||0),volume:r.amount>0?r.amount:null}))
      snapshot={rows,total:feed.radarRows().length,fetched:health.received,source:health.exchange,stale:now-health.received>120000}
-     if(!snapshot.stale)capture(rows,Math.max(snapshot.fetched,health.lastTick||0))
+     evaluateRadar(snapshot)
+     if(radar.open&&view!==1&&!snapshot.stale)capture(rows,Math.max(snapshot.fetched,health.lastTick||0))
      return
    }
    if(request||now<retryAt)return
@@ -2381,9 +2449,10 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
      if(request!==job||job.signal.aborted)return
      if(!data?.rows?.length||!data.fetched)throw Error()
      snapshot=data
-     if(!data.stale)capture(data.rows,data.fetched)
+     evaluateRadar(data)
+     if(radar.open&&view!==1&&!data.stale)capture(data.rows,data.fetched)
    }).catch(()=>{
-     if(request===job){if(snapshot)snapshot.stale=true;retryAt=Date.now()+15000}
+     if(request===job){states.clear();if(snapshot)snapshot.stale=true;retryAt=Date.now()+15000}
    }).finally(()=>{
      clearTimeout(timeout)
      if(request===job){request=null;scan()}
@@ -2409,9 +2478,9 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    }
    const list=(history?events:rows).filter(r=>r.id.includes(query)&&
      (!history||Math.abs(r.change)>=Number(amplitude.value)&&(!dates.value||sessionDate(r.time)===dates.value))&&
-     (side===0|| (side===1?r.change>0:r.change<0))&&
-     (history||rank===0||(rank===1?r.change>0:rank===2?r.change<0:r.volume>0)))
-   const score=r=>rank===0?Math.abs(r.change):rank===1?r.change:rank===2?-r.change:r.volume
+     (view===3?market.radarMatch(r,rule):side===0|| (side===1?r.change>0:r.change<0))&&
+     (history||view===3||rank===0||(rank===1?r.change>0:rank===2?r.change<0:r.volume>0)))
+   const score=r=>view===3||rank===0?Math.abs(r.change):rank===1?r.change:rank===2?-r.change:r.volume
    // Compare only against a newer observation from this same market.
    const follow=new Map()
    if(history&&data&&!data.stale){
@@ -2460,7 +2529,8 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
        b.append(line)
      }
      b.onclick=()=>{if(!replay){radar.close();if(spot)globalThis.spotDesk.select(r.id);else openName(r.id)}}
-     fragment.append(b)
+     const wrap=make('div');wrap.className='radarEntry'
+     wrap.append(b,radarStar(r.id));fragment.append(wrap)
    }
    if(list.length>limit)fragment.append(more)
    results.replaceChildren(fragment);results.scrollTop=top
@@ -2476,12 +2546,13 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  function scan(){
    if(!radar.open||document.hidden)return
    pressed(views,view);pressed(rankings,rank)
+   ruleBox.hidden=view!==3
    historyTools.hidden=view!==2
    if(view!==1&&!restored)restoreHistory()
    filters.hidden=view!==1;rankings.hidden=view!==0
-   direction.hidden=view===0&&(rank===1||rank===2)
+   direction.hidden=view===3||view===0&&(rank===1||rank===2)
    if(view!==1){refreshMarket();drawMarket();return}
-   stopMarket()
+   if(!rule.notify)stopMarket()
    const saved=new Set(savedNames),matches=[],query=search.value.trim().toUpperCase()
    let loaded=0,ready=0
    for(const item of stocks){
@@ -2540,7 +2611,7 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
    document.addEventListener('visibilitychange',resumeRadar)
  }
  function resumeRadar(){
-   clearInterval(loop);stopMarket();samples.clear()
+   clearInterval(loop);if(!rule.notify)stopMarket();samples.clear()
    if(!document.hidden&&radar.open){scan();loop=setInterval(()=>{
      if(view===1||spot)scan()
      else if(Date.now()>=retryAt)refreshMarket()
@@ -2549,8 +2620,9 @@ if(typeof document!=='undefined')window.addEventListener('DOMContentLoaded',()=>
  search.oninput=direction.onchange=resetResults
  radar.onclose=()=>{
    document.removeEventListener('visibilitychange',resumeRadar)
-   clearInterval(loop);stopMarket();samples.clear();results.replaceChildren()
+   clearInterval(loop);if(!rule.notify)stopMarket();samples.clear();results.replaceChildren()
  }
+ monitor()
  for(const [n,id] of ['reviewOpen','pulseOpen','quickPeer','qualityBtn'].entries()){
    const button=make('button',t(labels[n]))
    button.onclick=()=>n===3&&!spot?(panel.close(),get(id).click()):show(n)

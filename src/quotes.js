@@ -1482,6 +1482,39 @@ if(!chinaMarket){
    try{await load(stock.name,true);if($('#usProfile').open)showUSProfile()}finally{usRefresh.disabled=false}
  }
 }
+const pendingRadarAdds=new Set()
+function radarStar(id){
+ const b=document.createElement('button')
+ b.type='button';b.className='radarStar';b.dataset.radarSymbol=id
+ function paint(b){
+   const saved=savedNames.includes(id)
+   b.textContent=saved?'★':'☆'
+   b.disabled=saved||pendingRadarAdds.has(id)
+   b.title=i18n.t(saved?'已加入自选':'加入自选')
+   b.setAttribute('aria-label',b.title+' '+id)
+   b.setAttribute('aria-pressed',String(saved))
+ }
+ function repaint(){
+   for(const star of document.querySelectorAll('.radarStar'))if(star.dataset.radarSymbol===id)paint(star)
+ }
+ paint(b)
+ b.onclick=async()=>{
+   if(replay||savedNames.includes(id)||pendingRadarAdds.has(id))return
+   pendingRadarAdds.add(id);repaint()
+   try{
+     if(globalThis.cryptoMarket){
+       if(globalThis.spotDesk.asset(id))globalThis.spotDesk.watch([...savedNames,id])
+     }else{
+       await load(id,false,true)
+       if(savedNames.includes(id)){flushWatch();syncFavorite()}
+     }
+   }finally{
+     pendingRadarAdds.delete(id);repaint()
+     if(!savedNames.includes(id)){b.textContent='↻';b.title=i18n.t('加入失败，请重试')}
+   }
+ }
+ return b
+}
 function syncFavorite(){
  const star=$('#quoteStar')
  if(!star)return

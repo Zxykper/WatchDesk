@@ -863,7 +863,8 @@
  let events=[],watchOnly=false,paused=false,threshold=1,feedHint='',refreshing=false,unread=0
  try{
    const v=JSON.parse(localStorage.getItem('cn.pulse.v1'))
-   if([.5,1,2,3,5].includes(v?.threshold))threshold=v.threshold
+   if(Number.isFinite(v?.threshold)&&v.threshold>=0.1&&v.threshold<=100)threshold=v.threshold
+   $('#pulseCombo').checked=v?.combo===true
    if([2,3,5].includes(v?.ratio))$('#pulseRatio').value=String(v.ratio)
    paused=v?.paused===true
  }catch{}
@@ -881,9 +882,11 @@
  }
  function radarSettings(){
    $('#moveLimit').value=String(threshold)
+   $('#notifyKind').disabled=$('#pulseCombo').checked
+   if($('#pulseCombo').checked)$('#notifyKind').value='快速'
    $('#pauseWatch').textContent=paused?'恢复盯盘':'暂停盯盘'
    samples.clear()
-   try{localStorage.setItem('cn.pulse.v1',JSON.stringify({paused,threshold,ratio:+$('#pulseRatio').value}))}catch{}
+   try{localStorage.setItem('cn.pulse.v1',JSON.stringify({paused,threshold,combo:$('#pulseCombo').checked,ratio:+$('#pulseRatio').value}))}catch{}
  }
  radarSettings()
  function scan(list){
@@ -901,6 +904,7 @@
      if(!watchedNow.has(t.name)||Math.abs(Date.now()-t.time)>90000)continue
      if(!samples.has(t.name))samples.set(t.name,[])
      for(const event of market.watchMove(samples.get(t.name),t,threshold,+$('#pulseRatio').value)){
+       if($('#pulseCombo').checked&&(!event.type.startsWith('快速')||!Number.isFinite(t.ratio)||t.ratio<+$('#pulseRatio').value))continue
        const k=t.name+event.type.split(' ')[0]
        if(event.type.startsWith($('#notifyKind').value)&&$('#pulseNotify').checked&&$('#desktopToggle').getAttribute('aria-pressed')==='true'&&t.time-(cooldown.get(k)||0)>=300000){
          cooldown.set(k,t.time)
@@ -924,7 +928,9 @@
    box.replaceChildren(...rows.map(r=>{
      const row=node('div',''),tag=node('b',r.type)
      if(!r.smart)tag.style.color=color(r.positive?1:-1)
-     row.append(node('span',r.time),node('b',r.title+' · '+r.name),tag,action('对比',()=>peers(r.name,r.title)),chartButton(r))
+     const links=node('div','');links.className='pulseLinks'
+     links.append(radarStar(r.name),action('看图',()=>seeStock(r)))
+     row.append(node('span',r.time),node('b',r.title+' · '+r.name),tag,action('对比',()=>peers(r.name,r.title)),links)
      return row
    }))
    if(!rows.length)box.append(node('p',refreshing&&!watchOnly?'正在获取最新市场异动数据…':watchOnly?'暂无匹配记录。首笔快照只建立基准。':'暂无匹配的市场异动'))
@@ -993,8 +999,9 @@
  $('#pulseWatch').onclick=()=>pulseTab(true)
  $('#pulseUpdate').onclick=()=>refreshPulse(true)
  $('#pulseClose').onclick=()=>pulse.close()
+ $('#pulseCombo').onchange=()=>{$('#notifyKind').value='';radarSettings()}
  $('#pulseRatio').onchange=radarSettings
- $('#moveLimit').onchange=()=>{threshold=Number($('#moveLimit').value);radarSettings();paintPulse()}
+ $('#moveLimit').onchange=()=>{if($('#moveLimit').validity.valid)threshold=$('#moveLimit').valueAsNumber;radarSettings();paintPulse()}
  $('#pauseWatch').onclick=()=>{paused=!paused;radarSettings();paintPulse()}
  $('#pulseSearch').oninput=$('#pulseType').onchange=paintPulse
  setInterval(()=>{if(pulse.open&&!watchOnly&&!document.hidden&&cnTradingWindow())refreshPulse()},15000)

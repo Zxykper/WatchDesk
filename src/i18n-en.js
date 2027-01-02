@@ -1,6 +1,16 @@
 // English dictionary, grouped by where each string first appears. Keys are the Chinese source text.
 // {0} is an inserted value that is translated too. {0!} is kept as entered by the user.
 i18n.start({
+  "仅急涨跌且满足量比":"Require both rapid move and volume ratio",
+  "涨跌幅阈值 %":"Move threshold %",
+  "最低成交额 USD":"Min. turnover USD",
+  "最低成交量（股）":"Min. shares traded",
+  "前台桌面通知":"Desktop alerts while active",
+  "桌面通知不可用，请检查通知权限":"Desktop alerts unavailable. Check permissions.",
+  "量能填 0 不限。前台运行时监测，首次仅建立基准，同一标的冷却 5 分钟。":"Use 0 for no volume limit. Foreground only. First quote sets a baseline. Five-minute cooldown per symbol.",
+  "请输入有效数值":"Enter a valid number",
+  "已加入自选":"On watchlist",
+  "加入失败，请重试":"Could not add. Retry.",
   "历史排序":"History order",
   "后续涨幅优先":"Top gain since",
   "后续跌幅优先":"Top loss since",

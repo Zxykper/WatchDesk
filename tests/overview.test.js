@@ -92,3 +92,22 @@ test('US radar filters invalid rows, merges concurrent readers and flags stale s
  now+=86400000
  await assert.rejects(read('usRadar'))
 })
+
+test('radar combines activity and direction, suppresses initial, stale and repeated notifications',()=>{
+ const {radarMatch,radarTransition}=require('../src/market')
+ const states=new Map(),rule={pct:3,min:100,side:1}
+ const sample=(s,change,volume)=>radarTransition(states,{id:'A',change,volume},rule,s*1000)
+ assert.equal(radarMatch({change:-5,volume:150},rule),false)
+ assert.equal(radarMatch({change:5,volume:null},rule),false)
+ assert.equal(sample(1,4,101),false)
+ assert.equal(sample(2,4,99),false)
+ assert.equal(sample(3,3,100),true)
+ assert.equal(sample(4,4,110),false)
+ assert.equal(sample(5,2,200),false)
+ assert.equal(sample(6,5,120),false)
+ assert.equal(sample(400,2,100),false)
+ assert.equal(sample(600,4,101),false)
+ assert.equal(sample(601,2,101),false)
+ assert.equal(sample(602,5,101),true)
+ assert.equal(sample(601,0,0),false)
+})

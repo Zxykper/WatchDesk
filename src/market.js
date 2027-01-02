@@ -234,6 +234,20 @@ function strengthSeries(stock,industry,benchmark,span){
  const base=common[0]
  return common.map(r=>({date:r.date,stock:(r.c/base.c-1)*100,board:(board.get(r.date)/board.get(base.date)-1)*100,index:(index.get(r.date)/index.get(base.date)-1)*100}))
 }
+// Full-market radar uses snapshot change and absolute activity, never daily bar estimates.
+function radarMatch(row,rule){
+ return Number.isFinite(row.change)&&Math.abs(row.change)>=rule.pct&&
+   (!rule.side||Math.sign(row.change)===rule.side)&&
+   (!rule.min||Number.isFinite(row.volume)&&row.volume>=rule.min)
+}
+function radarTransition(states,row,rule,time){
+ const old=states.get(row.id)
+ if(old&&time<=old.time)return false
+ const hit=radarMatch(row,rule),sign=Math.sign(row.change)
+ const fire=!!old&&time-old.time<=125000&&hit&&(!old.hit||old.sign!==sign)&&time-old.sent>=300000
+ states.set(row.id,{hit,sign,time,sent:fire?time:old?.sent??-Infinity})
+ return fire
+}
 function watchMove(samples,tick,threshold,ratio=3){
  const last=samples.at(-1)
  if(last&&tick.time<=last.time)return []
@@ -432,6 +446,6 @@ function restoreMinutes(old,item,network=false){
  const restored=data.length-item.data.length
  return restored?{...item,data,restored}:item
 }
-root.market={tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,trendScore,reviewEvidence,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
+root.market={radarMatch,radarTransition,tradingDay,restoreMinutes,coverageScore,repairGain,compareClose,tickAnomaly,historyAudit,sessionGaps,dailyDisplay,trendScore,reviewEvidence,dailyReview,rejectQuote,rollup,strengthSeries,watchMove,quoteHealth,zoomEnd,minuteDisplay,minuteLink,intraday,addTick,adjust,sma,ema,rsi,bands,parseCSV,aggregate,demo}
 if(typeof module!=='undefined')module.exports=root.market
 })(globalThis)

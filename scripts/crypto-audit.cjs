@@ -157,6 +157,34 @@ const {server}=require('../server')
    if(id==='pulseOpen'){
      const views=page.locator('#marketRadar nav').first().locator('button')
      await page.waitForSelector('#marketRadar .marketResult')
+     await views.nth(3).click()
+     await page.locator('#marketRadar .radarRule input[type=number]').first().fill('0.5')
+     await page.locator('#marketRadar .radarRule button').click()
+     assert.ok(await page.locator('#marketRadar .marketResult').count()>0)
+     await page.evaluate(()=>{
+       window.radarMessages=[]
+       window.Notification=class {
+         static permission='granted'
+         static requestPermission(){return Promise.resolve('granted')}
+         constructor(title,opts){window.radarMessages.push([title,opts.body])}
+       }
+     })
+     const check=page.locator('#marketRadar .radarRule input[type=checkbox]')
+     await check.check()
+     await page.locator('#marketRadar .radarRule button').click()
+     await page.evaluate(()=>{
+       const source=spotDesk.radarRows()[0]
+       const cycle=()=>document.querySelector('#marketRadar nav button:last-child').click()
+       const original=source.change
+       source.change=0;source.eventTime=Date.now()+10;cycle()
+       source.change=2;source.eventTime+=20;cycle()
+       source.change=0;source.eventTime+=20;cycle()
+       source.change=2;source.eventTime+=20;cycle()
+       source.change=original;delete source.eventTime
+     })
+     assert.equal(await page.evaluate(()=>window.radarMessages.length),1)
+     await check.uncheck()
+     await page.locator('#marketRadar .radarRule button').click()
      await views.nth(2).click()
      assert.match(await page.locator('#marketRadar section').innerText(),/5%/)
      await views.nth(1).click()
@@ -182,6 +210,10 @@ const {server}=require('../server')
    if(id==='pulseOpen'){
      const views=page.locator('#marketRadar nav').first().locator('button')
      await page.waitForSelector('#marketRadar .marketResult')
+     await views.nth(3).click()
+     await page.locator('#marketRadar .radarRule input[type=number]').first().fill('0.5')
+     await page.locator('#marketRadar .radarRule button').click()
+     assert.ok(await page.locator('#marketRadar .marketResult').count()>0)
      await views.nth(2).click()
      assert.match(await page.locator('#marketRadar section').innerText(),/5%/)
      await views.nth(1).click()
