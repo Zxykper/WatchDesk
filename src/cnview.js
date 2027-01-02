@@ -426,6 +426,161 @@
      }
    }
  }
+ const tapeDesk=$('#tapeDesk'),tapeMin=$('#tapeMin'),tapeSide=$('#tapeSide'),dots=$('#tapeDots'),tapeList=$('#tapeList')
+ const tapeButton=$('#tapeOpen'),badge=$('#tapeStatus')
+ let tape=null,filtered=[],bubbles=[],targets=[],focusTick=null,tapeJob=null,warning='',tapeLimit=60
+ let limitWan=20
+ try{
+   const prefs=JSON.parse(localStorage.getItem('cn.tape.v1'))
+   if(Number.isFinite(prefs?.min)&&prefs.min>=0&&prefs.min<=1000000)limitWan=prefs.min
+   dots.checked=prefs?.dots===true
+ }catch{}
+ tapeMin.value=limitWan
+ const sideName=n=>i18n.t(n>0?'买盘':n<0?'卖盘':'中性或竞价')
+ const tapeMoney=n=>n<10000?Math.round(n).toLocaleString(i18n.locale)+' '+i18n.t('元'):money(n)
+ function saveTape(){
+   try{localStorage.setItem('cn.tape.v1',JSON.stringify({min:limitWan,dots:dots.checked}))}catch{}
+ }
+ function availableTape(){return active&&stock.remote&&!stock.index&&!five&&!replay}
+ function resetTape(){
+   tapeJob?.abort();tapeJob=null
+   tape=null;filtered=[];bubbles=[];targets=[];focusTick=null;warning='';tapeLimit=60
+   tapeButton.hidden=!availableTape()
+   badge.hidden=true
+   if(tapeDesk.open)tapeDesk.close()
+ }
+ function tapeSummary(){
+   const last=filtered.at(-1)
+   badge.hidden=!availableTape()||!dots.checked
+   badge.textContent=warning||(focusTick?focusTick.time+' · '+sideName(focusTick.side)+' · '+fmt(focusTick.price)+' · '+number(focusTick.lots)+' '+i18n.t('手')+' · ≈'+tapeMoney(focusTick.amount):
+     tape?i18n.t('延迟明细')+' · '+(last?last.time+' · '+sideName(last.side)+' ≈'+tapeMoney(last.amount):i18n.t('暂无匹配记录')):i18n.t('加载中…'))
+ }
+ function renderTape(){
+   tapeSummary()
+   if(!tapeDesk.open)return
+   const last=tape?.rows.at(-1)
+   $('#tapeSource').textContent=stock.name+' · '+(tape?tape.day+' '+last.time+' · ':'')+i18n.t('东方财富 · 延迟明细')
+   $('#tapeHint').textContent=warning||(!tape?i18n.t('加载中…'):filtered.length?i18n.t('匹配批次')+' '+filtered.length+' / '+tape.rows.length+' · '+i18n.t('点击记录定位气泡'):i18n.t('暂无匹配记录'))
+   const stats=$('#tapeStats')
+   stats.replaceChildren()
+   if(tape){
+     let buy=0,sell=0,neutral=0
+     for(const r of filtered){
+       if(r.side===1)buy+=r.amount
+       else if(r.side===-1)sell+=r.amount
+       else neutral+=r.amount
+     }
+     const total=buy+sell+neutral
+     for(const [label,n,side] of [['买盘',buy,1],['卖盘',sell,-1],['买卖差额',buy-sell,Math.sign(buy-sell)]]){
+       const item=node('div',label),v=node('strong',tapeMoney(Math.abs(n)))
+       if(n<0)v.textContent='−'+v.textContent
+       v.style.color=color(side)
+       item.append(v,node('small',side&&total&&label!=='买卖差额'?(100*n/total).toFixed(1)+'%':''));stats.append(item)
+     }
+   }
+   for(const b of document.querySelectorAll('#tapePresets button'))b.setAttribute('aria-pressed',String(+b.textContent===limitWan))
+   const top=tapeList.scrollTop,frag=document.createDocumentFragment()
+   for(const r of filtered.slice(-tapeLimit).reverse()){
+     const b=node('button','')
+     b.className='tapeCols'
+     const value=node('b',tapeMoney(r.amount))
+     value.style.color=color(r.side)
+     b.append(node('span',r.time),node('span',fmt(r.price)),node('span',number(r.lots)+' / '+number(r.count)),value)
+     b.title=sideName(r.side)
+     b.firstChild.append(node('small',b.title))
+     b.onclick=()=>{
+       dots.checked=true;saveTape();focusTick=r;tapeSummary();schedule();tapeDesk.close()
+     }
+     frag.append(b)
+   }
+   if(filtered.length>tapeLimit){
+     const more=node('button','显示更多')
+     more.onclick=()=>{tapeLimit+=60;renderTape()}
+     frag.append(more)
+   }
+   tapeList.replaceChildren(frag);tapeList.scrollTop=top
+ }
+ function filterTape(){
+   const side=[null,1,-1,0][tapeSide.selectedIndex],peak=new Map()
+   filtered=(tape?.rows||[]).filter(r=>r.amount>=limitWan*10000&&(side==null||r.side===side))
+   for(const r of filtered){
+     const m=r.time.slice(0,5)
+     if(!peak.has(m)||peak.get(m).amount<r.amount)peak.set(m,r)
+   }
+   bubbles=[...peak.values()]
+   if(focusTick)focusTick=filtered.find(r=>r.time===focusTick.time&&r.price===focusTick.price)||null
+   renderTape();schedule()
+ }
+ async function fetchTape(){
+   if(!availableTape()||document.hidden||!series||tapeJob||(!dots.checked&&!tapeDesk.open))return
+   const item=stock,day=series.day,job=tapeJob=new AbortController()
+   const timeout=setTimeout(()=>job.abort(),12000)
+   try{
+     const res=await fetch('/api/cn/tape?q='+encodeURIComponent(item.name),{signal:job.signal,cache:'no-store'})
+     const data=await res.json()
+     if(tapeJob!==job||stock!==item||day!==series?.day)return
+     if(!res.ok||!data.rows?.length||data.name!==item.name||data.day!==day||Math.abs(data.prev-series.prev)>.005)throw Error()
+     for(const r of data.rows){
+       const [h,m,s]=r.time.split(':').map(Number),min=60*h+m
+       r.x=Math.min(240,Math.max(0,min-570-(min>=780?90:0)+s/60))
+       if(min===690)r.x=120
+       r.amount=r.price*r.lots*100
+     }
+     tape=data;warning='';filterTape()
+   }catch{
+     if(tapeJob===job){
+       warning=tape?'明细刷新失败，显示旧快照':'暂无同日成交明细'
+       renderTape()
+     }
+   }finally{clearTimeout(timeout);if(tapeJob===job)tapeJob=null}
+ }
+ function openTape(){
+   if(!availableTape()||tapeDesk.open)return
+   tapeDesk.showModal();tapeDesk.focus();tapeLimit=60;tapeList.scrollTop=0
+   if(!series)warning='等待分时行情'
+   renderTape()
+   if(!series&&!$('#trendRefresh').disabled)update()
+   else if(!tape||Date.now()-tape.fetched>12000)fetchTape()
+ }
+ tapeButton.onclick=badge.onclick=openTape
+ $('#tapeClose').onclick=()=>tapeDesk.close()
+ function refilter(){
+   if(!tapeMin.validity.valid){tapeMin.value=limitWan;return}
+   limitWan=tapeMin.valueAsNumber;tapeLimit=60;tapeList.scrollTop=0;focusTick=null
+   saveTape();filterTape()
+ }
+ for(const b of document.querySelectorAll('#tapePresets button'))b.onclick=()=>{tapeMin.value=b.textContent;refilter()}
+ tapeMin.onchange=tapeSide.onchange=refilter
+ dots.onchange=()=>{focusTick=null;saveTape();filterTape();if(dots.checked)fetchTape()}
+ document.addEventListener('visibilitychange',()=>{
+   if(document.hidden){tapeJob?.abort();tapeJob=null}
+   else if(availableTape()&&(dots.checked||tapeDesk.open))update()
+ })
+ function drawBubbles(x,y,top,base){
+   targets=[]
+   if(!dots.checked||five||!tape||tape.day!==series.day)return
+   const max=Math.max(1,...bubbles.map(r=>r.amount))
+   g.save()
+   for(const r of focusTick?[...bubbles,focusTick]:bubbles){
+     const cx=x(r),cy=y(r.price),radius=3+9*Math.sqrt(r.amount/max)
+     if(cy<top||cy>base)continue
+     const ink=r.side?color(r.side):contrast('#99a6ba')
+     g.beginPath();g.arc(cx,cy,radius,0,Math.PI*2)
+     g.globalAlpha=r===focusTick?0.9:0.42;g.fillStyle=ink;g.fill()
+     g.globalAlpha=1;g.lineWidth=r===focusTick?2:1;g.strokeStyle=r===focusTick?contrast('#ffc84c'):ink;g.stroke()
+     targets.push({r,cx,cy,radius})
+   }
+   g.restore()
+ }
+ canvas.addEventListener('click',e=>{
+   if(!active||five||!dots.checked)return
+   let best=Infinity;focusTick=null
+   for(const hit of targets){
+     const dist=Math.hypot(e.offsetX-hit.cx,e.offsetY-hit.cy)
+     if(dist<=Math.max(11,hit.radius)&&dist<best){best=dist;focusTick=hit.r}
+   }
+   tapeSummary();schedule()
+ })
  let five=false,active=false,series=null,request=0,pointer=null,frame=0,selected=null
  function paint(){
    frame=0
@@ -436,7 +591,7 @@
    const {prev,points,dates}=series
    const left=W<520?52:68,right=W-(W<520?50:66),top=16,base=Math.round(H*.72),bottom=H-27
    const mid=(top+base)/2,step=(right-left)/(dates?241*dates.length-1:240)
-   const span=Math.max(.01,...points.flatMap(p=>[Math.abs(p.price-prev),Math.abs((p.avg??prev)-prev)]))*1.07
+   const span=Math.max(.01,...(dots.checked?bubbles.map(r=>Math.abs(r.price-prev)):[]),...points.flatMap(p=>[Math.abs(p.price-prev),Math.abs((p.avg??prev)-prev)]))*1.07
    const max=Math.max(1,...points.map(p=>p.volume))
    const x=p=>left+p.x*step,y=v=>mid-(v-prev)*(base-top)/(2*span)
    const style=getComputedStyle(document.body),grid=style.getPropertyValue('--edge-ui'),text=style.getPropertyValue('--subtle-ui')
@@ -486,6 +641,7 @@
      }
      g.stroke()
    }
+   drawBubbles(x,y,top,base)
    const p=pointer===null?points.at(-1):points.reduce((a,b)=>Math.abs(x(a)-pointer)<=Math.abs(x(b)-pointer)?a:b)
    if(pointer!==null){
      g.lineWidth=1;g.setLineDash([4,4])
@@ -511,12 +667,15 @@
    try{
      const data=await api((five?'five':'trend')+'?q='+encodeURIComponent(target.name)+(force?'&refresh=1':''))
      if(id!==request||stock!==target)return
+     if(series&&series.day!==data.day)resetTape()
      series=data
+     if(availableTape()&&(dots.checked||tapeDesk.open)){tapeSummary();fetchTape()}
      $('#trendTitle').textContent=five?data.dates.length+' 日 · 基准 '+fmt(data.prev):data.day+' · 北京时间'
      $('#trendTitle').title=five?'北京时间 · 右轴涨跌幅相对首个交易日前收，均价按日重置，缺少成交额时不显示':'北京时间'
      message.textContent=data.stale?'更新失败 · 使用旧数据':''
      schedule()
    }catch{
+     if(id===request&&tapeDesk.open){warning='等待分时行情';renderTape()}
      if(id===request)message.textContent=series?'更新失败 · 使用旧数据':'分时行情不可用，请稍后刷新'
    }finally{if(id===request)$('#trendRefresh').disabled=false}
  }
@@ -526,7 +685,7 @@
    $('#trendPanel').hidden=!active
    $('#cnTrend').classList.toggle('on',active)
    $('#cnTrend').setAttribute('aria-pressed',String(active))
-   request++;series=null;pointer=null;selected=null
+   request++;series=null;pointer=null;selected=null;resetTape()
    if(active){sync();details()}
    else{details();draw()}
  }
@@ -535,7 +694,7 @@
    if(!active)return
    if(!stock.remote||replay)return toggle(false)
    if(selected===stock)return
-   selected=stock;series=null;pointer=null
+   selected=stock;series=null;pointer=null;resetTape()
    g.clearRect(0,0,canvas.width,canvas.height)
    $('#trendTitle').textContent=stock.title
    $('#trendReadout').replaceChildren()

@@ -572,3 +572,21 @@ test('closed dates cannot trigger daily repair even if a benchmark includes them
  assert.equal(reads,0)
  assert.equal(result.missing,0)
 })
+
+test('trade tape validates quote identity, filters indicative and post-market prints, and preserves aggregate counts',()=>{
+ const q={rc:0,data:{f57:'600519',f86:Date.parse('2026-12-31T15:00:02+08:00')/1000,f60:1568}}
+ const d={rc:0,data:{code:'600519',market:1,prePrice:1568,details:[
+   '09:15:01,1568,100,0,4','09:25:02,1567.90,151,107,2','09:30:02,1567.06,153,111,1',
+   '09:30:05,1567.90,65,37,2','12:01:02,1567,1,1,2','13:00:02,1567,1,0,4',
+   '15:00:02,1568.00,720,295,1','15:05:02,1568,1,1,1']}}
+ const parse=()=>cn.parseTape('600519.SH',d,q,q.data.f86*1000)
+ assert.equal(parse().day,'2026-12-31')
+ assert.deepEqual(parse().rows.map(r=>[r.lots,r.count,r.side]),[[151,107,0],[153,111,-1],[65,37,1],[720,295,0]])
+ d.data.details.reverse()
+ assert.throws(parse,/日期/)
+ d.data.market=0
+ assert.throws(parse,/校验/)
+})
+test('trade tape refuses index and malformed identifiers before sending any request',async()=>{
+ for(const id of ['000001.SH','600519.SZ','600519.SH&x=1',''])await assert.rejects(cn.api('tape',id))
+})

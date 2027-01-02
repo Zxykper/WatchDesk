@@ -73,6 +73,30 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
      })
      await page.keyboard.press('Home')
    }
+   if(id==='chart'&&market==='cn'){
+     const day='2026-12-31'
+     await page.route('**/trend?*',r=>r.fulfill({json:{day,prev:10,points:[{x:0,price:10,volume:10,time:'09:30'},{x:120,price:10.2,volume:100,time:'11:30'}]}}))
+     await page.route('**/tape?*',r=>r.fulfill({json:{name:new URL(r.request().url()).searchParams.get('q'),day,prev:10,fetched:Date.now(),rows:[
+       {time:'09:30:01',price:10,lots:10,count:3,side:0},
+       {time:'09:31:01',price:10.1,lots:300,count:8,side:1},
+       {time:'11:30:00',price:10.2,lots:400,count:5,side:-1}]}}))
+     await page.click('#cnTrend')
+     await page.click('#tapeOpen')
+     await page.waitForSelector('#tapeList button.tapeCols')
+     const lines=page.locator('#tapeList button.tapeCols')
+     assert.equal(await lines.count(),2)
+     await page.click('#tapePresets button:first-child')
+     assert.equal(await lines.count(),3)
+     await page.selectOption('#tapeSide',{index:1})
+     assert.equal(await lines.count(),1)
+     assert.ok(await page.locator('#tapeDesk').evaluate(d=>d.scrollWidth<=d.clientWidth+1))
+     await lines.first().click()
+     assert.match(await page.locator('#tapeStatus').innerText(),/09:31:01/)
+     await page.click('#trendFive')
+     assert.ok(await page.isHidden('#tapeOpen'))
+     assert.ok(await page.isHidden('#tapeStatus'))
+     await page.click('#trendK')
+   }
    if(id==='chart'&&market==='us'){
      await page.click('#cnTrend')
      await page.waitForFunction(()=>document.querySelector('#trendReadout').textContent.includes('104.00'))

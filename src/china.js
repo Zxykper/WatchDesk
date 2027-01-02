@@ -656,7 +656,64 @@ async function repairDaily(item,calendar,fetchRange,backup){
  result.gapDates=missing.map(b=>b.date).filter(date=>date>result.data[0].date&&!present.has(date))
  return result
 }
+// Eastmoney prints are aggregated intervals, not individual orders. The detail
+// feed has no date, so require a matching dated quote from the same venue.
+function parseTape(name,detail,quote,now=Date.now()){
+ const data=detail?.data,q=quote?.data,id=name.slice(0,6),venue=name.endsWith('.SH')?1:0
+ if(detail?.rc!==0||quote?.rc!==0||data?.code!==id||data.market!==venue||q?.f57!==id||
+   !Number.isInteger(q.f86)||q.f86<946684800||q.f86*1000>now+60000||
+   !(q.f60>0)||data.prePrice!==q.f60||!Array.isArray(data.details)||data.details.length>6000)throw Error('成交明细校验失败')
+ const day=new Date(q.f86*1000+28800000).toISOString().slice(0,10)
+ const midnight=Date.parse(day+'T00:00:00+08:00')
+ if(!tradingDay(day,true).open)throw Error('成交日期异常')
+ const rows=[]
+ let previous=-1
+ for(const line of data.details){
+   if(typeof line!=='string')continue
+   const [time,p,v,n,side]=line.split(',')
+   if(!/^\d\d:[0-5]\d:[0-5]\d$/.test(time)||!/^\d+(?:\.\d+)?$/.test(p)||!/^\d+$/.test(v)||!/^\d+$/.test(n))continue
+   const [hour,minute,second]=time.split(':').map(Number),m=hour*60+minute,s=m*60+second
+   if(!(m===565||m>=570&&m<=690||m>=780&&m<=900)||!(+p>0&&+p<1e7)||!Number.isSafeInteger(+v)||+v<=0||!Number.isSafeInteger(+n)||+n<=0)continue
+   if(s<previous||midnight+s*1000>q.f86*1000+90000)throw Error('成交日期异常')
+   previous=s
+   const auction=m===565||m>=897
+   rows.push({time,price:+p,lots:+v,count:+n,side:auction?0:side==='2'?1:side==='1'?-1:0})
+ }
+ if(!rows.length)throw Error('暂无成交明细')
+ return {name,day,prev:q.f60,rows,fetched:now,source:'东方财富'}
+}
+const tapeCache=new Map(),tapePending=new Map()
+async function readTape(name){
+ if(!name||code(name)!==name||indexNames.has(name))throw Error('无效自选代码')
+ const old=tapeCache.get(name)
+ if(old&&Date.now()-old.fetched<12000)return old
+ if(tapePending.has(name))return tapePending.get(name)
+ if(tapePending.size>=4)throw Error('行情服务繁忙')
+ const base='https://push2delay.eastmoney.com/api/qt/stock/',sid=(name.endsWith('.SH')?'1.':'0.')+name.slice(0,6)
+ async function read(path){
+   const response=await fetch(base+path+'&secid='+sid+'&invt=2&fltt=2',{redirect:'error',signal:AbortSignal.timeout(8000)})
+   if(!response.ok)throw Error('成交明细暂不可用')
+   const chunks=[]
+   let bytes=0
+   for await(const chunk of response.body){
+     if((bytes+=chunk.length)>524288)throw Error('响应过大')
+     chunks.push(chunk)
+   }
+   return JSON.parse(Buffer.concat(chunks).toString())
+ }
+ const job=Promise.all([read('details/get?fields1=f1,f2,f3,f4,f5&fields2=f51,f52,f53,f54,f55&pos=-6000&iscca=1'),
+   read('get?fields=f86,f57,f60')]).then(([d,q])=>{
+   const value=parseTape(name,d,q)
+   tapeCache.delete(name)
+   if(tapeCache.size>=16)tapeCache.delete(tapeCache.keys().next().value)
+   tapeCache.set(name,value)
+   return value
+ }).finally(()=>tapePending.delete(name))
+ tapePending.set(name,job)
+ return job
+}
 async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,prefer='',short=false,batch=false){
+ if(route==='tape')return readTape(q)
  short=short&&route==='sync'
  if(['events','members','industry'].includes(route))return pulse(route,q,force)
  if(route==='darkflow')return require('./darkflow').api(q)
@@ -833,4 +890,4 @@ async function api(route,q,force,scale=1,more=false,repair=false,rawBatch=false,
  pending.set(key,task)
  try{return await task}finally{pending.delete(key)}
 }
-module.exports={completeReports,eastMinutes,delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
+module.exports={parseTape,completeReports,eastMinutes,delayedSnapshot,compareTicks,sinaQuotes,tencentDaily,repairDaily,parsePulse,fiveTrend,parseProfile,sinaHeat,parseReview,api,code,parseDirectory,createDirectory,getDirectory,search,daily,minutes,quotes,trend}
