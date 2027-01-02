@@ -436,6 +436,10 @@ async function review(q,force,broken=false){
      const rows=sinaHeat(await request('https://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php','gb18030'))
      result={rows,source:'sina',total:rows.length,fetched:Date.now()}
    }
+   if(q!=='sectors'&&(result.rows.length!==result.total||new Set(result.rows.map(r=>r.name)).size!==result.total)){
+     if(old&&Date.now()-old.fetched<300000)return {...old,stale:true}
+     return result
+   }
    if(reviewCache.size>=48)reviewCache.delete(reviewCache.keys().next().value)
    reviewCache.set(key,result)
    return result

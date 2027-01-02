@@ -524,3 +524,29 @@ test('auction ranks use only locked trades and complete prior factors',()=>{
  assert.equal(list[2].score,null)
  assert.equal(auctionRank(pool,{A:bid},[0,0,0,0,0,1,0])[0].score,50)
 })
+
+test('next observation session skips holidays and stops at the verified calendar boundary',()=>{
+ const {nextObservationDay}=require('../src/workspace')
+ assert.equal(nextObservationDay('2026-12-31'),'2027-01-04')
+ assert.equal(nextObservationDay('2027-12-31'),null)
+ assert.equal(nextObservationDay('bad date'),null)
+})
+test('review facts use the exact trading date and distinguish missing data from zero',()=>{
+ const {observationFacts}=require('../src/workspace')
+ const r={name:'600519.SH',title:'Example'},other={name:'000001.SZ',bid:{},score:99}
+ const f={rows:[{date:'2026-12-31',net:0},{date:'2027-01-04',net:900}]}
+ const a=observationFacts('2026-12-31',r,f,null,other)
+ assert.equal(a.net,0);assert.equal(a.rating,null);assert.deepEqual(a.themes,[])
+ assert.equal(observationFacts('2026-12-30',r,f).net,null)
+})
+test('local watch plan validation and AI projection keep notes and follow-up outcomes private',()=>{
+ const {validObservationPlans,observationFacts,observationBrief}=require('../src/workspace')
+ const item={...observationFacts('2026-12-31',{name:'600519.SH',title:'Example'}),note:'private',done:true}
+ const plan={saved:1,date:'2026-12-31',next:'2027-01-04',partial:false,stale:false,score:null,promotion:null,failure:null,total:0,height:null,items:[item]}
+ assert.ok(validObservationPlans(JSON.parse(JSON.stringify([plan]))))
+ assert.equal(validObservationPlans([plan,plan]),false)
+ assert.equal(validObservationPlans([{...plan,next:'2027-01-01'}]),false)
+ assert.equal(validObservationPlans([{...plan,items:[item,item]}]),false)
+ const brief=observationBrief({...plan,items:[{...item,outcome:42,positions:'sensitive'}]})
+ assert.doesNotMatch(JSON.stringify(brief),/private|sensitive|outcome|done|note/)
+})

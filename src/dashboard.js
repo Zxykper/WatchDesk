@@ -841,7 +841,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
   ['行情与预警',[
     ['monitorOpen','智能盯盘','自选异动、技术信号、策略命中与持仓风险'],
     ['aiReviewOpen','AI 投研助手','AI 智能复盘、多周期趋势、自选对比、追问与本地报告'],
-    ['reviewOpen',chinaMarket?'A 股复盘':'自选复盘',!chinaMarket?'自选涨跌、异动与基准对比':'竞价中心、行业梯队、涨停连板、行业热力图与市场情绪'],
+    ['reviewOpen',chinaMarket?'A 股复盘':'自选复盘',!chinaMarket?'自选涨跌、异动与基准对比':'智能复盘、次日观察计划、竞价中心、行业梯队、涨停连板、行业热力图与市场情绪'],
     ['pulseOpen','异动雷达',!chinaMarket?'自选涨跌、异动与基准对比':'市场异动、自选盯盘、板块强弱对比'],
     ...(chinaMarket?[['flowOpen','明暗资金','暗盘资金、明盘资金、六星榜单、连续流入']]:[]),
     ['cnMarket','行情中心',globalThis.cryptoMarket?'交易所与实时行情':chinaMarket?'指数自选、行业板块、资金流向、龙虎榜和市场情绪':'宽基 ETF、行业强弱、自选涨跌和市场情绪'],

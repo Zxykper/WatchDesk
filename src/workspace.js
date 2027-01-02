@@ -56,6 +56,42 @@ function auctionRank(pool,samples,weights){
    return {...r,bid,group,gap,turn,factors,score}
  }).sort((a,b)=>(b.score??-1)-(a.score??-1)||b.streak-a.streak||a.name.localeCompare(b.name))
 }
+function nextObservationDay(date){
+ const d=new Date(date)
+ if(!Number.isFinite(+d))return null
+ for(let i=0;i<20;i++){
+   d.setUTCDate(d.getUTCDate()+1)
+   const next=d.toISOString().slice(0,10),session=globalThis.market.tradingDay(next,true)
+   if(!session.known)return null
+   if(session.open)return next
+ }
+ return null
+}
+function validObservationPlans(list){
+ const num=n=>n===null||Number.isFinite(n)
+ return Array.isArray(list)&&list.length<=20&&new Set(list.map(p=>p?.date)).size===list.length&&list.every(p=>
+   /^20\d\d-\d\d-\d\d$/.test(p?.date)&&p.next===nextObservationDay(p.date)&&p.next&&Number.isFinite(p.saved)&&
+   typeof p.partial==='boolean'&&typeof p.stale==='boolean'&&[p.score,p.promotion,p.failure,p.total,p.height].every(num)&&
+   Array.isArray(p.items)&&p.items.length>0&&p.items.length<=10&&new Set(p.items.map(r=>r?.name)).size===p.items.length&&
+   p.items.every(r=>/^\d{6}\.(SH|SZ|BJ)$/.test(r?.name)&&typeof r.title==='string'&&r.title.length<=80&&
+     typeof r.note==='string'&&r.note.length<=240&&typeof r.done==='boolean'&&typeof r.stale==='boolean'&&
+     [r.net,r.gap,r.rating,r.streak,r.breaks].every(num)&&Array.isArray(r.themes)&&r.themes.length<=3&&
+     r.themes.every(t=>typeof t==='string'&&t.length<=60)))
+}
+function observationFacts(date,r,flow,theme,auction){
+ const daily=flow?.rows?.find(v=>v.date===date)
+ const net=Number.isFinite(daily?.net)?daily.net:null
+ const bid=auction?.name===r.name&&auction.bid?auction:null
+ return {name:r.name,title:(r.title||r.name).slice(0,80),streak:r.streak??null,breaks:r.breaks??null,
+   gap:bid?.gap??null,rating:bid?.score??null,net,stale:!!(flow?.stale||theme?.stale),
+   themes:[...new Set((theme?.rows||[]).map(v=>v.title).filter(t=>typeof t==='string'&&t.length<=60))].slice(0,3)}
+}
+function observationBrief(plan){
+ const {date,next,score,promotion,failure,total,height,partial,stale}=plan
+ return {date,next,score,promotion,failure,total,height,partial,stale,
+   items:plan.items.map(({name,title,streak,breaks,gap,rating,net,themes,stale})=>
+     ({name,title,streak,breaks,gap,rating,net,themes,stale}))}
+}
 function moodPoint(date,previous,current,broken){
  function complete(pool){
    return pool&&pool.rows.length===pool.total&&new Set(pool.rows.map(r=>r.name)).size===pool.total
@@ -549,7 +585,7 @@ function drawingHistory(){
  }
 }
 if(typeof document==='undefined'){
- module.exports={alertAllowed,barKey,alertSnapshotData,recordMonitorDay,finalizeReports,syncLine,smartTransition,smartBar,smartTick,linePrice,freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,auctionRank,auctionSample,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
+ module.exports={nextObservationDay,validObservationPlans,observationFacts,observationBrief,alertAllowed,barKey,alertSnapshotData,recordMonitorDay,finalizeReports,syncLine,smartTransition,smartBar,smartTick,linePrice,freshAlertQuote,anchoredBars,reconcileAlerts,alertReturns,spanStats,centerRow,centerCompare,patterns,resonance,matrixSignals,matrixChanges,importReview,auctionRank,auctionSample,moodPoint,comparePools,cnBatch,cnTasks,alertBars,evaluateCN,rayEnd,channelGap,snapPrice,drawingHistory,desktopAlerts,segmentDistance,difference,evaluateRule,series,locate,orderedStocks,reorder,tileRange,alternate}
  return
 }
 const read=(key,fallback)=>{
@@ -3857,7 +3893,8 @@ function mountDeskBackup(){
    }))
  const privateItems=[
    ['交易日志','watchdesk.journal.v1',v=>Array.isArray(v)&&!!globalThis.journalAccount(v,chinaMarket,!!globalThis.cryptoMarket)],
-   ...paperFields(marketId)
+   ...paperFields(marketId),
+   ...(marketId==='cn'?[['次日观察计划','wd5.cnObservation.v1',validObservationPlans]]:[])
  ]
  const fields=config.concat(privateItems).map(([name,key,validate],i)=>{
    const label=document.createElement('label'),check=document.createElement('input'),caption=document.createElement('span')
@@ -4268,7 +4305,7 @@ mountDeskBackup()
 // A-share review desk shares the existing watch groups and monitoring engine.
 if(cn){
  const desk=$('#reviewDesk'),body=$('#rvBody'),hint=$('#rvHint'),filter=$('#rvFilter'),query=$('#rvQuery'),day=$('#rvDay')
- const tabs=[...$('#rvTabs').children].filter(b=>!b.id).concat($('#auctionTab'),$('#tierTab'),$('#strongTab'),$('#conceptTab'),$('#yesterdayTab'),$('#fundRankTab')),actions=$('#rvActions'),stats=$('#rvStats')
+ const tabs=[...$('#rvTabs').children].filter(b=>!b.id).concat($('#auctionTab'),$('#tierTab'),$('#strongTab'),$('#conceptTab'),$('#yesterdayTab'),$('#fundRankTab'),$('#smartTab')),actions=$('#rvActions'),stats=$('#rvStats')
  const notes=read('reviewNotes',{}),selected=new Set()
  let tab=0,revision=0,payload=null
  const compare=$('#rvCompare'),prior=$('#rvPrior')
@@ -4856,6 +4893,174 @@ if(cn){
    }
    body.append(grid)
  }
+ const planKey='cnObservation.v1',drafts=new Map()
+ function planArchive(){
+   const plans=read(planKey,[])
+   return validObservationPlans(plans)?plans:null
+ }
+ function planHeader(){
+   const list=planArchive()
+   if(!list){hint.textContent='本机计划格式异常，暂停写入';return}
+   if(!list.length)return
+   const saved=node('select')
+   saved.id='planArchive';saved.setAttribute('aria-label','本机观察计划')
+   saved.append(new Option('本机观察计划',''))
+   for(const p of list)saved.append(new Option(p.date+' → '+p.next,p.date))
+   saved.onchange=()=>{
+     const p=list.find(v=>v.date===saved.value)
+     if(!p)return
+     autoDay=false;day.value=p.date;update()
+   }
+   actions.append(saved)
+ }
+ async function loadSmart(id,force){
+   const date=day.value,next=nextObservationDay(date)
+   planHeader()
+   if(!day.validity.valid||!next||session(date)!==date){hint.textContent='请选择交易日，次日需在已核对日历内';return}
+   const draft=drafts.get(date)
+   if(draft&&(!force||!confirm(i18n.t('重新采集将放弃当前未保存的修改，继续吗？')))){payload=draft;paint();return}
+   drafts.delete(date)
+   const saved=planArchive()?.find(p=>p.date===date)
+   if(saved&&!force){
+     payload={...saved,archived:true,items:saved.items.map(r=>({...r,chosen:true}))}
+     paint();return
+   }
+   const stamp=etStamp(Date.now()),today=stamp.slice(0,10),prev=session(date,true)
+   const live=date===today,partial=live&&stamp.slice(11,16)<'15:00'
+   const suffix=force?'&refresh=1':''
+   async function pool(route,date){
+     const url=route+'?q='+date.replaceAll('-','')
+     const data=await api(url+suffix).catch(()=>null)
+     const valid=data&&Array.isArray(data.rows)&&data.rows.length===data.total&&new Set(data.rows.map(r=>r.name)).size===data.total&&(data.total>0||route==='broken')
+     if(valid||id!==revision||!desk.open)return data
+     const retry=await api(url+'&refresh=1').catch(()=>null)
+     return Array.isArray(retry?.rows)?retry:null
+   }
+   hint.textContent='正在核对涨停、炸板和竞价样本…'
+   const [current,prior,broken]=await Promise.all([pool('review',date),pool('review',prev),pool('broken',date)])
+   if(id!==revision||!desk.open)return
+   const mood=moodPoint(date,prior,current,broken),record=sessions.get(date)
+   const ranked=record&&record.base===prev?auctionRank(record.pool,record.samples,weights).filter(r=>r.bid):[]
+   const leaders=(mood.total?current.rows:[]).slice().sort((a,b)=>b.streak-a.streak||String(a.first).localeCompare(String(b.first)))
+   const byName=new Map(leaders.map(r=>[r.name,r])),bids=new Map(ranked.map(r=>[r.name,r]))
+   const candidates=new Map()
+   for(const r of [...(saved?.items||[]),...[...picks].map(([name,title])=>({name,title})),...ranked.slice(0,2),...leaders,...watched()]){
+     if(r.index||candidates.has(r.name)||!/^\d{6}\.(SH|SZ|BJ)$/.test(r.name))continue
+     candidates.set(r.name,byName.get(r.name)||{name:r.name,title:r.title})
+   }
+   const count=Math.min(10,Math.max(4,(saved?.items.length||0)+picks.size))
+   const d={date,next,partial,stale:mood.stale||!!record?.stale,score:mood.score,promotion:mood.promotion,failure:mood.failure,
+     total:mood.total,height:mood.height,items:[],live,bids,candidates,reason:mood.reason}
+   const batch=[...candidates.values()].slice(0,count)
+   for(let i=0;i<batch.length;i+=2){
+     if(id!==revision||!desk.open)return
+     hint.textContent='正在核对资金与题材 '+Math.min(i+2,batch.length)+' / '+batch.length
+     const items=await Promise.all(batch.slice(i,i+2).map(r=>planItem(d,r)))
+     for(const item of items){
+       const old=saved?.items.find(v=>v.name===item.name)
+       d.items.push({...item,note:old?.note||'',done:old?.done||false,chosen:!!old||picks.has(item.name)})
+     }
+   }
+   if(id!==revision||!desk.open)return
+   payload=d;paint()
+ }
+ async function planItem(d,r){
+   const [raw,theme]=await Promise.all([api((d.partial?'minuteFlow':'flow')+'?q='+r.name).catch(()=>null),
+     d.live?api('themeInfo?q='+r.name).catch(()=>null):null])
+   const flow=d.partial?{stale:raw?.stale,rows:[{date:raw?.day,net:raw?.rows?.at(-1)?.net}]}:raw
+   return {...observationFacts(d.date,r,flow,theme,d.bids.get(r.name)),note:'',done:false,chosen:true}
+ }
+ function smartView(d){
+   const status=node('small','','planStatus')
+   status.setAttribute('role','status')
+   function changed(){drafts.set(d.date,d);status.textContent='有未保存的修改'}
+   if(drafts.has(d.date))changed()
+   hint.textContent=d.date+' → '+d.next+' · '+(d.archived?'本机快照 · '+etStamp(d.saved)+' · ':'')+(d.partial?'盘中样本 · ':'')+
+     (d.stale?'旧缓存 · ':'')+(d.reason||'东方财富 · 北京时间')+' · '+(d.archived?'刷新可重新采集':'仅保存勾选项，最近 20 份留在本机')
+   const n=v=>Number.isFinite(v)?v.toFixed(1):'—'
+   stat('情绪分',n(d.score));stat('涨停池',d.total??'—');stat('晋级率',d.promotion==null?'—':n(d.promotion)+'%');stat('炸板率',d.failure==null?'—':n(d.failure)+'%')
+   planHeader()
+   const selectedItems=()=>d.items.filter(r=>r.chosen)
+   const save=button('保存计划',()=>{
+     const list=planArchive()
+     if(!list){status.textContent='本机计划格式异常，暂停写入';return}
+     const items=selectedItems().map(({chosen,...r})=>r)
+     if(!items.length){status.textContent='请先勾选观察标的';return}
+     const old=list.find(p=>p.date===d.date)
+     if(old&&!confirm(i18n.t('替换当天的本机计划？未勾选项将从计划移除。')))return
+     const snapshot={...observationBrief({...d,items}),items,saved:Date.now()}
+     const updated=[snapshot,...list.filter(p=>p.date!==d.date)].slice(0,20)
+     try{
+       if(!validObservationPlans(updated))throw Error()
+       localStorage.setItem('wd5.'+planKey,JSON.stringify(updated))
+       drafts.delete(d.date)
+       actions.querySelector('#planArchive')?.remove();planHeader()
+       status.textContent='计划已保存到本机'
+     }catch{status.textContent='未保存，请检查本机存储空间'}
+   },'on')
+   save.id='saveSmartPlan'
+   const ai=button('AI 复盘预览',()=>{
+     const items=selectedItems()
+     if(!items.length){status.textContent='请先勾选观察标的';return}
+     globalThis.openPlanResearch(observationBrief({...d,items}))
+   })
+   ai.id='planAI'
+   actions.append(save,ai)
+   if(!d.archived){
+     const pick=node('select')
+     pick.setAttribute('aria-label','补充观察标的')
+     pick.append(new Option('补充观察标的',''))
+     for(const r of d.candidates.values())if(!d.items.some(v=>v.name===r.name))pick.append(new Option(r.name+' '+r.title,r.name))
+     pick.disabled=d.items.length>=10||pick.options.length<2
+     pick.onchange=async()=>{
+       if(!pick.value)return
+       pick.disabled=true
+       const row=await planItem(d,d.candidates.get(pick.value))
+       if(payload!==d||!desk.open)return
+       d.items.push(row);changed();paint()
+     }
+     actions.append(pick)
+   }
+   const funded=d.items.filter(r=>r.net!=null),rated=d.items.filter(r=>r.rating!=null)
+   const summary=node('div','','planSummary')
+   summary.append(node('strong','次日观察计划'),node('span',d.next),
+     node('small','最高连板 '+(d.height??'—')+' · 竞价评分 '+rated.length+' / '+d.items.length),
+     node('small','资金有效 '+funded.length+' / '+d.items.length+' · 净流入 '+funded.filter(r=>r.net>0).length+' · 净流出 '+funded.filter(r=>r.net<0).length))
+   body.append(summary,status,node('small',d.archived?'核对次日表现后可标记已复核。私人笔记不发给 AI。':'候选优先采用已勾选、竞价与连板样本，可补充自选。最多 10 只。私人笔记不发给 AI。'))
+   if(!d.items.length)body.append(node('p','暂无候选，请先在股票池勾选或添加自选'))
+   const grid=node('div','','auctionGrid planGrid')
+   body.append(grid)
+   for(const r of d.items){
+     const card=node('article','','auctionCard'),title=node('label',r.title+' · '+r.name),check=node('input')
+     check.type='checkbox';check.checked=r.chosen;check.onchange=()=>{r.chosen=check.checked;changed()}
+     title.prepend(check)
+     const flow=node('strong','主力净额 '+(r.net==null?'—':(r.net/10000).toFixed(2)+' 万元'))
+     if(r.net)flow.style.color=contrast(r.net>0?up:down)
+     const note=i18n.own(node('textarea',''))
+     note.rows=2;note.maxLength=240;note.value=r.note;note.placeholder=i18n.t('记录观察条件和失效条件')
+     note.setAttribute('aria-label',note.placeholder)
+     note.oninput=()=>{r.note=note.value;changed()}
+     const done=node('input'),label=node('label','已复核')
+     done.type='checkbox';done.checked=r.done;done.onchange=()=>{r.done=done.checked;changed()}
+     label.prepend(done)
+     card.append(title,flow,node('div','竞价涨幅 '+(r.gap==null?'—':pct(r.gap))+' · 竞价评分 '+(r.rating??'—')),
+       node('div',i18n.t('连板')+' '+(r.streak??'—')+' · '+i18n.t('炸板次数')+' '+(r.breaks??'—')),
+       node('small',(r.stale?'旧缓存 · ':'')+'题材快照 '+(r.themes.join(' / ')||'—')),
+       node('div',r.breaks>0?'核对回封稳定性与次日承接':r.net<0?'核对资金流出是否持续':r.net==null||r.gap==null?'核对缺失的竞价或资金数据':'核对竞价与资金方向是否一致'),note,label)
+     if(etStamp(Date.now()).slice(0,10)>=d.next){
+       const outcome=button('核对次日表现',async()=>{
+         outcome.disabled=true
+         const data=await api('history?q='+r.name).catch(()=>null)
+         const bars=data?.data||[],a=bars.find(b=>b.date===d.date),b=bars.find(b=>b.date===d.next)
+         const now=etStamp(Date.now())
+         outcome.textContent=a?.c>0&&b?.c>0?(data.stale?'旧缓存 · ':'')+(now.slice(0,10)===d.next&&now.slice(11,16)<'15:00'?'盘中样本 · ':'')+d.next+' · '+i18n.t('不复权日线')+' '+pct(100*(b.c/a.c-1)):'暂无同期日线'
+         outcome.disabled=false
+       })
+       card.append(outcome)
+     }
+     grid.append(card)
+   }
+ }
  function flowRanking(d){
    const more=d.next<d.all.length
    if(more&&!d.loading)actions.append(button('再加载 12 只',()=>loadRanking(++revision,d)))
@@ -5079,6 +5284,7 @@ if(cn){
  },30000)
  function paint(){
    body.replaceChildren();stats.replaceChildren();actions.replaceChildren()
+   if(tab===11){syncPicks();if(payload)smartView(payload);return}
    if(tab===10){if(payload)flowRanking(payload);syncPicks();return}
    if(tab>=7){if(payload)researchView(payload);syncPicks();return}
    if(tab>=5){if(payload){if(tab===5)auctionView(payload);else sectorView(payload.pool)}syncPicks();return}
@@ -5095,6 +5301,7 @@ if(cn){
    const id=++revision
    collecting=false
    payload=null;comparison=null;paint()
+   if(tab===11)return loadSmart(id,force)
    if(tab===10)return loadRanking(id)
    if(tab>=7)return loadResearch(id,force)
    if(tab===4)return loadMood(id,force)
@@ -5149,12 +5356,12 @@ if(cn){
  function select(i){
    tabs[i].scrollIntoView({block:'nearest',inline:'nearest'})
    tab=i;query.value='';$('#rvDayLabel').hidden=i===10||i===8||i>0&&i<4
-   if(autoDay&&[0,4,5,6,7,9].includes(i)){
+   if(autoDay&&[0,4,5,6,7,9,11].includes(i)){
      latestSession()
      if(i===5)day.value=session(day.max)
    }
    $('#rvDayLabel').firstChild.textContent=i===4?'截至':'本期'
-   query.hidden=i===4
+   filter.hidden=i===11;query.hidden=i===4||i===11
    comparing=false;$('#rvPriorLabel').hidden=true;compare.hidden=i!==0;compare.setAttribute('aria-pressed','false')
    query.placeholder=i===10?'搜索股票、代码或行业':i>=7?(i===8?'搜索板块或领涨股':'搜索股票、代码或行业'):['搜索股票、代码或行业','搜索板块或领涨股','搜索股票、代码或备注','搜索股票、条件或状态','','搜索股票、代码或行业','搜索股票、代码或行业'][i]
    tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
@@ -5167,7 +5374,7 @@ if(cn){
      [['','全部梯队'],['rated','可评分'],['multi','仅连板'],['up','竞价高开']],
      [['','全部梯队'],['top','行业最高板'],['multi','仅连板'],['solid','连板且未炸板']],
      ...[7,8,9].map(n=>[['rise','涨幅优先'],['loss','跌幅优先'],['cash','成交额优先'],...(n===8?[]:[['turn','换手率优先'],['size','流通市值优先'],['repeat','多次涨停'],['reseal','炸板回封']])]),
-     [['rise','净流入优先'],['loss','净流出优先'],['move','五分钟异动']]
+     [['rise','净流入优先'],['loss','净流出优先'],['move','五分钟异动']],[]
    ][i])
    body.scrollTop=0;update()
  }
