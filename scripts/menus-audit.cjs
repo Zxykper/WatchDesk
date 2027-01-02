@@ -238,7 +238,20 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    assert.equal(await rows.count(),0)
  }
  if(market==='cn'){
-   await page.evaluate(()=>document.getElementById('quantOpen').click())
+   assert.equal(await page.locator('#labOpen + #quantOpen').count(),1)
+   await page.evaluate(()=>document.getElementById('featuresBtn').click())
+   const quantTile='#featureItems [data-target="quantOpen"]'
+   await page.waitForSelector(quantTile)
+   if(page.viewportSize().width<=720)assert.ok(await page.locator(quantTile).evaluate(el=>el.closest('.featureTile').offsetTop===document.querySelector('#featureItems .featureTile').offsetTop))
+   for(const [q,target] of [['kpjz','wcMatrix'],['hangqingjiankangzhongxin','healthOpen'],['zhyytb','cloudOpen'],['crgcjh','reviewOpen']]){
+     await page.fill('#featureQuery',q)
+     assert.equal(await page.locator('#featureItems [data-target="'+target+'"]').count(),1,q)
+   }
+   for(const q of ['lhzx','lianghuazhongxin','jjhxc','dadanfenxi','tcfxb']){
+     await page.fill('#featureQuery',q)
+     assert.equal(await page.locator(quantTile).count(),1,q)
+   }
+   await page.click(quantTile)
    await page.waitForSelector('#quantDesk.qEmpty #quantResults button')
    assert.equal(await page.locator('#quantDesk .quantMain button').count(),1)
    assert.equal(await page.locator('#quantTabs button').evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetTop)).size),1)
@@ -274,14 +287,14 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    const member={name,title:'样本',price:12,change:5,hits:2,days:3,turn:2}
    for(const path of ['strong','yesterday','concepts'])await page.route('**/'+path+'?*',r=>r.fulfill({json:{fetched:Date.now(),total:1,rows:[r.request().url().includes('q=list')?{title:'概念',group:'gn_sample',members:1,amount:300,change:2,leader:'样本'}:member]}}))
    await page.route('**/themeInfo?*',r=>r.fulfill({json:{rows:[{title:'示例',reason:'Test catalyst'}]}}))
-   await page.click('#quantOpen')
+   await page.evaluate(()=>document.getElementById('quantOpen').click())
    const checkQuant=async()=>assert.ok(await page.locator('#quantDesk').evaluate(el=>[el,...el.querySelectorAll('#quantTabs,.quantMain,#quantTools,#quantResults')].every(e=>e.scrollWidth<=e.clientWidth+1)))
    await page.waitForSelector('#quantResults .qCard')
    await checkQuant()
    await page.locator('#quantTools button').last().click()
    assert.ok(await page.locator('#quantTools input[type=number]').first().isDisabled())
    await page.click('#quantClose')
-   await page.click('#quantOpen')
+   await page.evaluate(()=>document.getElementById('quantOpen').click())
    assert.ok(await page.locator('#quantTools input[type=number]').first().isDisabled())
    await page.locator('#quantCoreTab').press('ArrowRight')
    assert.equal(await page.evaluate(()=>document.activeElement.id),'quantFlowTab')

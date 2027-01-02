@@ -1,5 +1,9 @@
 // Local readings for the feature and settings vocabulary (pinyin-pro 3.29.5).
 const wdReadings={
+ 准:'zhun',察:'cha',竞:'jing',梯:'ti',队:'dui',六:'liu',星:'xing',单:'dan',续:'xu',化:'hua',材:'cai',
+ 矩:'ju',阵:'zhen',同:'tong',一:'yi',最:'zui',云:'yun',步:'bu',登:'deng',跟:'gen',系:'xi',联:'lian',
+ 迷:'mi',你:'ni',顶:'ding',下:'xia',载:'zai',后:'hou',进:'jin',传:'chuan',健:'jian',康:'kang',
+ 隔:'ge',离:'li',悬:'xuan',支:'zhi',改:'gai',振:'zhen',突:'tu',然:'ran',急:'ji',破:'po',消:'xiao',简:'jian',函:'han',气:'qi',泡:'pao',
  找:'zhao',缩:'suo',诊:'zhen',明:'ming',暗:'an',筹:'chou',码:'ma',读:'du',兼:'jian',容:'rong',评:'ping',
  推:'tui',蜡:'la',烛:'zhu',跳:'tiao',完:'wan',补:'bu',核:'he',取:'qu',空:'kong',牌:'pai',验:'yan',
  不:'bu',与:'yu',业:'ye',东:'dong',中:'zhong',临:'lin',主:'zhu',义:'yi',习:'xi',买:'mai',
@@ -1091,7 +1095,7 @@ $('#dataImport').onclick=()=>$('#upload').click()
  $('#hideShortcuts').onclick=()=>{display.checked=false;saveBar('');$('#featuresBtn').focus()}
  $('#editShortcuts').onclick=()=>{open();editBar(true)}
  drawBar()
- const alias={alarmBtn:'条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警 突破新高 预警历史 盯盘报告 消息中心 盘前简报',formula:'公式管理 导入指标 函数兼容库 导入前诊断',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
+ const alias={quantOpen:'大单分析 连续大单提醒',alarmBtn:'条件预警 股价提醒 智能盯盘 多周期共振 突然放量 急涨急跌 画线预警 突破新高 预警历史 盯盘报告 消息中心 盘前简报',formula:'公式管理 导入指标 函数兼容库 导入前诊断',paperOpen:'虚拟炒股 模拟交易',labOpen:'选股器 筛选股票',settings:'技术指标 均线',manageGroups:'收藏 股票池'}
  const index=new Map()
  for(const [category,entries] of groups){
    for(const [id,title,desc] of entries){
@@ -1185,10 +1189,14 @@ $('#dataImport').onclick=()=>$('#upload').click()
    const mobHide=typeof matchMedia==='function'&&matchMedia('(max-width:720px)').matches?new Set(['widgetMenuBtn','keyModeBtn','windowsOpen']):null
    items.replaceChildren()
    for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab.dataset.category===(term?'':categoryFilter)))
-   for(const [category,entries] of searchGroups(term)){
+   const sections=searchGroups(term)
+   const promote=mobHide&&chinaMarket&&!term&&!categoryFilter
+   const quant=promote&&groups.flatMap(g=>g[1]).find(r=>r[0]==='quantOpen')
+   for(const [category,entries] of sections){
      if(!term&&categoryFilter&&categoryFilter!=='我的常用'&&category!==categoryFilter)continue
      const group=document.createElement('div')
-     for(const [id,title,desc] of entries){
+     const rows=quant?(entries===groups[0][1]?[quant,...entries]:entries.filter(r=>r!==quant)):entries
+     for(const [id,title,desc] of rows){
        if(!available(id)||mobHide?.has(id))continue
        if(!term&&categoryFilter==='我的常用'&&!favorites.has(id))continue
 

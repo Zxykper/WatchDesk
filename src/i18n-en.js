@@ -11,6 +11,7 @@ i18n.start({
   "题材轮动 · 最近 10 个观察日": "Theme rotation · Last 10 observations",
   "按本机查看时的涨幅前十记录，未采集日不补录": "Top 10 by change when viewed locally. No backfills.",
   "观察计划最多 10 只，使用前 10 名？": "Plans support up to ten stocks. Use the top ten?",
+  "量化": "Quant",
   "量化中心": "Quant center",
   "竞价核心池": "Auction pool",
   "大单分析": "Large trades",

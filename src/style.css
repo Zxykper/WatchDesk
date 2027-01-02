@@ -13222,6 +13222,33 @@ body :is(#stockProfile,#usProfile,.profileDesk,.usDesk)::-webkit-scrollbar{displ
  #quantDesk .qGroups small{grid-column:2/-1;text-align:left}
  #quantTools{max-height:22dvh;overflow-y:auto}
  #quantDesk .rvHead{padding:7px 10px}
- #reviewDesk #quantOpen{padding:4px;font-size:12px}
 }
 @media(max-height:540px){#quantDesk .quantMain{overflow-y:auto}#quantResults{flex:none;overflow:visible}#quantTools{max-height:none}}
+
+#quantDesk .qTimes{display:flex;align-items:center;gap:6px}
+/* Keep the A-share shortcut compact before the mobile navigation takes over. */
+body header #appActions #quantOpen[hidden]{display:none!important}
+@media(min-width:721px) and (max-width:1350px){
+ body.china header #appActions button{padding-inline:4px;gap:3px}
+ body.china header #appActions #quantOpen svg{display:none}
+}
+@media(max-width:720px){
+ #quantDesk.qFlow .quantMain{overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;gap:10px}
+ #quantDesk.qFlow #quantResults{flex:none;overflow:visible}
+ #quantDesk.qFlow #quantTools{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;max-height:none;overflow:visible;flex:none}
+ #quantDesk.qFlow #quantTools :is(select,button,input[type=number]),#quantDesk .qRange :is(input,button){
+   box-sizing:border-box;min-width:0;width:100%;max-width:none;height:38px;min-height:38px;margin:0;padding:4px 6px;border-radius:6px;font-size:13px;text-overflow:ellipsis
+ }
+ #quantDesk.qFlow #quantTools label:has(input[type=number]){
+   grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);font-size:12px;gap:8px
+ }
+ #quantDesk.qFlow #quantTools label:has(input[type=checkbox]){font-size:12px;flex-wrap:nowrap;justify-content:center;line-height:1.25}
+ #quantDesk.qFlow #quantTools input[type=checkbox]{min-height:0;width:16px;height:16px;flex:none;margin:0;padding:0}
+ #quantDesk.qFlow .qRange{display:grid;grid-template-columns:1fr 1.7fr 1fr 1fr 1fr;gap:5px}
+ #quantDesk.qFlow .qTimes{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+ html[lang=en] #quantDesk.qFlow .qRange{grid-template-columns:1fr 1.5fr 1fr 1fr 1.6fr}
+ html[lang=en] #quantDesk.qFlow #quantTools select{padding-inline:3px}
+ #quantDesk.qFlow .qRange small{text-align:center}
+ #quantDesk.qFlow .qRange button{font-size:12px;padding:3px 1px;white-space:normal;line-height:1.1}
+ #quantDesk.qFlow .qKpis strong{font-size:clamp(12px,3.6vw,15px)}
+}

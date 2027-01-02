@@ -5125,10 +5125,11 @@ if(cn){
        range(from.value,to.value)
      }
    }
-   const controls=node('div','','qButtons')
-   controls.append(from,node('small','—'),to)
+   const controls=node('div','','qButtons qRange')
+   const times=node('div','','qTimes')
+   times.append(from,node('small','—'),to);controls.append(times)
    for(const [text,a,b] of [['全天','09:25','15:00'],['开盘五分钟','09:30','09:34'],['早盘','09:30','11:30'],['午后','13:00','14:29'],['尾盘','14:30','15:00']])
-     controls.append(button(text,()=>range(a,b)))
+     controls.append(button(i18n.lang==='en'?({'早盘':'AM','午后':'PM','全天':'Day','开盘五分钟':'First 5m','尾盘':'Last 30m'})[text]:text,()=>range(a,b)))
    qr.append(controls,chart,results)
    let bars,peak
    function redraw(){
@@ -5193,7 +5194,7 @@ if(cn){
    if(!qSymbol)qSymbol=(qGroup==='current'&&!stock.index&&stock.remote?stock.name:items[0]?.name)||''
    const symbols=new Map(items.map(r=>[r.name,r.title]))
    if(qSymbol&&!symbols.has(qSymbol))symbols.set(qSymbol,local(qSymbol)?.title||'')
-   qt.append(qOptions([['current','当前分组'],['all','全部自选'],...lists.groups.map((g,i)=>[String(i),g.name])],qGroup,'自选分组',v=>{qGroup=v;qSymbol=qSource()[0]?.name||'';qLoad()}),
+   qt.append(qOptions([['current',i18n.lang==='en'?'Current':'当前分组'],['all',i18n.lang==='en'?'All':'全部自选'],...lists.groups.map((g,i)=>[String(i),g.name])],qGroup,'自选分组',v=>{qGroup=v;qSymbol=qSource()[0]?.name||'';qLoad()}),
      qOptions([...symbols].map(([name,title])=>[name,title+' '+name]),qSymbol,'股票',v=>{qSymbol=v;qLoad()}),
      qNum('最低估算额（万元）',0,1000000,qMin,v=>{qMin=v;qLoad()}))
    if(!qSymbol){qn.textContent='暂无自选股';return}
@@ -5228,7 +5229,7 @@ if(cn){
    if(!d?.rows?.length||d.name!==qSymbol)throw Error()
    qTape=d;scan.disabled=!items.length
    function stamp(){
-     qn.textContent=qTape.day+' '+qTape.rows.at(-1).time+' · 东方财富延迟批次估算 · 上买下卖，拖动或双指选择区间'
+     qn.textContent=qTape.day+' '+qTape.rows.at(-1).time+' · '+i18n.t('东方财富延迟批次估算 · 上买下卖，拖动或双指选择区间')
    }
    stamp()
    const redraw=qInterval(),disconnect=qCleanup
@@ -5359,6 +5360,7 @@ if(cn){
  }
  async function qLoad(i=pageQ){
    qCleanup?.();qCleanup=null
+   qdesk.classList.toggle('qFlow',i===1)
    pageQ=i;const id=++qRevision
    qdesk.classList.remove('qEmpty')
    for(const [j,b] of [...qnav.children].entries()){
@@ -5385,6 +5387,7 @@ if(cn){
    if(!stock.remote||stock.index||replay)return
    $('#tapeDesk').close();qSymbol=stock.name;qGroup='current';pageQ=1;$('#quantOpen').click()
  }
+ $('#quantOpen').hidden=false
  $('#quantOpen').onclick=()=>{
    if(replay||qdesk.open)return
    qdesk.showModal();qdesk.focus();qLoad()
