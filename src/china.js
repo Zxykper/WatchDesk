@@ -389,6 +389,7 @@ function parseReview(q,raw,broken=false){
  if(broken)return data.pool.map(r=>({name:code(String(r.c)),title:r.n,industry:r.hybk,breaks:r.zbc})).filter(r=>r.name&&r.title)
  return data.pool.map(r=>({
    name:code(String(r.c)),title:r.n,change:r.zdp,price:r.p/1000,industry:r.hybk,streak:r.lbc,
+   floatValue:Number.isFinite(r.ltsz)&&r.ltsz>0?r.ltsz:null,dayAmount:Number.isFinite(r.amount)&&r.amount>0?r.amount:null,
    first:String(r.fbt).padStart(6,'0').replace(/(..)(..)(..)/,'$1:$2:$3'),breaks:r.zbc,fund:r.fund
  })).filter(r=>r.name&&r.title&&Number.isInteger(r.streak)&&r.streak>0&&Number.isFinite(r.price)&&Number.isFinite(r.change))
 }

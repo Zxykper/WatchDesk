@@ -498,3 +498,29 @@ test('floating widget persistence isolates markets and tolerates legacy or corru
  assert.equal(cn.cnBook.dockZone,'bottom')
  assert.equal(cn.cnBook.floating,false)
 })
+
+test('auction snapshot rejects continuous, stale, wrong-day and inconsistent trades',()=>{
+ const {auctionSample}=require('../src/workspace')
+ const date='2026-12-31',time=Date.parse(date+'T09:25:01+08:00')
+ const tick={time,prev:10,open:11,price:11,amountWan:110,shares:100000}
+ assert.equal(auctionSample(date,tick,time).amount,1100000)
+ for(const change of [{time:time-2000},{time:time+299000},{open:12},{amountWan:1},{shares:0},{prev:null},{noTrades:true}]){
+   assert.equal(auctionSample(date,{...tick,...change},time),null)
+ }
+ assert.equal(auctionSample(date,tick,time+121000),null)
+ assert.equal(auctionSample('2026-12-30',tick,time),null)
+ assert.equal(auctionSample(date,{...tick,time:time+299000},time+299000),null)
+})
+test('auction ranks use only locked trades and complete prior factors',()=>{
+ const {auctionRank}=require('../src/workspace')
+ const r={name:'A',industry:'IT',floatValue:1e9,dayAmount:1e8,fund:5e7,breaks:1,streak:2}
+ const bid={open:11,prev:10,amount:5e6},w=[1,1,1,1,1,1,1]
+ const pool=[r,{...r,name:'B',streak:3},{...r,name:'C',fund:null}]
+ const list=auctionRank(pool,{A:bid,C:bid},w)
+ assert.equal(list[0].name,'A')
+ assert.equal(list[0].group.top,3)
+ assert.equal(list[0].score,72)
+ assert.equal(list[1].score,null)
+ assert.equal(list[2].score,null)
+ assert.equal(auctionRank(pool,{A:bid},[0,0,0,0,0,1,0])[0].score,50)
+})

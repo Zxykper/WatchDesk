@@ -17,6 +17,13 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
  })
  await page.addInitScript(()=>{for(const prefix of ['','cn:'])window.localStorage.setItem(prefix+'watchdesk.featureGuide.1.indicatorDialog','seen')})
  if(market==='us')await page.addInitScript(()=>localStorage.setItem('watchdesk.lang','en'))
+ if(market==='cn')await page.addInitScript(()=>{
+   const interval=window.setInterval
+   window.setInterval=(fn,ms,...args)=>{
+     if(ms===30000&&String(fn).includes('loadAuction'))window.testAuctionTimer=fn
+     return interval(fn,ms,...args)
+   }
+ })
  await require('./acknowledge.cjs')(page)
  await page.goto(base+'/?market='+market)
  await page.click('#tourSkip')
@@ -197,6 +204,49 @@ await Promise.all(['cn','us'].flatMap(market=>[[390,844],[1366,768]].map(async([
    await history.locator('button').click()
    await reopen()
    assert.equal(await rows.count(),0)
+ }
+ if(market==='cn'){
+   const time=Date.parse('2026-12-31T09:26:00+08:00')
+   let after=false,requests=[]
+   const name='002912.SZ',row={name,title:'样本',industry:'电子',price:10,change:10,streak:2,first:'09:30:00',breaks:1,floatValue:1e9,dayAmount:1e8,fund:5e7}
+   await page.route('**/review?*',r=>{
+     requests.push(new URL(r.request().url()).searchParams.get('q'))
+     return r.fulfill({json:{rows:[row],total:1,fetched:time}})
+   })
+   await page.route('**/snapshot?*',r=>r.fulfill({json:[{name,time:after?time+360000:time,open:11,prev:10,price:after?12:11,shares:100000,amountWan:110}]}))
+   await page.evaluate(time=>{
+     window.realClock=Date.now;Date.now=()=>time
+     document.getElementById('reviewOpen').click()
+     document.querySelector('#auctionTab').click()
+   },time)
+   await page.waitForFunction(()=>document.querySelector('#rvBody').innerText.includes('09:26:00'))
+   assert.ok(requests.includes('20261230'))
+   if(width===390)await page.setViewportSize({width:320,height})
+   await page.locator('.auctionConfig summary').first().click()
+   await page.locator('.auctionForm input').first().fill('35')
+   await page.locator('.auctionForm button').first().click()
+   assert.ok(await page.locator('#reviewDesk').evaluate(el=>[el,el.querySelector('#rvBody')].every(n=>n.scrollWidth<=n.clientWidth+1)))
+   after=true
+   await page.evaluate(time=>{Date.now=()=>time+360000;return window.testAuctionTimer()},time)
+   await page.waitForFunction(()=>document.querySelector('#rvBody').innerText.includes('+9.09%'))
+   assert.match(await page.locator('#rvBody').innerText(),/09:26:00/)
+   await page.locator('.auctionConfig summary').nth(1).click()
+   await page.waitForFunction(()=>document.querySelectorAll('.auctionConfig')[1].innerText.includes('+9.09%'))
+   await page.locator('#tierTab').click()
+   await page.waitForSelector('#rvBody .auctionCard')
+   await page.evaluate(()=>{Date.now=window.realClock;document.getElementById('rvClose').click()})
+   await page.addInitScript(()=>window.localStorage.setItem('watchdesk.lang','en'))
+   await page.reload()
+   await page.waitForFunction(()=>stock.remote)
+   if(await page.locator('#tourSkip').isVisible())await page.click('#tourSkip')
+   await page.evaluate(()=>{
+     document.getElementById('reviewOpen').click()
+     document.getElementById('auctionTab').click()
+   })
+   await page.locator('#rvActions select').selectOption('2026-12-31')
+   await page.waitForFunction(()=>document.querySelector('#rvBody').innerText.includes('+9.09%'))
+   assert.match(await page.locator('#rvBody').innerText(),/09:26:00/)
+   assert.ok(await page.locator('#reviewDesk').evaluate(el=>[el,el.querySelector('#rvBody')].every(n=>n.scrollWidth<=n.clientWidth+1)))
  }
  console.log(where,'menus passed')
  await page.close()
